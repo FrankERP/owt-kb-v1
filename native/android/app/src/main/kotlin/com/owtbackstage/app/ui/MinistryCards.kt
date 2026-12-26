@@ -85,9 +85,9 @@ fun KidsSundayCard(sunday: KidsMemberSunday, today: String) {
  */
 @Composable
 fun JovenesMeetingCard(meeting: JovenesMeeting, today: String, countdown: Boolean = false, onClick: (() -> Unit)? = null) {
-    val base = Modifier.railSurface(if (meeting.isMine) BS.positive else BS.inkMuted)
     Column(
-        (if (onClick != null) base.clickable(role = Role.Button, onClickLabel = "Abrir la reunión", onClick = onClick) else base)
+        (if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Abrir la reunión", onClick = onClick) else Modifier)
+            .railSurface(if (meeting.isMine) BS.positive else BS.inkMuted)
             .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

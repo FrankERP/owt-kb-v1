@@ -286,10 +286,10 @@ internal fun PlannerQuiet(
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = 44.dp)
             .alpha(if (enabled || busy) 1f else 0.45f)
+            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.ink.copy(alpha = 0.05f))
             .border(1.dp, BS.ink.copy(alpha = 0.14f), CircleShape)
-            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .semantics { if (description != null) contentDescription = description }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -311,10 +311,10 @@ internal fun PlannerRoundButton(icon: ImageVector, label: String, enabled: Boole
     Box(
         modifier
             .size(size)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.ink.copy(alpha = 0.05f))
             .border(1.dp, BS.ink.copy(alpha = 0.14f), CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { LineIcon(icon, 16.dp, BS.ink.copy(alpha = if (enabled) 1f else 0.4f)) }
@@ -391,10 +391,10 @@ internal fun PlannerPickPill(on: Boolean, tone: Color, enabled: Boolean, onClick
     Row(
         Modifier
             .defaultMinSize(minHeight = 40.dp)
+            .clickable(enabled = enabled, role = Role.Checkbox, onClick = felt(Haptic.Pick, onClick))
             .clip(CircleShape)
             .background(if (on) tone.copy(alpha = 0.16f) else BS.ink.copy(alpha = 0.04f))
             .border(if (on) 1.5.dp else 1.dp, if (on) tone else BS.ink.copy(alpha = 0.14f), CircleShape)
-            .clickable(enabled = enabled, role = Role.Checkbox, onClick = onClick)
             .semantics {
                 selected = on
                 if (description != null) contentDescription = description
@@ -477,9 +477,9 @@ internal fun PlannerDateField(label: String, date: String, onPick: (String) -> U
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(enabled = !disabled, role = Role.Button) { open = true }
             .clip(shape)
             .border(1.dp, BS.ink.copy(alpha = 0.12f), shape)
-            .clickable(enabled = !disabled, role = Role.Button) { open = true }
             .semantics { contentDescription = "$label, ${if (PlannerChecks.isIsoDay(date)) ServiceDay.longLabel(date) else "sin elegir"}" }
             .defaultMinSize(minHeight = 50.dp)
             .padding(horizontal = 14.dp),
@@ -540,9 +540,9 @@ internal fun PlannerClockField(label: String, value: String, fallback: String, o
                 style = bsBody(17, BodyWeight.Semibold),
                 color = if (disabled) BS.inkMuted else BS.ink,
                 modifier = Modifier
+                    .clickable(enabled = !disabled, role = Role.Button) { open = true }
                     .clip(RoundedCornerShape(10.dp))
                     .background(BS.ink.copy(alpha = 0.06f))
-                    .clickable(enabled = !disabled, role = Role.Button) { open = true }
                     .semantics { contentDescription = "$label, $value" }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             )
@@ -721,10 +721,10 @@ internal fun PersonPickRow(
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .clickable(enabled = !disabled, role = Role.Button, onClickLabel = "Elegir a alguien") { picking = true }
                 .clip(shape)
                 .background(BS.card)
                 .border(1.dp, BS.ink.copy(alpha = 0.14f), shape)
-                .clickable(enabled = !disabled, role = Role.Button, onClickLabel = "Elegir a alguien") { picking = true }
                 .semantics(mergeDescendants = true) { contentDescription = "$label: $spoken" }
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,

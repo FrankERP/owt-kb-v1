@@ -264,10 +264,10 @@ private fun FiltersPill(count: Int, onClick: () -> Unit) {
     val on = count > 0
     Row(
         Modifier
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(if (on) BS.accent.copy(alpha = 0.12f) else BS.ink.copy(alpha = 0.06f))
             .border(1.dp, if (on) BS.accent.copy(alpha = 0.4f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = if (on) "Filtros, $count activos" else "Filtros" }
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -370,10 +370,10 @@ fun LibraryFiltersSheet(
 private fun SongChip(text: String, count: Int, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
+            .clickable(role = Role.Checkbox, onClick = felt(Haptic.Pick, onClick))
             .clip(CircleShape)
             .background(if (selected) BS.accent.copy(alpha = 0.12f) else BS.ink.copy(alpha = 0.04f))
             .border(1.dp, if (selected) BS.accent.copy(alpha = 0.4f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-            .clickable(role = Role.Checkbox, onClick = onClick)
             .semantics { contentDescription = "$text, $count" + if (selected) ", elegido" else "" }
             .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -392,10 +392,10 @@ private fun KeyMenu(keys: List<String>, chosen: String?, pick: (String?) -> Unit
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .clickable(role = Role.DropdownList) { open = true }
                 .clip(RoundedCornerShape(12.dp))
                 .background(BS.card)
                 .border(1.dp, BS.ink.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
-                .clickable(role = Role.DropdownList) { open = true }
                 .semantics { contentDescription = "Tonalidad, ${chosen?.let(Transpose::spoken) ?: "cualquiera"}" }
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -405,9 +405,9 @@ private fun KeyMenu(keys: List<String>, chosen: String?, pick: (String?) -> Unit
             LineIcon(LineIcons.chevronDown, 14.dp, BS.inkDim)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = BS.raised) {
-            DropdownMenuItem(text = { Text("Cualquiera", style = bsBody(16), color = BS.ink) }, onClick = { pick(null); open = false })
+            DropdownMenuItem(text = { Text("Cualquiera", style = bsBody(16), color = BS.ink) }, onClick = felt(Haptic.Pick) { pick(null); open = false })
             keys.forEach { k ->
-                DropdownMenuItem(text = { Text(Transpose.shown(k), style = bsLabel(16), color = BS.key) }, onClick = { pick(k); open = false })
+                DropdownMenuItem(text = { Text(Transpose.shown(k), style = bsLabel(16), color = BS.key) }, onClick = felt(Haptic.Pick) { pick(k); open = false })
             }
         }
     }

@@ -610,7 +610,7 @@ fun CalendarBlock(state: ProfileState, handlers: ProfileHandlers) {
             if (copied) ProfileCopy.FEED_COPIED else "Copiar enlace",
             "Para cualquier otro calendario",
             icon = if (copied) LineIcons.check else LineIcons.copy,
-            onClick = {
+            onClick = felt(Haptic.Toggle) {
                 copyText(context, if (mine) feed.urls.mine else feed.urls.all)
                 copied = true
             },

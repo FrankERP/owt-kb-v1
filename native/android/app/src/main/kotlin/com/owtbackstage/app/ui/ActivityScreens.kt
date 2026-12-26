@@ -21,8 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,9 +61,7 @@ fun ActivityOption(onClick: () -> Unit) {
 @Composable
 fun ActivityScreen(controller: ActivityController, runner: AdminRunner) {
     val state by controller.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     LaunchedEffect(controller) { if (controller.state.value.load == null) runner.act { controller.reload() } }
-    AdminHapticOn(state.refreshes) { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
 
     AdminPullToRefresh(start = { done -> runner.perform({ controller.refresh() }) { done() } }) {
         ReadingColumn {

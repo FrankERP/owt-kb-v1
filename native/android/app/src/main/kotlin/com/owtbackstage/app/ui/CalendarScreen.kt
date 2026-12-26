@@ -271,10 +271,10 @@ private fun MinistryRow(options: List<CalendarMinistry>, active: CalendarMinistr
                 style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular),
                 color = if (on) BS.ink else BS.inkMuted,
                 modifier = Modifier
+                    .clickable(role = Role.Tab) { pick(option) }
                     .clip(CircleShape)
                     .background(if (on) BS.accent.copy(alpha = 0.14f) else BS.ink.copy(alpha = 0.04f))
                     .border(1.dp, if (on) BS.accent.copy(alpha = 0.45f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-                    .clickable(role = Role.Tab) { pick(option) }
                     .semantics { selected = on }
                     .defaultMinSize(minHeight = 34.dp)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -495,10 +495,10 @@ fun CalendarMonthSheet(current: String, today: String, pick: (String) -> Unit) {
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .weight(1f)
+                            .clickable(role = Role.Button) { pick(month) }
                             .clip(shape)
                             .background(if (on) BS.accent.copy(alpha = 0.16f) else BS.ink.copy(alpha = 0.04f))
                             .border(if (now) 1.5.dp else 1.dp, if (now) BS.accent else BS.ink.copy(alpha = 0.10f), shape)
-                            .clickable(role = Role.Button) { pick(month) }
                             .semantics {
                                 selected = on
                                 contentDescription = "${CalendarMath.monthName(month)} $year"

@@ -387,6 +387,7 @@ private fun TrackChip(track: ClassTrack, tone: Color) {
 /** The card's «Hecho»: a round check with 44dp of room, a spinner while its door runs. */
 @Composable
 private fun DoneButton(card: ClassCard, enabled: Boolean, running: Boolean, onClick: () -> Unit) {
+    HapticOn(if (card.done) 1 else 0, Haptic.Done)
     Row(
         Modifier
             .alpha(if (enabled || running) 1f else 0.5f)
@@ -785,10 +786,10 @@ fun ColumnScope.SwapContent(card: ClassCard, candidates: List<ClassCard>, state:
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .clickable(enabled = !state.sending, role = Role.RadioButton, onClick = felt(Haptic.Pick) { choose(c) })
                     .clip(shape)
                     .background(if (on) BS.accent.copy(alpha = 0.08f) else BS.card)
                     .border(if (on) 1.5.dp else 1.dp, if (on) BS.accent else BS.ink.copy(alpha = 0.12f), shape)
-                    .clickable(enabled = !state.sending, role = Role.RadioButton) { choose(c) }
                     .semantics(mergeDescendants = true) {
                         selected = on
                         contentDescription = "${ServiceDay.longLabel(c.date)}, ${c.heading}, ${c.responsable?.name ?: "sin responsable"}"

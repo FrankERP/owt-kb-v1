@@ -39,8 +39,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -101,7 +99,7 @@ fun SetlistEditEntry(roleId: String, controllerFor: (String) -> SetlistEditContr
 fun SetlistEditSheet(controller: SetlistEditController, library: LibraryStore?, runner: AdminRunner, close: () -> Unit) {
     val state by controller.state.collectAsState()
     val catalogue = library?.catalogue?.collectAsState()?.value ?: Catalogue.Idle
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     var picking by remember(controller) { mutableStateOf(false) }
     var confirming by remember(controller) { mutableStateOf(false) }
     var confirmLeave by remember(controller) { mutableStateOf(false) }
@@ -113,9 +111,9 @@ fun SetlistEditSheet(controller: SetlistEditController, library: LibraryStore?, 
         library?.let { runner.act { it.loadCatalogue() } }
     }
     LaunchedEffect(state.closed) { if (state.closed > closedAtOpen) close() }
-    AdminHapticOn(edit?.saves ?: 0) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    HapticOn(edit?.saves ?: 0, Haptic.Done)
     val notice = edit?.notice
-    LaunchedEffect(notice) { if (notice != null && notice != SetlistEditState.Notice.Checking) haptics.performHapticFeedback(HapticFeedbackType.Reject) }
+    LaunchedEffect(notice) { if (notice != null && notice != SetlistEditState.Notice.Checking) haptics(Haptic.Warn) }
 
     val holds = state.asksBeforeLeaving || edit?.saving == true
     val holdsNow by rememberUpdatedState(holds)

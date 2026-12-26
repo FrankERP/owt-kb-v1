@@ -44,8 +44,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -127,7 +125,7 @@ fun ConversationThread(
     val draining = remember { mutableStateOf(false) }
     var sent by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
 
     val latestPost by rememberUpdatedState(post)
     val latestVerify by rememberUpdatedState(verify)
@@ -227,10 +225,10 @@ fun ConversationThread(
         if (canPostNow && canCompose) drain()
     }
     LaunchedEffect(sent) {
-        if (sent > 0) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (sent > 0) haptics(Haptic.Done)
     }
 
-    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().animateContentSize(Motion.enter()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SheetTitle(title, count = messages.size)
         messages.forEach { message ->
             MessageBubble(message, sent = message.key in shown.sentKeys, actions = actions(message))
@@ -308,9 +306,9 @@ private fun Composer(
             Box(
                 Modifier
                     .size(38.dp)
+                    .clickable(enabled = canSend, role = Role.Button, onClick = send)
                     .clip(CircleShape)
                     .background(if (canSend) BS.accent else BS.ink.copy(alpha = 0.15f))
-                    .clickable(enabled = canSend, role = Role.Button, onClick = send)
                     .semantics { contentDescription = "Enviar mensaje" },
                 contentAlignment = Alignment.Center,
             ) { LineIcon(AdminIcons.arrowUp, 17.dp, BS.base) }

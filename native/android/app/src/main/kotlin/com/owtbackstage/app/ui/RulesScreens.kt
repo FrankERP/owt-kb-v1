@@ -53,8 +53,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -138,7 +136,6 @@ internal sealed interface RulesAction {
 @Composable
 fun RulesScreen(controller: RulesController, runner: AdminRunner, toast: (String) -> Unit, leave: () -> Unit, leaveRequests: Int = 0) {
     val state by controller.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     var query by rememberSaveable(controller) { mutableStateOf("") }
     var onlyChanged by rememberSaveable(controller) { mutableStateOf(false) }
     var listOpen by rememberSaveable(controller) { mutableStateOf<String?>(null) }
@@ -156,9 +153,9 @@ fun RulesScreen(controller: RulesController, runner: AdminRunner, toast: (String
         controller.clearToast()
     }
     LaunchedEffect(state.draft.isEmpty) { if (state.draft.isEmpty) onlyChanged = false }
-    AdminHapticOn(state.refusals) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
-    AdminHapticOn(state.saves) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
-    AdminHapticOn(state.taps) { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
+    HapticOn(state.refusals, Haptic.Warn)
+    HapticOn(state.saves, Haptic.Done)
+    HapticOn(state.taps, Haptic.Toggle)
 
     /** Leaving R2: its ticks go to the draft when they can (the iPhone's `onDisappear`). */
     fun closeList() {
@@ -433,9 +430,9 @@ private fun RulesToggleChip(text: String, on: Boolean, toggle: () -> Unit) {
         style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular),
         color = if (on) BS.base else BS.accent,
         modifier = Modifier
+            .clickable(role = Role.Button, onClick = felt(Haptic.Pick, toggle))
             .clip(CircleShape)
             .background(if (on) BS.accent else BS.accent.copy(alpha = 0.12f))
-            .clickable(role = Role.Button, onClick = toggle)
             .semantics { selected = on }
             .defaultMinSize(minHeight = 36.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -552,8 +549,8 @@ private fun RulesCardRowView(row: RulesLogic.CardRow, notation: Boolean, open: (
     val rail = if (row.changed) (if (row.removed) BS.negative else BS.accent) else null
     Column(
         Modifier
-            .railSurface(rail)
             .clickable(role = Role.Button, onClickLabel = "Cambiar sus reglas", onClick = open)
+            .railSurface(rail)
             .alpha(if (row.removed) 0.6f else 1f)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -702,8 +699,8 @@ private fun RulesRuleCard(
     Box {
         Column(
             Modifier
-                .railSurface(rail)
                 .combinedClickable(onClickLabel = "Editar", onLongClickLabel = "Opciones de la regla", onLongClick = { menu = true }, onClick = open)
+                .railSurface(rail)
                 .alpha(if (rowState == RulesLogic.RuleRowState.Removed) 0.6f else 1f)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -794,9 +791,9 @@ internal fun RulesQuiet(
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = 44.dp)
             .alpha(if (enabled || busy) 1f else 0.4f)
+            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .border(1.dp, tone.copy(alpha = 0.35f), CircleShape)
-            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -878,7 +875,7 @@ internal fun RulesCheckRow(
         Modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.6f)
-            .clickable(enabled = enabled, role = Role.Checkbox, onClick = toggle)
+            .clickable(enabled = enabled, role = Role.Checkbox, onClick = felt(Haptic.Toggle, toggle))
             .semantics(mergeDescendants = true) { selected = on }
             .defaultMinSize(minHeight = 56.dp)
             .padding(vertical = 6.dp),
@@ -969,10 +966,10 @@ private fun RulesPlaceTile(label: String, code: String?, on: Boolean, enabled: B
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.5f)
             .defaultMinSize(minHeight = 46.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = felt(if (filled) Haptic.Pick else Haptic.Toggle, onClick))
             .clip(shape)
             .background(if (on) (if (filled) onTone else onTone.copy(alpha = 0.16f)) else BS.ink.copy(alpha = 0.05f))
             .border(1.dp, if (on) (if (filled) Color.Transparent else onTone.copy(alpha = 0.5f)) else BS.ink.copy(alpha = 0.10f), shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { selected = on }
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
@@ -1057,14 +1054,14 @@ internal fun RulesBarContent(state: RulesController.State, notesOpen: Boolean, t
                     Box(
                         Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
-                            .background(BS.ink.copy(alpha = 0.06f))
                             .combinedClickable(
                                 onClickLabel = RulesCopy.UNDO_LAST,
                                 onLongClickLabel = "Más opciones",
                                 onLongClick = { menu = true },
                                 onClick = { act(RulesAction.Undo) },
                             )
+                            .clip(CircleShape)
+                            .background(BS.ink.copy(alpha = 0.06f))
                             .semantics { contentDescription = RulesCopy.UNDO_LAST },
                         contentAlignment = Alignment.Center,
                     ) { LineIcon(LineIcons.undo, 18.dp, BS.ink) }
@@ -1564,8 +1561,8 @@ internal fun ColumnScope.RulesPersonContent(
 private fun RulesClauseRow(title: String, detail: String, changed: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
-            .cardSurface()
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .cardSurface()
             .semantics(mergeDescendants = true) {}
             .defaultMinSize(minHeight = 56.dp)
             .padding(14.dp),
@@ -1641,9 +1638,9 @@ internal fun ColumnScope.RulesWeekContent(base: RulesView, editor: RulesWeekEdit
                 Modifier
                     .size(48.dp)
                     .alpha(if (canAdd) 1f else 0.5f)
+                    .clickable(enabled = canAdd, role = Role.Button, onClick = felt(Haptic.Pick) { onEditor(editor.copy(week = n)) })
                     .clip(CircleShape)
                     .background(if (on) BS.accent else BS.ink.copy(alpha = 0.06f))
-                    .clickable(enabled = canAdd, role = Role.Button) { onEditor(editor.copy(week = n)) }
                     .semantics {
                         contentDescription = "Semana $n"
                         selected = on

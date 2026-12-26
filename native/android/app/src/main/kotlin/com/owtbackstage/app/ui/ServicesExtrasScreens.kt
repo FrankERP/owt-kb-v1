@@ -34,9 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -101,17 +99,17 @@ fun BandCopyEntry(roleId: String, controllerFor: (String) -> BandCopyController,
 fun BandCopySheet(controller: BandCopyController, runner: AdminRunner, close: () -> Unit) {
     val state by controller.state.collectAsState()
     val band = state.band
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     val copiesAtOpen = remember(controller) { controller.state.value.copies }
 
     LaunchedEffect(controller) { runner.act { controller.open() } }
     LaunchedEffect(state.copies) {
         if (state.copies > copiesAtOpen) {
-            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            haptics(Haptic.Done)
             close()
         }
     }
-    LaunchedEffect(band.message) { if (band.message != null) haptics.performHapticFeedback(HapticFeedbackType.Reject) }
+    LaunchedEffect(band.message) { if (band.message != null) haptics(Haptic.Warn) }
 
     val lockedNow by rememberUpdatedState(band.busy)
     val canCloseNow by rememberUpdatedState(state.canClose)
@@ -284,10 +282,10 @@ fun BandCopyRow(row: BandSide, reason: String?, sending: Boolean, enabled: Boole
         Modifier
             .fillMaxWidth()
             .alpha(if (reason == null) 1f else 0.6f)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(BS.card)
             .border(1.dp, BS.ink.copy(alpha = 0.08f), shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(start = 12.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -367,16 +365,12 @@ fun ServiceIntegrityOption(store: ServiceIntegrityStore, runner: AdminRunner, op
 @Composable
 fun ServiceIntegrityScreen(store: ServiceIntegrityStore, runner: AdminRunner) {
     val state by store.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     LaunchedEffect(store) { runner.act { store.loadIfNeeded() } }
     AdminPullToRefresh({ done ->
         runner.perform({
             store.clearBanner()
             store.load()
-        }) { landed ->
-            if (landed) haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
-            done()
-        }
+        }) { done() }
     }) {
         ReadingColumn {
             Column {

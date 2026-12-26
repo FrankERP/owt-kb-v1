@@ -147,7 +147,6 @@ class YearSummaryController(private val calls: Calls) {
         val allSongs: Boolean = false,
         /** The seat opened in «Quién sirvió y dónde». */
         val openedSeat: String? = null,
-        val refreshes: Int = 0,
     ) {
         val summary: YearSummary? get() = (load as? YearSummaryLoad.Loaded)?.summary
 
@@ -181,7 +180,7 @@ class YearSummaryController(private val calls: Calls) {
     }
 
     suspend fun refresh() {
-        if (reload()) _state.update { it.copy(refreshes = it.refreshes + 1) }
+        reload()
     }
 
     fun toggleSongs() = _state.update { it.copy(allSongs = !it.allSongs) }

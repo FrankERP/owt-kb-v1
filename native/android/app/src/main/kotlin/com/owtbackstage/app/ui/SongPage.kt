@@ -3,7 +3,6 @@ package com.owtbackstage.app.ui
 import android.animation.ValueAnimator
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -274,10 +273,10 @@ private fun NextInSet(song: SongSeed, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
+            .clickable(role = Role.Button, onClickLabel = "Abrir la canción que sigue", onClick = onClick)
             .clip(shape)
             .background(BS.accent.copy(alpha = 0.10f))
             .border(1.dp, BS.accent.copy(alpha = 0.30f), shape)
-            .clickable(role = Role.Button, onClickLabel = "Abrir la canción que sigue", onClick = onClick)
             .semantics { contentDescription = "Sigue: $title" + if (key != null) ", tono ${Transpose.spoken(key)}" else "" }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -564,12 +563,17 @@ internal fun KeyStepper(written: String, semitones: Int, set: (Int) -> Unit) {
     val capoSpoken = capo?.let { (fret, shape) -> if (fret == 0) "sin capo" else "capo en el traste $fret con formas de $shape" }
     // In sp: with the phone's text larger, the longest name still fits.
     val width = with(LocalDensity.current) { 88.sp.toDp() }
+    val say = rememberHaptics()
+    val moveTo = { to: Int ->
+        say(Haptic.Pick)
+        set(to)
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Step(LineIcons.minus, "Bajar medio tono") { set(semitones - 1) }
+        Step(LineIcons.minus, "Bajar medio tono") { moveTo(semitones - 1) }
         Column(
             Modifier
                 .clip(RoundedCornerShape(12.dp))
-                .clickable(enabled = moved, role = Role.Button) { set(0) }
+                .clickable(enabled = moved, role = Role.Button) { moveTo(0) }
                 .semantics {
                     contentDescription = listOfNotNull("Tono ${Transpose.spoken(sounding)}", capoSpoken).joinToString(", ")
                     if (moved) stateDescription = "Toca para volver al tono original, ${Transpose.spoken(written)}"
@@ -587,7 +591,7 @@ internal fun KeyStepper(written: String, semitones: Int, set: (Int) -> Unit) {
             }
             capoText?.let { Text(it, style = bsBody(12), color = BS.inkMuted, maxLines = 1) }
         }
-        Step(LineIcons.plus, "Subir medio tono") { set(semitones + 1) }
+        Step(LineIcons.plus, "Subir medio tono") { moveTo(semitones + 1) }
     }
 }
 
@@ -629,7 +633,7 @@ private fun rememberChordStep(content: String, semitones: Int): ChordStep {
         val still = !ValueAnimator.areAnimatorsEnabled()
         ChordStep(if (still) 0 else Transpose.direction(last[0], semitones)).also { last[0] = semitones }
     }
-    LaunchedEffect(step) { step.shown.animateTo(1f, tween(200)) }
+    LaunchedEffect(step) { step.shown.animateTo(1f, Motion.enter()) }
     return step
 }
 

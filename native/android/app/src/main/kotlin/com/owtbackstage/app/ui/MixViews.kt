@@ -1,8 +1,6 @@
 package com.owtbackstage.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -169,7 +167,7 @@ internal fun SongPlayButton(detail: SongDetail, mix: SongMix) {
     Box(
         Modifier
             .clip(CircleShape)
-            .clickable { player?.toggle(track) }
+            .clickable(onClick = felt(Haptic.Toggle) { player?.toggle(track) })
             .clearAndSetSemantics { contentDescription = "${if (busy) "Pausar" else "Reproducir"} ${track.label}" },
     ) { PlayGlyph(status, 48.dp) }
 }
@@ -185,7 +183,7 @@ private fun TonePicker(tones: List<String>, tone: String, missing: String?, pick
                 Box(
                     Modifier
                         .heightIn(min = 44.dp)
-                        .clickable { pick(option) }
+                        .clickable(onClick = felt(Haptic.Pick) { pick(option) })
                         .semantics {
                             contentDescription = "Tono ${Transpose.spoken(option)}"
                             selected = on
@@ -219,7 +217,7 @@ private fun MixRow(mix: SongMix, track: MixPlayer.Track, mine: Boolean, player: 
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .clickable { player?.toggle(track) }
+                .clickable(onClick = felt(Haptic.Toggle) { player?.toggle(track) })
                 .clearAndSetSemantics { contentDescription = "${if (busy) "Pausar" else "Reproducir"} ${mix.label}" },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -240,7 +238,7 @@ private fun MixRow(mix: SongMix, track: MixPlayer.Track, mine: Boolean, player: 
                 }
             }
         }
-        AnimatedVisibility(player != null && status != null && status !is MixPlayer.Status.Failed, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(player != null && status != null && status !is MixPlayer.Status.Failed, enter = Motion.Appear, exit = Motion.Vanish) {
             if (player != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MixScrubber(mix.bars, now, player)
@@ -421,7 +419,7 @@ fun MiniPlayerBar(now: MixPlayer.State, player: MixPlayer, expand: (() -> Unit)?
             Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .clickable { player.toggle(track) }
+                .clickable(onClick = felt(Haptic.Toggle) { player.toggle(track) })
                 .clearAndSetSemantics { contentDescription = if (busy) "Pausar" else "Reproducir" },
             contentAlignment = Alignment.Center,
         ) { MiniToggle(now) }
@@ -506,7 +504,7 @@ fun MixPlayerSheet(now: MixPlayer.State, player: MixPlayer) {
             Box(
                 Modifier
                     .clip(CircleShape)
-                    .clickable { player.toggle(track) }
+                    .clickable(onClick = felt(Haptic.Toggle) { player.toggle(track) })
                     .clearAndSetSemantics { contentDescription = if (busy) "Pausar" else "Reproducir" },
             ) { PlayGlyph(now.status, 64.dp) }
             Jump(15, "Adelantar 15 segundos", canJump) { player.seekTo(now.elapsed + 15) }

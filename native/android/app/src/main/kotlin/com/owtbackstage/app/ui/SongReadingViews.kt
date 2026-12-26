@@ -137,7 +137,7 @@ internal fun ReadingHeader(text: String, icon: ImageVector, reading: SongReading
             ) { RoundLabel("Aa", if (open) BS.accent else BS.ink) }
             auto?.let { AutoscrollPill(it) }
         }
-        AnimatedVisibility(open) {
+        AnimatedVisibility(open, enter = Motion.Unfold, exit = Motion.Fold) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -188,7 +188,7 @@ private fun SizeStep(text: String, label: String, to: Float?, resize: (Float) ->
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .clickable(enabled = to != null, role = Role.Button) { if (to != null) resize(to) }
+            .clickable(enabled = to != null, role = Role.Button, onClick = felt(Haptic.Pick) { if (to != null) resize(to) })
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { RoundLabel(text, BS.ink.copy(alpha = if (to != null) 1f else 0.35f)) }

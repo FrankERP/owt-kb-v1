@@ -706,7 +706,6 @@ class PeopleController(private val calls: Calls) {
         val banner: String? = null,
         /** A toast the screen hands to the app once ([consumeToast]). */
         val toast: String? = null,
-        val refreshes: Int = 0,
     ) {
         val read: PeopleRead? get() = (load as? PeopleLoad.Loaded)?.read
 
@@ -762,9 +761,9 @@ class PeopleController(private val calls: Calls) {
         return false
     }
 
-    /** Pull to refresh: one read, and a tick when it landed. */
+    /** Pull to refresh: one read. */
     suspend fun refresh() {
-        if (reload()) _state.update { it.copy(refreshes = it.refreshes + 1) }
+        reload()
     }
 
     fun setScope(scope: PeopleScope) = _state.update { it.copy(scope = scope) }

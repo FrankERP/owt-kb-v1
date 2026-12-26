@@ -388,7 +388,8 @@ class MonthDeletesSheet(private val controller: MonthEditController) {
         data object Sending : Action
         data object DeleteAgain : Action
         data object CheckAgain : Action
-        data class Hold(val label: String, val body: String) : Action
+        /** [label] is for a finger, which holds. TalkBack, a switch or a keyboard cannot: for them it is [plain], and it asks. */
+        data class Hold(val label: String, val plain: String, val body: String) : Action
     }
 
     private val _state = MutableStateFlow(State())
@@ -403,7 +404,7 @@ class MonthDeletesSheet(private val controller: MonthEditController) {
                 st.sending -> Action.Sending
                 st.unsettled != null && st.repeats == 0 -> Action.DeleteAgain
                 st.unsettled != null -> Action.CheckAgain
-                n > 0 -> MonthEditBodies.delete(controller.month, st.raw ?: return null)?.let { Action.Hold(holdLabel(n), it) }
+                n > 0 -> MonthEditBodies.delete(controller.month, st.raw ?: return null)?.let { Action.Hold(holdLabel(n), deleteLabel(n), it) }
                 else -> null
             }
         }
@@ -483,7 +484,11 @@ class MonthDeletesSheet(private val controller: MonthEditController) {
         fun overflow(n: Int): String = "Y $n más. Borra estos primero y vuelve a abrir «Limpiar mes»."
         fun publishedSkipped(n: Int): String = "$n ${if (n == 1) "publicado se queda" else "publicados se quedan"}."
         fun kept(kept: MonthDeletesCheck.Kept): String = "${kept.label}: ${kept.reason}"
-        fun holdLabel(n: Int): String = "Mantén para borrar $n ${if (n == 1) "servicio" else "servicios"}"
+        fun holdLabel(n: Int): String = "Mantén para borrar ${services(n)}"
+        fun deleteLabel(n: Int): String = "Borrar ${services(n)}"
+        private fun services(n: Int) = "$n ${if (n == 1) "servicio" else "servicios"}"
+        const val ASK_HINT = "Pide confirmar"
+        const val FOR_GOOD = "No se puede deshacer."
     }
 }
 
