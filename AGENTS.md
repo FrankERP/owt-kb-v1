@@ -436,7 +436,8 @@ each one owns, and its rules) and `docs/UTILITIES_AND_COMPONENTS.md`. Most are "
 - **Song page:** `TransposeProvider`/`useTransposeOptional`, `SongHeroPills` (the one key
   picker), `TempoPill` + `createMetronome` (one metronome app-wide), `LyricsAutoscroll`,
   `lyricMarkers.tsx`, `TutorialPoster`, `RehearsalPlayer`/`Waveform` (URLs always
-  `/api/audio/[song]/[key]`), `PracticeCluster`.
+  `/api/audio/[song]/[key]`), `PracticeCluster`, `ChartLines` (the one chart drawing), `KeyStepper`,
+  `SongReadingHeader`, `StageMode`/`useStage` (Atril, ADR-0102), `useSongAudio`, `useScrub`.
 - **Service cards (ADR-0088):** `service/Face`/`FaceStack` (a worship member as a photo), `SongCover`/
   `CoverRow`, `ServiceFacts` (the ONE folded summary), `SeatIcon`/`seatIconKind`, `DateTile`.
   A cover anywhere else is `SongCover` too (Biblioteca rows, the song sheet); `LibraryShelf` and
