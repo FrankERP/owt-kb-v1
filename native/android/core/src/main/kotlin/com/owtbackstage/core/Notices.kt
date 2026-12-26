@@ -340,11 +340,12 @@ enum class ServicePart {
 
     companion object {
         /**
-         * Null when it does not say: the page then opens from its top. «assignments» holds the day's changes and the
-         * messages alike, so there the title decides (`serviceMutationSideEffects.ts`, `serviceThreadNotify.ts`).
+         * Null when it does not say: the page then opens from its top. The kind (`pushPrefs.ts`) is enough for the setlist,
+         * and it is all a push tapped with the app closed carries. «assignments» holds the day's changes and the messages
+         * alike, so there the title decides (`serviceMutationSideEffects.ts`, `serviceThreadNotify.ts`).
          */
         fun of(kind: String?, title: String?): ServicePart? = when {
-            kind == "setlist" || title == "El setlist cambió" || title == "Cambió el setlist" || title == "Setlist de la semana" -> Setlist
+            kind == "setlist" -> Setlist
             title == "Cambió tu servicio" -> Head
             title == "Mensaje del pastor" || title == "Mensaje para el equipo" -> Messages
             else -> null

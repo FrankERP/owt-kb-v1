@@ -243,6 +243,33 @@ class MixPlayerTest {
         assertEquals(MixPlayer.Loop(20.0, 30.0), player.state.value.loop)
     }
 
+    /** The end was heard first: marked there, then back on the wave to where the part begins. */
+    @Test fun goingBackToFindTheOtherEndKeepsTheFirstMark() {
+        val player = practising()
+        player.markAt(30.0)
+        player.seekTo(20.0)
+        assertEquals(MixPlayer.Loop(30.0), player.state.value.loop)
+        player.markLoop()
+        assertEquals(MixPlayer.Loop(20.0, 30.0), player.state.value.loop)
+    }
+
+    /** The lock screen's ±15 s and «anterior» move the sound without asking this player. */
+    @Test fun thePhonesOwnControlsLeaveThePartByTheSameRule() {
+        for ((to, stays) in listOf(25.0 to true, 20.0 to true, 5.0 to false, 45.0 to false, 0.0 to false)) {
+            val player = practising()
+            player.markAt(20.0)
+            player.markAt(30.0)
+            player.events.sought(to)
+            player.events.position(to)
+            assertEquals("$to", stays, player.state.value.loop != null)
+            assertEquals("the playhead stays where it was sent", to, player.state.value.elapsed, 0.0)
+        }
+        val marking = practising()
+        marking.markAt(30.0)
+        marking.events.sought(15.0)
+        assertEquals(MixPlayer.Loop(30.0), marking.state.value.loop)
+    }
+
     @Test fun seekingOutsideThePartEndsIt() {
         for ((to, stays) in listOf(25.0 to true, 19.6 to true, 19.0 to false, 30.0 to false, 60.0 to false)) {
             val player = practising()
