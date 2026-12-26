@@ -51,8 +51,14 @@ type MemberRow = {
 // silence a phone.
 const NATIVE_PRUNE_CODE = "messaging/registration-token-not-registered";
 
-/** The Android notification channel every push lands on (must match `PushPlatform.CHANNEL_ID` in the Android app). */
-export const ANDROID_CHANNEL_ID = "avisos";
+/** The Android notification channel of each ministry (the ids are the app's, `PushPlatform.kt`), so a phone can turn
+ *  one down without losing its own service's. Alabanza keeps the id every installed build already has. A build that
+ *  never made the other two still shows the push: FCM puts it on the manifest's default channel, `avisos`. */
+export const ANDROID_CHANNELS = {
+  worship: "avisos",
+  kids: "avisos_kids",
+  jovenes: "avisos_jovenes",
+} as const satisfies Record<ReturnType<typeof categoryMinistry>, string>;
 
 /** The FCM leg's bound (D5.4). */
 export const FCM_TIMEOUT_MS = 10_000;
@@ -246,6 +252,7 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
   recordDeliveryAttempt({ channel: "fcm", recipientCount: targets.length });
   const chunks: Target[][] = [];
   for (let i = 0; i < targets.length; i += FCM_CHUNK) chunks.push(targets.slice(i, i + FCM_CHUNK));
+  const ministry = input.category === null ? "worship" : categoryMinistry(input.category);
   const outcome = await withTimeout(
     (async () => {
       const messaging = getMessaging();
@@ -261,14 +268,14 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
             // notification block does not reach an app that was closed when it was tapped.
             data: {
               path: input.payload.path,
-              ministry: input.category === null ? "worship" : categoryMinistry(input.category),
+              ministry,
               ...(input.category !== null && { kind: input.category }),
               title: input.payload.title,
             },
             apns: { payload: { aps: { sound: "default" } } },
-            // Android: high priority so a phone in Doze shows it now, on the app's «Avisos» channel
+            // Android: high priority so a phone in Doze shows it now, on its ministry's channel
             // (`PushPlatform.kt`), which carries the sound. The iPhone ignores this block.
-            android: { priority: "high", notification: { channelId: ANDROID_CHANNEL_ID } },
+            android: { priority: "high", notification: { channelId: ANDROID_CHANNELS[ministry] } },
           }),
         ),
       );
