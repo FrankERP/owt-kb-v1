@@ -751,7 +751,7 @@ MCP Apps ignores both keys and shows the text answer as before.
   through the chat.
 - **One inline document.** The host's sandbox admits no other origin, so
   `mcp-app/build.mjs` bundles `mcp-app/proposal-card/` (React, the MCP Apps client) with esbuild
-  into one HTML string, committed as `mcp-app/generated/proposalCardHtml.ts` (~600 000
+  into one HTML string, committed as `mcp-app/generated/proposalCardHtml.ts` (~725 000
   characters). After changing anything under `mcp-app/proposal-card/`, run
   `node mcp-app/build.mjs`; `app/mcp/apps/__tests__/proposalCard.test.tsx` rebuilds it and fails
   on stale bytes, an external load or a bundle over 800 000 characters. That includes a bump of

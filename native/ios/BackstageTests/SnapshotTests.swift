@@ -580,6 +580,20 @@ final class SnapshotTests: XCTestCase {
                 SongPage(seed: inG, load: .loaded(Fixture.played), retry: {}).readableColumn(AdaptiveLayout.wide),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/65-ipad-cancion-\(suffix).png"
             )
+            // «Set completo», what a tap on a play opens (Frank 2026-12-24); then the plays and the set at the biggest text.
+            let play = Fixture.played.history[0]
+            try render(
+                PlayedSetSheet(play: play, slug: Fixture.setlistSong.slug ?? "", pick: { _ in }).frame(height: 800),
+                scheme: scheme, to: "\(dir)/68-set-completo-\(suffix).png"
+            )
+            try render(
+                SongHistorySection(plays: Fixture.played.history, slug: Fixture.setlistSong.slug ?? "").padding(20).dynamicTypeSize(TextSize.cap),
+                scheme: scheme, to: "\(dir)/69-historial-texto-enorme-\(suffix).png"
+            )
+            try render(
+                PlayedSetSheet(play: play, slug: Fixture.setlistSong.slug ?? "", pick: { _ in }).frame(height: 1_200).dynamicTypeSize(TextSize.cap),
+                scheme: scheme, to: "\(dir)/70-set-completo-texto-enorme-\(suffix).png"
+            )
             // The biggest text the app draws (`TextSize.cap`): a sheet, and Inicio with its big title.
             try render(
                 DecisionSheetView(action: .approve, proposal: reviewList[0], published: false, confirm: { _ in .close })
@@ -825,11 +839,29 @@ private enum Fixture {
         ],
         links: [],
         history: [
-            SongPlay(date: "2026-11-22", key: "G", leaders: ["Gaby", "Hugo"]),
-            SongPlay(date: "2026-10-04", key: "A", leaders: ["Jaime"]),
-            SongPlay(date: "2026-08-15", key: nil, leaders: []),
+            SongPlay(date: "2026-11-22", key: "G", leaders: ["Gaby", "Hugo"], songs: playedSet),
+            SongPlay(date: "2026-10-04", key: "A", leaders: ["Jaime"], songs: Array(playedSet.prefix(2))),
+            SongPlay(date: "2026-08-15", key: "A", leaders: [], songs: playedSet),
+            // Nothing stored but the day: the card says it and does not open.
+            SongPlay(date: "2025-02-02", key: nil, leaders: []),
         ]
     )
+
+    /// The set of 22 November: a song, a medley of two, and the song whose page it is opened from.
+    static let playedSet: [AppSong] = [
+        inSet("Nadie", "Su Presencia", key: "D", original: "D", bpm: 68),
+        inSet("Tu fidelidad", "Marcos Witt", key: "E", original: "E", bpm: 70, medley: "m1"),
+        inSet("León y Cordero", "Leeland", key: "E", original: "G", bpm: 90, medley: "m1"),
+        setlistSong,
+        inSet("10,000 razones", "Matt Redman", key: "G", original: "G", bpm: 73),
+    ]
+
+    private static func inSet(_ title: String, _ author: String, key: String, original: String, bpm: Int, medley: String? = nil) -> AppSong {
+        AppSong(
+            id: title, slug: title.lowercased().replacingOccurrences(of: " ", with: "-"), title: title, author: author, key: key, songKey: original,
+            bpm: bpm, timeSig: "4/4", cover: nil, coverLarge: nil, medley: medley, leads: []
+        )
+    }
 
     /// A waveform that looks like one: two swells, never the same for two mixes.
     static func mix(_ key: String, _ label: String, _ family: String, _ familyLabel: String, tone: String = "A", seed: Int) -> SongMix {

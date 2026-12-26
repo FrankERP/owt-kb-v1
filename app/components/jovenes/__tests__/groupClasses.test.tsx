@@ -12,6 +12,7 @@ import { ToastProvider } from "@/app/components/ui/Toast";
 import type { MinistryEventView } from "@/app/utils/ministryEventReads";
 import type { PlannerViewer } from "@/app/utils/jovenesPlannerModel";
 import { SHIFT_DONE_WORDS, type LessonTrack } from "@/app/utils/ministryLesson";
+import { __resetUnsavedGuardForTests } from "@/app/utils/useUnsavedGuard";
 import GroupClasses from "../GroupClasses";
 
 function Providers({ children }: { children: ReactNode }) {
@@ -213,6 +214,9 @@ describe("GroupClasses", () => {
     // Two classes were never created: closing asks before dropping them.
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const closeIt = () => fireEvent.click(screen.getAllByRole("button", { name: "Cerrar" }).at(-1)!);
+    // The page's registry fills in an effect, a moment after the paint. A close that lands before it
+    // still asks, because the editor answers for itself (main's CI, 2026-12-24).
+    __resetUnsavedGuardForTests();
     closeIt();
     expect(screen.getByText(/Se crearon 1 de 3/)).toBeTruthy();
     expect(refresh).not.toHaveBeenCalled();
