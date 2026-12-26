@@ -257,10 +257,13 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
             // `ministry` (N-N2): which ministry's screens a tap opens. A build that does not read it opens Alabanza.
             // `kind`: which part of that screen changed, so the tap lands on it. A build that does not
             // read it opens the screen at the top, as before.
+            // `title`: one kind carries several parts («Mensaje del pastor», «Cambió tu servicio»), and the
+            // notification block does not reach an app that was closed when it was tapped.
             data: {
               path: input.payload.path,
               ministry: input.category === null ? "worship" : categoryMinistry(input.category),
               ...(input.category !== null && { kind: input.category }),
+              title: input.payload.title,
             },
             apns: { payload: { aps: { sound: "default" } } },
             // Android: high priority so a phone in Doze shows it now, on the app's «Avisos» channel
