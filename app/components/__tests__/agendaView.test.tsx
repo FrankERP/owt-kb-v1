@@ -315,7 +315,7 @@ describe("AgendaView", () => {
   it("reports the ISO date of the picked row", () => {
     const onSelect = mountAgenda();
     fireEvent.click(rows()[1]);
-    expect(onSelect).toHaveBeenCalledWith("2026-09-20");
+    expect(onSelect).toHaveBeenCalledWith("2026-09-20", "2026-09-20:Sábado", true);
   });
 
   it("says so when the window carries no service", () => {
