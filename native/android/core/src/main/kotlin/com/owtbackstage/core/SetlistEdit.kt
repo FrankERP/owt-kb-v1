@@ -532,7 +532,7 @@ data class SetlistChanges(
             for (row in after) {
                 val old = before.firstOrNull { it.song.songId == row.song.songId } ?: continue
                 if (SetlistKeys.normalize(old.song.playKey) != SetlistKeys.normalize(row.song.playKey)) {
-                    keys.add(if (row.song.playKey.isEmpty()) "${row.song.title}: sin tono" else "${row.song.title}: ${row.song.playKey}")
+                    keys.add(if (row.song.playKey.isEmpty()) "${row.song.title}: sin tono" else "${row.song.title}: ${Transpose.shown(row.song.playKey)}")
                 }
                 if (old.leads.map { it.id } != row.leads.map { it.id }) leaders = true
             }

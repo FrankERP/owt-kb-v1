@@ -213,15 +213,29 @@ data class SongSeed(
     val serviceKey: String? = null,
     /** The service's set it was opened from, in its order: «Sigue» and Atril ([following], [stage]). Empty from the Biblioteca. */
     val set: List<AppSong> = emptyList(),
+    /** Which of [set]'s rows was opened: a set may play one song twice, in the same key. */
+    val setIndex: Int? = null,
 ) {
     companion object {
         fun of(song: LibrarySong) = SongSeed(song.slug, song.title, song.byline, song.cover, song.coverLarge, song.key, song.bpm, song.timeSig)
 
         /** A setlist's song, when it still points at a song of the catalogue: its own key, and the service's apart. */
-        fun of(song: AppSong, set: List<AppSong> = emptyList()): SongSeed? {
+        fun of(song: AppSong, set: List<AppSong> = emptyList(), setIndex: Int? = null): SongSeed? {
             val slug = song.slug?.takeIf { it.isNotEmpty() } ?: return null
-            return SongSeed(slug, song.title, song.author, song.cover, song.coverLarge, song.songKey ?: song.key, song.bpm, song.timeSig, song.key?.takeIf { it.isNotBlank() }, set)
+            return SongSeed(slug, song.title, song.author, song.cover, song.coverLarge, song.songKey ?: song.key, song.bpm, song.timeSig, song.key?.takeIf { it.isNotBlank() }, set, setIndex)
         }
+    }
+}
+
+/** A title as the catalogue keeps it, «Cordero y León (Lion and The Lamb)», cut for a line with little room (app/utils/songTitle.ts). */
+object SongTitle {
+    private val ORIGINAL = Regex("""^(.*\S)\s*\(([^()]+)\)$""")
+
+    /** «Cordero y León»: only a parenthesis that closes the title goes, and only when something is left before it. */
+    fun main(title: String): String {
+        val whole = title.trim()
+        val parts = ORIGINAL.matchEntire(whole)?.groupValues ?: return whole
+        return if (parts[2].isBlank()) whole else parts[1].trim()
     }
 }
 
@@ -382,7 +396,7 @@ data class LibraryFilters(
         if (tipo != null && tipo !in slugs) return@filter false
         if (themes.isNotEmpty() && slugs.intersect(themes).isEmpty()) return@filter false
         if (artist != null && song.artistNames.none { Library.fold(it) == Library.fold(artist) }) return@filter false
-        if (key != null && (song.key ?: "").trim() != key) return@filter false
+        if (key != null && !Transpose.same((song.key ?: "").trim(), key)) return@filter false
         if (withoutLyrics && song.id !in withoutLyricsIds) return@filter false
         true
     }
@@ -421,10 +435,10 @@ data class LibraryFilters(
             }
         }
 
-        /** The keys present, in pitch order (an unreadable key last, as written). */
+        /** The keys present, in pitch order (an unreadable key last, as written). `C#` and `Db` are shown as one, so they are one. */
         fun keys(songs: List<LibrarySong>): List<String> = songs
             .mapNotNull { it.key?.trim()?.takeIf(String::isNotEmpty) }
-            .toSet()
+            .fold(emptyList<String>()) { seen, key -> if (seen.any { Transpose.same(it, key) }) seen else seen + key }
             .sortedWith { a, b ->
                 val x = Transpose.rootIndex(a) ?: 99
                 val y = Transpose.rootIndex(b) ?: 99
@@ -444,12 +458,30 @@ object Transpose {
         "F#" to 6, "Gb" to 6, "G" to 7, "G#" to 8, "Ab" to 8, "A" to 9, "A#" to 10, "Bb" to 10, "B" to 11, "Cb" to 11,
     )
 
-    /** `^([A-G][b#]?)(.*)`: the root and whatever follows it. */
+    /** `^([A-G][b#]?)(.*)`: the root and whatever follows it. A root typed with ♭ or ♯ is the same one. */
     private fun split(token: String): Pair<String, String>? {
         val first = token.firstOrNull() ?: return null
         if (first !in 'A'..'G') return null
-        if (token.length > 1 && (token[1] == 'b' || token[1] == '#')) return token.substring(0, 2) to token.substring(2)
-        return first.toString() to token.substring(1)
+        return when (token.getOrNull(1)) {
+            'b', '♭' -> "${first}b" to token.substring(2)
+            '#', '♯' -> "$first#" to token.substring(2)
+            else -> first.toString() to token.substring(1)
+        }
+    }
+
+    // What a bracket holds. A chart writes more than chords in them ([Coro], [Final], [x2]), and a section's name is not
+    // moved because it starts with a note's letter. The same rule and the same test table on the three apps.
+
+    /** A root and what a chord can wear: its words, its numbers and any mark that is no letter. */
+    private const val ONE_SIDE = """[A-G][b♭♯#]?(?:maj|min|dim|aug|sus|add|omit|no|alt|ma|mi|[mMºøΔ]|b(?=\d)|o(?=7)|[^\p{L}\s/])*"""
+    private val oneChord = Regex("""$ONE_SIDE(?:/(?:$ONE_SIDE|\d+))*""")
+    private val betweenChords = Regex("""[-–—|/]+""")
+    private val piece = Regex("""\S+""")
+
+    /** Every piece of the bracket, cut at its spaces, is a chord («[G D]»), with a dash or a bar between them at most. */
+    fun isChords(bracket: String): Boolean {
+        val pieces = piece.findAll(bracket).map { it.value }.filterNot(betweenChords::matches).toList()
+        return pieces.isNotEmpty() && pieces.all(oneChord::matches)
     }
 
     fun rootIndex(key: String): Int? = split(key)?.let { index[it.first] }
@@ -480,7 +512,7 @@ object Transpose {
     /** The same for a diminished chord: a leading note, so the raised degree and never the lowered one. */
     private val diminishedDegree = listOf(0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6)
     private val diatonic = setOf(0, 2, 4, 5, 7, 9, 11)
-    private val diminished = Regex("""^(?:dim|°|º|ø|o(?:7|$)|m7?\(?(?:b5|-5))""")
+    private val diminished = Regex("""^(?:dim|°|º|ø|o(?:7|$)|m7?\(?(?:[b♭]5|-5))""")
     private val plainOutsideTheScale = setOf("Cb", "Fb", "E#", "B#")
 
     private data class Scale(val letter: Int, val pitch: Int)
@@ -552,12 +584,17 @@ object Transpose {
     }
 
     /**
-     * A chord moved by [by] and written as [sounding], the key that then sounds ([key]'s answer), writes it. Each side
-     * of a slash chord moves on its own: `G/B` up two is `A/C#`. With no key to go by, one name per pitch.
+     * A bracket moved by [by] and written as [sounding], the key that then sounds ([key]'s answer), writes it: every
+     * chord in it, and nothing when it holds no chords ([isChords]). Each side of a slash chord moves on its own: `G/B`
+     * up two is `A/C#`. With no key to go by, one name per pitch.
      */
     fun chord(chord: String, by: Int, sounding: String?): String {
-        if (by.mod(12) == 0) return chord
+        if (by.mod(12) == 0 || !isChords(chord)) return chord
         val scale = sounding?.let(::scale)
+        return piece.replace(chord) { if (oneChord.matches(it.value)) moved(it.value, by, scale) else it.value }
+    }
+
+    private fun moved(chord: String, by: Int, scale: Scale?): String {
         var above: Pair<String, String>? = null
         return chord.split("/").mapIndexed { place, part ->
             val parts = split(part) ?: return@mapIndexed part
@@ -575,27 +612,42 @@ object Transpose {
     }
 
     // How a key and a chord are SHOWN (app/utils/formatKey.ts): «B♭» and «F♯m», real symbols (Frank, 2026-10-22:
-    // «Prefiero B♭»). The stored spelling stays the identity everywhere a key is compared or sent.
+    // «Prefiero B♭»), and a key by the one name it goes by: stored `C#`, it reads «D♭» like the key the dial lands on.
+    // The stored spelling stays the identity everywhere a key is compared or sent.
 
     private fun symbol(accidental: Char): String = if (accidental == 'b') "♭" else "♯"
 
-    /** A key for the screen: `Bb` is «B♭», `D/F#` is «D/F♯». What is no key («Modal») stays as written. */
-    fun shown(key: String): String = key.trim().split("/").joinToString("/") { part ->
-        val first = part.firstOrNull()?.uppercaseChar()
-        if (first == null || first !in 'A'..'G') return@joinToString part
-        if (part.length > 1 && (part[1] == 'b' || part[1] == '#')) first + symbol(part[1]) + part.drop(2) else first + part.drop(1)
+    /** A key for the screen: `Bb` is «B♭», `C#` is «D♭», `Abm` is «G♯m». What is no key («Modal») stays as written. */
+    fun shown(key: String): String = sides(key) { root, rest ->
+        val pitch = index.getValue(root)
+        (if (isMinor(rest)) minorKeys else majorKeys)[pitch] to rest
     }
+
+    /** A key with its real symbols and its own spelling, where the spelling is what is being chosen (the song editor). */
+    fun asWritten(key: String): String = sides(key) { root, rest -> root to rest }
+
+    private fun sides(key: String, name: (root: String, rest: String) -> Pair<String, String>): String =
+        key.trim().split("/").joinToString("/") { part ->
+            val parts = split(part.replaceFirstChar(Char::uppercaseChar)) ?: return@joinToString part
+            val (root, rest) = name(parts.first, parts.second)
+            root.take(1) + (root.getOrNull(1)?.let(::symbol) ?: "") + rest
+        }
 
     /** A key for TalkBack: «B bemol», «F sostenido menor». */
     fun spoken(key: String): String = shown(key).split("/").joinToString(" sobre ") { part ->
         part.replace("♭", " bemol").replace("♯", " sostenido").replace(Regex("(?<=^[A-G]| bemol| sostenido)m$"), " menor")
     }
 
-    /** A chord for the screen: its root, its bass and its altered notes (`C#m7b5` is «C♯m7♭5»). */
-    fun shownChord(chord: String): String = chord.split("/").joinToString("/") { part ->
-        val parts = split(part) ?: return@joinToString part
-        val root = parts.first.take(1) + (parts.first.getOrNull(1)?.let(::symbol) ?: "")
-        root + parts.second.replace(Regex("[b#](?=\\d)")) { symbol(it.value.first()) }
+    /** A bracket for the screen: each chord's root, its bass and its altered notes (`C#m7b5` is «C♯m7♭5»); other words as typed. */
+    fun shownChord(chord: String): String {
+        if (!isChords(chord)) return chord
+        return piece.replace(chord) { found ->
+            found.value.split("/").joinToString("/") { part ->
+                val parts = split(part) ?: return@joinToString part
+                val root = parts.first.take(1) + (parts.first.getOrNull(1)?.let(::symbol) ?: "")
+                root + parts.second.replace(Regex("[b#](?=\\d)")) { symbol(it.value.first()) }
+            }
+        }
     }
 }
 
@@ -635,6 +687,11 @@ object ChordPro {
     /** The chart's lines as they are drawn: whole, or without their chords. */
     fun lines(content: String, chords: Boolean): List<ChartLine> =
         if (chords) lines(content) else lines(content).mapNotNull(::wordsOnly)
+
+    /** There are chords to hide: a chart whose brackets only name its sections has none. */
+    fun hasChords(content: String): Boolean = lines(content).any { line ->
+        line is ChartLine.Chords && line.segments.any { it.chord != null && Transpose.isChords(it.chord) }
+    }
 
     fun segments(line: String): List<ChordSegment> {
         val firstBracket = line.indexOf('[')
