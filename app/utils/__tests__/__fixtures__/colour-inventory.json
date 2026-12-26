@@ -8,28 +8,28 @@
     "An unrecognised disposition is an error, not a silent inclusion."
   ],
   "summary": {
-    "literalRows": 340,
-    "filesScanned": 955,
-    "filesWithColour": 73,
+    "literalRows": 342,
+    "filesScanned": 963,
+    "filesWithColour": 74,
     "byCategory": {
       "2": 2,
       "4": 74,
       "5": 2,
       "8": 78,
       "9": 10,
-      "11": 20,
+      "11": 22,
       "12": 154
     },
     "byDisposition": {
       "exempt": 62,
-      "keep": 266,
-      "B": 121,
+      "keep": 267,
+      "B": 123,
       "C": 7,
       "D": 13
     },
     "compositingClasses": 23,
     "compositingSelectorOccurrences": 61,
-    "compositingClassNameOccurrences": 60,
+    "compositingClassNameOccurrences": 61,
     "compositingRuleBodies": 53,
     "lightCounterpartClasses": 13,
     "pairs": 3,
@@ -116,7 +116,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 94,
+      "line": 99,
       "disposition": "B",
       "reason": null
     },
@@ -128,7 +128,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 53,
+      "line": 54,
       "disposition": "exempt",
       "reason": "Static viewport themeColor. Child E makes it theme-responsive under parent invariant 17."
     },
@@ -236,7 +236,7 @@
       "alpha": null,
       "utility": "to",
       "carrier": null,
-      "line": 330,
+      "line": 340,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -284,7 +284,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 45,
+      "line": 47,
       "disposition": "B",
       "reason": null
     },
@@ -2576,7 +2576,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 5645,
+      "line": 5644,
       "disposition": "B",
       "reason": null
     },
@@ -2588,7 +2588,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 5727,
+      "line": 5726,
       "disposition": "B",
       "reason": null
     },
@@ -2600,7 +2600,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2771,
+      "line": 2775,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2612,7 +2612,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 3662,
+      "line": 3654,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2624,7 +2624,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 3502,
+      "line": 3494,
       "disposition": "B",
       "reason": null
     },
@@ -2804,7 +2804,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 1456,
+      "line": 1487,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2816,7 +2816,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 2077,
+      "line": 2108,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2900,7 +2900,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 130,
+      "line": 154,
       "disposition": "B",
       "reason": null
     },
@@ -3169,6 +3169,30 @@
       "reason": null
     },
     {
+      "file": "app/components/CalendarView.tsx",
+      "category": 11,
+      "categoryName": "arbitrary-value-var-brand",
+      "value": "[var(--brand-radius-panel)]",
+      "alpha": null,
+      "utility": null,
+      "carrier": null,
+      "line": 428,
+      "disposition": "B",
+      "reason": null
+    },
+    {
+      "file": "app/components/CalendarView.tsx",
+      "category": 11,
+      "categoryName": "arbitrary-value-var-brand",
+      "value": "[var(--brand-radius-panel)]",
+      "alpha": null,
+      "utility": null,
+      "carrier": null,
+      "line": 431,
+      "disposition": "B",
+      "reason": null
+    },
+    {
       "file": "app/components/ChainLinkIcon.tsx",
       "category": 4,
       "categoryName": "colour-keyword",
@@ -3188,7 +3212,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 458,
+      "line": 463,
       "disposition": "B",
       "reason": null
     },
@@ -3200,7 +3224,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 510,
+      "line": 515,
       "disposition": "B",
       "reason": null
     },
@@ -3212,7 +3236,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 862,
+      "line": 867,
       "disposition": "B",
       "reason": null
     },
@@ -3224,7 +3248,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 871,
+      "line": 876,
       "disposition": "B",
       "reason": null
     },
@@ -3236,7 +3260,7 @@
       "alpha": null,
       "utility": "to",
       "carrier": null,
-      "line": 468,
+      "line": 473,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3464,7 +3488,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 246,
+      "line": 255,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3476,21 +3500,9 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 227,
+      "line": 235,
       "disposition": "B",
       "reason": null
-    },
-    {
-      "file": "app/components/NavMenu.tsx",
-      "category": 4,
-      "categoryName": "colour-keyword",
-      "value": "ring-transparent",
-      "alpha": null,
-      "utility": "ring",
-      "carrier": null,
-      "line": 96,
-      "disposition": "keep",
-      "reason": "Already theme-agnostic"
     },
     {
       "file": "app/components/NavMenu.tsx",
@@ -3508,11 +3520,23 @@
       "file": "app/components/NavMenu.tsx",
       "category": 4,
       "categoryName": "colour-keyword",
+      "value": "ring-transparent",
+      "alpha": null,
+      "utility": "ring",
+      "carrier": null,
+      "line": 102,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
+    },
+    {
+      "file": "app/components/NavMenu.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
       "value": "text-white",
       "alpha": null,
       "utility": "text",
       "carrier": null,
-      "line": 105,
+      "line": 108,
       "disposition": "C",
       "reason": null
     },
@@ -3620,7 +3644,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 60,
+      "line": 62,
       "disposition": "B",
       "reason": null
     },
@@ -4400,6 +4424,14 @@
     },
     {
       "file": "app/components/AgendaView.tsx",
+      "kind": "className",
+      "class": "surface",
+      "count": 1,
+      "disposition": "keep",
+      "reason": "Usage site of a compositing class"
+    },
+    {
+      "file": "app/components/CalendarView.tsx",
       "kind": "className",
       "class": "surface",
       "count": 1,

@@ -6,6 +6,7 @@ import CalendarView, { ActiveDay } from "@/app/components/CalendarView";
 import { SundayRole, SaturdayRole, Setlist, SpecialRole, SetlistSong } from "@/app/utils/interface";
 import { parseMonthParam, windowBounds, WINDOW_MONTHS } from "@/app/utils/scheduleMonths";
 import { indexUniqueByKey, serviceDayKey } from "@/app/utils/serviceReadSelect";
+import { parseServiceParam } from "@/app/utils/serviceLink";
 import { requireWorshipPage } from "@/app/utils/worshipPageGate";
 import { seatPhotos } from "@/app/utils/teamSections";
 import { SONG_COVER_GROQ } from "@/app/utils/songCover";
@@ -78,16 +79,16 @@ const ROLE_FIELDS = `_id, week,
 // (ADR-0022). Whether the reader is in a seat's pair is decided by member id here;
 // `coalesce` because an empty seat dereferences to null and `$me in null` is null.
 const KIDS_SEAT = (seat: string) => `"${seat}": ${seat}->{ name, "mine": coalesce($me in members[]._ref, false) }`;
-const KIDS_FRAGMENT = `"kids": *[_type == "kidsSchedule" && $withKids && published == true && date >= $weekStart && date <= $limit] | order(date asc) {
+const KIDS_FRAGMENT = `"kids": *[_type == "kidsSchedule" && $withKids && published == true && date >= $from && date <= $limit] | order(date asc) {
     date, ${KIDS_SEATS.map(KIDS_SEAT).join(", ")}
   }`;
 
 const SCHEDULE_QUERY = `{
-  "sundays":     *[_type == "sunday_role"   && week >= $today && week <= $limit && published != false] | order(week asc)  { ${ROLE_FIELDS} },
-  "saturdays":   *[_type == "saturday_role" && week >= $today && week <= $limit && published != false] | order(week asc)  { ${ROLE_FIELDS} },
-  "sunSetlists": *[_type == "featuredSongs" && week >= $today && week <= $limit] | order(week asc)  { ${SETLIST_FRAGMENT} },
-  "satSetlists": *[_type == "saturdarSongs" && week >= $today && week <= $limit] | order(week asc)  { ${SETLIST_FRAGMENT} },
-  "specials":    *[_type == "special_role"  && date >= $weekStart && date <= $limit && published != false] | order(date asc, time asc) {
+  "sundays":     *[_type == "sunday_role"   && week >= $from && week <= $limit && published != false] | order(week asc)  { ${ROLE_FIELDS} },
+  "saturdays":   *[_type == "saturday_role" && week >= $from && week <= $limit && published != false] | order(week asc)  { ${ROLE_FIELDS} },
+  "sunSetlists": *[_type == "featuredSongs" && week >= $from && week <= $limit] | order(week asc)  { ${SETLIST_FRAGMENT} },
+  "satSetlists": *[_type == "saturdarSongs" && week >= $from && week <= $limit] | order(week asc)  { ${SETLIST_FRAGMENT} },
+  "specials":    *[_type == "special_role"  && date >= $from && date <= $limit && published != false] | order(date asc, time asc) {
     _id, date, time, service_name, team_notes,
     songs[]{ play_key, medley_tag, "title": song->title, "slug": song->slug, "_id": song->_id, "author": song->author, "bpm": song->bpm, "key": song->key, "cover": ${SONG_COVER_GROQ}, "leads": leads[]->{ ${memberFields(["member_name", "alias"])} } },
     ${ROLE_FIELDS}
@@ -96,7 +97,10 @@ const SCHEDULE_QUERY = `{
   ${KIDS_FRAGMENT}
 }`;
 
-type ScheduleWindow = { fetchFrom: string; limit: string; weekStart: string };
+/** `fetchFrom` / `weekStart` are where the agenda starts (weekends / specials and the other ministries);
+ *  `readFrom` is where the READ starts: the rolling view reads from the month's first day too, because the
+ *  desktop's big month draws that month whole. What the agenda leaves out travels apart (`earlierDays`). */
+type ScheduleWindow = { fetchFrom: string; limit: string; weekStart: string; readFrom: string };
 
 /** The page's date window, computed once so the worship read and the Jóvenes read share it. */
 function scheduleWindow(viewMonth: string | null, today: string): ScheduleWindow {
@@ -123,10 +127,11 @@ function scheduleWindow(viewMonth: string | null, today: string): ScheduleWindow
     const daysToMon = dow === 0 ? -6 : 1 - dow;
     weekStart = new Date(Date.UTC(y, m - 1, d + daysToMon)).toISOString().slice(0, 10);
   }
-  return { fetchFrom, limit, weekStart };
+  const monthStart = viewMonth ? fetchFrom : `${today.slice(0, 7)}-01`;
+  return { fetchFrom, limit, weekStart, readFrom: monthStart < weekStart ? monthStart : weekStart };
 }
 
-async function getScheduleData({ fetchFrom, limit, weekStart }: ScheduleWindow, me: string, withKids: boolean) {
+async function getScheduleData({ limit, readFrom }: ScheduleWindow, me: string, withKids: boolean) {
   // Canonical (published-perspective) client: a `drafts.*` overlay is never a
   // live calendar entry. Application draft gating (`published != false`) stays in
   // the role filters above — it is a separate, member-visibility concern.
@@ -138,7 +143,7 @@ async function getScheduleData({ fetchFrom, limit, weekStart }: ScheduleWindow, 
     specials: SpecialRole[];
     viewer: { memberType?: string[] } | null;
     kids: KidsCalendarRow[];
-  }>(SCHEDULE_QUERY, { today: fetchFrom, limit, weekStart, me, withKids });
+  }>(SCHEDULE_QUERY, { from: readFrom, limit, me, withKids });
   return resolveMemberPhotos(data);
 }
 
@@ -147,7 +152,7 @@ async function getScheduleData({ fetchFrom, limit, weekStart }: ScheduleWindow, 
 export default async function SchedulePage({
   searchParams,
 }: {
-  searchParams: Promise<{ m?: string; d?: string }>;
+  searchParams: Promise<{ m?: string; d?: string; s?: string }>;
 }) {
   const session = await requireWorshipPage("/schedule");
   const params = await searchParams;
@@ -181,7 +186,7 @@ export default async function SchedulePage({
   const readJovenes = async (): Promise<{ events: MinistryEventView[]; unavailable: boolean }> => {
     if (!withJovenes) return { events: [], unavailable: false };
     try {
-      const events = await readMinistryEvents(access, { me: session.user.sanityId, ministry: "jovenes", from: span.weekStart, to: span.limit, mode: "member" });
+      const events = await readMinistryEvents(access, { me: session.user.sanityId, ministry: "jovenes", from: span.readFrom, to: span.limit, mode: "member" });
       return { events, unavailable: false };
     } catch (e) {
       // No read token: say so under the calendar, never show «no meetings» (R4).
@@ -202,9 +207,14 @@ export default async function SchedulePage({
   const saturdayMap = indexUniqueByKey(saturdays, (r) => serviceDayKey(r.week));
 
   const activeDays: Record<string, ActiveDay[]> = {};
+  const earlierDays: Record<string, ActiveDay[]> = {};
 
+  // Where the agenda starts is the rule it always had: a weekend service from today on, anything else from
+  // this week's Monday. Earlier days of the month go only to the big month.
   const push = (dateStr: string, entry: ActiveDay) => {
-    activeDays[dateStr] = [...(activeDays[dateStr] ?? []), entry];
+    const weekend = !entry.roleId && !entry.kids && !entry.jovenes;
+    const days = dateStr >= (weekend ? span.fetchFrom : span.weekStart) ? activeDays : earlierDays;
+    days[dateStr] = [...(days[dateStr] ?? []), entry];
   };
 
   sundayMap.forEach((sun, dateStr) => {
@@ -282,7 +292,7 @@ export default async function SchedulePage({
   return (
     <div>
       <Navbar title="Calendario" />
-      <div className="mx-auto max-w-4xl px-6 pb-16 pt-6">
+      <div className="mx-auto max-w-4xl px-6 pb-16 pt-6 lg:max-w-7xl">
         {/* No page heading: `ScheduleHeader`'s month IS the route's heading (R2
             Task 4). `todayStr` is the same `today` the fetch above computed —
             in browse mode the fetch's own boundary is the WINDOW, not `today`,
@@ -292,6 +302,8 @@ export default async function SchedulePage({
           activeDays={activeDays}
           viewMonth={viewMonth}
           openDay={openDay}
+          openService={parseServiceParam(params.s)}
+          earlierDays={Object.keys(earlierDays).length ? earlierDays : undefined}
           todayStr={today}
           photos={seatPhotos([...(sundays ?? []), ...(saturdays ?? []), ...(Array.isArray(specials) ? specials : [])])}
           viewerTypes={viewer?.memberType ?? null}
