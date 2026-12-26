@@ -275,8 +275,8 @@ class MyAvailabilityStoreTest {
         val r = Rig()
         ready(r)
         r.store.markSeries(listOf("2026-12-24"), "Viaje")
-        val undo = r.store.markNow(sat)
-        assertTrue(undo.saved)
+        assertTrue(r.store.markNow(sat))
+        assertTrue("its six seconds wait for the answer", r.s.tapsWait)
         assertTrue("on screen at once", r.s.isMarked(sat))
         assertTrue("and not saved yet", r.s.isUnsaved(sat))
         assertEquals("the bar counts only the draft", 1, r.s.pendingCount)
@@ -287,17 +287,20 @@ class MyAvailabilityStoreTest {
         assertEquals(mapOf("2026-12-24" to DayEnd.Marked(NoteValue.Set("Viaje"))), r.s.pending)
         assertNull("the day's own line says it, not «Guardado»", r.s.toast)
         assertEquals(0, r.s.savedCount)
+        assertEquals(1, r.s.tapsSaved)
         assertFalse(r.s.auto)
+        assertEquals(listOf(QuickTap(sat, null)), r.s.taps)
+        assertFalse(r.s.tapsWait)
     }
 
     @Test fun undoingATapTakesTheDayOffTheServer() = runBlocking {
         val r = Rig()
         ready(r)
         r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(listOf(day(sat)))))
-        val undo = r.store.markNow(sat)
+        r.store.markNow(sat)
         r.settle()
         r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(emptyList())))
-        r.store.undo(undo)
+        r.store.undoTaps()
         assertFalse(r.s.isMarked(sat))
         r.settle()
         assertEquals(MyAvailabilityBody(listOf(MyAvailabilityChange(sat, false))), r.sent.last())
@@ -314,9 +317,10 @@ class MyAvailabilityStoreTest {
         assertEquals("No se pudo guardar. 19 de diciembre sigue sin marcar.", r.s.toast)
         assertNull("nothing is left to try again from the bar", r.s.saveLine)
         assertEquals(1, r.s.failedCount)
-        // And its «Deshacer», refused, leaves the day marked.
+        assertTrue("and nothing says it was marked", r.s.taps.isEmpty())
+        // «Quitar», refused, leaves the day marked.
         ready(r.also { it.store.reset() }, listOf(day(sat)))
-        r.store.undo(MyAvailabilityUndo(mapOf(sat to null), 1, saved = true))
+        r.store.removeNow(sat)
         r.settle()
         assertTrue(r.s.isMarked(sat))
         assertEquals("No se pudo guardar. 19 de diciembre sigue marcado.", r.s.toast)
@@ -357,11 +361,11 @@ class MyAvailabilityStoreTest {
         val d = SlowDoor()
         d.scope = this
         d.store.loadIfNeeded()
-        val first = d.store.markNow(sat)
+        d.store.markNow(sat)
         yield()
+        d.store.undoTaps() // undone while its own save is still out
         d.store.markNow(sun)
         d.store.markNow("2026-12-26")
-        d.store.undo(first) // undone while its own save is still out
         d.answer()
         d.answer()
         assertEquals(1, d.most)
@@ -411,6 +415,8 @@ class MyAvailabilityStoreTest {
         r.store.confirmIfDue()
         assertFalse(r.s.isMarked(sat))
         assertEquals("No se pudo guardar. 19 de diciembre sigue sin marcar.", r.s.toast)
+        assertEquals("once for the lost answer, once for the day that went back", 2, r.s.failedCount)
+        assertEquals("only the other day is offered back", listOf(QuickTap(sun, null)), r.s.taps)
         assertEquals(MyAvailabilityBody(listOf(MyAvailabilityChange(sun, true))), r.sent.last())
         assertTrue(r.s.isMarked(sun) && !r.s.isUnsaved(sun))
         assertNull(r.s.saveLine)
@@ -428,11 +434,71 @@ class MyAvailabilityStoreTest {
         assertTrue(r.s.isMarked(sat))
         // Over a removal not saved yet, a tap only takes the removal back.
         r.store.unmark(listOf(sat))
-        val back = r.store.markNow(sat)
-        assertFalse(back.saved)
+        assertTrue(r.store.markNow(sat))
+        assertTrue(r.s.isMarked(sat) && r.s.pending.isEmpty())
+        assertTrue("nothing went, so there is nothing to undo", r.s.taps.isEmpty())
         assertEquals(1, r.sent.size)
-        r.store.undo(back)
-        assertFalse(r.s.isMarked(sat))
+    }
+
+    @Test fun severalTapsAreOneUndo() = runBlocking {
+        val r = Rig()
+        ready(r, listOf(MyAvailabilityDay(sat, "Boda")))
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(emptyList())))
+        assertTrue(r.s.removesNow(sat))
+        r.store.removeNow(sat)
+        r.settle()
+        assertEquals("Quitaste el 19 de diciembre", MyAvailabilityCopy.taps(r.s.taps, r.s.tapsWait))
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(listOf(day(sun)))))
+        r.store.markNow(sun)
+        assertTrue("a second tap starts the wait again", r.s.tapsWait)
+        r.settle()
+        assertEquals("2 días cambiados", MyAvailabilityCopy.taps(r.s.taps, r.s.tapsWait))
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(listOf(MyAvailabilityDay(sat, "Boda")))))
+        r.store.undoTaps()
+        r.settle()
+        assertEquals("the reason comes back with its day", MyAvailabilityBody(listOf(MyAvailabilityChange(sat, true, "Boda"), MyAvailabilityChange(sun, false))), r.sent.last())
+        assertTrue(r.s.taps.isEmpty())
+        assertEquals(mapOf(sat to "Boda"), r.s.base)
+    }
+
+    @Test fun undoNeverErasesAReasonWrittenSomewhereElse() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(listOf(MyAvailabilityDay(sat, "Boda")))))
+        r.store.markNow(sat)
+        r.settle()
+        assertTrue(r.s.taps.isEmpty())
+    }
+
+    @Test fun anUnconfirmedTapIsNotOfferedBack() = runBlocking {
+        val r = Rig()
+        ready(r)
+        r.saves.addAll(listOf(MyAvailabilitySaveOutcome.Unknown, MyAvailabilitySaveOutcome.Unknown))
+        r.store.markNow(sat)
+        r.settle()
+        assertEquals(SaveLine.Unconfirmed, r.s.saveLine)
+        assertTrue(r.s.taps.isEmpty())
+    }
+
+    @Test fun theTapsLine() {
+        fun line(vararg was: String?, saving: Boolean = false) = MyAvailabilityCopy.taps(was.mapIndexed { i, it -> QuickTap("2026-12-1${i + 3}", it) }, saving)
+        assertEquals("Guardando el 13 de diciembre…", line(null, saving = true))
+        assertEquals("Marcaste el 13 de diciembre", line(null))
+        assertEquals("Quitaste el 13 de diciembre", line(""))
+        assertEquals("3 días marcados", line(null, null, null))
+        assertEquals("2 días quitados", line("", "Boda"))
+    }
+
+    /** Marking a day someone serves tells the admins at once: that one asks first. */
+    @Test fun aDayTheyServeAsksFirst() {
+        fun asks(vararg tones: String, services: List<AppService> = emptyList()) = MyAvailabilityTapRule.asks(sat, tones.toList(), services)
+        val theirs = AppService(id = "a", date = sat, title = "Sábado", seated = true)
+        assertFalse(asks())
+        assertFalse(asks("jovenes"))
+        assertTrue("a day Inicio's list does not reach", asks("sat"))
+        assertTrue(asks("jovenes", "sat", services = listOf(theirs)))
+        assertFalse("others serve that day", asks("sat", services = listOf(theirs.copy(seated = false))))
+        assertTrue(asks("sat", services = listOf(theirs.copy(seated = false), theirs)))
     }
 
     @Test fun anotherMemberStartsClean() = runBlocking {

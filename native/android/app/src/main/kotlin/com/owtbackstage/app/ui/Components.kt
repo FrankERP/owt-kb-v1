@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,10 +47,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -98,13 +100,14 @@ fun SheetTitle(text: String, modifier: Modifier = Modifier, hairline: Boolean = 
 /**
  * The brand's one button: an accent capsule, full width, the base colour for its words. [busy]: what it asked for is on
  * its way. [done]: the server said yes, in the button itself («Guardado», [rememberJustLanded]) instead of a toast.
+ * [wide] false: beside other words, as wide as its own and never less than 150dp, so «✓ Guardado» fits in larger letters.
  */
 @Composable
-fun BrandButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, busy: Boolean = false, enabled: Boolean = true, done: String? = null) {
+fun BrandButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, busy: Boolean = false, enabled: Boolean = true, done: String? = null, wide: Boolean = true) {
     val active = enabled && !busy && done == null
     Box(
         modifier
-            .fillMaxWidth()
+            .then(if (wide) Modifier.fillMaxWidth() else Modifier.widthIn(min = 150.dp))
             .defaultMinSize(minHeight = 50.dp)
             .clip(CircleShape)
             .background(BS.accent.copy(alpha = if (active || busy || done != null) 1f else 0.5f))
@@ -182,18 +185,46 @@ fun ToneLeaf(date: String, tone: Color, wash: Color = tone.copy(alpha = 0.14f)) 
     }
 }
 
-/** «En 4 días»: a quiet outlined chip. [spoken]: what TalkBack says for it. */
+/**
+ * «En 4 días»: a quiet outlined chip. The last hour before it starts is in the accent, and «En curso» in the green of
+ * «tú» with its dot. Nothing moves: the words already say it.
+ */
 @Composable
-fun CountdownChip(text: String, spoken: String = text) {
-    Text(
-        text.uppercase(),
-        style = bsLabel(10, 0.1f),
-        color = BS.inkMuted,
-        modifier = Modifier
-            .border(1.dp, BS.ink.copy(alpha = 0.16f), CircleShape)
-            .semantics { contentDescription = spoken }
+fun CountdownChip(countdown: ServiceDay.Countdown) {
+    val tint = when (countdown.look) {
+        ServiceDay.Look.Quiet -> BS.inkMuted
+        ServiceDay.Look.Soon -> BS.accent
+        ServiceDay.Look.Running -> BS.positive
+    }
+    val quiet = countdown.look == ServiceDay.Look.Quiet
+    val running = countdown.look == ServiceDay.Look.Running
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(if (running) tint.copy(alpha = 0.15f) else Color.Transparent)
+            .border(1.dp, if (quiet) BS.ink.copy(alpha = 0.16f) else tint.copy(alpha = 0.40f), CircleShape)
+            .clearAndSetSemantics { contentDescription = countdown.spoken }
             .padding(horizontal = 10.dp, vertical = 3.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        if (running) Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
+        Text(countdown.text.uppercase(), style = bsLabel(10, 0.1f), color = tint)
+    }
+}
+
+/**
+ * «0:12» with every digit in a cell as wide as the widest, so nothing beside it moves while it counts: the brand's letters
+ * have no figures of one width.
+ */
+@Composable
+fun SteadyDigits(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val cell = with(LocalDensity.current) { (style.fontSize * 0.61f).toDp() }
+    Row(modifier.clearAndSetSemantics { contentDescription = text }) {
+        text.forEach { char ->
+            Text("$char", style = style, color = color, textAlign = TextAlign.Center, maxLines = 1, softWrap = false, modifier = if (char.isDigit()) Modifier.width(cell) else Modifier)
+        }
+    }
 }
 
 /**
@@ -213,6 +244,11 @@ fun rememberMinuteClock(): Long {
     }
     return now
 }
+
+/** [countdown] followed by a clock only on its own day, when its words count the hours; null [time]: an unknown hour. */
+@Composable
+fun rememberCountdown(today: String, date: String, time: String?, countdown: (now: Long) -> ServiceDay.Countdown?): ServiceDay.Countdown? =
+    countdown(if (time != null && ServiceDay.daysBetween(today, date) == 0) rememberMinuteClock() else 0L)
 
 /** «Tú · EG» with the seat's glyph in the app's one green; a seat with no name says «Te toca». */
 @Composable

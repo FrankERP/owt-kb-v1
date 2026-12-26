@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -450,7 +449,9 @@ fun CalendarDaySheet(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(ServiceDay.longLabel(date).capitalizedFirst(), style = bsDisplay(28), color = BS.ink, modifier = Modifier.semantics { heading() })
             if (entries.size == 1) {
-                val parts = listOfNotNull(entries[0].time, if (date >= today) ServiceDay.countdown(today, date) else null)
+                val time = entries[0].time
+                val countdown = rememberCountdown(today, date, time) { ServiceDay.countdown(today, date, time, it) }
+                val parts = listOfNotNull(time, if (time == null) countdown?.text else countdown?.inline)
                 if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = bsBody(17), color = BS.inkMuted)
             }
         }
