@@ -53,6 +53,7 @@ import {
   type ServiceSourceRecords,
 } from "./serviceSourceState";
 import { integrityQueueFor } from "./monthPreflight";
+import { integrityQueueTone } from "./serviceIntegrityQueue";
 import {
   CARD_STYLE,
   SERVICE_LABEL,
@@ -87,7 +88,8 @@ import { dayTitle } from "@/app/utils/agenda";
 import PublishResult, { type PublishOutcome } from "@/app/components/ui/PublishResult";
 import { buildProposalHandoff } from "./proposalHandoff";
 import { useServiceHandoff } from "./serviceHandoffContext";
-import { adminNextStep } from "@/app/utils/adminNextStep";
+import { adminNextStep, READ_MAX_AGE_MS } from "@/app/utils/adminNextStep";
+import { useExpired, useTabVisible } from "@/app/utils/useExpired";
 import type {
   ProposalDomainSummary,
   RoleDomainSummary,
@@ -235,6 +237,8 @@ export default function ServicesPanel({
   // The five read domains are tracked INDEPENDENTLY: a failure in one never
   // clears another's data and never reads as a clean value (Plan B item 5).
   const [sourceRecords, setSourceRecords] = useState<ServiceSourceRecords>(initialSourceRecords);
+  /** When each source was last asked for and answered. */
+  const [readAt, setReadAt] = useState<Partial<Record<ServiceSourceKey, number>>>({});
   const [submitting, setSubmitting] = useState(false);
   const [selectedMonths, setSelectedMonths] = useState<Set<string>>(new Set());
   const [showPastMonths, setShowPastMonths] = useState(false);
@@ -483,6 +487,7 @@ export default function ServicesPanel({
   const loadSources = useCallback(
     async (keys: readonly ServiceSourceKey[] = SERVICE_SOURCE_KEYS): Promise<ServiceSourceKey[]> => {
       setSourceRecords(prev => reduceSourceRecords(prev, { type: "load_start", sources: keys }));
+      const startedAt = Date.now();
       const results = await Promise.all(
         keys.map(async (key) => {
           try {
@@ -520,6 +525,8 @@ export default function ServicesPanel({
           prev,
         ),
       );
+      const landed = results.filter(r => r.ok).map(r => [r.key, startedAt] as const);
+      if (landed.length) setReadAt(prev => ({ ...prev, ...Object.fromEntries(landed) }));
       return results.filter(r => !r.ok).map(r => r.key);
     },
     [],
@@ -530,6 +537,20 @@ export default function ServicesPanel({
   }, [loadSources, sourceRecords]);
 
   useEffect(() => { void loadSources(); }, [loadSources]);
+
+  // The sentence over the board (`adminNextStep`) never speaks from a read older than ten minutes: it goes, and
+  // the board is read again while someone is looking at it, or as soon as the tab comes back (a tapped notice
+  // brings it back too). Never under something open: a read then would mark what is open as out of date.
+  const reads = Object.values(readAt);
+  const oldestRead = reads.length ? Math.min(...reads) : null;
+  const boardExpired = useExpired(oldestRead, READ_MAX_AGE_MS);
+  const tabVisible = useTabVisible();
+  const boardBusy =
+    submitting || setlistSaving || !!copySource || showGenerator || !!monthEditor || overviewOpen || editModalOpen || copyAskOpen ||
+    setlistOpen || messagesOpen || publishPlanOpen || overrideOpen || unpublishOpen;
+  useEffect(() => {
+    if (boardExpired && tabVisible && !boardBusy) void loadSources();
+  }, [boardExpired, tabVisible, boardBusy, loadSources]);
 
   // ── Delete ────────────────────────────────────────────────────────────────
 
@@ -1021,16 +1042,26 @@ export default function ServicesPanel({
   const toolbarPublishCards = useMemo(() => visibleCards.filter((c) => !c.isPast), [visibleCards]);
   const toolbarPlan = useMemo(() => buildPublishConfirmation(toolbarPublishCards), [toolbarPublishCards]);
   const summarySegments = commandSummarySegments(counters);
-  // The one sentence over the board. From the three reads it already made: a failed one says nothing.
-  const nextStep = adminNextStep({
+  // What else this screen shows as pending, over every service to come whatever months are picked. The last
+  // answer stands while the board reads again, so «Todo al día» does not blink on every save.
+  const settled = SERVICE_SOURCE_KEYS.every((k) => sourceRecords[k].status !== "loading");
+  const pendingNow = useMemo(() => {
+    const c = commandSummaryCounters({ all: cards, visible: cards.filter((card) => !card.isPast) });
+    return c.conflicts + c.pendingProposals + c.integrityIssues > 0 || integrityQueueTone(queue) !== "clean";
+  }, [cards, queue]);
+  const [otherPending, setOtherPending] = useState<boolean | null>(null);
+  if (settled && otherPending !== pendingNow) setOtherPending(pendingNow);
+  // The one sentence over the board, from the reads it already made: a failed or an old one says nothing.
+  const nextStep = boardExpired ? null : adminNextStep({
     today,
     // A refresh keeps the last good list, so the sentence does not blink on every save.
     services: sourceRecords.roles.loaded && sourceRecords.roles.status !== "error" ? roles : null,
     pendingProposals: summaries.proposals ? summaries.proposals.records.filter((p) => p.status === "pending").length : null,
+    otherPending,
   });
-  /** What its button does, or null when there is nothing to press (up to date, or already on that month). */
+  /** What its button does, or null when there is nothing to press (up to date, or already on those months). */
   const takeNextStep =
-    nextStep?.kind === "publish" ? (selectedMonths.size === 1 && selectedMonths.has(nextStep.month) ? null : () => setSelectedMonths(new Set([nextStep.month])))
+    nextStep?.kind === "publish" ? (selectedMonths.size === nextStep.months.length && nextStep.months.every((m) => selectedMonths.has(m)) ? null : () => setSelectedMonths(new Set(nextStep.months)))
     : nextStep?.kind === "proposals" ? openProposals
     : nextStep?.kind === "plan" ? () => openGenerator("toolbar", nextStep.month)
     : null;

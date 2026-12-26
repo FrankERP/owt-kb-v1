@@ -584,7 +584,7 @@ describe("the admin's next step", () => {
     stubFetch();
     const { container } = mount();
     await waitFor(() => expect(step(container)?.textContent).toContain("Falta por publicar 1 servicio de marzo"));
-    fireEvent.click(within(step(container)!).getByRole("button", { name: "Ver marzo" }));
+    fireEvent.click(within(step(container)!).getByRole("button", { name: "Ver y publicar" }));
     await waitFor(() => expect([...container.querySelectorAll("[data-card-id]")].map((c) => c.getAttribute("data-card-id"))).toEqual(["role-a"]));
     // Already there: the sentence stays, with nothing left to press.
     expect(within(step(container)!).queryByRole("button")).toBeNull();
@@ -596,6 +596,54 @@ describe("the admin's next step", () => {
     const { container } = mount();
     await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(1));
     expect(step(container)).toBeNull();
+  });
+
+  /** One published service with a proven target; `extra` rides on it. */
+  const stubPublished = () => {
+    const only = { ...ROLES[0], published: true, leads: [{ _id: "m1", member_name: "Ana", _key: "k1" }] };
+    const target = {
+      targetKey: `${only._type}:${only.date}`, type: only._type, canonicalCount: 1, canonicalIds: [only._id], canonicalState: "single", publicState: "single",
+      memberVisibleCount: 1, draftIds: [],
+      records: [{ id: only._id, rev: only._rev, type: only._type, serviceDate: only.date, published: true, assignedRefs: ["m1"], members: [], danglingRefs: [] }],
+      expectsLock: true, lock: { id: "l", rev: "l1", state: "claimed", roleId: only._id, generation: 1 }, lockIssues: [],
+    };
+    const answers: Record<string, unknown> = {
+      ...PAYLOAD,
+      [SOURCE_ENDPOINTS.roles]: [only],
+      [SOURCE_ENDPOINTS.members]: [{ _id: "m1", member_name: "Ana", type: [], unavailableDates: [] }],
+      [SOURCE_ENDPOINTS.roleTargets]: { targets: [target], recordIssues: [], lockIssues: [] },
+    };
+    const fetchMock = vi.fn(async (url: string) => ({ ok: true, json: async () => answers[url] ?? {} }));
+    vi.stubGlobal("fetch", fetchMock);
+    return { answers, reads: () => fetchMock.mock.calls.filter(([url]) => url === SOURCE_ENDPOINTS.roles).length };
+  };
+
+  it("«Todo al día» only while nothing else on the screen waits", async () => {
+    const { answers } = stubPublished();
+    const first = mount();
+    await waitFor(() => expect(step(first.container)?.textContent).toBe("Todo al día"));
+    cleanup();
+    answers[SOURCE_ENDPOINTS.members] = [{ _id: "m1", member_name: "Ana", type: [], unavailableDates: [TODAY] }];
+    const { container } = mount();
+    await waitFor(() => expect(container.textContent).toMatch(/1 conflicto/));
+    expect(step(container)).toBeNull();
+  });
+
+  it("after ten minutes it says nothing until the board is read again, when the tab comes back", async () => {
+    const board = stubPublished();
+    const { container } = mount();
+    await waitFor(() => expect(step(container)).toBeTruthy());
+    expect(board.reads()).toBe(1);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(step(container)).toBeNull();
+    expect(board.reads()).toBe(1);
+    hidden.mockReturnValue(false);
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(board.reads()).toBe(2);
+    await waitFor(() => expect(step(container)).toBeTruthy());
+    hidden.mockRestore();
   });
 });
 
