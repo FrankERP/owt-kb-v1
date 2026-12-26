@@ -98,25 +98,25 @@ def frozen_config(seed):
 # frozen: a proof of infeasibility may time out to UNKNOWN on a loaded runner, and the
 # ladder moves on identically either way.
 STAGE_A_FINGERPRINTS = {
-    1: "43870d582112e547492fbb22f24dbd53857125d8e428425e3c0165ae5d29aefb",
-    42: "feff7b363731ab259fdf0165e096065ebc70b1365e083831994fb7b091139c3d",
-    2024: "c7c99d43bc2eae927fd8461ae9121cb5cad9114b600b8c15bfb53cd9b6f1f774",
+    1: "f91b0dd33e435777c6a15d537d8be6ebdf90b8fc1afb32b61d1503689507489e",
+    42: "6d5f5db84741454d1a5130e3a3bbd8670c55e7f1b4030446e461b38cd3ca1415",
+    2024: "622da40f6911c12df58fb64b6b26a740d127f770a5c4bd96ff5b2f37b7eebe0b",
 }
 LADDER_FINGERPRINTS = {
     1: [
-        "5a34a77fd24fbc2b2947335464e597b236532aed85abddfd804599d129f9679e",
-        "453c6d4373c5df96c75ead6ceec82cda2779b7557921b583699ed94258b72a64",
-        "eedcc8ba327c7f53d799aab3d9dd8d492e30ea8f30705ed7dbd7a960619acbf8",
+        "fcf34f537259021e0dc398cf11d5240a7dd956f75b0e2f3f1ebc5d3075e65320",
+        "c756bd26907e0d4e01fb0bc0ce9b4281cffae2d58ff4200ef23984aeadf2c01a",
+        "cd57a0316a0431b97ee09149083090aa75e6d81a65f7126bae85e509afa3cc24",
     ],
     42: [
-        "a919e7222261df1e4d10ff87946ee2dcf20037a968e1b197d7cb23774c6475af",
-        "890c255935907c0ee39b0b8193f138edc13aed1b4a7a6a9ca4b6911045eaf3a5",
-        "4f0d657b4b48c6a6f9c57a0335b24f696be5c628a46c836837570bf643204418",
+        "b851b47268147be318357abfc9f8a9098e1cc0007a1d032fa55b421da0bde43d",
+        "f8ef73d926411bdc8333d0ddb4b10f24c7ff3781aec0c487ce5f1633c7551dc3",
+        "715f6ce16f614afb40c3206e76e4eef0f46912b7841a9a217cae33bf986ad243",
     ],
     2024: [
-        "7b17dd7e1b65f77cb50b7a29e8a98f1ea5d77b6eaba444270bc65af6b73a98a5",
-        "b309cdc6690a923c1cd59ecf8f676ba64c9f2b04097b1b325fa2e9ee6e3c3fe3",
-        "21596f5342fb3715ce8d9ef3d8cf4f8c7b396f04f770787e52e27eeb4ae62ce8",
+        "5db2e885ed917697de4069d2e05f2e813dd7fbdadc509f6a64be61b4fd580b36",
+        "db470229d50511d23566e3bcaabd24ebc344d6a56278af1714e4cce28554ab3a",
+        "6ebb9bd8a919cbbfcf4c5599a186a300e25223316afa5880a0945d6753cc9fde",
     ],
 }
 
@@ -134,22 +134,7 @@ CAPTURED_ON = ("GitHub Actions ubuntu-24.04, runner image 20260920.314.1, Python
 # The schedule frozen_config(42) returns on GOLDEN_PLATFORM, captured by the CI runner
 # that enforces it, never by a laptop. None means capture mode: the test prints it —
 # failing in CI, skipping elsewhere.
-GOLDEN_SCHEDULE = {
-    "1": {
-        "Sunday": {"BGV": ["Hugo", "Lucía", "Rachel"], "Choir": ["Jaime", "Luli", "Naye"], "Lead": ["Frank", "Gaby"]},
-    },
-    "2": {
-        "Saturday": {"BGV": ["Hugo", "Marisela", "Pau E"], "Lead": ["Jaime", "Lucía"]},
-        "Sunday": {"BGV": ["Jaime", "Luli", "Naye"], "Choir": ["Hugo", "Pau E", "Rachel"], "Lead": ["Lia", "Marisela"]},
-    },
-    "3": {
-        "Sunday": {"BGV": ["Hugo", "Marisela", "Pau E"], "Choir": ["Lia", "Lucía", "Naye"], "Lead": ["Jaime", "Rachel"]},
-    },
-    "4": {
-        "Saturday": {"BGV": ["Luli", "Lia", "Rachel"], "Lead": ["Lucía", "Pau E"]},
-        "Sunday": {"BGV": ["Gaby", "Jaime", "Lia"], "Choir": ["Marisela", "Naye", "Rachel"], "Lead": ["Hugo", "Luli"]},
-    },
-}
+GOLDEN_SCHEDULE = None
 
 _TIME_LIMIT = "max_time_in_seconds"
 
@@ -394,54 +379,54 @@ IDENTITY_SHAPES = {
 # a literal left at None never passes the required gate.
 IDENTITY_FINGERPRINTS = {
     "w4-none": [
-        "6dbb17da42338427b4a435f666666e5c174883657e5d9663dfe90aa064dc299b",
-        "a1124f786297f1f4ca706b3a4880050d220c5b9361f907132199a575ec6f473b",
+        "66ae33a9c5f6f24f040473da891417075e094d3e05fc77a9f0a3689b1c8e30c0",
+        "b9658ac6518559085fd21bbaa58e784e4efd5406279fca9fd2d532d633767293",
     ],
     "w4-some": [
-        "43870d582112e547492fbb22f24dbd53857125d8e428425e3c0165ae5d29aefb",
-        "5a34a77fd24fbc2b2947335464e597b236532aed85abddfd804599d129f9679e",
-        "453c6d4373c5df96c75ead6ceec82cda2779b7557921b583699ed94258b72a64",
-        "eedcc8ba327c7f53d799aab3d9dd8d492e30ea8f30705ed7dbd7a960619acbf8",
+        "f91b0dd33e435777c6a15d537d8be6ebdf90b8fc1afb32b61d1503689507489e",
+        "fcf34f537259021e0dc398cf11d5240a7dd956f75b0e2f3f1ebc5d3075e65320",
+        "c756bd26907e0d4e01fb0bc0ce9b4281cffae2d58ff4200ef23984aeadf2c01a",
+        "cd57a0316a0431b97ee09149083090aa75e6d81a65f7126bae85e509afa3cc24",
     ],
     "w4-all": [
-        "dfe256316e2475ffad3e7a82c8cb86f87dfb0b2cb5e57d2bd2917177b8fe7e50",
-        "3dbf5f8e582059408a27f210a342e3ac340bedb8cdc1970cdd849c2ceca5a402",
-        "fa08e8a4b112be87a1066f8d7b591828a44eea66b8a604858f2dfa6df7a99bce",
-        "0bb136b497a387644ba46d0132871ebdf5c28c14881994e375aacaa9747f2235",
-        "59c65f8eca9582a784206195692b9831fee305e629f91385801678cd26711e37",
-        "2d3a77056c60ff07bb99160ab7aa5f940a3ef20a0a4e0edb60e1aa1954d6f590",
-        "b67e064ffcdd5207697f96f6f014796d41a13560f937c673c9c3f8132b5ba77c",
-        "626fc821777a35a0ccde8284fbb6336747df598c12eb37099f22cd2d57ee7e52",
+        "874e912bdd7b24078ac0b237008049f8193e3c90fd8e24de82c7c44fd94cd898",
+        "2ff834457d7a67659b6ad7938f793ac9433a7859305bfd1e7f46dcaf3dfb053b",
+        "9b8085ba321962935af0b312f343b51489672b735a8a5fb424ecafc5c1b0f445",
+        "8a45e442f4ea722160d465dc45bc10e285475669af85015aee082df892d51102",
+        "1a7dba0203cb8fddbfa030d2508b82938ba314e356db460041b3edba961a7a0b",
+        "4ebf8baa02c858fbb3f7c8a5dae62228d63a34d232c5a33e8cf57f8f57da2100",
+        "f7fa681ee091b5a8d5098b291aff458bf7ae170c9fa50e8df19bac782f956266",
+        "2da52804192dbf6f94fb3d18e61c8fd095b7725fe0c338a617880374761ef009",
     ],
     "w5-all": [
-        "0a2ed66e7fdc4c8d80e33324a5983c537c02b9b351bc1d50ab775345db4fa4c1",
-        "be510b5a85052e8a270755f685231b49f16381d7a1b737940e35f2b8db8ea9bc",
-        "1fd41a1b7bf575ff2f3f24c7a62f9445192fd346a35e461e01d070b0dcbf92fa",
-        "b9a0138cf4e6dfaada2a99f064f0d7a5357c17c5956e730840a739a33a4de704",
-        "308643ab48170db1f0e782cd630dc475be87ff30d0fb544dd51858e29b10143f",
-        "f58960f340c7df06e87a3dedc9b907320391f7a5e0fecb3fce407b8a45d973e0",
-        "8530725d228a402bf6245b29ae73874369bcd90d5db427f0badcc305847aad35",
-        "3623bd6795beb0d301307aab9ff0fbf95a2bb2d859a8650ddf22cf1c860fc5ee",
+        "292d13c68b50c43e9071048cb89afaeabd3565fd0a3192b4449e1449f139776e",
+        "9b946790dbfd8a7864548ecff0344ad9ef9833614071d9617df50a044c9017bc",
+        "887273cf374ef2ee3994452147d7cb4a2122f4de4c9ffabe45bc0b30704b0eb9",
+        "256bd96272c760203c72bcce010fc6007f840bca8efb45251e89096f9ea8cda4",
+        "ea18d666b1c2d98acf1cb0ce5d615160d7330cea1ccf7b9ca86637f669c8bd0c",
+        "f963476ec24f9db9915caf20992dd88fede6c5110a51564b99f83000e872aeb7",
+        "7fc60ee77479f6c747ea7ce5b1f3c7a4cc56fa646b44da645c66a043ea2b054f",
+        "56659d9a1a10636b40e28fb7c38b224e43a5cd08b8d0717d033a15af56da2b5b",
     ],
     "w4-weekexcl": [
-        "db2108d4a90834a935f9a87c6a966cfe86263a66a9a4d8a0176f68919cc3ed65",
-        "ecafe673df39fe53878db435c4ea85a88f4add919d8d5f2fc0f85e752e24d47c",
+        "f6f99ead8048220c44c0e163d24e09a1e80ca324430b0559fafb2ca5d37f9960",
+        "b4ad72132148b6b219f11515ad2ea5d2cc8940f5452c1af13a8627cbe4c900ed",
     ],
     "w4-history": [
-        "4dd623fd14ed77118204583d723b4caeefccc10db14490e27211a3a3ec04dbd1",
-        "2d1b984d1661d464548e828a3494ebf555a39e92351d73c52306fba246821527",
-        "92bd07a20670244b84268d05e4d3eee95afec6020ceadeccaaec9c71591590ca",
-        "cd6f727b923be3a0bbce12319de316972f51840ce2408522b681ee3a6b1e2d31",
+        "583195deb3354a76e0cd5c7a2b0d2f9bb838f1678e053ca76648dc24508ad8c1",
+        "8eacf6ffde841c1f2f4d89142dd37b584477578e06560398693038a0ae4637a9",
+        "cc4f966a268600fa9f75a3b124e240ab1565533b2dde64b2b874f4d07fc88cd8",
+        "84e146c08369a514af0b8fd34da56dad55f526b8cb111208bf383d3015f7ac7d",
     ],
     "w4-pinned": [
-        "2f666dbdbcfd45db95dab3851b2e0d4c7c164ec73edbe9e85df3f35b654bb011",
-        "993c8889ec87af9b1e3c8afe772bd4cd4540293caa767d99ba682105b299aeee",
-        "436ef91d34e1dda4b9bb1f431a5be460f4300b65f809ad5371756349c9241fa1",
+        "0e1a24867fa10b87c08faf1b0bb265876bf121871f3db085c241630f345cd5df",
+        "6b154b18029d149fccd3dd5aef865fcc8d75f70cbb9daeb70ac28dddff221ed8",
+        "a5924a85a6d2d28ede814240123453ac29bd0f3e1c3e86e3850ac74a58d4cb79",
     ],
     "w4-pinned-history": [
-        "50ecfbe42c501ff11c068e91f66cc4a141a159fb96ee861a594d69a3b0a15be5",
-        "0de9f9a83b535ca7416c6bf45f42b254a20ecdecaec0a384d2240f52054dc7db",
-        "449858c032f6e817ef3a60fc502c2c321871e2fa1460929740d501b6075facc0",
+        "b567b758ee4dff92c96520e914bfe2bcf91d42ddeb37ba1199a51fcd2352cebd",
+        "0581114e5531ce446894ab7a3b14417ea6f0be418852becb0a518d7231082667",
+        "84b2f1119f50d84a083842ca15fd41227f617eb9e757a2f9cddaaf0d0f79fb8c",
     ],
 }
 
@@ -568,15 +553,17 @@ TRAILING_SHAPES = {
     "w4-trailing": lambda: _shaped([2, 4, 5]),
 }
 
-# Captured 2026-09-30 on the solver that first staffed the trailing Saturday (macOS arm64,
+# Re-captured 2026-12-26 after the frozen fixture's member names were replaced with
+# made-up ones (data cleanup); the solver code did not change. First captured 2026-09-30 on
+# the solver that first staffed the trailing Saturday (macOS arm64,
 # ortools 9.15.6755), statuses OPTIMAL, INFEASIBLE, INFEASIBLE, OPTIMAL. Setting it to None is
 # capture mode, as for IDENTITY_FINGERPRINTS: the test then fails with the literal to paste.
 TRAILING_FINGERPRINTS = {
     "w4-trailing": [
-        "5fb7bc578b11c719b06d50d76f3240ba5031767b4e7c1b1acfaa230839bc0dfe",
-        "46d8a9fa57574bba96b37471f7dd06fede0659310d6bbb1868b188b932da30a5",
-        "66c54681baf8382f06ae8c23d95c7bb86a1a4613701b133d5872e2769fc0668c",
-        "c31308cc8dc123640f7ab6d1f05719ff9891632e97ab8359a62449db7af59e24",
+        "c474bc41d1cccc92e7728db2ca9d4570fb5f3c28a7edd20e2a5c0429d649ebfe",
+        "7e9222582ac2c375dbe0d7d5a0ea473d2a1b0dfb9d0fefd5a8cfcba7255f6412",
+        "d2e0a55dad72e9f90736fac9f839785b962e1f468567ae9401a792bec0f5bc3f",
+        "4e31ee7f24cf8915ae42a2d15c796fd52bedc33118d7805c3e34d56b45564021",
     ],
 }
 
