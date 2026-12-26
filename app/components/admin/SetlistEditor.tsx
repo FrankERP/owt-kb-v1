@@ -7,7 +7,8 @@ import { ChainLinkIcon } from "../ChainLinkIcon";
 import Button from "../ui/Button";
 import CueDialog from "../ui/CueDialog";
 import CueDialogStatus from "../ui/CueDialogStatus";
-import Select, { useAnyCoarsePointer, useFinePointer } from "../ui/Select";
+import Select from "../ui/Select";
+import { useReorder } from "../ui/useReorder";
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, PlusIcon } from "../ui/icons";
 import { canEditSetlistResponse, SETLIST_READ_ISSUE_COPY } from "../../utils/setlistReadContract";
 import { serviceDayOffset, serviceTodayIso } from "./serviceReadiness";
@@ -17,6 +18,7 @@ import { WORSHIP_NIGHT_FORMAT } from "@/app/utils/serviceFormat";
 import { unassignedLeads } from "@/app/utils/songLeads";
 import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 import { formatKey } from "@/app/utils/formatKey";
+import Skeleton, { SkeletonGroup } from "@/app/components/ui/Skeleton";
 
 // The row's icon buttons: a 44 px target on a phone, the 36 px icon default from `sm`
 // (no `size` is responsive, so the desktop half is an additive utility), dimmed and
@@ -112,7 +114,7 @@ function RepeatBadge({ lastUsed }: { lastUsed: string }) {
   const badge = repeatBadgeFor(lastUsed);
   if (!badge) return null;
   return (
-    <span className={`font-label text-[10px] uppercase tracking-widest px-1.5 py-0.5 rounded-full border ${REPEAT_TONE_CLASS[badge.tone]}`}>
+    <span className={`font-label text-[12px] px-1.5 py-0.5 rounded-full border ${REPEAT_TONE_CLASS[badge.tone]}`}>
       {badge.label}
     </span>
   );
@@ -176,8 +178,6 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
   const [saveConflict, setSaveConflict] = useState(false);
   const [reloadToken, setReloadToken]   = useState(0);
   const [addKey, setAddKey]             = useState("");
-  const [draggingIdx, setDraggingIdx]   = useState<number | null>(null);
-  const [dragOverIdx, setDragOverIdx]   = useState<number | null>(null);
   const [allTags, setAllTags]           = useState<SongTag[]>([]);
   const [allAuthors, setAllAuthors]     = useState<SongTag[]>([]);
   const [createOpen, setCreateOpen]     = useState(false);
@@ -187,17 +187,9 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
   // A worship night's songs name their leaders from the block's Lead (spec §6).
   const [worshipNight, setWorshipNight] = useState(false);
   const [roster, setRoster]             = useState<{ id: string; name: string }[]>([]);
-  const dragSrc     = useRef<number | null>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // HTML5 drag is a mouse/trackpad affordance: a touch screen never starts it,
-  // and on iOS a long press on a `draggable` row hijacks the scroll instead. So a
-  // row is draggable only on a fine pointer with NO touch screen attached (an iPad
-  // with a trackpad is fine-pointer AND any-pointer coarse); elsewhere the grip is
-  // not drawn and the 44 px «Subir / Bajar / Quitar» buttons are the only reorder
-  // (bloque 6).
-  const finePointer = useFinePointer();
-  const anyCoarse = useAnyCoarsePointer();
-  const dragPointer = finePointer && !anyCoarse;
+  // The grip drags with a mouse or a finger (`useReorder`); «Subir / Bajar» stay for who cannot drag.
+  const { list: rowsRef, handle: grip } = useReorder(moveEntry);
 
   useEffect(() => {
     let alive = true;
@@ -306,27 +298,13 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
     setEntries(prev => normalizeMedleyTags(prev.filter(e => e.localId !== localId), uid2));
   }
 
-  function handleDrop(toIdx: number) {
-    const from = dragSrc.current;
-    if (from === null || from === toIdx) return;
+  // Reordering can break a medley apart or interleave two — re-derive tags from the
+  // new adjacency so stored tags always match what's shown.
+  function moveEntry(from: number, to: number) {
     setEntries(prev => {
-      const next = [...prev];
-      const [item] = next.splice(from, 1);
-      next.splice(toIdx, 0, item);
-      // Reordering can break a medley apart or interleave two — re-derive tags
-      // from the new adjacency so stored tags always match what's shown.
-      return normalizeMedleyTags(next, uid2);
-    });
-  }
-
-  // The reorder every pointer can use (drag is mouse-only). Moves the row at
-  // idx by one position; re-derives medley tags like handleDrop.
-  function move(idx: number, dir: -1 | 1) {
-    setEntries(prev => {
-      const to = idx + dir;
       if (to < 0 || to >= prev.length) return prev;
       const next = [...prev];
-      const [item] = next.splice(idx, 1);
+      const [item] = next.splice(from, 1);
       next.splice(to, 0, item);
       return normalizeMedleyTags(next, uid2);
     });
@@ -521,7 +499,11 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
   const waiting = worshipNight ? unassignedLeads(roster, entries) : [];
 
   if (loading) {
-    return <div className="flex justify-center py-8"><span className="font-label text-xs uppercase tracking-widest text-mono-500 animate-pulse">Cargando...</span></div>;
+    return (
+      <SkeletonGroup label="Cargando el setlist" className="space-y-3">
+        {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14 w-full" rounded="lg" />)}
+      </SkeletonGroup>
+    );
   }
 
   if (loadError) {
@@ -545,36 +527,22 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
         {entries.length === 0 && (
           <p className="font-body text-xs text-mono-600 italic">Sin canciones todavía</p>
         )}
-        <div>
+        <div ref={rowsRef}>
           {entries.map((e, idx) => {
             const lastUsed = recentSongs[e.song._id];
-            const isDragging = draggingIdx === idx;
             const nextEntry = entries[idx + 1];
             const linked = !!e.medley_tag && !!nextEntry?.medley_tag && e.medley_tag === nextEntry.medley_tag;
             return (
               <Fragment key={e.localId}>
                 <div
-                  draggable={dragPointer}
-                  onDragStart={ev => { ev.dataTransfer.effectAllowed = "move"; dragSrc.current = idx; setDraggingIdx(idx); }}
-                  onDragOver={ev => { ev.preventDefault(); ev.dataTransfer.dropEffect = "move"; setDragOverIdx(idx); }}
-                  onDragLeave={() => setDragOverIdx(null)}
-                  onDrop={ev => { ev.preventDefault(); handleDrop(idx); setDragOverIdx(null); }}
-                  onDragEnd={() => { dragSrc.current = null; setDraggingIdx(null); setDragOverIdx(null); }}
-                  className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 select-none transition-all ${idx > 0 ? "mt-1.5" : ""} ${
-                    isDragging
-                      ? "opacity-30 border-accent/10 bg-surface-sunken/30"
-                      : dragOverIdx === idx
-                      ? "border-accent/50 bg-accent/5"
-                      : e.medley_tag
-                      ? "border-accent/25 bg-surface-sunken/50"
-                      : "border-accent/10 bg-surface-sunken/30"
+                  data-reorder-row=""
+                  className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-3 py-2 select-none data-[reorder-held]:border-accent/40 data-[reorder-held]:bg-surface-raised data-[reorder-held]:shadow-xl ${idx > 0 ? "mt-1.5" : ""} ${
+                    e.medley_tag ? "border-accent/25 bg-surface-sunken/50" : "border-accent/10 bg-surface-sunken/30"
                   }`}
                 >
-                  {dragPointer && (
-                    <div className="cursor-grab active:cursor-grabbing text-mono-600 hover:text-mono-400 shrink-0 transition-colors" aria-hidden="true">
-                      <GripIcon />
-                    </div>
-                  )}
+                  <div {...grip(idx)} className="-my-2 -ml-3 flex h-11 w-9 shrink-0 cursor-grab items-center justify-center text-mono-600 transition-colors hover:text-mono-400 active:cursor-grabbing" aria-hidden="true">
+                    <GripIcon />
+                  </div>
                   <span className="font-label text-[11px] text-mono-600 shrink-0 w-4 text-center tabular-nums">{idx + 1}</span>
                   <div className="flex-1 min-w-0">
                     <p className="font-body text-sm truncate">{e.song.title}</p>
@@ -632,13 +600,13 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
                     {/* 44 px on a phone, the 36 px icon default from `sm` so a desktop row keeps
                         its height (the key field matches with `sm:min-h-9`). The end buttons are
                         `aria-disabled`, not `disabled`: a `disabled` button drops focus to <body>
-                        the moment the row it just moved reaches the end, and `move()` already
+                        the moment the row it just moved reaches the end, and `moveEntry()` already
                         refuses a step past either end. */}
                     <div className="ml-auto flex items-center">
-                      <Button variant="icon" size="lg" className={ROW_ICON} onClick={() => move(idx, -1)} aria-disabled={idx === 0 || undefined} aria-label={`Subir ${e.song.title}`}>
+                      <Button variant="icon" size="lg" className={ROW_ICON} onClick={() => moveEntry(idx, idx - 1)} aria-disabled={idx === 0 || undefined} aria-label={`Subir ${e.song.title}`}>
                         <ChevronUpIcon size={16} />
                       </Button>
-                      <Button variant="icon" size="lg" className={ROW_ICON} onClick={() => move(idx, 1)} aria-disabled={idx === entries.length - 1 || undefined} aria-label={`Bajar ${e.song.title}`}>
+                      <Button variant="icon" size="lg" className={ROW_ICON} onClick={() => moveEntry(idx, idx + 1)} aria-disabled={idx === entries.length - 1 || undefined} aria-label={`Bajar ${e.song.title}`}>
                         <ChevronDownIcon size={16} />
                       </Button>
                       <Button variant="icon" size="lg" className={ROW_ICON} tone="danger" onClick={() => remove(e.localId)} aria-label={`Quitar ${e.song.title}`}>
@@ -648,24 +616,20 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
                   </div>
                 </div>
                 {idx < entries.length - 1 && (
-                  <div className="-my-0.5 flex items-center justify-center relative z-10">
+                  <div data-reorder-gap="" className="-my-0.5 flex items-center justify-center relative z-10">
                     {/* The wrapper paints the page surface so the pill masks the gap between rows
-                        (`inline-flex`, so its box is the pill's, not a line box with a descender).
-                        On a phone an invisible `before:` pseudo-element stretches the pill's hit
-                        area to ~44 px without moving the rows apart; from `sm` the pointer is a
-                        mouse and the pill's own box is the target. */}
+                        (`inline-flex`, so its box is the pill's, not a line box with a descender). */}
                     <span className="inline-flex rounded-full bg-surface-base">
                       <Button
                         variant="pill"
                         size="sm"
-                        className="relative before:absolute before:inset-x-0 before:-inset-y-3 before:content-[''] sm:before:content-none"
                         active={linked}
                         onClick={() => toggleMedleyLink(idx, idx + 1)}
                         title={linked ? "Desagrupar medley" : "Agrupar en medley"}
                         aria-label={linked ? `Desagrupar medley: ${e.song.title} y ${nextEntry.song.title}` : `Agrupar en medley: ${e.song.title} y ${nextEntry.song.title}`}
                       >
                         <ChainLinkIcon strokeWidth={linked ? 2.5 : 1.5} />
-                        {linked && <span className="text-[10px]">medley</span>}
+                        {linked && <span>Medley</span>}
                       </Button>
                     </span>
                   </div>
@@ -744,7 +708,7 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
         <p className="font-body text-xs text-warning-strong">Corrige quién dirige las canciones marcadas.</p>
       )}
       {saveError && (
-        <p className="text-negative-fg font-label text-xs uppercase tracking-widest text-center -mb-1">{saveError}</p>
+        <p className="text-negative-fg font-body text-sm font-semibold text-center -mb-1">{saveError}</p>
       )}
       {/* A 409 keeps the editor (and the admin's edits) open and requires a
           reload: the observed state is only replaced by a fresh read. */}

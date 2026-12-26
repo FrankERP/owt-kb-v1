@@ -18,7 +18,7 @@
 // that mistake and passes here.
 
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { render, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -70,6 +70,7 @@ function mockApi(proposalBody: unknown, status = 200) {
 }
 
 const unsaved = () => screen.queryByText(/cambios sin guardar/i);
+const leaving = () => screen.queryByRole("dialog", { name: "¿Salir sin guardar?" });
 const volver = () => screen.getByRole("button", { name: /volver/i });
 
 // `ProposalEditor` always renders its submit-confirmation `CueDialog` now
@@ -121,17 +122,15 @@ describe("proposalSnapshot", () => {
 
 describe("proposal editor — leaving with unsaved work", () => {
   it("starts clean, and leaving does not interrogate the member", () => {
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     renderEditor({ roleDoc, proposal, currentUserId: "member-1" });
 
     expect(unsaved()).toBeNull();
     fireEvent.click(volver());
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(leaving()).toBeNull();
     expect(nav.push).toHaveBeenCalledWith("/me");
   });
 
   it("flags an edited team message and blocks the exit the member declines", () => {
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     renderEditor({ roleDoc, proposal, currentUserId: "member-1" });
 
     fireEvent.change(screen.getByLabelText(/mensaje para el equipo/i), {
@@ -140,24 +139,35 @@ describe("proposal editor — leaving with unsaved work", () => {
     expect(unsaved()).not.toBeNull();
 
     fireEvent.click(volver());
-    expect(confirmSpy).toHaveBeenCalled();
+    fireEvent.click(within(leaving()!).getByRole("button", { name: "Seguir editando" }));
     expect(nav.push).not.toHaveBeenCalled();
+    expect(leaving()).toBeNull();
+    expect(unsaved()).not.toBeNull();
   });
 
   it("lets the member leave anyway once they confirm", () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     renderEditor({ roleDoc, proposal, currentUserId: "member-1" });
 
     fireEvent.change(screen.getByLabelText(/mensaje para el equipo/i), {
       target: { value: "Salmo 100" },
     });
     fireEvent.click(volver());
+    fireEvent.click(within(leaving()!).getByRole("button", { name: "Salir" }));
     expect(nav.push).toHaveBeenCalledWith("/me");
+  });
+
+  it("asks at any link of the app too, and opens that page from its own dialog", () => {
+    renderEditor({ roleDoc, proposal, currentUserId: "member-1" });
+    const link = document.body.appendChild(Object.assign(document.createElement("a"), { href: "/biblioteca?q=a", textContent: "Biblioteca" }));
+    fireEvent.change(screen.getByLabelText(/mensaje para el equipo/i), { target: { value: "Salmo 100" } });
+    expect(fireEvent.click(link)).toBe(false); // cancelled before any router sees it
+    fireEvent.click(within(leaving()!).getByRole("button", { name: "Salir" }));
+    expect(nav.push).toHaveBeenCalledWith("/biblioteca?q=a");
+    link.remove();
   });
 
   it("re-seeds clean after a save, so it does not nag about work already stored", async () => {
     mockApi({ _id: "proposal-1", status: "draft", _rev: "rev-2" });
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     renderEditor({ roleDoc, proposal, currentUserId: "member-1" });
 
     fireEvent.change(screen.getByLabelText(/mensaje para el equipo/i), {
@@ -169,12 +179,11 @@ describe("proposal editor — leaving with unsaved work", () => {
     await waitFor(() => expect(unsaved()).toBeNull());
 
     fireEvent.click(volver());
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(leaving()).toBeNull();
   });
 
   it("re-seeds clean after a FIRST save, which mints the id that drops lead notes", async () => {
     mockApi({ _id: "proposal-new", status: "draft", _rev: "rev-1" });
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     renderEditor({ roleDoc, proposal: null, currentUserId: "member-1" });
 
     fireEvent.change(screen.getByLabelText(/notas privadas/i), {
@@ -186,12 +195,11 @@ describe("proposal editor — leaving with unsaved work", () => {
     await waitFor(() => expect(unsaved()).toBeNull());
 
     fireEvent.click(volver());
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(leaving()).toBeNull();
   });
 
   it("keeps warning when the save was refused — the work is still only on screen", async () => {
     mockApi({}, 409);
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     renderEditor({ roleDoc, proposal, currentUserId: "member-1" });
 
     fireEvent.change(screen.getByLabelText(/mensaje para el equipo/i), {
@@ -202,7 +210,9 @@ describe("proposal editor — leaving with unsaved work", () => {
 
     expect(unsaved()).not.toBeNull();
     fireEvent.click(volver());
-    expect(confirmSpy).toHaveBeenCalled();
+    fireEvent.click(within(leaving()!).getByRole("button", { name: "Seguir editando" }));
     expect(nav.push).not.toHaveBeenCalled();
+    expect(leaving()).toBeNull();
+    expect(unsaved()).not.toBeNull();
   });
 });

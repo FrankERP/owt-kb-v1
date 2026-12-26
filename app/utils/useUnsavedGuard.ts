@@ -15,8 +15,8 @@
 //
 // WHY `window.confirm` and not the branded CueDialog: an in-app link click must be cancelled
 // synchronously, inside the click handler, before Next's router sees it. A dialog that answers
-// later cannot do that without re-implementing navigation. `ProposalEditor` already asks the same
-// way, so every unsaved-work prompt in the app now looks the same.
+// later has to cancel first and then open the page itself. `ProposalEditor` does exactly that with its
+// own dialog (`pageLinkOf`); the editors here share one question about work that several may hold.
 
 import { useEffect, useId } from "react";
 
@@ -50,28 +50,32 @@ function onBeforeUnload(e: BeforeUnloadEvent) {
   e.returnValue = "";
 }
 
-/**
- * A plain left click on a same-origin link that goes to another page. Runs in the CAPTURE phase on
- * `document`, which is before React's own listeners on the root, so cancelling here keeps
- * `next/link` from navigating at all.
- */
-function onDocumentClick(e: MouseEvent) {
-  if (!hasUnsavedWork()) return;
-  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+/** Where a click leads, when it is a plain left click on a same-origin link to another page; else null. */
+export function pageLinkOf(e: MouseEvent): string | null {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return null;
   const target = e.target instanceof Element ? e.target : null;
   const anchor = target?.closest("a[href]") as HTMLAnchorElement | null;
-  if (!anchor) return;
-  if (anchor.target && anchor.target !== "_self") return;
-  if (anchor.hasAttribute("download")) return;
+  if (!anchor) return null;
+  if (anchor.target && anchor.target !== "_self") return null;
+  if (anchor.hasAttribute("download")) return null;
   let url: URL;
   try {
     url = new URL(anchor.href, window.location.href);
   } catch {
-    return;
+    return null;
   }
-  if (url.origin !== window.location.origin) return;
+  if (url.origin !== window.location.origin) return null;
   // Same page, only the hash changes: nothing is lost.
-  if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+  if (url.pathname === window.location.pathname && url.search === window.location.search) return null;
+  return url.pathname + url.search + url.hash;
+}
+
+/**
+ * Runs in the CAPTURE phase on `document`, which is before React's own listeners on the root, so
+ * cancelling here keeps `next/link` from navigating at all.
+ */
+function onDocumentClick(e: MouseEvent) {
+  if (!hasUnsavedWork() || pageLinkOf(e) === null) return;
   if (window.confirm(UNSAVED_LEAVE_COPY)) return;
   e.preventDefault();
   e.stopPropagation();
