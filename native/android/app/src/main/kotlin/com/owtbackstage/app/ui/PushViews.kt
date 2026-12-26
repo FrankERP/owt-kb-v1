@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.owtbackstage.core.PushAuthorization
 import com.owtbackstage.core.PushCopy
 import com.owtbackstage.core.PushState
+import com.owtbackstage.core.PushTestOutcome
 
 /**
  * Inicio's «Activa las notificaciones» (the iPhone's `PushInviteRow`): only while the phone has never asked and
@@ -89,6 +90,7 @@ fun PushProfileRows(state: PushState, enable: () -> Unit, openSettings: () -> Un
                     Text(outcome.line, style = bsBody(14, BodyWeight.Semibold), color = if (outcome.delivered) BS.positive else BS.warning)
                     outcome.detail?.takeIf { it.isNotEmpty() }?.let { Text(it, style = bsBody(12), color = BS.inkDim) }
                 }
+                if (outcome is PushTestOutcome.Silenced) TextAction(PushCopy.OPEN_SETTINGS, openSettings)
             }
         }
     }

@@ -106,6 +106,11 @@ object PushPlatform {
         return if (needsPrompt && !prefs(context).getBoolean(ASKED_KEY, false)) PushAuthorization.NotDetermined else PushAuthorization.Denied
     }
 
+    /** The name its settings show for [channel] when that one is turned off; null when it can show, or is not there. */
+    fun silenced(context: Context, channel: String): String? =
+        NotificationManagerCompat.from(context).getNotificationChannel(channel)
+            ?.takeIf { it.importance == NotificationManager.IMPORTANCE_NONE }?.name?.toString()
+
     /** The prompt has run once: from now on «not allowed» means turned off, with the phone's settings as the way back. */
     fun markAsked(context: Context) {
         prefs(context).edit().putBoolean(ASKED_KEY, true).apply()

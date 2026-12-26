@@ -228,12 +228,15 @@ fun MyAvailabilityScreen(
         draftUndo = null
         actions.perform({ store.markNow(date) }) { marked -> if (marked) marks += 1 }
     }
+    val asks: (String) -> Boolean = { date -> MyAvailabilityTapRule.asks(date, state.services[date].orEmpty(), services) }
     // One saved day comes off the server at once; several, or a day still waiting for «Guardar», only here.
     val remove: (List<String>) -> Unit = { dates ->
         val one = dates.singleOrNull()
         if (one != null && state.removesNow(one)) {
             draftUndo = null
-            actions.perform({ store.removeNow(one) }) { removed -> if (removed) marks += 1 }
+            // A day that asks before it is marked has no «Deshacer»: marking it again would tell the admins again.
+            val offersUndo = !asks(one)
+            actions.perform({ store.removeNow(one, offersUndo) }) { removed -> if (removed) marks += 1 }
         } else {
             actions.perform({ store.unmark(dates) }) { undo ->
                 marks += 1
@@ -272,7 +275,7 @@ fun MyAvailabilityScreen(
                             AvailabilityLens.Calendar -> AvailabilityCalendar(
                                 state = state,
                                 columns = if (wide) 2 else 1,
-                                asks = { date -> MyAvailabilityTapRule.asks(date, state.services[date].orEmpty(), services) },
+                                asks = asks,
                                 open = { sheet = AvailabilitySheet.Days(listOf(it)) },
                                 mark = markNow,
                                 unmark = { date -> remove(listOf(date)) },

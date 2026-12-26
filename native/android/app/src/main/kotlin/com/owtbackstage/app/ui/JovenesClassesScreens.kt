@@ -270,13 +270,16 @@ private fun RosterView(roster: ClassRoster, body: ClassesBody, state: JovenesCla
 private fun ClassCards(list: List<ClassCard>, roster: ClassRoster, state: JovenesClassesState, act: (ClassesAction) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         list.forEach { card ->
-            ClassCardView(
-                card = card,
-                canSwap = ClassesChecks.swapCandidates(roster, card).isNotEmpty(),
-                ticking = state.ticking != null,
-                running = state.ticking == card.token,
-                act = act,
-            )
+            // Its own memory: another group's card in the same place is not this one turning «Hecho», which taps.
+            key(card.token) {
+                ClassCardView(
+                    card = card,
+                    canSwap = ClassesChecks.swapCandidates(roster, card).isNotEmpty(),
+                    ticking = state.ticking != null,
+                    running = state.ticking == card.token,
+                    act = act,
+                )
+            }
         }
     }
 }

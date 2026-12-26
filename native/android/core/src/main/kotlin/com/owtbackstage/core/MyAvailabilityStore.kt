@@ -299,18 +299,21 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
         return true
     }
 
-    /** «Quitar» on one day the server holds ([MyAvailabilityState.removesNow]): off, and saved by itself. */
-    fun removeNow(date: String): Boolean {
+    /**
+     * «Quitar» on one day the server holds ([MyAvailabilityState.removesNow]): off, and saved by itself. [offersUndo] false
+     * on a day that asks ([MyAvailabilityTapRule]): «Deshacer» would mark it again and tell the admins a second time.
+     */
+    fun removeNow(date: String, offersUndo: Boolean = true): Boolean {
         val was = s.shown(date)
         if (was == null || unmark(listOf(date)).count == 0) return false
-        tapped(date, was)
+        tapped(date, was, offersUndo)
         return true
     }
 
     /** Over a change not saved yet a tap may only take that change back: nothing to send, and nothing to undo. */
-    private fun tapped(date: String, was: String?) {
+    private fun tapped(date: String, was: String?, offersUndo: Boolean = true) {
         if (date !in s.pending) return
-        change { it.copy(taps = it.taps + QuickTap(date, was)) }
+        if (offersUndo) change { it.copy(taps = it.taps + QuickTap(date, was)) }
         sendNow(setOf(date))
     }
 

@@ -16,6 +16,8 @@ private class Rig(
     var token: String = "tok-1",
     var deleteFails: Boolean = false,
     var postAnswer: Boolean = true,
+    var testAnswer: PushTestOutcome = PushTestOutcome.Sent(1),
+    var testSilenced: String? = null,
 ) {
     var now = 1_797_530_400_000L
     val posts = mutableListOf<String>()
@@ -43,8 +45,9 @@ private class Rig(
                 postAnswer
             },
             delete = { t -> deletes += t },
-            test = { PushTestOutcome.Sent(1) },
+            test = { testAnswer },
             now = { now },
+            testSilenced = { testSilenced },
         ),
         memory,
         available = true,
@@ -185,6 +188,28 @@ class PushRegistrarTest {
         val registrar = PushRegistrar(PushRegistrar.Calls.inert, MemoryKeyValueStore(), available = false)
         registrar.sessionStarted("m1")
         assertFalse(registrar.state.value.showsInvite(0))
+    }
+
+    /** With only «Alabanza» off the phone still allows notifications, and the test would say «Enviada» with nothing on screen. */
+    @Test fun aTestOnASilencedChannelSaysSo() = runBlocking {
+        val rig = Rig(testSilenced = "Alabanza")
+        rig.registrar.sessionStarted("m1")
+        rig.registrar.test()
+        val outcome = rig.registrar.state.value.testOutcome
+        assertEquals(PushTestOutcome.Silenced("Alabanza"), outcome)
+        assertFalse(outcome!!.delivered)
+        assertEquals("Se envió, pero «Alabanza» está apagado en los ajustes del teléfono", outcome.line)
+        // Back from the settings: still off, still said; turned on, the line goes.
+        rig.registrar.becameActive()
+        assertEquals(outcome, rig.registrar.state.value.testOutcome)
+        rig.testSilenced = null
+        rig.registrar.becameActive()
+        assertNull(rig.registrar.state.value.testOutcome)
+        // What the server could not send is said as it is.
+        rig.testSilenced = "Alabanza"
+        rig.testAnswer = PushTestOutcome.Failed
+        rig.registrar.test()
+        assertEquals(PushTestOutcome.Failed, rig.registrar.state.value.testOutcome)
     }
 
     @Test fun theTestShowsItsAnswer() = runBlocking {

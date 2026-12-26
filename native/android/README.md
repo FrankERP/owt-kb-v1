@@ -199,8 +199,9 @@ The rules are in `core`, tested there; the screens only draw them.
 - **A day you can't serve.** A tap on an unmarked day marks it and saves it by itself (`MyAvailabilityStore.markNow`), with
   «Deshacer», which also takes it off the server; «Quitar» on one saved day goes the same way (`removeNow`). Several taps
   are one «Deshacer», for six seconds from the answer. A day the person serves asks first, in its sheet
-  (`MyAvailabilityTapRule`): the server tells the admins at once. Taps go in one queue, in order; a failed one goes back to
-  how it was and says so. A tap on a marked day opens its sheet; ranges, repeats and reasons still wait for «Guardar».
+  (`MyAvailabilityTapRule`): the server tells the admins at once. «Quitar» there saves too but offers no «Deshacer», which
+  would tell them again. Taps go in one queue, in order; a failed one goes back to how it was and says so. A tap on a
+  marked day opens its sheet; ranges, repeats and reasons still wait for «Guardar».
 - **«Guardado» in the button** (`BrandButton(done = …)`): only after the server's yes, with the success tap.
 - **A proposal.** «Cambios solicitados» is in the warning tone and its page opens on what the reviewer asked for, unless
   they reopened it without a word (`reviewedAt`).
@@ -245,7 +246,8 @@ Firebase Cloud Messaging, through the same Firebase project and server code as t
   count as off only with every one of them off.
 - **Screens** (`ui/PushViews.kt`): «Activa las notificaciones» on Inicio («Ahora no» hides it for 30 days)
   and the profile's rows: «Activar notificaciones», «Notificaciones apagadas» with «Abrir ajustes», and
-  «Probar notificación» with the server's answer, then the per-moment push and email switches.
+  «Probar notificación» with the server's answer (or that the channel it lands on, `PushChannel.TEST`, is off), then the
+  per-moment push and email switches.
 
 ## The widget
 

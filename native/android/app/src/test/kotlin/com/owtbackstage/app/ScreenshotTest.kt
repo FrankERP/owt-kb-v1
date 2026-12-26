@@ -501,6 +501,7 @@ class ScreenshotTest {
                 push(PushAuthorization.Denied),
                 push(PushAuthorization.Authorized),
                 push(PushAuthorization.Authorized, PushTestOutcome.Sent(1)),
+                push(PushAuthorization.Authorized, PushTestOutcome.Silenced("Alabanza")),
                 push(PushAuthorization.Authorized, PushTestOutcome.NotSent("no_device", emptyList())),
                 push(PushAuthorization.Authorized, PushTestOutcome.NotSent(null, listOf("messaging/registration-token-not-registered"))),
             ).map { it.state.value }
