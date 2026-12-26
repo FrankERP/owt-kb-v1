@@ -88,9 +88,10 @@ ADR-0102, the same on the three apps. `ui/SongPage.kt` and `ui/StageScreen.kt` d
   (`core/SongReading.kt`), so they outlive a sign-out; with the chords off the row says «Acordes ocultos · Mostrar».
   When the key changes only the chords move. They have a colour of their own (`BS.chord`).
 - **The key picked on a song** (`SongPicks`, by song and service key) is one for its page, the pill in its head and Atril,
-  while the app stays open. A theme change and a process death keep it.
-- **What a bracket holds** (`Transpose.isChords`): every piece cut at its spaces has to be a chord, or it is a section's
-  name and is not moved. The same test table is on the three apps. A key is shown by one name (`Transpose.shown`: stored
+  while the app stays open. A theme change and a process death keep it. ↺ goes back to the service's key
+  (`ServiceTone.home`), or to the written one when the song was not opened from a service.
+- **What a bracket holds** (`Transpose.isChords`): one of its pieces is a chord and every other is one too or stands
+  beside one («[G D x2]», «[G | D]», «[D (add9)]»); otherwise it is a section's name and is not moved. The same test table is on the three apps. A key is shown by one name (`Transpose.shown`: stored
   `C#`, read «D♭»); only the song editor shows it as written.
 - **The set travels with the song:** a song opened from a service's setlist opens in the service's key
   (`core/ServiceTone.kt`) and its `SongSeed` keeps the whole set, so «Sigue» and Atril survive a rotation and a process

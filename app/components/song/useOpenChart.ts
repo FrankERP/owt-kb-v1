@@ -29,7 +29,8 @@ export function useOpenChart({
   place?: string | null;
 }) {
   // A chart saved without a key is written in the song's, as the apps read it.
-  const charts = stored.map((c) => (c.key ? c : { ...c, key: songKey ?? "" }));
+  // One saved with no content reads as an empty one: a hole in one song never takes the page down.
+  const charts = stored.map((c) => (c.key && c.content ? c : { ...c, key: c.key || (songKey ?? ""), content: c.content ?? "" }));
   const [opening] = useState(() => openingChart(charts, playKey));
   // One seat per page when a provider is present (R4 ruling 2): the hero owns the key picker, the chart
   // only steps it. The page's provider is seated by this same rule (`songSeat`), so the two agree.
@@ -44,6 +45,10 @@ export function useOpenChart({
   // written in, which is not the seat's when the song has two versions. Reading the seat's raw
   // offset showed one key in the hero and another over the chart after a version change.
   const semitones = seat.soundingKey && nativeIdx >= 0 ? semitonesBetween(chart!.key, seat.soundingKey) : seat.semitones;
+
+  // Where ↺ goes back to: the key the service plays it in, or the written one outside of a service.
+  const service = nativeIdx >= 0 && !!playKey && rootIndex(playKey) >= 0;
+  const home = service ? semitonesBetween(chart!.key, playKey!) : 0;
 
   // Which way the key last moved, for the chords' step. Kept from the previous render, not from the
   // buttons: the hero's picker and the mixes move the same seat.
@@ -63,6 +68,7 @@ export function useOpenChart({
     semitones,
     soundingKey: chart ? transposeKey(chart.key, semitones) : "",
     step: shown?.step ?? 0,
+    home: { key: chart ? transposeKey(chart.key, home) : "", semitones: home, service },
     setSemitones: (n: number) => seat.setSemitones(seat.semitones + n - semitones),
     // Another version opens in the key it is written in, and takes the page's key with it.
     openChart: (i: number) => seat.openChart(i, seat.nativeKey ? semitonesBetween(seat.nativeKey, charts[i].key) : 0),

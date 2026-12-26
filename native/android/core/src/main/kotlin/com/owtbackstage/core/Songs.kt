@@ -472,17 +472,26 @@ object Transpose {
     // What a bracket holds. A chart writes more than chords in them ([Coro], [Final], [x2]), and a section's name is not
     // moved because it starts with a note's letter. The same rule and the same test table on the three apps.
 
-    /** A root and what a chord can wear: its words, its numbers and any mark that is no letter. */
-    private const val ONE_SIDE = """[A-G][b♭♯#]?(?:maj|min|dim|aug|sus|add|omit|no|alt|ma|mi|[mMºøΔ]|b(?=\d)|o(?=7)|[^\p{L}\s/])*"""
-    private val oneChord = Regex("""$ONE_SIDE(?:/(?:$ONE_SIDE|\d+))*""")
-    /** What may stand beside the chords of a bracket: a dash or a bar («Am - G»), and how many times («G D x2», «2x», «//»). */
-    private val betweenChords = Regex("""[-–—|/]+|\(?(?:[xX×]\d+|\d+[xX×])\)?""")
-    private val piece = Regex("""\S+""")
+    /** What a chord can wear after its root: its words, its numbers and any mark that is no letter («G*», «D7(b9)»). */
+    private const val QUALITY = """[mM]aj|min|dim|aug|sus|add|omit|no|alt|ma|mi|[mMºøΔ]|b(?=\d)|o(?=7)|[^\p{L}\s/]"""
+    private const val ONE_SIDE = """[A-G][b♭♯#]?(?:$QUALITY)*"""
+    /** «C6/9»: a number after the slash is no bass, and «G/» leaves it empty. */
+    private val oneChord = Regex("""$ONE_SIDE(?:/(?:$ONE_SIDE|[^\p{L}\s/]*))*""")
+    /**
+     * What may stand beside a chord: marks («-», «//»), how many times («x2», «2x», «x 2») and the end of the chord before
+     * it, typed apart («D (add9)», «D no3»).
+     */
+    private val beside = Regex("""[^\p{L}]+|\(?(?:[xX×]\d*|\d+[xX×])\)?|(?=.*\d)(?:$QUALITY)+""")
+    /** A bracket is cut at a space, at a bar, and at a dash, a comma or a parenthesis right before a chord. */
+    private val piece = Regex("""(?:(?![\s|]|[-–—,(]+[A-G]).)+""")
 
-    /** Every piece of the bracket, cut at its spaces, is a chord («[G D]») or stands beside one ([betweenChords]). */
+    /**
+     * One of its pieces is a chord, and every other is one too or stands beside one: «G», «G D x2», «Am - G», «G | D», and
+     * never «Coro», «G Coro», «N.C.» or «x2».
+     */
     fun isChords(bracket: String): Boolean {
-        val pieces = piece.findAll(bracket).map { it.value }.filterNot(betweenChords::matches).toList()
-        return pieces.isNotEmpty() && pieces.all(oneChord::matches)
+        val pieces = piece.findAll(bracket).map { it.value }.toList()
+        return pieces.any(oneChord::matches) && pieces.all { oneChord.matches(it) || beside.matches(it) }
     }
 
     fun rootIndex(key: String): Int? = split(key)?.let { index[it.first] }
@@ -643,6 +652,7 @@ object Transpose {
     fun shownChord(chord: String): String {
         if (!isChords(chord)) return chord
         return piece.replace(chord) { found ->
+            if (!oneChord.matches(found.value)) return@replace found.value
             found.value.split("/").joinToString("/") { part ->
                 val parts = split(part) ?: return@joinToString part
                 val root = parts.first.take(1) + (parts.first.getOrNull(1)?.let(::symbol) ?: "")

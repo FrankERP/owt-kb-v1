@@ -461,12 +461,15 @@ enum Transpose {
 
     // What a bracket holds. People also write «[Coro]», «[Final]» or «[x2]» over a line, and half of those words start
     // with a note's letter: only what reads as a chord to its last character is one, so no word is ever transposed.
+    // The same rule and the same test table on the three apps.
 
     private static let qualityWords = [
         "maj", "Maj", "min", "dim", "aug", "sus", "add", "omit", "alt", "no", "ma", "mi", "m", "M",
     ]
 
-    /// Whatever follows a chord's root: «m7(b5)», «sus4», «maj9».
+    private static func isDigit(_ c: Character?) -> Bool { c.map { ("0"..."9").contains($0) } ?? false }
+
+    /// Whatever follows a chord's root: its words, its numbers and any mark that is no letter («m7(b5)», «sus4», «*»).
     private static func isQuality(_ rest: Substring) -> Bool {
         guard let next = rest.first else { return true }
         if qualityWords.contains(where: { rest.hasPrefix($0) && isQuality(rest.dropFirst($0.count)) }) { return true }
@@ -474,32 +477,54 @@ enum Transpose {
         switch next {
         // «Co7» is diminished; «Do» and «Coro» are words.
         case "o": return after.first == "7" && isQuality(after)
-        case "b", "#", "♭", "♯": return after.first.map { ("0"..."9").contains($0) } == true && isQuality(after)
-        default: return (("0"..."9").contains(next) || "-+°ºøΔ△^()*,".contains(next)) && isQuality(after)
+        case "b": return isDigit(after.first) && isQuality(after)
+        default: return ("°ºøΔ△".contains(next) || !(next.isLetter || next.isWhitespace || next == "/")) && isQuality(after)
         }
     }
 
     private static func isChord(_ piece: String) -> Bool {
         let sides = piece.components(separatedBy: "/")
         func named(_ side: String) -> Bool { split(side).map { isQuality(Substring($0.rest)) } ?? false }
-        // «C6/9»: a number after the slash is no bass.
-        return named(sides[0]) && sides.dropFirst().allSatisfy { side in
-            named(side) || (!side.isEmpty && side.allSatisfy { ("0"..."9").contains($0) })
-        }
+        // «C6/9»: a number after the slash is no bass, and «G/» leaves it empty.
+        return named(sides[0]) && sides.dropFirst().allSatisfy { side in named(side) || !side.contains(where: \.isLetter) }
     }
 
-    /// What may stand between the chords of one bracket: a dash or a bar («Am - G»), and how many times («G D x2»).
+    /// What may stand beside a chord: marks («-», «//»), how many times («x2», «2x», «x 2») and the end of the chord
+    /// before it, typed apart («D (add9)», «D no3»).
     private static func isMark(_ piece: String) -> Bool {
-        if piece.allSatisfy({ "-–—|,:·".contains($0) }) { return true }
-        let times = piece.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "()"))
-        guard times.hasPrefix("x") || times.hasSuffix("x") else { return false }
-        return Int(times.trimmingCharacters(in: CharacterSet(charactersIn: "x"))) != nil
+        if !piece.contains(where: \.isLetter) { return true }
+        let times = piece.lowercased().replacingOccurrences(of: "×", with: "x")
+            .trimmingCharacters(in: CharacterSet(charactersIn: "()"))
+        if times.filter({ $0 == "x" }).count == 1, times.hasPrefix("x") || times.hasSuffix("x"),
+           times.allSatisfy({ $0 == "x" || isDigit($0) }) { return true }
+        return piece.contains(where: isDigit) && isQuality(Substring(piece))
     }
 
-    /// A bracket is chords only when every piece of it is one: «G», «G D», «Am - G», and never «Coro», «N.C.» or «x2».
+    /// A bracket cut into its pieces and what stands between them: a space, a bar, and a dash, a comma or a parenthesis
+    /// right before a chord. Joined again they are the bracket, letter by letter.
+    private static func pieces(_ bracket: String) -> [String] {
+        let typed = Array(bracket)
+        func cuts(_ at: Int) -> Bool {
+            if typed[at].isWhitespace || typed[at] == "|" { return true }
+            var i = at
+            while i < typed.count, "-–—,(".contains(typed[i]) { i += 1 }
+            return i > at && i < typed.count && "ABCDEFG".contains(typed[i])
+        }
+        var out: [String] = []
+        var between: Bool?
+        for i in typed.indices {
+            let cut = cuts(i)
+            if cut == between { out[out.count - 1].append(typed[i]) } else { out.append(String(typed[i])) }
+            between = cut
+        }
+        return out
+    }
+
+    /// A bracket is chords only when one of its pieces is a chord and every other is one too or stands beside one: «G»,
+    /// «G D x2», «Am - G», «G | D», and never «Coro», «G Coro», «N.C.» or «x2».
     static func isChords(_ bracket: String) -> Bool {
-        let named = bracket.components(separatedBy: " ").filter { !$0.isEmpty && !isMark($0) }
-        return !named.isEmpty && named.allSatisfy(isChord)
+        let typed = pieces(bracket).filter { !$0.allSatisfy(\.isWhitespace) }
+        return typed.contains(where: isChord) && typed.allSatisfy { isChord($0) || isMark($0) }
     }
 
     static func rootIndex(_ key: String) -> Int? {
@@ -617,9 +642,7 @@ enum Transpose {
     static func chord(_ bracket: String, by semitones: Int, sounding: String?) -> String {
         guard semitones % 12 != 0, isChords(bracket) else { return bracket }
         let scale = sounding.flatMap { Self.scale(of: $0) }
-        return bracket.components(separatedBy: " ").map { piece in
-            isChord(piece) ? moved(piece, by: semitones, in: scale) : piece
-        }.joined(separator: " ")
+        return pieces(bracket).map { isChord($0) ? moved($0, by: semitones, in: scale) : $0 }.joined()
     }
 
     /// Each side of a slash chord moves on its own: `G/B` up two is `A/C#`.
@@ -671,7 +694,7 @@ enum Transpose {
     /// «C♯m7♭5»). Words stay as typed.
     static func shownChord(_ bracket: String) -> String {
         guard isChords(bracket) else { return bracket }
-        return bracket.components(separatedBy: " ").map(symbolled).joined(separator: " ")
+        return pieces(bracket).map { isChord($0) ? symbolled($0) : $0 }.joined()
     }
 
     private static func symbolled(_ chord: String) -> String {
@@ -731,6 +754,12 @@ enum ChartOpening {
             return ChartChoice(chart: index, written: keys[index], semitones: ((target - root) % 12 + 12) % 12)
         }
         return asWritten
+    }
+
+    /// How far this chart is moved to be back where ↺ takes it: the service's key, or the written one outside of a service.
+    static func home(written: String?, playKey: String?) -> Int {
+        guard let from = written.flatMap(Transpose.rootIndex), let to = playKey.flatMap(Transpose.rootIndex) else { return 0 }
+        return ((to - from) % 12 + 12) % 12
     }
 
     /// A choice made earlier still names the same chart: the song may have been edited, or read again, since.

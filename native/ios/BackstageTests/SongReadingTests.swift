@@ -37,6 +37,14 @@ final class ChartOpeningTests: XCTestCase {
         )
     }
 
+    func testTheWayBackIsTheServicesKeyAndOutsideOfOneTheWrittenKey() {
+        XCTAssertEqual(ChartOpening.home(written: "G", playKey: "E"), 9)
+        XCTAssertEqual(Transpose.key("G", by: ChartOpening.home(written: "G", playKey: "E")), "E")
+        XCTAssertEqual(ChartOpening.home(written: "C#", playKey: "Db"), 0)
+        XCTAssertEqual(ChartOpening.home(written: "G", playKey: nil), 0)
+        XCTAssertEqual(ChartOpening.home(written: nil, playKey: "E"), 0)
+    }
+
     func testPlainTextAndUnreadableKeysAreShownAsWritten() {
         XCTAssertEqual(
             ChartOpening.choice(charts: [chart("A", chordPro: false)], songKey: "A", playKey: "G"),
