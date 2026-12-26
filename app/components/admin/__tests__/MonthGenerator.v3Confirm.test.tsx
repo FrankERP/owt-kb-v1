@@ -91,7 +91,7 @@ describe("after a v3 Auto (CF-1–CF-5)", () => {
     preview();
     runAuto();
     await waitFor(() => expect(solve.requests).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());     // the run is applied, not just sent
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());     // the run is applied, not just sent
     // Someone replaces the record meanwhile: the confirm must still assert the rev it SOLVED with (WR-15).
     ledger.set((m) => ledgerResponse(m, { horizon: [{ record: { ...recNov, rev: "rev-later" }, storedServices: 0, recordBinds: false }] }));
     const readsBefore = ledger.reads.length;
@@ -120,7 +120,7 @@ describe("after a v3 Auto (CF-1–CF-5)", () => {
     preview();
     runAuto();
     await waitFor(() => expect(solve.requests).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());     // the run is applied, not just sent
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());     // the run is applied, not just sent
     // Back to the config step (the board has a seat, so the discard banner asks), drop Bruno from
     // «Líderes Domingo», preview again — the board is rebuilt, the frozen record is not.
     fireEvent.click(screen.getByRole("button", { name: "Volver a fechas y reglas" }));
@@ -154,7 +154,7 @@ describe("after a v3 Auto (CF-1–CF-5)", () => {
     preview();
     runAuto();
     await waitFor(() => expect(solve.requests).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());     // the run is applied, not just sent
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());     // the run is applied, not just sent
     await act(async () => { createDrafts(); });
     await waitFor(() => expect(screen.getByText("Otro administrador registró o cambió la elegibilidad de noviembre mientras planeabas. No se creó nada; vuelve a correr Auto.")).toBeTruthy());
     expect(post.bodies).toHaveLength(0);
@@ -173,7 +173,7 @@ describe("after a v3 Auto (CF-1–CF-5)", () => {
     preview();
     runAuto();
     await waitFor(() => expect(solve.requests).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());     // the run is applied, not just sent
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());     // the run is applied, not just sent
     await act(async () => { createDrafts(); });
     await waitFor(() => expect(screen.getByText("No se pudo registrar la elegibilidad. No se creó nada; pulsa «Reintentar».")).toBeTruthy());
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Reintentar (1 pendientes)" })); });
@@ -192,7 +192,7 @@ describe("after a v3 Auto (CF-1–CF-5)", () => {
     preview();
     runAuto();
     await waitFor(() => expect(solve.requests).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());     // the run is applied, not just sent
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());     // the run is applied, not just sent
     // «Crear y publicar» fails at the record; the admin then chooses drafts, which partly fail.
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Crear y publicar" })); });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Publicar \d+ servicios?$/ })); });
@@ -216,7 +216,7 @@ describe("after a v3 Auto (CF-1–CF-5)", () => {
     preview();
     runAuto();
     await waitFor(() => expect(solve.requests).toHaveLength(1));
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());     // the run is applied, not just sent
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());     // the run is applied, not just sent
     vi.setSystemTime(new Date("2026-12-01T12:00:00.000Z"));
     await act(async () => { createDrafts(); });
     await waitFor(() => expect(screen.getByText("Noviembre ya pasó mientras planeabas. No se creó ningún servicio; vuelve a correr Auto.")).toBeTruthy());
@@ -242,14 +242,14 @@ describe("after a v3 Auto (CF-1–CF-5)", () => {
     onlySundays(container, ["2026-11-08"]);
     preview();
     runAuto();
-    await waitFor(() => expect(screen.getByText("Calculando...")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Generando…")).toBeTruthy());
     expect((screen.getByRole("button", { name: /^Crear \d+ borrador/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Crear y publicar" }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => { createDrafts(); });                                      // a click on the disabled button does nothing
     expect(put.bodies).toHaveLength(0);
     expect(post.bodies).toHaveLength(0);
     await act(async () => { release(); });
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());     // the run is applied
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());     // the run is applied
     await act(async () => { createDrafts(); });
     await waitFor(() => expect(post.bodies).toHaveLength(1));
     expect(put.bodies).toHaveLength(1);

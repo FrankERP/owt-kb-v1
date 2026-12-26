@@ -445,12 +445,12 @@ describe("CalendarView — ministry filter", () => {
     "2026-09-27": [kidsSunday("2026-09-27")],
   };
 
-  function mountFiltered(view: "all" | "worship" | "kids" | undefined, activeDays = BOTH) {
+  function mountFiltered(view: "all" | "worship" | "kids" | undefined, activeDays = BOTH, openDay?: string) {
     render(
       <MotionProvider>
         <ToastProvider>
           <CueDialogProvider>
-            <CalendarView activeDays={activeDays} viewMonth={null} todayStr="2026-09-10" ministryView={view} />
+            <CalendarView activeDays={activeDays} viewMonth={null} openDay={openDay} todayStr="2026-09-10" ministryView={view} />
           </CueDialogProvider>
         </ToastProvider>
       </MotionProvider>,
@@ -487,6 +487,13 @@ describe("CalendarView — ministry filter", () => {
     mountFiltered("kids");
     expect(screen.getByRole("radio", { name: "Oasis Kids" }).getAttribute("aria-checked")).toBe("true");
     expect(rows()).toHaveLength(2);
+  });
+
+  it("a link to one day opens it whatever the remembered view, and forgets nothing", () => {
+    document.cookie = "owt_calendar_view=kids; path=/";
+    mountFiltered("kids", BOTH, "2026-09-20");
+    expect(screen.getByRole("dialog", { name: /20.*septiembre/i })).toBeTruthy();
+    expect(document.cookie).toContain("owt_calendar_view=kids");
   });
 
   it("remembers the choice on this device", () => {

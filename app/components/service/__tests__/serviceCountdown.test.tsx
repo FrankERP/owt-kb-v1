@@ -6,7 +6,7 @@ import { act, cleanup, render } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { installMotionTestEnv } from "@/app/components/ui/__tests__/motionTestSetup";
-import { useServiceCountdown } from "../ServiceCountdown";
+import { CountdownChip, useServiceCountdown } from "../ServiceCountdown";
 
 installMotionTestEnv();
 
@@ -51,4 +51,18 @@ it("rests while the tab is hidden and catches up when it comes back", () => {
 
 it("the server says the day, never the minute", () => {
   expect(renderToString(<Label />)).toBe("<p>Hoy</p>");
+});
+
+it("the chip speaks up in the last hour and while it runs, and the server's is the quiet one", () => {
+  const chip = <CountdownChip date="2026-07-05" time="18:00" />;
+  expect(renderToString(chip)).toContain("text-ink-muted");
+  const { container } = render(chip);
+  const cls = () => container.firstElementChild!.className;
+  expect(cls()).toMatch(/border-accent\/40.*text-accent/);
+  act(() => { vi.advanceTimersByTime(30 * 60_000); });
+  expect(container.textContent).toBe("En curso");
+  expect(cls()).toMatch(/border-positive-fg\/40 bg-positive-fg\/15 text-positive-fg/);
+  act(() => { vi.advanceTimersByTime(120 * 60_000); });
+  expect(container.textContent).toBe("Hoy");
+  expect(cls()).toContain("text-ink-muted");
 });

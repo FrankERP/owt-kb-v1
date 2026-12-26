@@ -159,7 +159,7 @@ import Checkbox from "@/app/components/ui/Checkbox";
 import DateField from "@/app/components/ui/DateField";
 import Menu, { MenuHeader, MenuItem } from "@/app/components/ui/Menu";
 import Switch from "@/app/components/ui/Switch";
-import ElapsedTime from "./ElapsedTime";
+import ElapsedTime, { WaitNote } from "./ElapsedTime";
 import { useSeatFill } from "./useSeatFill";
 import { CLEAR_WHAT_LABEL, type ClearScope, type ClearWhat } from "./clearCells";
 
@@ -2263,17 +2263,23 @@ export default function PlannerGrid(props: PlannerGridProps) {
       ) : (
         <>
       {/* ── Auto controls ─────────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className={`flex flex-wrap items-center gap-x-3 ${mode === "create" ? "gap-y-5 pb-2" : "gap-y-3"}`}>
         {mode === "create" && (
-          <Button variant="primary" size="lg"
-            onClick={handleAutoClick}
-            disabled={!!autoState.disabledReason || autoState.pending}
-            aria-busy={autoState.pending || undefined}
-            // The width of its longest label, so the row holds still when it starts and when it ends.
-            className="min-w-[13.5rem]"
-          >
-            {autoState.pending ? <>Calculando... <ElapsedTime /></> : "Auto-asignar con Solver"}
-          </Button>
+          <div className="relative">
+            <Button variant="primary" size="lg"
+              onClick={handleAutoClick}
+              disabled={!!autoState.disabledReason || autoState.pending}
+              aria-busy={autoState.pending || undefined}
+              // The width of its longest label, so the row holds still when it starts and when it ends.
+              className="min-w-[13.5rem]"
+            >
+              {autoState.pending ? <>Generando… <ElapsedTime /></> : "Auto-asignar con Solver"}
+            </Button>
+            {/* In the room the row keeps under itself, so the grid holds still when it comes and goes. */}
+            <p role="status" className="absolute left-0 top-full whitespace-nowrap pt-0.5 font-body text-[13px] leading-snug text-ink-muted">
+              {autoState.pending && <WaitNote />}
+            </p>
+          </div>
         )}
         {mode === "create" && fillEmpty && (
           <span className="inline-flex items-center gap-2">

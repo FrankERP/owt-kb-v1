@@ -78,6 +78,8 @@ export function StageProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const onPop = () => {
       if (isOpen.current && !onStageEntry()) leave();
+      // Its entry with Atril closed (a page opened from under it, then Back) is the same page twice: step over it.
+      else if (!isOpen.current && onStageEntry()) window.history.back();
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);

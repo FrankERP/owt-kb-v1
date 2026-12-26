@@ -778,8 +778,8 @@ describe("PlannerGrid — Auto contract (D15)", () => {
 
   it("shows the pending state while in flight and disables Auto", () => {
     render(<PlannerGrid {...baseProps({ autoState: { pending: true, error: null, disabledReason: null } })} />);
-    expect(screen.getByText(/calculando/i)).toBeTruthy();
-    const btn = screen.getByRole("button", { name: /calculando/i }) as HTMLButtonElement;
+    expect(screen.getByText(/generando/i)).toBeTruthy();
+    const btn = screen.getByRole("button", { name: /generando/i }) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
   });
 

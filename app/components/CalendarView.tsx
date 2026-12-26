@@ -171,7 +171,9 @@ const LEGEND: ReadonlyArray<readonly [string, string]> = [
 
 export default function CalendarView({ activeDays: allDays, viewMonth, openDay = null, todayStr, photos, viewerTypes, viewerName, viewerIsAdmin, ministryView, ministryExtras = ["kids"] }: Props) {
   const [mode, setMode] = useState<"agenda" | "month">("agenda");
-  const [view, setView] = useState<MinistryView>(ministryView ?? "all");
+  // A link to one day (`?d=`) opens on «Todos»: the remembered view may hide the very service it points to.
+  // The memory itself stays (`pickView` is the only writer).
+  const [view, setView] = useState<MinistryView>(openDay ? "all" : ministryView ?? "all");
   const pickView = useCallback((v: MinistryView) => {
     setView(v);
     // Remembered on this device for the next visit. A blocked cookie only costs the

@@ -31,9 +31,9 @@
 import { useSession } from "next-auth/react";
 import { ClockIcon, WarningIcon } from "./ui/icons";
 import { agendaRows, conflictLabel, mySeats, myNameFromSession, seatSectionOf, serviceClock, TONE_RAIL } from "../utils/agenda";
-import { COUNTDOWN_CHIP, MINE_CHIP, SERVICE_TONE } from "../utils/serviceToneStyle";
+import { MINE_CHIP, SERVICE_TONE } from "../utils/serviceToneStyle";
 import DateTile from "./jovenes/DateTile";
-import ServiceCountdown from "./service/ServiceCountdown";
+import { CountdownChip } from "./service/ServiceCountdown";
 import ServiceFacts from "./service/ServiceFacts";
 import SeatIcon from "./service/SeatIcon";
 import type { ActiveDay } from "./CalendarView";
@@ -151,9 +151,7 @@ export default function AgendaView({
                 {(upcoming || seats.length > 0 || row.conflicts > 0) && (
                   <span className="flex flex-wrap items-center gap-1.5">
                     {upcoming && (
-                      <span className={COUNTDOWN_CHIP}>
-                        <ServiceCountdown date={row.date} time={clock} />
-                      </span>
+                      <CountdownChip date={row.date} time={clock} />
                     )}
                     {/* DayCard's «you» tone — the same positive green its seats take there,
                         so the two surfaces read as one signal. The countdown beside it is

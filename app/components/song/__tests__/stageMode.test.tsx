@@ -268,6 +268,21 @@ describe("closing Atril", () => {
     expect(window.history.state).toEqual({ page: "aquí" });
   });
 
+  it("its entry is never a stop of its own once it is closed", async () => {
+    window.history.replaceState({ page: "aquí" }, "");
+    await openIt();
+    act(() => window.history.back());
+    await closed();
+    const landed: unknown[] = [];
+    const note = () => landed.push(window.history.state?.owtStage ?? false);
+    window.addEventListener("popstate", note);
+    act(() => window.history.forward());
+    await waitFor(() => expect(landed).toEqual([true, false]));
+    window.removeEventListener("popstate", note);
+    expect(window.history.state).toEqual({ page: "aquí" });
+    expect(screen.queryByRole("region")).toBeNull();
+  });
+
   it("closing it by hand takes its entry back out", async () => {
     window.history.replaceState({ page: "aquí" }, "");
     await openIt();
