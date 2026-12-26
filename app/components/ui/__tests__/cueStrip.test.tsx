@@ -65,6 +65,13 @@ describe("CueStrip", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/cue");
   });
 
+  it.each([["worship", "/schedule?d="], ["kids", "/kids?d="]])("in the desktop bar it is a link to that day (%s)", async (kind, path) => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ cue: { dateKey: inThreeDays(), kind } }) });
+    render(<MotionProvider><CueStrip align="end" /></MotionProvider>);
+    const link = await screen.findByRole("link", { name: /^Próximo servicio: .*En 3 días/ });
+    expect(link.getAttribute("href")).toBe(`${path}${inThreeDays()}`);
+  });
+
   it("renders nothing on `/` and `/me`, and asks for nothing", async () => {
     for (const route of ["/", "/me"]) {
       pathname = route;

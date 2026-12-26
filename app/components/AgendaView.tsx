@@ -144,6 +144,8 @@ export default function AgendaView({
               onClick={(e) => {
                 if (!isPlainPress(e)) return;
                 e.preventDefault();
+                // Safari gives a pressed link no focus: without this ↑ and ↓ would have no row to start from.
+                e.currentTarget.focus({ preventScroll: true });
                 // A click the keyboard made carries no pointer detail.
                 onSelect(row.date, row.key, e.detail === 0);
               }}

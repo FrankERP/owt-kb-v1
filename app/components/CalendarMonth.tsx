@@ -13,6 +13,7 @@ import type { ActiveDay } from "./CalendarView";
 import { agendaRows, DOW_SHORT, monthStripDays, mySeats, serviceClock, TONE_RAIL, type StripDay } from "../utils/agenda";
 import { entryPath, isPlainPress } from "../utils/serviceLink";
 import { monthLabel } from "../utils/scheduleMonths";
+import { MINISTRIES } from "../ministries";
 
 /** Monday first, as every calendar in the app. */
 const HEADERS = [...DOW_SHORT.slice(1), DOW_SHORT[0]];
@@ -22,12 +23,16 @@ export default function CalendarMonth({
   activeDays,
   todayStr,
   myName,
+  ministries = false,
   onSelect,
 }: {
   ym: string;
   activeDays: Record<string, ActiveDay[]>;
   todayStr: string;
   myName: string;
+  /** The reader is in more than one ministry: beside «Oasis Kids» a weekend service reads «Alabanza», not the
+   *  day its column already says. */
+  ministries?: boolean;
   onSelect: (date: string, key: string) => void;
 }) {
   const days = monthStripDays(ym, activeDays, todayStr, myName);
@@ -62,6 +67,7 @@ export default function CalendarMonth({
                 const clock = serviceClock(row.entry);
                 const seats = mySeats(row.entry, myName);
                 const past = d.date < todayStr;
+                const name = ministries && (row.tone === "sat" || row.tone === "sun") ? MINISTRIES.worship.name : row.entry.day;
                 const long = new Date(`${d.date}T12:00:00`).toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
                 return (
                   <Link
@@ -73,16 +79,16 @@ export default function CalendarMonth({
                       e.preventDefault();
                       onSelect(row.date, row.key);
                     }}
-                    aria-label={`${row.entry.day}, ${long}${clock ? `, ${clock}` : ""}${seats.length ? `, ${past ? "te tocó" : "te toca"}: ${seats.join(", ")}` : ""}`}
+                    aria-label={`${name}, ${long}${clock ? `, ${clock}` : ""}${seats.length ? `, ${past ? "te tocó" : "te toca"}: ${seats.join(", ")}` : ""}`}
                     className={`press-wide relative block min-h-[44px] overflow-hidden rounded-lg border bg-surface-raised py-1.5 pl-2.5 pr-1.5 transition-colors duration-fast ease-out-brand hover:border-ink/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 ${
                       seats.length ? "border-positive-fg/40" : "border-ink/[0.10]"
                     } ${past ? "opacity-70" : ""}`}
                   >
                     <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${TONE_RAIL[row.tone]}`} />
-                    <span className="block truncate font-body text-[13px] font-semibold leading-tight text-ink">{row.entry.day}</span>
-                    <span className="mt-0.5 flex min-w-0 items-baseline gap-1.5 font-body text-xs leading-tight text-ink-muted">
+                    <span className="line-clamp-2 break-words font-body text-[13px] font-semibold leading-tight text-ink">{name}</span>
+                    <span className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 font-body text-xs leading-tight text-ink-muted">
                       {clock && <span className="shrink-0 tabular-nums">{clock}</span>}
-                      {seats.length > 0 && <span className="min-w-0 truncate font-semibold text-positive-fg">Tú · {seats.join(", ")}</span>}
+                      {seats.length > 0 && <span className="line-clamp-2 min-w-0 break-words font-semibold text-positive-fg">Tú · {seats.join(", ")}</span>}
                     </span>
                   </Link>
                 );

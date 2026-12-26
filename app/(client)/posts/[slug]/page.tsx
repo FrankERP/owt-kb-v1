@@ -244,9 +244,9 @@ function SongTags({ tags, className }: { tags: Post["tags"] | null | undefined; 
   );
 }
 
-// The sticky bar parks a section below itself: the same inset on every section.
-const SECTION_SCROLL =
-  "scroll-mt-[calc(8rem+env(safe-area-inset-top)+var(--impersonation-offset))] lg:scroll-mt-[calc(10rem+env(safe-area-inset-top)+var(--impersonation-offset))]";
+// The sticky bar parks a section below itself: the same inset on every section. One number for both widths:
+// the phone's 5rem navbar and the section bar, or the desktop's 4rem one, the same bar and a little air.
+const SECTION_SCROLL = "scroll-mt-[calc(8rem+env(safe-area-inset-top)+var(--impersonation-offset))]";
 // From `lg` the lyric sits LEFT beside everything else (play a mix, read without
 // scrolling); the DOM keeps the nav's order and the grid places it.
 const SIDE = `${SECTION_SCROLL} mb-14 lg:col-start-2`;

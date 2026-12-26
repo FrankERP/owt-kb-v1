@@ -31,7 +31,7 @@ let mockUser: { name?: string; alias?: string; role?: string } = { name: "Ana", 
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: { user: mockUser } }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("../ui/SwipeStrip", () => ({
   default: ({
     onSwipe,

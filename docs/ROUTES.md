@@ -159,7 +159,8 @@ token) for private/fresh data.
 
 `Navbar` carries `CueStrip` (the next-service cue, fetched client-side from `/api/cue` — see
 [API_REFERENCE.md](API_REFERENCE.md)) on every route except `/` and `/me`, which pass `cue={false}`
-because their own headers already show the countdown.
+because their own headers already show the countdown. In the desktop bar it is a link to that day
+(`calendarDayPath`, or `kidsSundayPath` for Oasis Kids).
 
 - **`/`** — `Navbar`, `DayCard` (the next service as a framed card, ADR-0088: `layout="wide"` + `hero` + `lit`; its countdown chip carries the start time and «Mensaje para el equipo» folds to three lines since design pass D, 2026-10-22), `DayCardDisclosure` (every other service, a folded card: date leaf, title, who leads as faces and the set as album covers). When the member has no service left this week, their next published date and seat (`homeNextSeat.ts`, in the same read), linked to that day in the Calendario.
 - **`/schedule`** — `Navbar`, `CalendarView` (composition only: `ScheduleHeader`, `DayStrip`, the

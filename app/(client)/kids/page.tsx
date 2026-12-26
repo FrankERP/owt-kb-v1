@@ -87,6 +87,8 @@ export default async function KidsPage({ searchParams }: { searchParams?: Promis
     })
     .filter((s): s is { day: string; row: KidsScheduleRow; mine: KidsSeat[] } => s !== null);
 
+  const linkedShown = sundays.some((s) => s.day === linkedDay);
+
   return (
     <div>
       <Navbar title="Oasis Kids" />
@@ -107,7 +109,14 @@ export default async function KidsPage({ searchParams }: { searchParams?: Promis
           <QuietState text="Aún no hay domingos publicados." icon={<CalendarIcon size={24} />} {...revealProps(1)} />
         ) : (
           <div className="space-y-5">
-            {linkedDay && <ScrollToCurrent />}
+            {linkedShown && <ScrollToCurrent />}
+            {/* Past, further than the 8 listed, not published or never there: the same words, so the link says
+                nothing about a Sunday that is still a draft. */}
+            {linkedDay && !linkedShown && (
+              <p role="status" className="font-body text-[17px] text-ink-muted" {...revealProps(1)}>
+                Ese domingo no está entre los próximos publicados.
+              </p>
+            )}
             {sundays.map(({ day, row, mine }, i) => (
               <article
                 key={day}

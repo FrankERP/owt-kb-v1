@@ -88,6 +88,8 @@ export interface DayCardProps {
    * rail, so the same affordance never appears twice on one card.
    */
   hero?: boolean;
+  /** `false`: this hero was put here by the page, nobody opened it, so it is not «Visto». Ignored without `hero`. */
+  seen?: boolean;
   /**
    * The service card's BODY without a head of its own (ADR-0088): the songs with their
    * covers, the team as faces, the sheet's titles — what an open «Después» card draws,
@@ -142,7 +144,7 @@ export interface DayCardProps {
 /** The neutral the card's quiet chrome (the medley spine) is drawn in. */
 const NEUTRAL = "--ink-dim-rgb";
 
-export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLeadSongs, instruments, fohTeam, bgvs, chorus, roleId, serviceId, isNext, layout = "card", hero = false, sheet: sheetProp = false, identity = true, lit = false, photos, viewerTypes, viewerName, viewerIsAdmin, pendingProposal }: DayCardProps) {
+export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLeadSongs, instruments, fohTeam, bgvs, chorus, roleId, serviceId, isNext, layout = "card", hero = false, seen = true, sheet: sheetProp = false, identity = true, lit = false, photos, viewerTypes, viewerName, viewerIsAdmin, pendingProposal }: DayCardProps) {
   const { openSheet } = usePlayer();
   const { rememberRun } = useStage();
   // The set as a song opened from it needs it: what comes next, and Atril (`utils/stage.ts`).
@@ -185,7 +187,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
   // «Visto por servicio» (MA1 D3): a hero card is an opened service. The service document's
   // id is `serviceId` on a weekend card and `roleId` on a special. The server keeps a view of
   // any published worship service; the admin read shows only the service's own seat holders.
-  const viewedId = hero ? serviceId || roleId || null : null;
+  const viewedId = hero && seen ? serviceId || roleId || null : null;
   useEffect(() => {
     recordServiceView(viewedId);
   }, [viewedId]);
@@ -713,7 +715,7 @@ function TeamNote({
       </span>
       <div className="min-w-0 flex-1">
         <p className={`font-label text-[11px] uppercase tracking-widest mb-1 ${pastor ? "text-accent" : "text-mono-400"}`}>{title}</p>
-        <p ref={ref} id={id} className={`font-body text-sm text-ink-muted/90 whitespace-pre-wrap${expanded ? "" : " line-clamp-3"}`}>
+        <p ref={ref} id={id} className={`max-w-[70ch] font-body text-sm text-ink-muted/90 whitespace-pre-wrap${expanded ? "" : " line-clamp-3"}`}>
           {text}
         </p>
         {(overflows || expanded) && (
