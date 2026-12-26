@@ -66,7 +66,6 @@ struct DraftServicesScreen: View {
     /// True when a read landed (the pull's "done" tap); a kept-stale failure shows the banner.
     let reload: () async -> Bool
     @State private var opened: DraftService?
-    @State private var refreshes = 0
 
     var body: some View {
         ScrollView {
@@ -77,9 +76,8 @@ struct DraftServicesScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .refreshable {
-            if await reload() { refreshes += 1 }
+            _ = await reload()
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         // A-W3 D1: a draft opens its own page (publish, team, messages), not the messages sheet.
         .navigationDestination(item: $opened) { service in
             DraftServiceDetail(row: service)

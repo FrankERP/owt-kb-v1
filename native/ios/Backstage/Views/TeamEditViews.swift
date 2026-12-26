@@ -249,8 +249,8 @@ struct TeamEditSheet: View {
             dismiss()
         }
         // A light tap when an edit goes out; a warning when the server sends one back.
-        .sensoryFeedback(.impact(weight: .light), trigger: taps)
-        .sensoryFeedback(.warning, trigger: state.sentBack)
+        .haptic(.toggle, trigger: taps)
+        .haptic(.warn, trigger: state.sentBack)
         .task {
             // Every opening judges the list again on a fresh read. A sheet re-opened over an
             // unsettled save keeps it (only the same body settles it); one re-opened after a save
@@ -388,6 +388,7 @@ struct TeamEditSheet: View {
                                 await check([])
                             }
                         }
+                        .buttonStyle(WordButtonStyle(tone: BS.accent))
                         .font(.bsBody(15, .semibold))
                         .frame(maxWidth: .infinity)
                     }
@@ -717,26 +718,7 @@ struct TeamCapsuleStyle: ButtonStyle {
             .frame(minHeight: 44)
             .background(Capsule().fill(BS.raised))
             .overlay(Capsule().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.8 : 1)
-    }
-}
-
-/// «Guardar»: the house button's fill, sized to its word.
-struct TeamSaveStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.bsBody(17, .semibold))
-            .foregroundStyle(BS.base)
-            .lineLimit(1)
-            // The summary beside it has the higher layout priority; the word never breaks (it
-            // rendered «Guarda / r» beside a long summary in the 2026-12-04 snapshots).
-            .fixedSize()
-            .padding(.horizontal, 24)
-            .frame(minHeight: 50)
-            .background(Capsule().fill(BS.accent))
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .pressFeel(configuration.isPressed)
     }
 }
 
@@ -844,7 +826,7 @@ struct TeamEditBoardView: View {
             // A check with no preview to draw (the opening one, an edit it cannot draw): the rows
             // say so, as before A7.
             .opacity(checking && shown.revising.isEmpty ? 0.6 : 1)
-            .animation(.snappy(duration: 0.28), value: shown)
+            .animation(Motion.slide, value: shown)
         }
     }
 
@@ -1009,7 +991,7 @@ private struct TeamVoiceRow: View {
                     .padding(.leading, 8)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(!enabled)
                 .opacity(enabled ? 1 : 0.4)
                 .accessibilityLabel("Añadir a \(seat.label)")
@@ -1199,13 +1181,13 @@ struct TeamEditBar: View {
                             .background(Circle().fill(BS.raised))
                             .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(!canUndo)
                     .opacity(canUndo ? 1 : 0.4)
                     .accessibilityLabel("Deshacer")
                 }
                 Button("Guardar", action: save)
-                    .buttonStyle(TeamSaveStyle())
+                    .buttonStyle(BrandButtonStyle(hugs: true)).fixedSize()
                     .disabled(!state.canSave)
                     .opacity(state.canSave ? 1 : 0.4)
             }
@@ -1217,7 +1199,7 @@ struct TeamEditBar: View {
         .overlay(alignment: .top) {
             Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
         }
-        .animation(.snappy(duration: 0.25), value: showsAll)
+        .animation(Motion.slide, value: showsAll)
     }
 
     private var canUndo: Bool { state.pending == nil && !state.saving && !state.checking && state.ask == nil }
@@ -1300,7 +1282,7 @@ struct TeamEditBar: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.warning.opacity(0.12)))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(warnings.joined(separator: ". "))
         .accessibilityHint(showsAll ? "Toca para cerrar" : "Toca para ver todos")
     }

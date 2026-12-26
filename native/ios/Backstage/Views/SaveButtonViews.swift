@@ -14,13 +14,12 @@ enum SaveMoment {
 
 /// The label of a button that saves, inside whatever style the button wears.
 struct SaveButtonLabel: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let title: String
     var systemImage: String?
     var working = "Guardando…"
     var done = "Guardado"
     /// The spinner's colour: the label's own, which each style picks.
-    var tint: Color = BS.base
+    var tint: Color = BS.onBrand
     let stage: SaveStage
 
     var body: some View {
@@ -41,7 +40,7 @@ struct SaveButtonLabel: View {
             .id(stage)
             .transition(.opacity)
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: stage)
+        .animation(Motion.move, value: stage)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(words)
         .onChange(of: stage) { _, now in

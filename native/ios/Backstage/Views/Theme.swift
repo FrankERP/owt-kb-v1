@@ -21,6 +21,13 @@ enum BS {
         })
     }
 
+    /// The same with its own transparency on each side.
+    private static func tint(dark: (Double, Double, Double), _ onDark: Double, light: (Double, Double, Double), _ onLight: Double) -> Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .light ? rgb(light).withAlphaComponent(onLight) : rgb(dark).withAlphaComponent(onDark)
+        })
+    }
+
     static let base = role(dark: (1, 11, 23), light: (245, 247, 250))
     /// `--surface-card`: the raised-alt navy in dark, white in light.
     static let card = role(dark: (10, 25, 41), light: (255, 255, 255))
@@ -53,6 +60,16 @@ enum BS {
         return rgb(light ? (31, 50, 71) : (200, 216, 235)).withAlphaComponent(light ? 0.7 : 0.5)
     })
 
+    /// The brand's cyan as a FILL (a primary button, a chosen value, a switch that is on), the same in both themes: in light
+    /// `accent` is a navy made for words, and filled with it nothing looked like Backstage. Its words are `onBrand` (9.5:1).
+    static let brand = role(dark: (0, 191, 255), light: (0, 191, 255))
+    static let onBrand = role(dark: (1, 6, 24), light: (1, 6, 24))
+    /// Around that fill: on the light page the cyan is only 2:1, its edge 5:1. In dark it is the fill itself (9:1).
+    static let brandEdge = role(dark: (0, 191, 255), light: (0, 110, 170))
+    /// `--skeleton-base` and `--skeleton-sweep`: what is loading, and the light over it. In dark the base is a little
+    /// stronger than the web's (0.18): here it sits on cards, where that one is lost.
+    static let skeleton = tint(dark: (0, 53, 114), 0.35, light: (0, 31, 63), 0.10)
+    static let skeletonLight = tint(dark: (0, 191, 255), 0.14, light: (0, 53, 114), 0.18)
     /// `--brand-radius-panel`.
     static let panelRadius: CGFloat = 16
 }
@@ -144,15 +161,18 @@ struct SheetTitle: View {
     }
 }
 
-/// The app's own segmented control (the web's `SegmentedControl` + `SlidingIndicator`): capsules on
-/// one line that scrolls sideways when it does not fit, the chosen one filled in the accent with a
-/// highlight that slides between them, and an optional count beside a label. Replaces the system
-/// `.segmented` picker, which does not take the app's fonts or colours.
+/// The app's one segmented control (the web's `SegmentedControl` + `SlidingIndicator`), for one value among a few: capsules
+/// on one line that scrolls sideways when it does not fit, the chosen one in the brand's cyan, whose highlight slides
+/// between them, with an optional dot before a label and a count after it. Replaces the system `.segmented` picker, which
+/// does not take the app's fonts or colours.
 struct BrandSegments<Value: Hashable>: View {
     struct Segment: Identifiable {
         let value: Value
         let label: String
         var count: Int?
+        var dot: Color?
+        /// What VoiceOver reads, when it is not the label and the count.
+        var spoken: String?
         var id: Value { value }
     }
 
@@ -168,23 +188,25 @@ struct BrandSegments<Value: Hashable>: View {
                         chip(segment).id(segment.value)
                     }
                 }
-                .padding(.vertical, 2)
             }
             .scrollClipDisabled()
             .onChange(of: selection) { _, value in
-                withAnimation(.snappy(duration: 0.3)) { proxy.scrollTo(value, anchor: .center) }
+                withAnimation(Motion.slide) { proxy.scrollTo(value, anchor: .center) }
             }
         }
-        .sensoryFeedback(.selection, trigger: selection)
+        .haptic(.pick, trigger: selection)
         .accessibilityElement(children: .contain)
     }
 
     private func chip(_ segment: Segment) -> some View {
         let on = segment.value == selection
         return Button {
-            withAnimation(.snappy(duration: 0.3)) { selection = segment.value }
+            withAnimation(Motion.slide) { selection = segment.value }
         } label: {
             HStack(spacing: 6) {
+                if let dot = segment.dot {
+                    Circle().fill(dot).frame(width: 8, height: 8)
+                }
                 Text(segment.label)
                     .font(.bsBody(14, on ? .semibold : .regular))
                 if let count = segment.count, count > 0 {
@@ -193,25 +215,29 @@ struct BrandSegments<Value: Hashable>: View {
                         .monospacedDigit()
                         .padding(.horizontal, 6)
                         .frame(minWidth: 20, minHeight: 20)
-                        .background(Capsule().fill(on ? BS.base.opacity(0.22) : BS.accent.opacity(0.14)))
+                        .background(Capsule().fill(on ? BS.onBrand.opacity(0.14) : BS.accent.opacity(0.14)))
                 }
             }
-            .foregroundStyle(on ? BS.base : BS.inkMuted)
+            .foregroundStyle(on ? BS.onBrand : BS.inkMuted)
             .padding(.horizontal, 14)
             .frame(minHeight: 36)
             .background {
                 if on {
-                    Capsule().fill(BS.accent).matchedGeometryEffect(id: "on", in: indicator)
+                    Capsule().fill(BS.brand)
+                        .overlay(Capsule().strokeBorder(BS.brandEdge, lineWidth: 1))
+                        .matchedGeometryEffect(id: "on", in: indicator)
                 } else {
                     Capsule().fill(BS.ink.opacity(0.05))
                         .overlay(Capsule().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
                 }
             }
-            .contentShape(Capsule())
+            // Drawn at 36, touched at 44.
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityLabel(segment.count.map { $0 > 0 ? "\(segment.label), \($0)" : segment.label } ?? segment.label)
+        .accessibilityLabel(segment.spoken ?? segment.count.map { $0 > 0 ? "\(segment.label), \($0)" : segment.label } ?? segment.label)
     }
 }
 
@@ -243,18 +269,61 @@ extension View {
     func cardSurface(tone: ServiceTone? = nil) -> some View { modifier(CardSurface(tone: tone)) }
 }
 
-/// The house button: cyan fill, base-coloured ink, the body face.
+/// The house button: the brand's cyan with dark words, in both themes. `hugs`: only as wide as its words, beside others.
 struct BrandButtonStyle: ButtonStyle {
+    var hugs = false
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.bsBody(17, .semibold))
-            .foregroundStyle(BS.base)
-            .padding(.horizontal, 20)
+            .foregroundStyle(BS.onBrand)
+            .lineLimit(hugs ? 1 : nil)
+            .padding(.horizontal, hugs ? 24 : 20)
             .frame(minHeight: 50)
-            .frame(maxWidth: .infinity)
-            .background(Capsule().fill(BS.accent))
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .frame(maxWidth: hugs ? nil : .infinity)
+            .brandFill(Capsule())
+            .pressFeel(configuration.isPressed)
+    }
+}
+
+extension View {
+    /// The brand's cyan behind this, with the edge that keeps it apart from a light page.
+    func brandFill<S: InsettableShape>(_ shape: S) -> some View {
+        background(shape.fill(BS.brand)).overlay(shape.strokeBorder(BS.brandEdge, lineWidth: 1))
+    }
+
+    /// One value among several, chosen or not: the same look for every chip, segment and pill of the app. It sets the
+    /// colour of the words too.
+    func chosen<S: InsettableShape>(_ on: Bool, in shape: S) -> some View {
+        foregroundStyle(on ? BS.onBrand : BS.inkMuted)
+            .background(shape.fill(on ? BS.brand : BS.ink.opacity(0.05)))
+            .overlay(shape.strokeBorder(on ? BS.brandEdge : BS.ink.opacity(0.10), lineWidth: 1))
+    }
+}
+
+/// The house switch: the system's own, on in the brand's cyan with the same edge. The row says its words; VoiceOver reads
+/// one switch with them.
+struct BrandToggleStyle: ToggleStyle {
+    var tint: Color = BS.brand
+    var edge: Color = BS.brandEdge
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.label
+            Spacer(minLength: 0)
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(tint)
+                .overlay {
+                    Capsule()
+                        .strokeBorder(edge, lineWidth: 1)
+                        .opacity(configuration.isOn ? 1 : 0)
+                        .allowsHitTesting(false)
+                }
+        }
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
+        }
     }
 }

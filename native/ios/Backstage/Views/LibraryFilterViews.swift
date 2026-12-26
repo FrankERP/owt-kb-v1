@@ -20,10 +20,10 @@ struct LibraryFiltersPill: View {
                     Text("\(count)")
                         .font(.bsBody(12, .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(BS.base)
+                        .foregroundStyle(BS.onBrand)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
-                        .background(Capsule().fill(BS.accent))
+                        .brandFill(Capsule())
                 }
             }
             .foregroundStyle(count > 0 ? BS.accent : BS.ink)
@@ -34,7 +34,7 @@ struct LibraryFiltersPill: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(count > 0 ? "Filtros, \(count) activos" : "Filtros")
     }
 }
@@ -68,7 +68,7 @@ struct LibraryFiltersSheet: View {
                                     .foregroundStyle(BS.inkDim)
                             }
                         }
-                        .tint(BS.accent)
+                        .toggleStyle(BrandToggleStyle())
                     }
                 }
                 .padding(.horizontal, 20)
@@ -83,6 +83,7 @@ struct LibraryFiltersSheet: View {
                         .buttonStyle(BrandButtonStyle())
                     if !filters.isEmpty {
                         Button("Limpiar filtros") { filters = LibraryFilters() }
+                            .buttonStyle(WordButtonStyle())
                             .font(.bsBody(15, .semibold))
                             .foregroundStyle(BS.accent)
                     }
@@ -98,7 +99,7 @@ struct LibraryFiltersSheet: View {
             }
         }
         .presentationDetents([.large])
-        .sensoryFeedback(.selection, trigger: filters)
+        .haptic(.pick, trigger: filters)
     }
 
     private var tipo: some View {

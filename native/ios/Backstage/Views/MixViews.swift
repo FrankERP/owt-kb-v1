@@ -37,7 +37,7 @@ struct MixSection: View {
             SongSectionTitle(text: "Ensayo", symbol: "waveform")
             if tones.count > 1, let tone = selection.tone {
                 TonePicker(tones: tones, tone: tone, missing: selection.exact ? nil : wantedKey) { picked in
-                    withAnimation(.easeOut(duration: 0.2)) { pickedTone = picked }
+                    withAnimation(Motion.move) { pickedTone = picked }
                 }
             } else if !selection.exact, let tone = selection.tone, let wanted = detail.song.key {
                 // One key only, and not the song's: say so, there is nothing to pick.
@@ -65,7 +65,7 @@ struct MixSection: View {
             }
             if !folded.isEmpty, !playingFolded {
                 Button {
-                    withAnimation(.easeOut(duration: 0.25)) { showingAll.toggle() }
+                    withAnimation(Motion.slide) { showingAll.toggle() }
                 } label: {
                     HStack(spacing: 8) {
                         Text(showingAll ? "Ver menos" : "Ver todas las pistas (\(foldedCount) más)")
@@ -78,7 +78,7 @@ struct MixSection: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
     }
@@ -128,7 +128,7 @@ struct SongPlayButton: View {
             }
             .buttonStyle(CardPressStyle())
             .accessibilityLabel("\(status == .playing || status == .loading ? "Pausar" : "Reproducir") \(track.label)")
-            .sensoryFeedback(.impact(weight: .light), trigger: status == .playing)
+            .haptic(.toggle, trigger: status == .playing)
         }
     }
 }
@@ -162,7 +162,7 @@ private struct TonePicker: View {
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel("Tono \(Transpose.spoken(option))")
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
@@ -201,9 +201,9 @@ struct MixRow: View {
                 .frame(minHeight: 48)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityLabel("\(playing || status == .loading ? "Pausar" : "Reproducir") \(mix.label)")
-            .sensoryFeedback(.impact(weight: .light), trigger: playing)
+            .haptic(.toggle, trigger: playing)
             if let player, let status, !isFailure(status) {
                 VStack(alignment: .leading, spacing: 4) {
                     MixScrubber(bars: mix.bars, player: player)
@@ -213,7 +213,7 @@ struct MixRow: View {
             }
         }
         .padding(.vertical, 6)
-        .animation(.easeOut(duration: 0.2), value: status)
+        .animation(Motion.move, value: status)
     }
 
     @ViewBuilder
@@ -254,26 +254,26 @@ private struct MixClock: View {
     }
 }
 
-/// The row's control: an open circle at rest, filled for the mix that is loaded.
+/// The row's control: an open circle at rest, filled for the mix that is loaded. The triangle turns into the two bars with
+/// the system's own change of symbol, which Reduce Motion stills.
 private struct PlayGlyph: View {
     let status: MixPlayer.Status?
     var size: CGFloat = 44
 
     var body: some View {
         ZStack {
-            Circle().fill(status == nil ? BS.ink.opacity(0.08) : BS.accent)
-            switch status {
-            case .loading?:
-                ProgressView().tint(BS.base)
-            case .playing?:
-                Image(systemName: "pause.fill")
+            Circle().fill(status == nil ? BS.ink.opacity(0.08) : BS.brand)
+                .overlay(Circle().strokeBorder(status == nil ? .clear : BS.brandEdge, lineWidth: 1))
+            if case .loading? = status {
+                ProgressView().tint(BS.onBrand)
+            } else {
+                let playing = status == .playing
+                Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.system(size: size * 0.36, weight: .semibold))
-                    .foregroundStyle(BS.base)
-            default:
-                Image(systemName: "play.fill")
-                    .font(.system(size: size * 0.36, weight: .semibold))
-                    .foregroundStyle(status == nil ? BS.ink : BS.base)
-                    .offset(x: size * 0.03)
+                    .foregroundStyle(status == nil ? BS.ink : BS.onBrand)
+                    .contentTransition(.symbolEffect(.replace))
+                    .animation(Motion.fade, value: playing)
+                    .offset(x: playing ? 0 : size * 0.03)
             }
         }
         .frame(width: size, height: size)
@@ -309,9 +309,9 @@ struct MixPractice: View {
                 Button { player.clearLoop() } label: { pill("Cancelar", on: false) }
             }
         }
-        .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: speed)
-        .sensoryFeedback(.impact(weight: .light), trigger: loop)
+        .buttonStyle(PressStyle())
+        .haptic(.pick, trigger: speed)
+        .haptic(.toggle, trigger: loop)
     }
 
     private func words(_ loop: MixLoop?) -> String {
@@ -471,7 +471,7 @@ struct MiniPlayerBar: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .disabled(expand == nil)
             .accessibilityLabel("\(track.title), \(subtitle)")
             .accessibilityHint("Abre el reproductor")
@@ -482,7 +482,7 @@ struct MiniPlayerBar: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityLabel(player.status == .playing || player.status == .loading ? "Pausar" : "Reproducir")
             Button {
                 player.stop()
@@ -493,7 +493,7 @@ struct MiniPlayerBar: View {
                     .frame(width: style == .inline ? 36 : 40, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityLabel("Cerrar el reproductor")
         }
         .padding(.leading, style == .card ? 10 : 12)
@@ -541,18 +541,16 @@ private struct MiniToggle: View {
         ZStack {
             Circle().stroke(BS.ink.opacity(0.14), lineWidth: 2)
             MiniRing(player: player)
-            switch player.status {
-            case .loading:
+            if case .loading = player.status {
                 ProgressView().controlSize(.small).tint(BS.ink)
-            case .playing:
-                Image(systemName: "pause.fill")
+            } else {
+                let playing = player.status == .playing
+                Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(BS.ink)
-            default:
-                Image(systemName: "play.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(BS.ink)
-                    .offset(x: 1)
+                    .contentTransition(.symbolEffect(.replace))
+                    .animation(Motion.fade, value: playing)
+                    .offset(x: playing ? 0 : 1)
             }
         }
         .frame(width: 30, height: 30)
@@ -615,9 +613,9 @@ struct MixPlayerSheet: View {
                     } label: {
                         PlayGlyph(status: player.status, size: 64)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel(player.status == .playing || player.status == .loading ? "Pausar" : "Reproducir")
-                    .sensoryFeedback(.impact(weight: .light), trigger: player.status == .playing)
+                    .haptic(.toggle, trigger: player.status == .playing)
                     jump(15, symbol: "goforward.15", label: "Adelantar 15 segundos")
                 }
             }
@@ -659,7 +657,7 @@ struct MixPlayerSheet: View {
                 .frame(width: 52, height: 52)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(player.duration <= 0 || isFailure)
         .accessibilityLabel(label)
     }
@@ -742,7 +740,7 @@ private struct MiniPlayerInset: ViewModifier {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.easeOut(duration: 0.22), value: player?.track)
+            .animation(Motion.move, value: player?.track)
             .sheet(isPresented: $showingPlayer) {
                 if let player {
                     MixPlayerSheet(player: player)

@@ -34,7 +34,6 @@ struct ActivityScreen: View {
     @State private var scope: ActivityScope = .all
     @State private var opened: ActivityPerson?
     @State private var clock = ActivityClock()
-    @State private var refreshes = 0
 
     var body: some View {
         ScrollView {
@@ -47,9 +46,8 @@ struct ActivityScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .refreshable {
-            if await reload() { refreshes += 1 }
+            _ = await reload()
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         .task {
             if load == nil { _ = await reload() }
         }
@@ -131,7 +129,7 @@ struct ActivityScreen: View {
     private func reload() async -> Bool {
         let answer = await model.activity()
         if case .loaded = answer {
-            withAnimation(.snappy) {
+            withAnimation(Motion.slide) {
                 clock = ActivityClock()
                 load = answer
             }
@@ -165,7 +163,7 @@ struct ActivityRow: View {
     var body: some View {
         if person.hasDetail {
             Button(action: open) { line(chevron: true) }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .accessibilityHint("Abre el detalle")
         } else {
             line(chevron: false)
@@ -301,11 +299,11 @@ struct ActivityDetailSheet: View {
                         .cardSurface()
                         if !showAll, person.events.count > ActivityCopy.preview {
                             Button(ActivityCopy.showAll(shown: person.events.count, total: person.loginCount)) {
-                                withAnimation(.snappy) { showAll = true }
+                                withAnimation(Motion.slide) { showAll = true }
                             }
                             .font(.bsBody(15, .semibold))
                             .foregroundStyle(BS.accent)
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressStyle())
                         }
                     }
                 }
@@ -412,11 +410,11 @@ struct ActivityDetailSheet: View {
             .cardSurface()
             if !showAllMoves, moves.count > ActivityCopy.movesPreview {
                 Button(ActivityCopy.movesShowAll) {
-                    withAnimation(.snappy) { showAllMoves = true }
+                    withAnimation(Motion.slide) { showAllMoves = true }
                 }
                 .font(.bsBody(15, .semibold))
                 .foregroundStyle(BS.accent)
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
     }
@@ -487,11 +485,11 @@ struct ActivityDetailSheet: View {
                 .cardSurface()
                 if !showAllNotices, items.count > ActivityCopy.noticesPreview {
                     Button(ActivityCopy.movesShowAll) {
-                        withAnimation(.snappy) { showAllNotices = true }
+                        withAnimation(Motion.slide) { showAllNotices = true }
                     }
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.accent)
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                 }
             }
         }

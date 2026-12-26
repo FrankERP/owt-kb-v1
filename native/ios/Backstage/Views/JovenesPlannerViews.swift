@@ -553,7 +553,7 @@ struct JovenesPlannerContent: View {
                     .bigTitle()
                     .foregroundStyle(BS.ink)
                     .padding(.top, 8)
-                ServicesSkeleton(title: "Rol del sábado").accessibilityLabel("Cargando el mes")
+                ServicesSkeleton(title: "Rol del sábado", whole: false).accessibilityLabel("Cargando el mes")
             case .unavailable:
                 quiet(JovenesCopy.unavailable)
             case .failed:
@@ -627,7 +627,7 @@ struct JovenesPlannerContent: View {
                 .overlay(Circle().strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(moving)
         .accessibilityLabel(label)
         .padding(.bottom, 4)
@@ -764,7 +764,7 @@ struct PersonPickRow: View {
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .disabled(disabled)
             .accessibilityLabel("\(label): \(spoken)")
             .accessibilityHint("Elegir a alguien")
@@ -868,7 +868,7 @@ struct PersonPickerSheet: View {
                         }
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel(away ? "\(p.name), no disponible ese día" : p.name)
                     .accessibilityAddTraits(current == .member(p.token) ? .isSelected : [])
                 }
@@ -898,7 +898,7 @@ struct PersonPickerSheet: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -983,6 +983,7 @@ struct PlannerClockField: View {
             Spacer()
             if value.isEmpty {
                 Button("Agregar") { value = fallback }
+                    .buttonStyle(WordButtonStyle(tone: BS.accent))
                     .font(.bsBody(15, .semibold))
                     .disabled(disabled)
                     .accessibilityLabel("Agregar \(label.lowercased())")
@@ -1007,7 +1008,7 @@ struct PlannerClockField: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(BS.inkDim)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(disabled)
                 .accessibilityLabel("Sin \(label.lowercased())")
             }
@@ -1027,7 +1028,7 @@ struct PlannerPublishedRow: View {
                 Text(note).font(.bsBody(13)).foregroundStyle(BS.inkMuted)
             }
         }
-        .tint(BS.accent)
+        .toggleStyle(BrandToggleStyle())
         .disabled(disabled)
         .padding(.top, 12)
         .overlay(alignment: .top) { Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1) }
@@ -1251,6 +1252,7 @@ struct PlannerSaturdaySheet: View {
                 .disabled(locked)
             } else {
                 Button("Borrar reunión") { state.confirmDelete = true }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.negative)
                     .frame(maxWidth: .infinity)
@@ -1408,13 +1410,13 @@ struct PlannerGroupSheet: View {
                         .overlay(Capsule().strokeBorder(on ? tone : BS.ink.opacity(0.14), lineWidth: on ? 1.5 : 1))
                         .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(locked)
                     .accessibilityLabel(g.name)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            .sensoryFeedback(.selection, trigger: form.groups)
+            .haptic(.pick, trigger: form.groups)
             if form.groups.count > 1 {
                 Text(PlannerCopy.sharedNote).font(.bsBody(13)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
@@ -1442,6 +1444,7 @@ struct PlannerGroupSheet: View {
                 .disabled(locked)
             } else {
                 Button("Borrar reunión") { state.confirmDelete = true }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.negative)
                     .frame(maxWidth: .infinity)
@@ -1634,7 +1637,7 @@ struct ProgramEditorSheet: View {
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.accent)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(saving)
                 }
             }
@@ -1665,7 +1668,7 @@ struct ProgramEditorSheet: View {
         Button {
             Task { await save(program) }
         } label: {
-            if saving { ProgressView().tint(BS.base) } else { Text("Guardar programa") }
+            if saving { ProgressView().tint(BS.onBrand) } else { Text("Guardar programa") }
         }
         .buttonStyle(BrandButtonStyle())
         .disabled(saving || settled)
@@ -1779,14 +1782,14 @@ struct ProgramEditorSheet: View {
     }
 
     private func icon(_ name: String, label: String, disabled: Bool, tone: Color = BS.inkMuted, action: @escaping () -> Void) -> some View {
-        Button(action: { withAnimation(.snappy(duration: 0.25)) { action() } }) {
+        Button(action: { withAnimation(Motion.slide) { action() } }) {
             Image(systemName: name)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(tone)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(disabled)
         .opacity(disabled ? 0.35 : 1)
         .accessibilityLabel(label)

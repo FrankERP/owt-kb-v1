@@ -31,7 +31,7 @@ struct TempoPill: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(beat == nil ? "Marcar el tempo con clic, \(bpm) BPM" : "Detener el clic, \(bpm) BPM")
         .accessibilityAddTraits(beat == nil ? [] : .isSelected)
         .onDisappear { Metronome.shared.stop(owner: id) }
@@ -252,7 +252,7 @@ struct AutoscrollButton: View {
                     // The title beside it gives way first.
                     .fixedSize()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityLabel(on ? "Detener el autoscroll" : "Autoscroll")
             .accessibilityHint(on ? "" : "La letra avanza sola al tempo de la canción")
         }
@@ -300,7 +300,7 @@ struct AutoscrollBar: View {
                 .frame(width: 48, height: 48)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(label)
     }
 }

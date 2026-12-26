@@ -76,11 +76,11 @@ private struct ArrivalLanding: ViewModifier {
     }
 
     private func mark(_ part: ArrivalPart) async {
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { scroll(part) }
+        withAnimation(Motion.slide) { scroll(part) }
         try? await Task.sleep(for: .milliseconds(300))
         // 200 ms in, 400 out; with reduced motion it appears, stays long enough to be seen, and goes.
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { shown = part }
+        withAnimation(Motion.move) { shown = part }
         try? await Task.sleep(for: .milliseconds(reduceMotion ? 1200 : 200))
-        withAnimation(reduceMotion ? nil : .easeIn(duration: 0.4)) { shown = nil }
+        withAnimation(reduceMotion ? nil : Motion.leaving(Motion.pulseOut)) { shown = nil }
     }
 }

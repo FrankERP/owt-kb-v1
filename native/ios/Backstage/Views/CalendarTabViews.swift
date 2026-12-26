@@ -19,7 +19,6 @@ struct CalendarTab: View {
     @State private var path: [Route] = []
     /// A Jóvenes meeting opened from here: its page on this tab's own stack, over the by-token door (any date).
     @State private var meeting: CalendarMeetingTarget?
-    @State private var refreshes = 0
     @Namespace private var zoom
 
     var body: some View {
@@ -37,10 +36,7 @@ struct CalendarTab: View {
             .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
             .refreshable {
                 await controller.reload()
-                refreshes += 1
             }
-            .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
-            .sensoryFeedback(trigger: path) { old, new in new.count > old.count ? .impact(weight: .light) : nil }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 RouteDestination(route: route, today: controller.window?.today ?? CalendarController.cdmxToday(Date()), zoom: zoom)
@@ -172,7 +168,6 @@ struct CalendarScreen: View {
             .presentationDetents([.height(420)])
             .presentationDragIndicator(.visible)
         }
-        .sensoryFeedback(.selection, trigger: lens)
     }
 
     private var filter: CalendarMinistry { CalendarMinistry.valid(ministryRaw, in: controller.ministries) }
@@ -196,7 +191,7 @@ struct CalendarScreen: View {
                             .foregroundStyle(BS.inkMuted)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .accessibilityLabel("\(CalendarMath.monthName(anchor)) \(anchor.prefix(4)), elegir otro mes")
                 .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
@@ -231,10 +226,9 @@ struct CalendarScreen: View {
                 .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1).padding(4))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle(dims: true))
         .disabled(!CalendarMath.isValid(target))
         .accessibilityLabel(label)
-        .sensoryFeedback(.selection, trigger: anchor)
     }
 
     @ViewBuilder
@@ -253,33 +247,11 @@ struct CalendarScreen: View {
     // MARK: Ministerio
 
     private func ministryRow(_ options: [CalendarMinistry]) -> some View {
-        let active = filter
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(options, id: \.self) { option in
-                    let on = option == active
-                    Button {
-                        withAnimation(.snappy(duration: 0.25)) { ministryRaw = option.rawValue }
-                    } label: {
-                        Text(option.label)
-                            .font(.bsBody(14, on ? .semibold : .regular))
-                            .foregroundStyle(on ? BS.ink : BS.inkMuted)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 34)
-                            .background(Capsule().fill(on ? BS.accent.opacity(0.14) : BS.ink.opacity(0.04)))
-                            .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.45) : BS.ink.opacity(0.12), lineWidth: 1))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            .padding(.vertical, 2)
-        }
-        .scrollClipDisabled()
-        .accessibilityElement(children: .contain)
+        BrandSegments<CalendarMinistry>(
+            segments: options.map { .init(value: $0, label: $0.label) },
+            selection: Binding(get: { filter }, set: { ministryRaw = $0.rawValue })
+        )
         .accessibilityLabel("Ministerio")
-        .sensoryFeedback(.selection, trigger: ministryRaw)
     }
 
     // MARK: Content
@@ -288,7 +260,7 @@ struct CalendarScreen: View {
     private var content: some View {
         switch controller.phase {
         case .loading:
-            ServicesSkeleton(title: "Agenda")
+            ServicesSkeleton(title: "Agenda", whole: false)
         case .unavailable:
             quiet("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
         case .failed:
@@ -315,7 +287,7 @@ struct CalendarScreen: View {
                 }
             }
             .opacity(controller.switching != nil ? 0.55 : 1)
-            .animation(.easeOut(duration: 0.2), value: controller.switching)
+            .animation(Motion.fade, value: controller.switching)
         }
     }
 
@@ -337,7 +309,7 @@ struct CalendarScreen: View {
         let (months, past) = CalendarMath.agenda(entries, today: window.today, showPast: !current || showPast)
         if current, past > 0 {
             Button {
-                withAnimation(.snappy(duration: 0.25)) { showPast.toggle() }
+                withAnimation(Motion.slide) { showPast.toggle() }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: showPast ? "chevron.up" : "clock.arrow.circlepath")
@@ -347,7 +319,7 @@ struct CalendarScreen: View {
                 .foregroundStyle(BS.inkMuted)
                 .frame(minHeight: 44)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .padding(.top, 12)
         }
         if months.isEmpty {
@@ -472,7 +444,7 @@ struct CalendarMonthGrid: View {
             .opacity(past && !isToday ? 0.5 : 1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(!lit)
         .accessibilityLabel(spoken(cell, mark: mark, isToday: isToday))
     }
@@ -595,6 +567,7 @@ struct CalendarMonthSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 Button { year -= 1 } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
+                    .buttonStyle(PressStyle(dims: true))
                     .disabled(year <= CalendarMath.minYear)
                     .accessibilityLabel("Año anterior")
                 Spacer()
@@ -604,6 +577,7 @@ struct CalendarMonthSheet: View {
                     .foregroundStyle(BS.ink)
                 Spacer()
                 Button { year += 1 } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
+                    .buttonStyle(PressStyle(dims: true))
                     .disabled(year >= CalendarMath.maxYear)
                     .accessibilityLabel("Año siguiente")
             }
@@ -625,7 +599,7 @@ struct CalendarMonthSheet: View {
                                     .strokeBorder(now ? BS.accent : BS.ink.opacity(0.10), lineWidth: now ? 1.5 : 1)
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel(CalendarMath.monthName(month) + " " + String(year))
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }

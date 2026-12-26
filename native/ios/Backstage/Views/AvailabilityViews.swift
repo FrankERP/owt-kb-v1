@@ -99,9 +99,9 @@ struct AvailabilityScreen: View {
                     controller.toast = nil
                 }
             }
-            .sensoryFeedback(.success, trigger: controller.successes)
-            .sensoryFeedback(.warning, trigger: controller.refusals)
-            .sensoryFeedback(.error, trigger: controller.failures)
+            .haptic(.done, trigger: controller.successes)
+            .haptic(.warn, trigger: controller.refusals)
+            .haptic(.warn, trigger: controller.failures)
     }
 
     @ViewBuilder
@@ -296,7 +296,7 @@ private struct AvailabilityConflictsLens: View {
                 }
             }
         }
-        .animation(.snappy(duration: 0.25), value: answer.open.map(\.id))
+        .animation(Motion.slide, value: answer.open.map(\.id))
     }
 
     /// Level 2 of UX §9: the server read everything but cannot judge; the bare conflicts, no write buttons.
@@ -409,7 +409,7 @@ private struct AvailabilityConflictsLens: View {
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(BS.accent.opacity(0.3), lineWidth: 1))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .disabled(!controller.canSweep)
             .opacity(controller.canSweep || controller.busy == "sweep" ? 1 : 0.4)
             Text(AvailabilityCopy.sweepHint).font(.bsBody(13)).foregroundStyle(BS.inkDim)
@@ -586,6 +586,7 @@ private struct AvailabilityLine: View {
             case .unknown: TeamStrip(text: AvailabilityCopy.unknown, tone: BS.warning)
             }
             Button(action: close) { Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)) }
+                .buttonStyle(PressStyle())
                 .foregroundStyle(BS.inkDim)
                 .frame(width: 44, height: 44)
                 .accessibilityLabel("Cerrar")

@@ -126,7 +126,7 @@ struct GenerateMonthScreen: View {
                 .presentationDetents([.medium, .large])
             }
         }
-        .sensoryFeedback(.success, trigger: model.monthPlan?.create?.end == .done)
+        .haptic(.done, trigger: model.monthPlan?.create?.end == .done) { _, now in now }
     }
 
     private func act(_ action: GenerateMonthAction) {
@@ -183,7 +183,7 @@ struct GenerateMonthContent: View {
         if scrolls {
             ScrollView { content }
                 .safeAreaInset(edge: .bottom, spacing: 0) { bar }
-                .animation(.snappy(duration: 0.25), value: state)
+                .animation(Motion.slide, value: state)
                 .onChange(of: state.solving, initial: true) { _, now in if now { watched = true } }
         } else {
             VStack(spacing: 0) {
@@ -251,7 +251,7 @@ struct GenerateMonthContent: View {
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 8)
                 Button("Generar") { act(.generate) }
-                    .buttonStyle(PillButtonStyle())
+                    .buttonStyle(BrandButtonStyle(hugs: true))
                     .disabled(state.form.serviceCount == 0)
                     .opacity(state.form.serviceCount == 0 ? 0.4 : 1)
             }
@@ -278,32 +278,32 @@ struct GenerateMonthContent: View {
                             .foregroundStyle(BS.positive)
                             .lineLimit(2)
                         Spacer(minLength: 8)
-                        Button("Ver borradores") { act(.openDrafts) }.buttonStyle(PillButtonStyle())
+                        Button("Ver borradores") { act(.openDrafts) }.buttonStyle(BrandButtonStyle(hugs: true))
                     case .again(let line):
                         VStack(alignment: .leading, spacing: 8) {
                             Text(line).font(.bsBody(14)).foregroundStyle(BS.warning).fixedSize(horizontal: false, vertical: true)
                             HStack {
-                                Button("Generar de nuevo") { act(.regenerate) }.buttonStyle(QuietButtonStyle())
+                                Button("Generar de nuevo") { act(.regenerate) }.buttonStyle(RulesQuietStyle())
                                 Spacer(minLength: 8)
-                                Button("Continuar") { act(.continueCreate) }.buttonStyle(PillButtonStyle())
+                                Button("Continuar") { act(.continueCreate) }.buttonStyle(BrandButtonStyle(hugs: true))
                             }
                         }
                     case .regenerate(let line):
                         VStack(alignment: .leading, spacing: 8) {
                             Text(line).font(.bsBody(14)).foregroundStyle(BS.warning).fixedSize(horizontal: false, vertical: true)
                             HStack {
-                                Button("Ver borradores") { act(.openDrafts) }.buttonStyle(QuietButtonStyle())
+                                Button("Ver borradores") { act(.openDrafts) }.buttonStyle(RulesQuietStyle())
                                 Spacer(minLength: 8)
-                                Button("Generar de nuevo") { act(.regenerate) }.buttonStyle(PillButtonStyle())
+                                Button("Generar de nuevo") { act(.regenerate) }.buttonStyle(BrandButtonStyle(hugs: true))
                             }
                         }
                     case .waiversChanged:
                         VStack(alignment: .leading, spacing: 8) {
                             Text(ProposalEditCopy.waiversChanged).font(.bsBody(14)).foregroundStyle(BS.warning).fixedSize(horizontal: false, vertical: true)
                             HStack {
-                                Button("Generar de nuevo") { act(.regenerate) }.buttonStyle(QuietButtonStyle())
+                                Button("Generar de nuevo") { act(.regenerate) }.buttonStyle(RulesQuietStyle())
                                 Spacer(minLength: 8)
-                                Button(ProposalEditCopy.createAnyway) { act(.acceptWaivers) }.buttonStyle(PillButtonStyle())
+                                Button(ProposalEditCopy.createAnyway) { act(.acceptWaivers) }.buttonStyle(BrandButtonStyle(hugs: true))
                             }
                         }
                     case nil:
@@ -318,19 +318,19 @@ struct GenerateMonthContent: View {
                         Text(line).font(.bsBody(14)).foregroundStyle(BS.warning).fixedSize(horizontal: false, vertical: true)
                     }
                     HStack {
-                        Button("Cambiar fechas") { act(.backToForm) }.buttonStyle(QuietButtonStyle())
+                        Button("Cambiar fechas") { act(.backToForm) }.buttonStyle(RulesQuietStyle())
                         Spacer(minLength: 8)
                         if state.ended != nil {
-                            Button("Generar de nuevo") { act(.generate) }.buttonStyle(PillButtonStyle())
+                            Button("Generar de nuevo") { act(.generate) }.buttonStyle(BrandButtonStyle(hugs: true))
                         } else if state.confirmingEdit {
                             waiting("Confirmando…")
                         } else if state.unsettledEdit != nil {
                             // Never «Crear» over a save that may have landed (A-M2 D6).
-                            Button(ProposalEditCopy.confirmUnsettled) { act(.confirmEdit) }.buttonStyle(PillButtonStyle())
+                            Button(ProposalEditCopy.confirmUnsettled) { act(.confirmEdit) }.buttonStyle(BrandButtonStyle(hugs: true))
                         } else if state.currentHandle != nil {
-                            Button(createLabel(state.creatable.count)) { act(.create) }.buttonStyle(PillButtonStyle())
+                            Button(createLabel(state.creatable.count)) { act(.create) }.buttonStyle(BrandButtonStyle(hugs: true))
                         } else if plan.outcome == "store_failed" {
-                            Button("Generar de nuevo") { act(.generate) }.buttonStyle(PillButtonStyle())
+                            Button("Generar de nuevo") { act(.generate) }.buttonStyle(BrandButtonStyle(hugs: true))
                         }
                     }
                 }
@@ -460,7 +460,7 @@ private struct MonthForm: View {
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(BS.raised))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel("Quitar \(special.name)")
                 }
                 .padding(10)
@@ -474,7 +474,7 @@ private struct MonthForm: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(BS.accent.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
     }
@@ -512,7 +512,7 @@ private struct WeekendChip: View {
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(included ? tone.color.opacity(0.35) : BS.ink.opacity(0.08), lineWidth: 1))
         }
         .buttonStyle(CardPressStyle())
-        .sensoryFeedback(.selection, trigger: included)
+        .haptic(.toggle, trigger: included)
         .accessibilityLabel("\(ServiceDay.longLabel(date)), \(included ? "en el plan" : "fuera del plan")\(stored ? ", ya guardado" : "")")
     }
 }
@@ -541,7 +541,7 @@ struct SpecialSheet: View {
                         if value.count > MonthPlanForm.maxNameLength { name = String(value.prefix(MonthPlanForm.maxNameLength)) }
                     }
                 Toggle("Cuenta para equidad", isOn: $counts)
-                    .tint(BS.accent)
+                    .toggleStyle(BrandToggleStyle())
             }
             .navigationTitle("Especial")
             .navigationBarTitleDisplayMode(.inline)
@@ -575,7 +575,7 @@ private struct ProblemBox: View {
                 Text(reason).font(.bsBody(14)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
             if problem.retry {
-                Button("Intentar de nuevo", action: retry).buttonStyle(QuietButtonStyle())
+                Button("Intentar de nuevo", action: retry).buttonStyle(RulesQuietStyle())
             }
         }
         .padding(14)
@@ -708,7 +708,7 @@ private struct PlanView: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             if open.wrappedValue { content() }
         }
         .padding(14)
@@ -804,7 +804,7 @@ struct PlannedCard: View {
                 .background(Capsule().fill(BS.accent.opacity(0.12)))
                 .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityLabel("Editar \(service.service)")
         } else if !service.planned {
             pill("No se creará", BS.inkDim)
@@ -910,7 +910,7 @@ private struct RoleLine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             // Only the opacity: the row already has its size, so nothing moves as it fills.
             .opacity(shown ? 1 : 0)
-            .animation(.easeOut(duration: SeatFill.fade).delay(delay), value: shown)
+            .animation(Motion.curve(SeatFill.fade).delay(delay), value: shown)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibility)
@@ -936,34 +936,6 @@ private struct BottomBar<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(BS.card.ignoresSafeArea(edges: .bottom))
             .overlay(alignment: .top) { Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1) }
-    }
-}
-
-private struct PillButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.bsBody(17, .semibold))
-            .foregroundStyle(BS.base)
-            .lineLimit(1)
-            .padding(.horizontal, 24)
-            .frame(minHeight: 50)
-            .background(Capsule().fill(BS.accent))
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
-    }
-}
-
-private struct QuietButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.bsBody(15, .semibold))
-            .foregroundStyle(BS.accent)
-            .lineLimit(1)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(Capsule().strokeBorder(BS.accent.opacity(0.35), lineWidth: 1))
-            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 

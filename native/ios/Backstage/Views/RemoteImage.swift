@@ -81,7 +81,7 @@ struct RemoteImage<Placeholder: View>: View {
             if image != nil { return }
             let loaded = await ImageStore.shared.image(for: url)
             if Task.isCancelled { return }
-            withAnimation(.easeOut(duration: 0.2)) { image = loaded }
+            withAnimation(Motion.fade) { image = loaded }
         }
     }
 }

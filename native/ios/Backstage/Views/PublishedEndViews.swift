@@ -23,9 +23,9 @@ struct PublishedEndView: View {
         }
         .background(BS.base.ignoresSafeArea())
         .presentationDragIndicator(.visible)
-        .sensoryFeedback(.success, trigger: shown)
+        .haptic(.done, trigger: shown)
         .onAppear {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { shown = true }
+            withAnimation(Motion.move) { shown = true }
             AccessibilityNotification.Announcement([end.title, end.what, end.toldLine, end.toldNote].compactMap { $0 }.joined(separator: ". ")).post()
         }
     }

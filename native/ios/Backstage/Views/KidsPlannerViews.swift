@@ -150,7 +150,7 @@ struct KidsPlannerScreen: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityLabel("Cerrar")
         }
         .padding(.horizontal, 12)
@@ -163,7 +163,7 @@ struct KidsPlannerScreen: View {
             Button {
                 if board.dirtyPublished.isEmpty { Task { await controller.save() } } else { confirmPublished = true }
             } label: {
-                if controller.saving { ProgressView().tint(BS.base) } else { Text("Guardar (\(board.dirtyDates.count))") }
+                if controller.saving { ProgressView().tint(BS.onBrand) } else { Text("Guardar (\(board.dirtyDates.count))") }
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(controller.busy)
@@ -320,7 +320,7 @@ struct KidsPlannerContent: View {
                     .bigTitle()
                     .foregroundStyle(BS.ink)
                     .padding(.top, 8)
-                ServicesSkeleton(title: "Domingos").accessibilityLabel("Cargando el mes")
+                ServicesSkeleton(title: "Domingos", whole: false).accessibilityLabel("Cargando el mes")
             case .noAccess:
                 quiet(KidsCopy.lostAccess)
             case .failed:
@@ -350,7 +350,7 @@ struct KidsPlannerContent: View {
                 Image(systemName: "wifi.exclamationmark")
                 Text(KidsCopy.monthFailed).font(.bsBody(14))
                 Spacer(minLength: 0)
-                Button("Reintentar") { act(.retry) }.font(.bsBody(14, .semibold)).foregroundStyle(BS.accent)
+                Button("Reintentar") { act(.retry) }.buttonStyle(WordButtonStyle()).font(.bsBody(14, .semibold)).foregroundStyle(BS.accent)
             }
             .foregroundStyle(BS.warning)
             .padding(.top, 12)
@@ -400,7 +400,7 @@ struct KidsPlannerContent: View {
                 .overlay(Circle().strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(busy)
         .accessibilityLabel(label)
         .padding(.bottom, 4)
@@ -436,9 +436,8 @@ struct KidsPlannerContent: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
             if board.isDirty, !saving {
-                Text(KidsCopy.unsaved.uppercased())
-                    .font(.bsLabel(11))
-                    .tracking(1.4)
+                Text(KidsCopy.unsaved)
+                    .font(.bsBody(14, .semibold))
                     .foregroundStyle(BS.warning)
                     .padding(.top, 14)
             }
@@ -524,7 +523,7 @@ struct KidsBenchChip: View {
             HStack(spacing: 6) {
                 Text(name).font(.bsBody(14, .semibold)).foregroundStyle(blocked ? BS.inkDim : BS.ink)
                 if nextUp {
-                    Text("LE TOCA").font(.bsLabel(10)).tracking(1.2).foregroundStyle(BS.accent)
+                    Text("Le toca").font(.bsLabel(12)).foregroundStyle(BS.accent)
                 }
             }
             Text(wait).font(.bsLabel(10)).tracking(1).foregroundStyle(BS.inkDim)
@@ -597,6 +596,7 @@ private struct KidsPublishSheet: View {
                 .allowsHitTesting(!waits)
                 .padding(.top, 8)
                 Button("Cancelar") { dismiss() }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(16, .semibold))
                     .foregroundStyle(BS.accent)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -794,7 +794,7 @@ struct KidsSeatPickerSheet: View {
                                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                     }
                     if seatView.options.isEmpty {
                         Text(KidsCopy.roomEmpty)
@@ -841,9 +841,9 @@ struct KidsSeatPickerSheet: View {
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 3) {
-                    Text(option.weeksSinceLabel.uppercased()).font(.bsLabel(10)).tracking(1.2).foregroundStyle(BS.inkDim)
+                    Text(option.weeksSinceLabel).font(.bsLabel(12)).foregroundStyle(BS.inkDim)
                     if nextUp {
-                        Text("LE TOCA").font(.bsLabel(10)).tracking(1.2).foregroundStyle(BS.accent)
+                        Text("Le toca").font(.bsLabel(12)).foregroundStyle(BS.accent)
                     }
                 }
             }
@@ -861,7 +861,7 @@ struct KidsSeatPickerSheet: View {
             .opacity(blocked ? 0.75 : 1)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(blocked)
         .accessibilityAddTraits(assigned ? .isSelected : [])
     }
@@ -913,7 +913,7 @@ struct KidsPairsList: View {
                 HStack(spacing: 8) {
                     Text(pair.name).font(.bsBody(16, .semibold)).foregroundStyle(pair.active ? BS.ink : BS.inkDim)
                     if !pair.active {
-                        Text("RETIRADA").font(.bsLabel(10)).tracking(1.2).foregroundStyle(BS.inkDim)
+                        Text("Retirada").font(.bsLabel(12)).foregroundStyle(BS.inkDim)
                     }
                 }
                 Text(pair.members.map { $0.flatMap { body_.person($0)?.name } ?? "—" }.joined(separator: " · "))
@@ -1062,7 +1062,7 @@ struct KidsPairSheet: View {
                     Button {
                         Task { await save() }
                     } label: {
-                        if saving { ProgressView().tint(BS.base) } else { Text(stored == nil ? "Crear pareja" : "Guardar") }
+                        if saving { ProgressView().tint(BS.onBrand) } else { Text(stored == nil ? "Crear pareja" : "Guardar") }
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(saving || (stored != nil && !dirty))
@@ -1104,6 +1104,7 @@ struct KidsPairSheet: View {
                 .disabled(saving)
             } else {
                 Button("Retirar pareja") { confirmRetire = true }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.negative)
                     .frame(maxWidth: .infinity)
@@ -1185,7 +1186,7 @@ struct KidsAvailabilitySection: View {
                 Text(KidsCopy.upcomingAway(edit.upcoming(today: today))).font(.bsBody(14)).foregroundStyle(BS.inkMuted)
                 if let message { plannerLine(message, tone: BS.negative) }
                 Button(action: save) {
-                    if saving { ProgressView().tint(BS.base) } else { Text(edit.isDirty ? "Guardar •" : "Guardar") }
+                    if saving { ProgressView().tint(BS.onBrand) } else { Text(edit.isDirty ? "Guardar •" : "Guardar") }
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(saving || !edit.isDirty)
@@ -1247,7 +1248,7 @@ struct KidsAvailabilitySection: View {
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(saving)
         .accessibilityLabel("\(ServiceDay.longLabel(date))\(away ? ", no disponible" : "")")
         .accessibilityAddTraits(away ? .isSelected : [])
@@ -1262,7 +1263,7 @@ struct KidsAvailabilitySection: View {
                 .background(Circle().fill(BS.ink.opacity(0.05)))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(label)
     }
 }

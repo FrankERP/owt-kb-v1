@@ -108,6 +108,8 @@ final class MonthEditController {
     private var afterAction: (() -> Void)?
     /// Counts the steps the admin started: the light haptic.
     private(set) var taps = 0
+    /// Bumped by each write the server confirmed.
+    private(set) var landed = 0
     /// «Ver a {nombre} en el mes»: their faces get the ring, the rest dims (UX §3).
     var highlight: String?
     /// The candidates of the open picker, once they land.
@@ -506,6 +508,7 @@ final class MonthEditController {
 
     /// The month changed by a write: read it again, keep the result line, and tell the app.
     private func reopenAfterWrite(toast: AppToast?) async {
+        if toast?.tone == .good { landed += 1 }
         await reopenKeepingResult()
         await model.monthChanged(toast: toast)
     }

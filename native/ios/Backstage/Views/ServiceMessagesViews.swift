@@ -684,8 +684,8 @@ private struct PastorMessageSection: View {
     }
 
     private func byline(_ message: ServiceMessages.PastorMessage) -> String {
-        let who = message.authorName.map { "LO GUARDÓ \($0.uppercased())" } ?? "GUARDADO"
-        return message.editedAt == nil ? who : "\(who) · EDITADO"
+        let who = message.authorName.map { "Lo guardó \($0)" } ?? "Guardado"
+        return message.editedAt == nil ? who : "\(who) · Editado"
     }
 
     private func run(_ body: String, observed: String?) {
@@ -869,7 +869,7 @@ private struct SectionAction: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -881,6 +881,7 @@ private struct StaleBanner: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(text).font(.bsBody(14)).foregroundStyle(BS.ink)
             Button("Recargar", action: reload)
+                .buttonStyle(WordButtonStyle())
                 .font(.bsBody(14, .semibold))
                 .foregroundStyle(BS.accent)
                 .frame(minHeight: 44)
@@ -964,7 +965,7 @@ struct EditServiceMessageSheet: View {
                             }
                         }
                     } label: {
-                        if saving { ProgressView().tint(BS.base) } else { Text("Guardar") }
+                        if saving { ProgressView().tint(BS.onBrand) } else { Text("Guardar") }
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(!canSave)

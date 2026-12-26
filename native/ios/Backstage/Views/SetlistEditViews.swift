@@ -95,8 +95,8 @@ struct SetlistEditSheet: View {
             if phase == .loading { await load() }
             await model.loadCatalogue()
         }
-        .sensoryFeedback(.success, trigger: state?.saves ?? 0)
-        .sensoryFeedback(.warning, trigger: state?.notice)
+        .haptic(.done, trigger: state?.saves ?? 0)
+        .haptic(.warn, trigger: state?.notice) { _, now in now != nil }
         .onChange(of: state?.saves ?? 0) { _, saves in
             guard saves > 0 else { return }
             Task { await landed() }
@@ -384,6 +384,7 @@ struct SetlistEditContent: View {
             HStack(spacing: 16) {
                 ForEach(actions.indices, id: \.self) { i in
                     Button(actions[i].0, action: actions[i].1)
+                        .buttonStyle(WordButtonStyle())
                         .font(.bsBody(15, .semibold))
                         .disabled(reloading || state.saving)
                 }
@@ -428,7 +429,7 @@ struct SetlistEditContent: View {
                         MedleyLink(
                             linked: MedleyTags.linked(tags, at: index - 1),
                             editable: enabled,
-                            toggle: { withAnimation(.snappy(duration: 0.22)) { state.toggleMedley(at: index - 1) } }
+                            toggle: { withAnimation(Motion.move) { state.toggleMedley(at: index - 1) } }
                         )
                     }
                     VStack(alignment: .leading, spacing: 6) {
@@ -472,7 +473,8 @@ struct SetlistEditContent: View {
                 dragging = nil
                 return true
             }
-            .sensoryFeedback(.selection, trigger: state.rows.map(\.id))
+            // One tick for each place it crosses, as in the proposal.
+            .haptic(.pick, trigger: state.rows.map(\.id)) { before, now in before.count == now.count }
             if enabled {
                 Button(action: addSongs) {
                     HStack(spacing: 8) {
@@ -567,7 +569,7 @@ struct SetlistEditContent: View {
 
     private func move(_ moving: UUID, over target: UUID) {
         guard moving != target, let from = index(of: moving), let to = index(of: target) else { return }
-        withAnimation(.snappy(duration: 0.22)) {
+        withAnimation(Motion.move) {
             state.move(from: IndexSet(integer: from), to: to > from ? to + 1 : to)
         }
     }
@@ -577,7 +579,7 @@ struct SetlistEditContent: View {
         guard let i = index(of: id) else { return }
         let to = i + delta
         guard state.rows.indices.contains(to) else { return }
-        withAnimation(.snappy(duration: 0.22)) {
+        withAnimation(Motion.move) {
             state.move(from: IndexSet(integer: i), to: delta > 0 ? to + 1 : to)
         }
     }
@@ -585,7 +587,7 @@ struct SetlistEditContent: View {
     private func removeSong(_ id: UUID) {
         dragging = nil
         guard let i = index(of: id) else { return }
-        withAnimation(.snappy(duration: 0.22)) { state.remove(at: IndexSet(integer: i)) }
+        withAnimation(Motion.move) { state.remove(at: IndexSet(integer: i)) }
     }
 
     private func setKey(_ key: String, for id: UUID) {
