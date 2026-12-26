@@ -239,7 +239,7 @@ export function KidsRotationBoard({
                         aria-label={`${KIDS_SEAT_LABELS[seat]}, ${sunday.label}: ${
                           assignedId ? pairName(assignedId) : "sin asignar"
                         }`}
-                        className={`flex min-h-[76px] w-full flex-col items-start gap-1 rounded-xl border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 ${
+                        className={`flex min-h-[76px] w-full flex-col items-start gap-1 rounded-xl border px-2 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50 ${
                           isOver && dropOk
                             ? "border-accent bg-accent/10"
                             : drag !== null && dropOk

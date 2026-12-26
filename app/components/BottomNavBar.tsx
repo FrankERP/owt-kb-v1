@@ -31,12 +31,13 @@ export default function BottomNavBar({
   onNavigate?: () => void;
   barRef?: React.Ref<HTMLElement>;
 }) {
-  const rowClass = "flex min-h-[44px] w-full items-center gap-3 px-5 py-3 font-body text-[15px] font-medium text-ink hover:bg-accent/5";
+  const rowClass = "flex min-h-[44px] w-full items-center gap-3 px-5 py-3 font-body text-[15px] font-normal text-ink hover:bg-accent/5";
 
   return (
     <>
       <nav
         ref={barRef}
+        data-screen-foot=""
         aria-label="Navegación principal"
         className="fixed bottom-0 inset-x-0 z-50 lg:hidden bg-surface-base/90 backdrop-blur-sm border-t border-accent/15"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
@@ -62,7 +63,7 @@ export default function BottomNavBar({
               >
                 {active && <SlidingIndicator id="bottom-nav" variant="dot" />}
                 <span className={`transition-transform duration-fast ease-out-brand ${active ? "-translate-y-0.5" : ""}`}>{tab.icon}</span>
-                <span className="font-body text-[11px] font-medium">{tab.label}</span>
+                <span className="font-body text-[11px] font-semibold">{tab.label}</span>
               </Link>
             );
           })}
@@ -77,7 +78,7 @@ export default function BottomNavBar({
               }`}
             >
               <span><MoreIcon /></span>
-              <span className="font-body text-[11px] font-medium">Más</span>
+              <span className="font-body text-[11px] font-semibold">Más</span>
             </button>
           )}
         </div>

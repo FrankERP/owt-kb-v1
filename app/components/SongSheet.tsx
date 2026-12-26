@@ -320,6 +320,7 @@ export default function SongSheet() {
 
               {sheetTrack && (
                 <div
+                  data-screen-foot=""
                   className="sticky bottom-0 -mx-5 border-t border-ink/[0.10] bg-surface-base/95 backdrop-blur-md"
                   style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
                 >

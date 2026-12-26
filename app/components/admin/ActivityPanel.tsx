@@ -252,7 +252,7 @@ export default function ActivityPanel({
     return (
       // A dead end is not a state: the retry calls the same loader the effect does.
       <QuietState failed text={error}>
-        <Button variant="primary" onClick={load}>Intentar de nuevo</Button>
+        <Button size="lg" onClick={load}>Intentar de nuevo</Button>
       </QuietState>
     );
   }

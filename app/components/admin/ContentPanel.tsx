@@ -358,7 +358,7 @@ export default function ContentPanel({ canDelete = false }: { canDelete?: boolea
 
       {error && (
         <QuietState failed role="alert" text={error}>
-          <Button variant="primary" onClick={() => { void fetchAll(); }}>Intentar de nuevo</Button>
+          <Button size="lg" onClick={() => { void fetchAll(); }}>Intentar de nuevo</Button>
         </QuietState>
       )}
 

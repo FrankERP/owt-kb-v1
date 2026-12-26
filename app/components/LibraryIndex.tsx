@@ -287,7 +287,7 @@ export default function LibraryIndex(props: LibraryIndexProps) {
             icon={<MusicNoteIcon size={24} />}
           >
             {active && (
-              <Button variant="primary" onClick={clear}>
+              <Button size="lg" onClick={clear}>
                 {filterCount > 0 ? "Quitar filtros" : "Limpiar búsqueda"}
               </Button>
             )}

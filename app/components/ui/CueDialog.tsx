@@ -432,7 +432,7 @@ export default function CueDialog({
             aria-label="Cerrar"
             tabIndex={-1}
             onClick={() => top && open && onDismiss("backdrop")}
-            className="absolute inset-0 cursor-default bg-scrim/[0.68] backdrop-blur-md"
+            className="press-none absolute inset-0 cursor-default bg-scrim/[0.68] backdrop-blur-md"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: MS.base / 1000, ease: EASE_OUT } }}
             exit={{ opacity: 0, transition: { duration: EXIT_MS / 1000, ease: EASE_IN } }}

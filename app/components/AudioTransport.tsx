@@ -71,7 +71,7 @@ export default function AudioTransport({
       <div className="min-w-0 flex-1">
         <div className="mb-2 flex items-baseline gap-2">
           <span className="truncate font-body text-xs font-semibold">{track.songTitle}</span>
-          <span className="max-w-[8rem] shrink-0 truncate font-body text-[15px] font-medium text-mono-500">{track.title}</span>
+          <span className="max-w-[8rem] shrink-0 truncate font-body text-[15px] font-normal text-mono-500">{track.title}</span>
           {track.tone && (
             <span className="shrink-0 font-label text-[11px] text-accent/70">{formatKey(track.tone)}</span>
           )}
@@ -151,7 +151,7 @@ export default function AudioTransport({
 }
 
 const SKIP_CLASS =
-  "-mx-1 shrink-0 rounded-lg p-2 text-mono-500 transition-colors hover:bg-surface-lift/5 hover:text-accent disabled:opacity-30 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+  "-mx-1 shrink-0 rounded-lg p-2 text-mono-500 transition-colors hover:bg-surface-lift/5 hover:text-accent disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
 function SkipIcon({ direction }: { direction: "back" | "forward" }) {
   return (

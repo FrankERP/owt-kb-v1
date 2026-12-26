@@ -18,13 +18,12 @@
 // being true (a toast fired synchronously on mount, for instance) this needs a
 // second look — see Task 5's coordinator ruling.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CheckIcon, InfoIcon, WarningIcon } from "./icons";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import Button from "./Button";
-import { EASE_IN, EASE_OUT, EXIT_MS, MS } from "@/app/utils/motionPresets";
+import { EASE_IN, EASE_OUT, MS } from "@/app/utils/motionPresets";
 
 export type ToastTone = "ok" | "error" | "info";
 export type ToastOptions = {
@@ -118,17 +117,59 @@ function ToneIcon({ tone }: { tone: ToastTone }) {
   return <Icon size={18} className={`shrink-0 ${ink}`} />;
 }
 
+/** What is held at the foot of the screen and a toast must never cover: a bar, a floating button. */
+const FOOT = "[data-screen-foot]";
+/** Between a toast and what is under it. */
+const GAP = 16;
+
+/**
+ * How far up from the bottom of the screen a stack of toasts this tall and this wide starts: above each `FOOT`
+ * it would otherwise touch, from the lowest up. A bar resting further up the page, or a button to one side,
+ * moves nothing.
+ */
+export function clearOfFoot(feet: readonly Pick<DOMRect, "top" | "bottom" | "left" | "right" | "height">[], screen: { width: number; height: number }, stack: { left: number; right: number; height: number }): number {
+  let up = 0;
+  for (const foot of [...feet].sort((a, b) => b.bottom - a.bottom)) {
+    if (foot.height === 0 || foot.top >= screen.height || foot.right <= stack.left || foot.left >= stack.right) continue;
+    if (foot.bottom > screen.height - up - GAP - stack.height - GAP) up = Math.max(up, screen.height - foot.top);
+  }
+  return up;
+}
+
 function ToastViewport({ items, onDismiss }: { items: ToastRecord[]; onDismiss: (id: string) => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const some = items.length > 0;
+  // Measured, not listed: which bars there are depends on the page, and one can come or go under a toast.
+  // On the node, so a scroll draws nothing again.
+  useLayoutEffect(() => {
+    const el = host.current;
+    if (!el || !some) return;
+    const place = () => {
+      const width = Math.min(448, window.innerWidth - 32); // `max-w-md`, inside the `px-4`
+      const left = (window.innerWidth - width) / 2;
+      const feet = Array.from(document.querySelectorAll(FOOT)).filter((f) => !f.closest("[inert]")).map((f) => f.getBoundingClientRect());
+      const up = clearOfFoot(feet, { width: window.innerWidth, height: window.innerHeight }, { left, right: left + width, height: el.offsetHeight });
+      el.style.bottom = `calc(${GAP}px + max(env(safe-area-inset-bottom), ${up}px))`;
+    };
+    place();
+    const again = setInterval(place, 250);
+    window.addEventListener("scroll", place, { capture: true, passive: true });
+    window.addEventListener("resize", place);
+    return () => {
+      clearInterval(again);
+      window.removeEventListener("scroll", place, { capture: true });
+      window.removeEventListener("resize", place);
+    };
+  }, [some, items]);
   const lastError = [...items].reverse().find((t) => t.tone === "error");
   return (
     <div
+      ref={host}
       role="status"
       aria-live="polite"
       aria-relevant="additions"
-      className="pointer-events-none fixed inset-x-0 z-[95] flex flex-col items-center gap-2 px-4"
-      // The bottom-nav bar includes its own safe-area inset in its height; max() uses the inset
-      // when there is no bar, and the bar's measured height (which already includes the inset) when it exists.
-      style={{ bottom: "calc(1.5rem + max(env(safe-area-inset-bottom), var(--bottom-nav-h, 0px)))" }}
+      // `bottom` is written by the effect above.
+      className="pointer-events-none fixed inset-x-0 bottom-4 z-[95] flex flex-col items-center gap-2 px-4"
     >
       {/* A region that exists before its text is what gets announced. Errors are
           mirrored into an assertive region that is likewise always mounted. */}
@@ -139,15 +180,20 @@ function ToastViewport({ items, onDismiss }: { items: ToastRecord[]; onDismiss: 
             key={t.id}
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0, transition: { duration: MS.base / 1000, ease: EASE_OUT } }}
-            exit={{ opacity: 0, transition: { duration: EXIT_MS / 1000, ease: EASE_IN } }}
+            exit={{ opacity: 0, transition: { duration: MS.fast / 1000, ease: EASE_IN } }}
             className={`pointer-events-auto flex max-w-md items-center gap-2.5 rounded-xl border bg-surface-raised px-4 py-3 font-body text-[15px] font-semibold leading-snug text-ink shadow-xl ${TONE[t.tone].edge}`}
           >
             <ToneIcon tone={t.tone} />
             <span className="min-w-0 flex-1">{t.message}</span>
             {t.action && (
-              <Button variant="ghost" size="sm" className="-mr-2 shrink-0" onClick={() => { t.action?.onClick(); onDismiss(t.id); }}>
+              // Bare, not a `Button`: words in the accent, which no variant is.
+              <button
+                type="button"
+                className="brand-hit -mr-2 shrink-0 rounded-lg px-2 py-1 font-semibold text-accent hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                onClick={() => { t.action?.onClick(); onDismiss(t.id); }}
+              >
                 {t.action.label}
-              </Button>
+              </button>
             )}
           </m.div>
         ))}

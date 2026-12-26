@@ -1599,7 +1599,7 @@ export default function ServicesPanel({
       {/* A roles failure prevents card rendering and shows retry instead */}
       {view === "error" && (
         <QuietState failed text="No se pudieron cargar los servicios.">
-          <Button variant="primary" onClick={retryLoad}>Intentar de nuevo</Button>
+          <Button size="lg" onClick={retryLoad}>Intentar de nuevo</Button>
         </QuietState>
       )}
 

@@ -717,7 +717,7 @@ export function SetlistEditor({ week, type, roleId, onClose, onSaved, onBusyChan
           Recargar setlist
         </Button>
       )}
-      <div className="flex gap-3 sticky bottom-0 bg-surface-raised-alt py-2">
+      <div data-screen-foot="" className="flex gap-3 sticky bottom-0 bg-surface-raised-alt py-2">
         <Button variant="secondary" size="lg" className="flex-1" onClick={cancel} disabled={saving}>
           Cancelar
         </Button>

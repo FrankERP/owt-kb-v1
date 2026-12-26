@@ -236,7 +236,7 @@ export function MinistryScopeBar({
         label: (
           <>
             {MINISTRY_SCOPE_LABEL(s)}
-            <span className="ml-1.5 opacity-60">{s === "all" ? total : counts[s]}</span>
+            <span className="ml-1.5 font-normal">{s === "all" ? total : counts[s]}</span>
           </>
         ),
       }))}
@@ -1290,7 +1290,7 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
 
       {error && (
         <QuietState failed role="alert" text={error}>
-          <Button variant="primary" onClick={() => { void fetchMembers(); }}>Intentar de nuevo</Button>
+          <Button size="lg" onClick={() => { void fetchMembers(); }}>Intentar de nuevo</Button>
         </QuietState>
       )}
 

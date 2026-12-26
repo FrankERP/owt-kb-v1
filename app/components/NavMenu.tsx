@@ -60,7 +60,7 @@ export default function NavMenu() {
     return (
       <Link
         href="/auth/signin"
-        className="font-body text-[15px] font-medium text-mono-500 hover:text-accent transition-colors"
+        className="font-body text-[15px] font-normal text-mono-500 hover:text-accent transition-colors"
       >
         Iniciar sesión
       </Link>
@@ -116,10 +116,10 @@ export default function NavMenu() {
         {avatar ? (
           <div className="flex items-center gap-2.5 mb-0">
             <Image src={avatar} onError={onAvatarError} alt={user.name ?? ""} width={28} height={28} unoptimized className="rounded-full shrink-0" />
-            <span className="font-body text-[15px] font-medium text-mono-400 min-w-0 truncate">{firstName}</span>
+            <span className="font-body text-[15px] font-normal text-mono-400 min-w-0 truncate">{firstName}</span>
           </div>
         ) : (
-          <span className="font-body text-[15px] font-medium text-mono-400">{firstName}</span>
+          <span className="font-body text-[15px] font-normal text-mono-400">{firstName}</span>
         )}
       </MenuHeader>
       {/* F3 split /me into Mi semana / Disponibilidad / Ajustes and the tab bars

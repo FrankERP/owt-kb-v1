@@ -92,7 +92,7 @@ export default async function KidsPage({ searchParams }: { searchParams?: Promis
       <Navbar title="Oasis Kids" />
       <div className="mx-auto max-w-4xl px-6 pt-10 pb-16 space-y-8">
         <div className="flex flex-wrap items-center justify-between gap-3" {...revealProps(0)}>
-          <h2 className="font-display text-2xl md:text-3xl font-bold">Próximos domingos</h2>
+          <h2 className="font-display text-2xl md:text-3xl font-semibold">Próximos domingos</h2>
           {managesKids && (
             <Button variant="secondary" size="lg" href="/kids/admin">
               Planear Kids
@@ -120,7 +120,7 @@ export default async function KidsPage({ searchParams }: { searchParams?: Promis
                 {...revealProps(1 + i)}
               >
                 <header className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="font-display text-lg md:text-xl font-bold capitalize text-ink">
+                  <h3 className="font-display text-lg md:text-xl font-semibold capitalize text-ink">
                     {sundayLabel(day)}
                   </h3>
                   {mine.length > 0 && (

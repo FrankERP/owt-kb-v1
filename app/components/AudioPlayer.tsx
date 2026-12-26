@@ -80,7 +80,7 @@ export default function AudioPlayer() {
       {/* Presence keeps rendering this last-committed subtree while it exits, so
           `player.track` never goes null mid-fade — but guard anyway: it stays the
           cheapest way to satisfy the type checker without a stale-track ref. */}
-      <div ref={bodyRef}>
+      <div ref={bodyRef} data-screen-foot="">
       {player.track && (
         <AudioTransport
           track={player.track}

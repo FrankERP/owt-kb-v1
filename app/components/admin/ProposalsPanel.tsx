@@ -804,7 +804,7 @@ export default function ProposalsPanel({ target = null, onResolved, viewerId = n
 
       {error && (
         <QuietState failed role="alert" text={error}>
-          <Button variant="primary" onClick={() => { void load(); }}>Intentar de nuevo</Button>
+          <Button size="lg" onClick={() => { void load(); }}>Intentar de nuevo</Button>
         </QuietState>
       )}
 
@@ -816,7 +816,7 @@ export default function ProposalsPanel({ target = null, onResolved, viewerId = n
           icon={<MusicNoteIcon size={24} />}
         >
           {filter === "pending" && approvedCount > 0 && (
-            <Button variant="primary" onClick={() => changeFilter("approved")}>Ver aprobadas</Button>
+            <Button size="lg" onClick={() => changeFilter("approved")}>Ver aprobadas</Button>
           )}
         </QuietState>
       )}

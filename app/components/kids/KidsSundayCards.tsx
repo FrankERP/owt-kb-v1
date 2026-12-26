@@ -87,7 +87,7 @@ export function KidsSundayCards({
                     aria-label={`${KIDS_SEAT_LABELS[seat]}: ${
                       assignedId ? pairName(assignedId) : "sin asignar"
                     }. Cambiar`}
-                    className="flex min-h-[56px] w-full items-center justify-between gap-3 rounded-lg border border-edge-accent-subtle bg-surface-accent-faint px-3 py-2 text-left transition-colors hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+                    className="flex min-h-[56px] w-full items-center justify-between gap-3 rounded-lg border border-edge-accent-subtle bg-surface-accent-faint px-3 py-2 text-left transition-colors hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50"
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block font-label text-[11px] uppercase tracking-widest text-mono-500">

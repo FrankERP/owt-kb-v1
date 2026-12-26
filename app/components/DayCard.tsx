@@ -528,7 +528,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
               item on a wrapped `justify-between` line falls back to flex-start. */}
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <div className="min-w-0">
-              <h3 className="font-display text-2xl font-bold uppercase leading-none text-ink md:text-3xl break-words">
+              <h3 className="font-display text-2xl font-semibold uppercase leading-none text-ink md:text-3xl break-words">
                 {day}{shortDate && <span className="text-ink-dim font-normal"> · {shortDate}</span>}{time && <span className="text-ink-dim font-normal tabular-nums"> · {time}</span>}
               </h3>
               {myLeadSongs && myLeadSongs.length > 0 && <p className="mt-1 font-label text-xs text-accent">Diriges: {myLeadSongs.join(", ")}</p>}

@@ -1090,7 +1090,7 @@ function PersonRestrictionForm({ members, onAdd, onCancel, initialValues, siblin
         <button type="button" onClick={onCancel} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs border border-accent/20 text-mono-500 hover:text-accent hover:border-accent transition-colors">
           Cancelar
         </button>
-        <button type="button" onClick={handleAdd} disabled={!canAdd} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs bg-negative-strong/20 hover:bg-negative-strong/30 text-negative-fg transition-colors disabled:opacity-40">
+        <button type="button" onClick={handleAdd} disabled={!canAdd} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs bg-negative-strong/20 hover:bg-negative-strong/30 text-negative-fg transition-colors disabled:opacity-50">
           {initialValues ? "Guardar cambios" : "Agregar restricción"}
         </button>
       </div>
@@ -1141,7 +1141,7 @@ function ConflictForm({ members, onAdd, onCancel, initialValues }: {
         <button type="button" onClick={onCancel} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs border border-accent/20 text-mono-500 hover:text-accent hover:border-accent transition-colors">
           Cancelar
         </button>
-        <button type="button" disabled={!canAdd} onClick={() => onAdd({ id: initialValues?.id ?? uid(), personA, personB, pattern })} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs bg-badge-violet-deep/20 hover:bg-badge-violet-deep/30 text-badge-violet-fg transition-colors disabled:opacity-40">
+        <button type="button" disabled={!canAdd} onClick={() => onAdd({ id: initialValues?.id ?? uid(), personA, personB, pattern })} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs bg-badge-violet-deep/20 hover:bg-badge-violet-deep/30 text-badge-violet-fg transition-colors disabled:opacity-50">
           {initialValues ? "Guardar cambios" : "Agregar conflicto"}
         </button>
       </div>
@@ -1199,7 +1199,7 @@ function PresenceForm({ members, onAdd, onCancel, initialValues }: {
         <button type="button" onClick={onCancel} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs border border-accent/20 text-mono-500 hover:text-accent hover:border-accent transition-colors">
           Cancelar
         </button>
-        <button type="button" disabled={!canAdd} onClick={() => onAdd({ id: initialValues?.id ?? uid(), persons: selected, pattern })} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs bg-positive-deep/20 hover:bg-positive-deep/30 text-positive-strong transition-colors disabled:opacity-40">
+        <button type="button" disabled={!canAdd} onClick={() => onAdd({ id: initialValues?.id ?? uid(), persons: selected, pattern })} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs bg-positive-deep/20 hover:bg-positive-deep/30 text-positive-strong transition-colors disabled:opacity-50">
           {initialValues ? "Guardar cambios" : "Agregar presencia"}
         </button>
       </div>
@@ -1487,7 +1487,7 @@ function AddRuleButton({ label, title, tone, disabled, onClick }: {
       onClick={onClick}
       disabled={disabled}
       title={disabled ? "Termina la regla que estás editando primero" : title}
-      className={`font-body font-semibold leading-tight text-sm min-h-[40px] px-4 rounded-full border transition-colors disabled:opacity-30 disabled:hover:bg-transparent ${tone}`}
+      className={`font-body font-semibold leading-tight text-sm min-h-[40px] px-4 rounded-full border transition-colors disabled:opacity-50 disabled:hover:bg-transparent ${tone}`}
     >
       {label}
     </button>
@@ -6007,6 +6007,7 @@ export default function MonthGenerator({
         */
         <div
           data-stored-save-bar=""
+          data-screen-foot=""
           className="sticky bottom-[var(--bottom-nav-h,0px)] z-20 -mx-1 flex flex-wrap items-center gap-3 border-t border-ink/[0.10] bg-surface-base px-1 py-3 pr-[calc(var(--assistant-fab-w,0px)+0.25rem)]"
         >
           {storedSaveNoticeLine && (
