@@ -8,7 +8,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideOutHorizontally
 
 /**
  * The web's motion tokens (docs/MOTION.md, `app/brand.css`): the same times and the same curve on the three apps. No screen
@@ -42,12 +44,22 @@ object Motion {
     /** What crosses. */
     val InOut = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
 
+    /** How much of a page's way back is the finger's: the page only fades in the rest, once it is let go. */
+    const val PULL = FAST / BASE.toFloat()
+
     fun <T> enter(millis: Int = BASE): TweenSpec<T> = tween(millis, easing = Out)
     fun <T> leave(): TweenSpec<T> = tween(FAST, easing = In)
 
     /** Something that is simply there, or not. */
     val Appear: EnterTransition = fadeIn(enter())
     val Vanish: ExitTransition = fadeOut(leave())
+    /**
+     * The page the finger pulls away going back: it shrinks and leans to where the finger goes, over the page it uncovers.
+     * It moves with [enter], so the first bit of a pull already shows, and fades after [PULL].
+     */
+    fun pulledAway(toRight: Boolean): ExitTransition =
+        scaleOut(enter(), targetScale = 0.9f) + slideOutHorizontally(enter()) { (if (toRight) it else -it) / 12 } +
+            fadeOut(tween(BASE - FAST, delayMillis = FAST, easing = In))
     /** Something that makes room for itself under a header. */
     val Unfold: EnterTransition = expandVertically(enter(SLOW)) + Appear
     val Fold: ExitTransition = shrinkVertically(enter()) + Vanish

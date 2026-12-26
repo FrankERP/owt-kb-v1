@@ -1,8 +1,11 @@
 package com.owtbackstage.app.ui
 
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
@@ -161,6 +164,7 @@ import com.owtbackstage.core.Me
 import com.owtbackstage.core.Phase
 import com.owtbackstage.core.ServiceMonth
 import com.owtbackstage.core.ServicesState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filterNotNull
 
 /** What the screens can ask for. The activity wires it to the controller; a test passes no-ops. */
@@ -685,13 +689,21 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     fun closeService() {
         if (tab == MainTab.Home) homeOpenId = null else calendarOpenId = null
     }
-    val adminKey: String? = when (tab) {
-        MainTab.Admin -> adminDraft?.let { "draft:${it.id}" } ?: adminProposalId?.let { "p:$it" }
-            ?: adminArchived?.let { "a:${it.id}" } ?: if (adminDraftsOn) "drafts" else if (adminIntegrityOn) "integrity"
-            else if (rulesOverPlan) "rules" else adminSection
-        MainTab.Home -> homeProposalId?.takeIf { homeService == null && homeSong == null }?.let { "p:$it" }
-        else -> null
+    // The admin's pages one over another, the one on top first.
+    val adminPages: List<String> = when (tab) {
+        MainTab.Admin -> listOfNotNull(
+            adminDraft?.let { "draft:${it.id}" },
+            adminProposalId?.let { "p:$it" },
+            adminArchived?.let { "a:${it.id}" },
+            "drafts".takeIf { adminDraftsOn },
+            "integrity".takeIf { adminIntegrityOn },
+            "rules".takeIf { rulesOverPlan },
+            adminSection,
+        )
+        MainTab.Home -> listOfNotNull(homeProposalId?.takeIf { homeService == null && homeSong == null }?.let { "p:$it" })
+        else -> emptyList()
     }
+    val adminKey: String? = adminPages.firstOrNull()
     fun closeAdmin() {
         if (tab == MainTab.Home) { homeProposalId = null; return }
         when {
@@ -700,8 +712,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             adminArchived != null -> adminArchived = null
             adminDraftsOn -> adminDraftsOn = false
             adminIntegrityOn -> adminIntegrityOn = false
-            adminSection in setOf("availability", "activity", "year", "people") && !rulesOverPlan -> adminSection = null
-            else -> adminLeaveAsks++
+            adminKey in ADMIN_ASKS -> adminLeaveAsks++
+            else -> adminSection = null
         }
     }
     val proposingService = proposingId?.takeIf { proposingTab == tab.name }?.let { id ->
@@ -845,15 +857,25 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             }
         }
     }
-    BackHandler(enabled = openService != null && openSong == null) { closeService() }
-    BackHandler(enabled = openSong != null) { closeSong() }
-    BackHandler(enabled = showingAvailability) { availabilityOn = false }
-    BackHandler(enabled = adminKey != null && openSong == null && adminDraft == null) { closeAdmin() }
-    BackHandler(enabled = inMeeting && openSong == null) { meetingToken = null }
-    BackHandler(enabled = !inMeeting && openSong == null && plannerKey != null && plannerKey != "kplan") { closePlanner() }
-    BackHandler(enabled = inMeetingList && openSong == null) { meetingListOn = false }
-    BackHandler(enabled = !showingAvailability && openService == null && openSong == null && !inMeeting && !inMeetingList && adminKey == null && plannerKey == null && tab != tabs.first()) {
-        tabName = tabs.first().name
+    // The system's back does what the top bar's arrow does, and the finger sees it coming: the page follows it, over the
+    // one it uncovers. A page with something to lose has a handler of its own inside, which goes first while it is on.
+    // How many pages are open over the tab's root, a song's apart.
+    val pagesUp = adminPages.size + listOf(
+        openService != null, inMeeting, tab == MainTab.Jovenes && meetingListOn, proposingService != null,
+        tab == MainTab.Jovenes && jovenesPlanOn, tab == MainTab.Jovenes && plannedToken != null, plannerKey == "kplan",
+    ).count { it }
+    val overRoot = openService != null || inMeeting || inMeetingList || proposingService != null || plannerKey != null || adminKey != null
+    var pull by remember { mutableStateOf<PagePull?>(null) }
+    BackHandler(enabled = !showingAvailability && openSong == null && !overRoot && tab != tabs.first()) { tabName = tabs.first().name }
+    PredictiveBackHandler(enabled = showingAvailability || openSong != null || overRoot) { finger ->
+        try {
+            finger.collect { pull = PagePull(it.progress, fromLeft = it.swipeEdge != BackEventCompat.EDGE_RIGHT) }
+            pull = null
+            if (showingAvailability) availabilityOn = false else back()
+        } catch (e: CancellationException) {
+            // Let go without leaving.
+            pull = null
+        }
     }
 
     // A tapped push opens what it is about, like a tapped notice: its service on Inicio when it is listed, else
@@ -909,17 +931,36 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         // A tablet's Biblioteca keeps the list on the left and the chosen song on the right (the iPad's split).
         val librarySplit = wide && tab == MainTab.Library
         val pageSong = if (librarySplit) null else openSong
-        val current = Page(
+        val trail = songTrails[tab.name].orEmpty()
+        /** The page with [song] on it, or with what is under every song. */
+        fun page(song: SongSeed?, songsUnder: Int) = Page(
             tab,
             showingAvailability,
             openService,
-            pageSong,
+            song,
             meeting = if (showingAvailability || !inMeeting) null else meetingToken,
             meetingList = !showingAvailability && inMeetingList,
-            admin = if (showingAvailability || pageSong != null) null else adminKey,
-            propose = if (showingAvailability || pageSong != null) null else proposingService?.id,
-            planner = if (showingAvailability || pageSong != null || inMeeting) null else plannerKey,
+            admin = if (showingAvailability || song != null) null else adminKey,
+            propose = if (showingAvailability || song != null) null else proposingService?.id,
+            planner = if (showingAvailability || song != null || inMeeting) null else plannerKey,
+            // «Mi disponibilidad» covers whatever its tab had open.
+            depth = if (showingAvailability) 9 else pagesUp + if (song != null) 1 + songsUnder else 0,
         )
+        val current = page(pageSong, if (pageSong != null) trail.size else 0)
+        // What [back] uncovers, for the finger to see while it pulls. Null where there is nothing to show first: Back asks
+        // («¿Salir sin guardar?»), it closes one side of the tablet, or the bars come back with the page.
+        val under: Page? = when {
+            showingAvailability -> null
+            pageSong != null -> page(trail.lastOrNull(), maxOf(0, trail.size - 1))
+            inMeeting -> current.copy(meeting = null, meetingList = meetingListOn, planner = plannerKey, depth = current.depth - 1)
+            inMeetingList -> current.copy(meetingList = false, depth = current.depth - 1)
+            proposingService != null || plannerKey == "kplan" || adminKey in ADMIN_ASKS -> null
+            plannerKey != null -> current.copy(planner = "jplan".takeIf { plannedToken != null && jovenesPlanOn }, depth = current.depth - 1)
+            adminKey != null -> current.copy(admin = adminPages.getOrNull(1), depth = current.depth - 1)
+            current.service != null -> current.copy(service = null, depth = current.depth - 1)
+            else -> null
+        }
+        val moving = rememberPageTransition(current, under, pull)
         LaunchedEffect(current.key) {
             // «Mi disponibilidad» and the tablet's split cover pages that are still open: nothing closed.
             if (showingAvailability || librarySplit) return@LaunchedEffect
@@ -933,7 +974,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 Page(tab, false, null, admin = "drafts").key,
                 // Under a meeting opened from Jóvenes' «Planear».
                 Page(tab, false, null, planner = if (tab == MainTab.Jovenes && jovenesPlanOn) "jplan" else null).key,
-            ) + songTrails[tab.name].orEmpty().map { Page(tab, false, openService, it).key }
+            ) + trail.map { Page(tab, false, openService, it).key }
             pageStates.landed(current.key, "${tab.name}|", under)
         }
         Row(Modifier.fillMaxSize()) {
@@ -960,7 +1001,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 if (!showingAvailability) {
                     TopBar(
                         me,
-                        back = if (openService != null || pageSong != null || inMeeting || inMeetingList || adminKey != null || proposingService != null || plannerKey != null) ({ back() }) else null,
+                        back = if (pageSong != null || overRoot) ({ back() }) else null,
                         title = if (ministries.size > 1) ({ MinistryMenu(ministries, showing, notices.unread, ::chooseMinistry) }) else null,
                         profile = { showingProfile = true },
                         bell = if (noticesStore != null) ({ NoticesBell(notices.totalUnread) { showingNotices = true } }) else null,
@@ -972,37 +1013,33 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 // A loaded mix keeps its bar on every page; the page ends above it, so nothing hides behind.
                 val playerBar = mixes != null && mix.track != null && !showingAvailability
                 Box(Modifier.weight(1f).fillMaxWidth().then(insets)) {
-                    AnimatedContent(
+                    moving.AnimatedContent(
                         // The page ends above the bar, and the bar above the phone's own buttons.
                         modifier = Modifier.fillMaxSize().then(if (playerBar) Modifier.navigationBarsPadding().padding(bottom = 76.dp) else Modifier),
-                        targetState = current,
                         transitionSpec = {
-                            if (targetState.tab != initialState.tab) {
+                            val way = if (targetState.tab != initialState.tab) {
                                 Motion.Appear togetherWith Motion.Vanish
                             } else if (targetState.depth > initialState.depth || targetState.follows(initialState)) {
                                 (slideInHorizontally(Motion.enter(Motion.SLOW)) { it / 3 } + Motion.Appear) togetherWith Motion.Vanish
                             } else {
-                                Motion.Appear togetherWith (slideOutHorizontally(Motion.enter()) { it / 3 } + fadeOut(Motion.enter()))
+                                val finger = pull
+                                if (finger != null) EnterTransition.None togetherWith Motion.pulledAway(toRight = finger.fromLeft)
+                                else Motion.Appear togetherWith (slideOutHorizontally(Motion.enter()) { it / 3 } + fadeOut(Motion.enter()))
                             }
+                            // The deeper page stands over the other one, whichever of the two is leaving.
+                            way.apply { targetContentZIndex = targetState.depth.toFloat() }
                         },
                         contentKey = { it.key },
-                        label = "page",
                     ) { page ->
-                        pageStates.Keep(page.key) {
+                        // A page hides the one under it; the one the finger holds has an edge of its own.
+                        val held = pull != null && under != null && page.key == current.key
+                        PageSurface(held) { pageStates.Keep(page.key) {
                         when {
                             page.availability -> Box(Modifier.statusBarsPadding()) {
                                 MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false }, services = loaded?.services.orEmpty())
                             }
                             page.song != null -> CompositionLocalProvider(LocalOpenSong provides songFromSong) {
                                 SongScreen(page.song, actions, close = { closeSong() }, next = songNext)
-                            }
-                            page.service != null -> CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
-                                ServicePage(
-                                    page.service,
-                                    if (page.tab == MainTab.Calendar) calendarState.window?.today ?: loaded?.today.orEmpty() else loaded?.today.orEmpty(),
-                                    leave = { closeService() },
-                                    landing = landing?.takeIf { page.tab == MainTab.Home && it.roleId == page.service.id },
-                                )
                             }
                             page.propose != null -> {
                                 val service = proposingService
@@ -1020,6 +1057,14 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         landing = landing?.takeIf { it.part == ServicePart.Review && it.roleId == service.id },
                                     )
                                 }
+                            }
+                            page.service != null -> CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
+                                ServicePage(
+                                    page.service,
+                                    if (page.tab == MainTab.Calendar) calendarState.window?.today ?: loaded?.today.orEmpty() else loaded?.today.orEmpty(),
+                                    leave = { closeService() },
+                                    landing = landing?.takeIf { page.tab == MainTab.Home && it.roleId == page.service.id },
+                                )
                             }
                             page.admin == "plan" -> actions.monthPlan?.let { plan ->
                                 val runner = remember(actions) { actions.adminRunner() }
@@ -1113,10 +1158,11 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                             AdminProposalDetail(review, proposals, runner, covers)
                                         }
                                     }
-                                    page.admin.startsWith("a:") -> adminArchived?.let { ArchivedProposalDetail(it, covers) }
+                                    // Kept with its page: closed, it is still drawn while the page leaves.
+                                    page.admin.startsWith("a:") -> remember(id) { adminArchived }?.let { ArchivedProposalDetail(it, covers) }
                                     page.admin == "drafts" && drafts != null -> DraftServicesScreen(drafts, runner) { adminDraft = it }
                                     page.admin.startsWith("draft:") -> {
-                                        val row = adminDraft
+                                        val row = remember(id) { adminDraft }
                                         val controller = row?.let { r -> remember(r.id) { actions.draftPublication(r.id) } }
                                         val tools = actions.serviceAdminTools
                                         if (row != null && controller != null) {
@@ -1335,7 +1381,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 }
                             }
                         }
-                        }
+                        } }
                     }
                     ToastHost(appToast, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (playerBar) 92.dp else 16.dp))
                     if (playerBar && mixes != null) {
@@ -1579,6 +1625,16 @@ private fun profileHandlers(actions: AppActions, store: ProfileStore?): ProfileH
     )
 }
 
+/** The admin's pages that may ask before they close: Back tells the page, and the page leaves by itself. */
+private val ADMIN_ASKS = setOf("plan", "month", "rules")
+
+/** A page's own ground, so it hides the one under it. [held] by the finger it is a card, with corners and an edge. */
+@Composable
+private fun PageSurface(held: Boolean, content: @Composable () -> Unit) {
+    val card = RoundedCornerShape(24.dp)
+    Box(Modifier.fillMaxSize().then(if (held) Modifier.clip(card).border(1.dp, BS.ink.copy(alpha = 0.12f), card) else Modifier).background(BS.base)) { content() }
+}
+
 /** What the signed-in area shows: a tab's root, a service on it, a song on either, or «Mi disponibilidad». */
 private data class Page(
     val tab: MainTab,
@@ -1594,12 +1650,9 @@ private data class Page(
     val propose: String? = null,
     /** A planner: Kids' («kplan»), Jóvenes' («jplan») or a meeting opened from it («pm:token»). */
     val planner: String? = null,
+    /** How many pages stand under this one: the deeper of two is the one on top. */
+    val depth: Int = 0,
 ) {
-    val depth: Int
-        get() = (if (availability || service != null) 1 else 0) + (if (song != null) 1 else 0) +
-            (if (meetingList) 1 else 0) + (if (meeting != null) 1 else 0) +
-            (if (admin == null) 0 else if (admin.startsWith("draft:")) 2 else 1) + (if (propose != null) 1 else 0) +
-            (if (planner == null) 0 else if (planner.startsWith("pm:")) 2 else 1)
     /** The set's next song, opened by «Sigue» in the place of [other]: a step forward at the same depth. */
     fun follows(other: Page): Boolean = song != null && other.song?.following == song
     val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|${song?.setIndex}|$meeting|$meetingList|$admin|$propose|$planner"
