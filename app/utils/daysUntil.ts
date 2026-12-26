@@ -44,17 +44,29 @@ function minutesToday(now: Date): number {
   return h * 60 + m;
 }
 
+/** Minutes to a service's start on its own day, negative once it began; `null` any other day or with no usable
+ *  time. Compared as minutes of the CDMX day and never joined to the date in a `Date` (ADR-0011). */
+function minutesLeft(dateStr: string, time: string | null | undefined, now: Date): number | null {
+  if (daysUntil(dateStr, now) !== 0 || !isServiceTime(time)) return null;
+  const [h, m] = time.split(":").map(Number);
+  return h * 60 + m - minutesToday(now);
+}
+
 // `formatCountdown`, and on the day itself how long is left («Los momentos» A): «Empieza en 2 h» ·
 // «Empieza en 1 h 25 min» · «Empieza en 40 min» · «En curso» for two hours, then «Hoy» again. A
-// service with no usable time stays at «Hoy». The time is compared as minutes of the CDMX day and
-// never joined to the date in a `Date` (ADR-0011).
+// service with no usable time stays at «Hoy».
 export function serviceCountdown(dateStr: string, time?: string | null, now: Date = new Date()): string {
-  const days = daysUntil(dateStr, now);
-  if (days !== 0 || !isServiceTime(time)) return formatCountdown(days);
-  const [h, m] = time.split(":").map(Number);
-  const left = h * 60 + m - minutesToday(now);
+  const left = minutesLeft(dateStr, time, now);
+  if (left === null) return formatCountdown(daysUntil(dateStr, now));
   if (left >= 120) return `Empieza en ${Math.floor(left / 60)} h`;
   if (left >= 60) return left === 60 ? "Empieza en 1 h" : `Empieza en 1 h ${left - 60} min`;
   if (left >= 1) return `Empieza en ${left} min`;
   return left > -RUNNING_MIN ? "En curso" : formatCountdown(0);
+}
+
+/** The two moments the countdown's chip speaks up: under an hour to go, and while it runs. */
+export function countdownLook(dateStr: string, time?: string | null, now: Date = new Date()): "soon" | "running" | null {
+  const left = minutesLeft(dateStr, time, now);
+  if (left === null || left >= 60 || left <= -RUNNING_MIN) return null;
+  return left >= 1 ? "soon" : "running";
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { daysUntil, formatCountdown, serviceCountdown } from "../../utils/daysUntil";
+import { countdownLook, daysUntil, formatCountdown, serviceCountdown } from "../../utils/daysUntil";
 
 describe("daysUntil", () => {
   // Fixed reference "now" (local time) so the test is deterministic.
@@ -72,6 +72,14 @@ describe("serviceCountdown", () => {
     expect(say(19, 59)).toBe("En curso");
     expect(say(20, 0)).toBe("Hoy");
     expect(say(23, 59)).toBe("Hoy");
+  });
+
+  it("speaks up under an hour to go and while it runs, and no other minute", () => {
+    const look = (h: number, m: number, time: string | null = "18:00") => countdownLook("2026-07-05", time, at(h, m));
+    expect([look(17, 0), look(17, 1), look(17, 59)]).toEqual([null, "soon", "soon"]);
+    expect([look(18, 0), look(19, 59), look(20, 0)]).toEqual(["running", "running", null]);
+    expect(look(17, 30, null)).toBeNull();
+    expect(countdownLook("2026-07-06", "00:30", at(23, 50))).toBeNull();
   });
 
   it("stays at «Hoy» with no usable time", () => {

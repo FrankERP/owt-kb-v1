@@ -26,7 +26,8 @@ import { audienceTone } from "@/app/utils/jovenesGroupStyle";
 import { dayTitle } from "@/app/utils/agenda";
 import { eventHeading } from "@/app/utils/jovenesEventView";
 import { plural } from "@/app/utils/plural";
-import ServiceCountdown from "@/app/components/service/ServiceCountdown";
+import { CountdownChip } from "@/app/components/service/ServiceCountdown";
+import { MINE_CHIP } from "@/app/utils/serviceToneStyle";
 import AudienceChips from "./AudienceChips";
 import AudienceRail from "./AudienceRail";
 import DateTile from "./DateTile";
@@ -35,14 +36,9 @@ import MeetingMeta from "./MeetingMeta";
 import PersonAvatar from "./PersonAvatar";
 
 /** The «tú» chip, class for class the Calendario's and the Inicio row's: one signal everywhere. */
-const MINE_CHIP =
-  "rounded-full border border-positive-fg/35 bg-positive-fg/10 px-2.5 py-0.5 font-label text-[10px] uppercase tracking-widest text-positive-fg";
 /** What the card draws of a meeting — the page sends only this to the browser, not the whole view
  *  (ids of every seat's member, the creator, the revision), which only the program editor needs. */
 export type MeetingCardEvent = Pick<MinistryEventView, "_id" | "date" | "time" | "arrival" | "place" | "title" | "kind" | "audience">;
-
-const COUNTDOWN_CHIP =
-  "rounded-full border border-ink/[0.16] px-2.5 py-0.5 font-label text-[10px] uppercase tracking-widest text-ink-muted";
 
 export default function JovenesMeetingCard({
   event: e,
@@ -117,9 +113,7 @@ export default function JovenesMeetingCard({
             <div className="flex flex-wrap items-center gap-1.5">
               <AudienceChips audience={e.audience} />
               {(featured || held) && (
-                <span className={COUNTDOWN_CHIP}>
-                  <ServiceCountdown date={e.date} time={e.time} />
-                </span>
+                <CountdownChip date={e.date} time={e.time} />
               )}
               {mine.length > 0 && <span className={MINE_CHIP}>Tú · {mine.join(" · ")}</span>}
             </div>

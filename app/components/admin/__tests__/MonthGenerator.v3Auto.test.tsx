@@ -228,7 +228,7 @@ describe("after the press, the LATEST render (review fixes: the derived path's r
     preview();
     hold.on = true;                                                          // only Auto's own read is held
     runAuto();
-    await waitFor(() => expect(screen.getByText("Calculando...")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Generando…")).toBeTruthy());
     place(container, "lead", "2026-11-08", "Bruno");
     await act(async () => { hold.release(); });
     await waitFor(() => expect(screen.getByText(V3_ROUTE_COPY.ledgerFailed)).toBeTruthy());
@@ -250,7 +250,7 @@ describe("after the press, the LATEST render (review fixes: the derived path's r
     preview();
     place(container, "lead", "2026-11-08", "Bruno");                       // a seat on the NEW board
     await act(async () => { hold.release(); });
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
     expect(solve.requests).toHaveLength(0);
     expect(cellAt(container, "lead", "2026-11-08").textContent).toContain("Bruno");
   });
@@ -269,7 +269,7 @@ describe("after the press, the LATEST render (review fixes: the derived path's r
     fireEvent.click(within(screen.getByRole("radiogroup", { name: "Planear" })).getByRole("radio", { name: "2 meses" }));
     preview();
     await act(async () => { hold.release(); });
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
     expect(solve.requests).toHaveLength(1);
     expect(cellAt(container, "lead", "2026-11-01").textContent).not.toMatch(/Ana|Bruno/);
     expect(screen.queryByText(/^Plan de 1 mes/)).toBeNull();

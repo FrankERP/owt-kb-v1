@@ -6,7 +6,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MS } from "@/app/utils/motionPresets";
-import ElapsedTime from "../ElapsedTime";
+import ElapsedTime, { WaitNote } from "../ElapsedTime";
 import { FILL_TOTAL_MS, fillDelay, useSeatFill } from "../useSeatFill";
 
 type Seat = [row: string, column: string, member: string];
@@ -74,4 +74,13 @@ it("the time is what passed, and a screen reader is not read each second", () =>
   expect(screen.getByText("0:00").getAttribute("aria-hidden")).toBe("true");
   act(() => { vi.advanceTimersByTime(65_000); });
   expect(screen.getByText("1:05")).toBeTruthy();
+});
+
+it("says how long is normal, and after a minute that this is not", () => {
+  vi.useFakeTimers();
+  const { container } = render(<WaitNote />);
+  act(() => { vi.advanceTimersByTime(59_000); });
+  expect(container.textContent).toBe("Puede tardar hasta un minuto");
+  act(() => { vi.advanceTimersByTime(1_000); });
+  expect(container.textContent).toBe("Está tardando más de lo normal");
 });

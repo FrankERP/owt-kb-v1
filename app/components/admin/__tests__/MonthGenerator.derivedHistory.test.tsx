@@ -476,14 +476,14 @@ describe("derived history — a failed read at Auto never solves (spec, Failure)
 
     runAuto();
     await waitFor(() => expect(twentySeconds).toHaveLength(1));
-    expect(screen.getByRole("button", { name: "Calculando..." })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Generando…" })).toBeTruthy();
 
     await act(async () => {
       twentySeconds[0]();
     });
     await waitFor(() => expect(screen.getByText(AUTO_REFUSAL)).toBeTruthy());
     expect(solveBodies).toHaveLength(0);
-    expect(screen.queryByRole("button", { name: "Calculando..." })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Generando…" })).toBeNull();
     expect(cellAt(container, "lead", "2026-11-18").textContent).toMatch(/Ana Ficticia|Beto Ficticio/);
   });
 });
@@ -505,7 +505,7 @@ describe("derived history — what happens on the grid while Auto's read is in f
     preview();
 
     runAuto();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Calculando..." })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generando…" })).toBeTruthy());
     fireEvent.click(cellAt(container, "lead", "2026-11-08"));
     fireEvent.click(within(container.querySelector("[data-candidate-picker]") as HTMLElement).getByText("Beto Ficticio"));
     fireEvent.click(screen.getByText("Cerrar"));
@@ -531,7 +531,7 @@ describe("derived history — what happens on the grid while Auto's read is in f
     deselectAll(container, "saturday");
     preview();
     runAuto();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Calculando..." })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generando…" })).toBeTruthy());
 
     // Back to the setup step (nothing assigned, so no discard prompt) and on to December.
     fireEvent.click(screen.getByRole("button", { name: "Volver a fechas y reglas" }));

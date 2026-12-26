@@ -25,11 +25,8 @@ import { plural } from "../../utils/plural";
 import { revealProps } from "../../utils/reveal";
 import DateTile from "./DateTile";
 import JovenesMeetingCard from "./MeetingCard";
+import { MINE_CHIP } from "@/app/utils/serviceToneStyle";
 import type { JovenesListItem } from "./meetingItems";
-
-/** The «tú» chip, class for class the meeting card's: one signal everywhere. */
-const MINE_CHIP =
-  "rounded-full border border-positive-fg/35 bg-positive-fg/10 px-2.5 py-0.5 font-label text-[10px] uppercase tracking-widest text-positive-fg";
 
 function Label({ children, count = null, first = false, reveal }: { children: React.ReactNode; count?: number | null; first?: boolean; reveal: number }) {
   return (

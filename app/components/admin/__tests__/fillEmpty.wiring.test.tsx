@@ -159,7 +159,7 @@ describe("«Solo llenar vacíos» — every failure exit completes instruments w
       if (exit.historyFails) { switches.SOLVER_SENDS_HISTORY = true; failHistoryReads(); }
       runAuto();
       await waitFor(() => expect(screen.getByText(exit.message)).toBeTruthy());
-      await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+      await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
       expect(bodies).toHaveLength(exit.historyFails ? 1 : 2);
       expect(drums(SUNDAYS[4]).textContent).toMatch(/Paco|Rodri/);
       expect(seatedDays.map((d) => drums(d).outerHTML)).toEqual(before);
@@ -190,7 +190,7 @@ describe("«Solo llenar vacíos» — a hand-placed waiver survives the pinned A
 
     fireEvent.click(fillEmptySwitch());
     runAuto();
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
     expect(screen.queryByText(PIN_HANDSHAKE_REFUSAL)).toBeNull();
     expect(cellAt(container, "bgv", SUNDAYS[2]).textContent).toContain("Beto");
     expect(waiver()).toBeTruthy();
@@ -216,7 +216,7 @@ describe("«Solo llenar vacíos» — instruments are completed, never re-seated
     const before = SUNDAYS.map((d) => cellAt(container, "instrumento:Drums", d).outerHTML);
     rerender(<Gen members={members} existingRoles={[]} onClose={vi.fn()} onCreated={vi.fn()} />);
     runAuto();
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
     expect(SUNDAYS.map((d) => cellAt(container, "instrumento:Drums", d).outerHTML)).toEqual(before);
   });
 });
@@ -313,7 +313,7 @@ describe("«Solo llenar vacíos» — locked while Auto is pending", () => {
     fireEvent.click(fillEmptySwitch());
     hold = true;
     runAuto();
-    await waitFor(() => expect(screen.getByText("Calculando...")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Generando…")).toBeTruthy());
     expect((fillEmptySwitch() as HTMLButtonElement).disabled).toBe(true);
     expect((cellAt(view.container, "bgv", SUNDAYS[3]).querySelector("[data-cell-action]") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(fillEmptySwitch()); // disabled: nothing happens
@@ -324,14 +324,14 @@ describe("«Solo llenar vacíos» — locked while Auto is pending", () => {
       { week: 1, role: "Sun.Lead", person: "Ana Karen Valdivia" },
       { week: 2, role: "Sun.BGV", person: "María Lucía Escobar" },
     ]);
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
     expect(fillEmptySwitch().getAttribute("aria-checked")).toBe("true");
   });
 
   it("with no history sent (what ships), stays locked for the whole solve request", async () => {
     // The only pending window on the shipped path is the POST itself: nothing is
     // read first (ADR-0046). An Auto that stopped awaiting the solve would drop
-    // «Calculando...» and unlock the switch and the cells mid-solve.
+    // «Generando…» and unlock the switch and the cells mid-solve.
     const { bodies } = stubSolve((body, call) => (call === 1 ? firstRoster(body, call) : echoPins(body)));
     const answered = globalThis.fetch;
     let release!: () => void;
@@ -352,17 +352,17 @@ describe("«Solo llenar vacíos» — locked while Auto is pending", () => {
     fireEvent.click(fillEmptySwitch());
     hold = true;
     runAuto();
-    await waitFor(() => expect(screen.getByText("Calculando...")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Generando…")).toBeTruthy());
     // Give a non-awaiting Auto every chance to settle before asserting the lock.
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.getByText("Calculando...")).toBeTruthy();
+    expect(screen.getByText("Generando…")).toBeTruthy();
     expect((fillEmptySwitch() as HTMLButtonElement).disabled).toBe(true);
     expect((cellAt(view.container, "bgv", SUNDAYS[3]).querySelector("[data-cell-action]") as HTMLButtonElement).disabled).toBe(true);
 
     release();
     await waitFor(() => expect(bodies).toHaveLength(2));
     expect(bodies[1].history).toEqual([]);
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
   });
 });
 

@@ -24,7 +24,7 @@ import { myNameFromSession, mySeats, seatSectionOf, serviceTone, TONE_RAIL } fro
 import { normalizeSeatName } from "./admin/seatModel";
 import { SEAT_TO_FAMILY } from "@/app/utils/rehearsalMixes";
 import { formatLeadNames } from "@/app/utils/songLeads";
-import ServiceCountdown from "./service/ServiceCountdown";
+import { CountdownChip } from "./service/ServiceCountdown";
 import QuickActions, { type QuickAction } from "./ui/QuickActions";
 import useLongPress from "./ui/useLongPress";
 import { useToast } from "./ui/Toast";
@@ -38,7 +38,7 @@ import { songPageHref } from "@/app/utils/songOpening";
 // page is a Server Component and reads it as a string, which an export from this
 // "use client" file would not be there.
 import { SHEET_TITLE } from "@/app/utils/homeHero";
-import { COUNTDOWN_CHIP, MINE_CHIP, SERVICE_TONE } from "@/app/utils/serviceToneStyle";
+import { MINE_CHIP, SERVICE_TONE } from "@/app/utils/serviceToneStyle";
 import { songCoverUrl } from "@/app/utils/songCover";
 import DateTile from "./jovenes/DateTile";
 import SongCover from "./service/SongCover";
@@ -482,9 +482,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                     {((isNext && days !== null) || myServiceSeats.length > 0) && (
                       <div className="flex flex-wrap items-center gap-1.5">
                         {isNext && days !== null && (
-                          <span className={COUNTDOWN_CHIP}>
-                            <ServiceCountdown date={date!} time={time || startTime} />
-                          </span>
+                          <CountdownChip date={date!} time={time || startTime} />
                         )}
                         {myServiceSeats.length > 0 && (
                           <span className={MINE_CHIP}>
@@ -534,10 +532,9 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                 a 314px card at «Máximo», where `overflow-hidden` cut it in half. */}
             <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
               {isNext && days !== null && (
-                <span className="rounded-full border border-ink-dim/30 px-2.5 py-1 font-label text-[10px] uppercase tracking-widest text-ink-muted">
-                  <ServiceCountdown date={date!} time={time || startTime} />
+                <CountdownChip date={date!} time={time || startTime}>
                   {startTime && <span className="tabular-nums"> · {startTime}</span>}
-                </span>
+                </CountdownChip>
               )}
               {canMessage && (
                 <Button variant="ghost" size="sm" onClick={() => setMessagesOpen(true)}>

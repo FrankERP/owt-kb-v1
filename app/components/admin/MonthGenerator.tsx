@@ -472,7 +472,7 @@ function appendLocalHistoryEntry(entry: SolverHistoryEntry): void {
 /**
  * Auto's ceiling on the solve-time history read (derived mode). A timeout is a
  * failed read and takes the same pre-flight refusal, so a hung route can never
- * leave Auto on «Calculando...».
+ * leave Auto on «Generando…».
  */
 const DERIVED_HISTORY_AUTO_TIMEOUT_MS = 20_000;
 const DERIVED_HISTORY_AUTO_REFUSAL = "No se pudo leer el historial de equidad. Auto no corrió; reintenta.";
@@ -4511,7 +4511,7 @@ export default function MonthGenerator({
    * The pending flag goes up BEFORE the read (the per-browser path raises it
    * only after its synchronous pre-flight, because it has nothing to wait for),
    * and this `try/finally` covers the read AND the solve, so no exit — a
-   * failure, a throw, the 20 s ceiling — can leave Auto on «Calculando...».
+   * failure, a throw, the 20 s ceiling — can leave Auto on «Generando…».
    * The ceiling is an abort: `fetchDerivedHistory` then answers `{ ok: false }`
    * at once, whatever the transport is doing, and a timeout takes the same
    * refusal as any other failed read.
