@@ -100,6 +100,21 @@ describe("source records", () => {
     expect(failed.roles).toEqual({ status: "ready", loaded: true, generation: 1 });
   });
 
+  it("a background read that fails gives back what each source said before", () => {
+    const before = reduceSourceRecords(allReady(), { type: "load_error", source: "members" });
+    const sources = ["roles", "members"] as const;
+    const reading = reduceSourceRecords(before, { type: "load_start", sources, background: true });
+    expect(sourceStates(reading).roles).toBe("loading");
+    const failed = sources.reduce((acc, source) => reduceSourceRecords(acc, { type: "load_error", source, background: true }), reading);
+    expect(failed.roles).toEqual({ status: "ready", loaded: true, generation: 1 });
+    expect(failed.members).toEqual({ status: "error", loaded: true, generation: 1 });
+    // A read the admin asked for meanwhile is the one that answers.
+    const asked = reduceSourceRecords(reading, { type: "load_start", sources: ["roles"] });
+    const late = reduceSourceRecords(asked, { type: "load_error", source: "roles", background: true });
+    expect(late.roles.status).toBe("loading");
+    expect(reduceSourceRecords(late, { type: "load_error", source: "roles" }).roles.status).toBe("error");
+  });
+
   it("a refresh of a ready source is loading again but keeps its last-successful data", () => {
     const refreshing = reduceSourceRecords(allReady(), {
       type: "load_start",

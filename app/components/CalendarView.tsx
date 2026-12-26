@@ -201,7 +201,11 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
   const [mode, setMode] = useState<"agenda" | "month">("agenda");
   // A link to one day (`?d=`) opens on «Todos»: the remembered view may hide the very service it points to.
   // The memory itself stays (`pickView` is the only writer).
-  const [view, setView] = useState<MinistryView>(openDay ? "all" : ministryView ?? "all");
+  const params = useSearchParams();
+  // Back to a calendar whose link was already let go (`forgetLink`): Next may mount the page it kept, whose
+  // `openDay` is still that day's. The address is what says it.
+  const linkDay = params && !params.has("d") ? null : openDay;
+  const [view, setView] = useState<MinistryView>(linkDay ? "all" : ministryView ?? "all");
   const pickView = useCallback((v: MinistryView) => {
     setView(v);
     // Remembered on this device for the next visit. A blocked cookie only costs the
@@ -230,7 +234,7 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
     const named = openService ? agendaRows({ [openDay]: allDays[openDay] ?? [] }).find((r) => (r.entry.serviceId || r.entry.roleId) === openService) : null;
     return { date: openDay, key: named?.key ?? null };
   };
-  const [arrival] = useState(linked);
+  const [arrival] = useState(() => (linkDay ? linked() : null));
   // The dialog's day, and the service beside the list. Two states: the pane keeps its service while the
   // big month opens another in the dialog.
   const [sheet, setSheet] = useState<Chosen | null>(arrival);
@@ -238,7 +242,6 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
   // A link pressed with the calendar already open (the bar's next service) re-renders this component without
   // remounting it: a new `?d=` opens its day as an arrival does. `forgetLink` takes it off the address once
   // another service is chosen, so the same link pressed again is a new one.
-  const params = useSearchParams();
   const link = params?.get("d") ? `${params.get("d")}|${params.get("s") ?? ""}` : null;
   const [seenLink, setSeenLink] = useState(link);
   if (link !== seenLink && (!link || link.startsWith(`${openDay}|`))) {

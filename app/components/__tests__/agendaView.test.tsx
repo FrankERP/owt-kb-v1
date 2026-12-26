@@ -31,7 +31,7 @@ let mockUser: { name?: string; alias?: string; role?: string } = { name: "Ana", 
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: { user: mockUser } }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock("../ui/SwipeStrip", () => ({
   default: ({
     onSwipe,
@@ -59,6 +59,7 @@ beforeAll(async () => { await import("@/app/components/ui/motionFeatures"); });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  window.history.replaceState(null, "", "/");
   mockUser = { name: "Ana", alias: "Ani", role: "member" };
 });
 
@@ -328,6 +329,7 @@ describe("AgendaView", () => {
 // `DayCard` raises a toast from its quick-actions sheet (F3), so it needs the stack
 // its real host mounts app-wide in `app/utils/Provider.tsx`.
 function mountHost(activeDays: Record<string, ActiveDay[]> = ACTIVE, openDay?: string) {
+  if (openDay) window.history.replaceState(null, "", `/schedule?d=${openDay}`);
   render(
     <MotionProvider>
       <ToastProvider>
@@ -457,6 +459,7 @@ describe("CalendarView — ministry filter", () => {
   };
 
   function mountFiltered(view: "all" | "worship" | "kids" | undefined, activeDays = BOTH, openDay?: string) {
+    if (openDay) window.history.replaceState(null, "", `/schedule?d=${openDay}`);
     render(
       <MotionProvider>
         <ToastProvider>
