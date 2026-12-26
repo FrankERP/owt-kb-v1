@@ -3,7 +3,7 @@
   "tokens": {
     "anel": "3r-MnnKTv0iJg8b4rr_2LQ",
     "luis": "oTkoUkjNaMpeb-3zxCKfDw",
-    "vane": "kgfdcsN1ai0ZYWyDhJ-hRQ"
+    "vane": "-sdrSe5dKNa-zHEA8hFAnw"
   },
   "member": {
     "today": "2026-12-10",
@@ -24,7 +24,7 @@
           {
             "seat": "chiquitos",
             "label": "RG Chiquitos",
-            "pair": "Vane y Yo",
+            "pair": "Vero y Yo",
             "mine": true
           },
           {
@@ -79,12 +79,12 @@
     "pairs": [
       {
         "id": "aB2",
-        "name": "Vane y Anel",
+        "name": "Vero y Anel",
         "room": "chiquitos",
         "active": true,
         "order": 1,
         "members": [
-          "kgfdcsN1ai0ZYWyDhJ-hRQ",
+          "-sdrSe5dKNa-zHEA8hFAnw",
           "3r-MnnKTv0iJg8b4rr_2LQ"
         ]
       },
@@ -114,8 +114,8 @@
         "away": []
       },
       {
-        "token": "kgfdcsN1ai0ZYWyDhJ-hRQ",
-        "name": "Vane",
+        "token": "-sdrSe5dKNa-zHEA8hFAnw",
+        "name": "Vero",
         "away": []
       }
     ]

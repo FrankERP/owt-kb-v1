@@ -135,9 +135,9 @@
           "members": [],
           "candidates": [
             {
-              "pkey": "wl0DnG1xrpYtOwjS",
-              "send": "Tito Ruiz",
-              "name": "Tito Ruiz",
+              "pkey": "XMrqOgIwHuV-_gHN",
+              "send": "Iker Ruiz",
+              "name": "Iker Ruiz",
               "photo": null,
               "in": false,
               "toggle": true
@@ -213,6 +213,14 @@
           "addable": true
         },
         {
+          "pkey": "XMrqOgIwHuV-_gHN",
+          "send": "Iker Ruiz",
+          "name": "Iker Ruiz",
+          "photo": null,
+          "card": false,
+          "addable": true
+        },
+        {
           "pkey": "_oilhki7F7adX5wC",
           "send": "Lia Chen",
           "name": "Lia Chen",
@@ -226,14 +234,6 @@
           "name": "Mau",
           "photo": "https://cdn.sanity.io/images/p/d/mau.jpg?w=144&h=144&fit=crop&fm=jpg",
           "card": true,
-          "addable": true
-        },
-        {
-          "pkey": "wl0DnG1xrpYtOwjS",
-          "send": "Tito Ruiz",
-          "name": "Tito Ruiz",
-          "photo": null,
-          "card": false,
           "addable": true
         }
       ],
@@ -501,7 +501,7 @@
       "key": {
         "kind": "pool",
         "list": "líder sábado",
-        "pkey": "wl0DnG1xrpYtOwjS"
+        "pkey": "XMrqOgIwHuV-_gHN"
       },
       "value": {
         "on": true
@@ -693,7 +693,7 @@
         "kind": "pair",
         "pkeys": [
           "Tyt6swWDUotmicPr",
-          "wl0DnG1xrpYtOwjS"
+          "XMrqOgIwHuV-_gHN"
         ],
         "pattern": {
           "day": "domingo",
@@ -725,8 +725,8 @@
         "kind": "group",
         "pkeys": [
           "Tyt6swWDUotmicPr",
-          "j4ZdOfyI7Lh_oIQE",
-          "wl0DnG1xrpYtOwjS"
+          "XMrqOgIwHuV-_gHN",
+          "j4ZdOfyI7Lh_oIQE"
         ],
         "pattern": {
           "day": "ambos",
@@ -810,7 +810,7 @@
         "op": "pool",
         "pool": "líder sábado",
         "add": [
-          "Tito Ruiz"
+          "Iker Ruiz"
         ]
       },
       {
@@ -885,7 +885,7 @@
       {
         "op": "notTogether",
         "a": "Anel Paz",
-        "b": "Tito Ruiz",
+        "b": "Iker Ruiz",
         "pattern": {
           "day": "domingo",
           "seat": "BGV"
@@ -895,8 +895,8 @@
         "op": "together",
         "persons": [
           "Anel Paz",
-          "Gali",
-          "Tito Ruiz"
+          "Iker Ruiz",
+          "Gali"
         ],
         "pattern": {
           "day": "ambos",
@@ -906,7 +906,7 @@
     ]
   },
   "lines": [
-    "Líder Sábado: + Tito Ruiz (empieza a poder: líder sábado, BGV domingo, BGV sábado, coro domingo, coro sábado)",
+    "Líder Sábado: + Iker Ruiz (empieza a poder: líder sábado, BGV domingo, BGV sábado, coro domingo, coro sábado)",
     "Soporte: + Anel Paz (empieza a poder: BGV domingo, BGV sábado, coro domingo, coro sábado)",
     "Soporte: − Lia Chen (deja de poder: BGV domingo, BGV sábado, coro domingo, coro sábado)",
     "Regla: «Gali: Nunca en sábado · Semana 3 libre · Líder en domingo: al menos 1 al mes · Líder en sábado: como máximo 1 al mes» → «Gali: No líder en domingo · Semana 2: sin BGV en domingo · Líder en domingo: al menos 2 al mes · Domingos: como máximo los domingos del mes menos 1»",
@@ -914,9 +914,9 @@
     "Regla: «Mau: Nunca en sábado · Holgura 2 (el solver la ignora; solo pesa al llenar especiales) · Mes por medio» → «Mau: Nunca en sábado»",
     "Nueva regla: «Anel Paz: Fuera del balance total · Mes por medio»",
     "Se quita: «Gali y Mau no coinciden como Lead en ningún servicio»",
-    "Nueva regla: «Anel Paz y Tito Ruiz no coinciden como BGV en domingo»",
+    "Nueva regla: «Anel Paz y Iker Ruiz no coinciden como BGV en domingo»",
     "Se quita: «Gali o Lia Chen en BGV de domingo cada semana»",
-    "Nueva regla: «Anel Paz, Gali o Tito Ruiz en BGV (sábado o domingo) cada semana»"
+    "Nueva regla: «Anel Paz, Iker Ruiz o Gali en BGV (sábado o domingo) cada semana»"
   ],
   "checkAnswer": {
     "ok": true,
@@ -927,7 +927,7 @@
         "kind": "pool",
         "list": "Líder Sábado",
         "sign": "+",
-        "person": "Tito Ruiz",
+        "person": "Iker Ruiz",
         "effect": "empieza a poder: líder sábado, BGV domingo, BGV sábado, coro domingo, coro sábado"
       },
       {
@@ -970,7 +970,7 @@
       },
       {
         "kind": "new",
-        "text": "Anel Paz y Tito Ruiz no coinciden como BGV en domingo"
+        "text": "Anel Paz y Iker Ruiz no coinciden como BGV en domingo"
       },
       {
         "kind": "removed",
@@ -978,7 +978,7 @@
       },
       {
         "kind": "new",
-        "text": "Anel Paz, Gali o Tito Ruiz en BGV (sábado o domingo) cada semana"
+        "text": "Anel Paz, Iker Ruiz o Gali en BGV (sábado o domingo) cada semana"
       }
     ],
     "noops": [],
@@ -1120,9 +1120,9 @@
           "title": "Líder Sábado",
           "members": [
             {
-              "pkey": "wl0DnG1xrpYtOwjS",
-              "send": "Tito Ruiz",
-              "name": "Tito Ruiz",
+              "pkey": "XMrqOgIwHuV-_gHN",
+              "send": "Iker Ruiz",
+              "name": "Iker Ruiz",
               "photo": null,
               "fits": true,
               "toggle": true
@@ -1130,9 +1130,9 @@
           ],
           "candidates": [
             {
-              "pkey": "wl0DnG1xrpYtOwjS",
-              "send": "Tito Ruiz",
-              "name": "Tito Ruiz",
+              "pkey": "XMrqOgIwHuV-_gHN",
+              "send": "Iker Ruiz",
+              "name": "Iker Ruiz",
               "photo": null,
               "in": true,
               "toggle": true
@@ -1208,6 +1208,14 @@
           "addable": true
         },
         {
+          "pkey": "XMrqOgIwHuV-_gHN",
+          "send": "Iker Ruiz",
+          "name": "Iker Ruiz",
+          "photo": null,
+          "card": false,
+          "addable": true
+        },
+        {
           "pkey": "_oilhki7F7adX5wC",
           "send": "Lia Chen",
           "name": "Lia Chen",
@@ -1221,14 +1229,6 @@
           "name": "Mau",
           "photo": "https://cdn.sanity.io/images/p/d/mau.jpg?w=144&h=144&fit=crop&fm=jpg",
           "card": true,
-          "addable": true
-        },
-        {
-          "pkey": "wl0DnG1xrpYtOwjS",
-          "send": "Tito Ruiz",
-          "name": "Tito Ruiz",
-          "photo": null,
-          "card": false,
           "addable": true
         }
       ],
@@ -1393,9 +1393,9 @@
             "photo": null
           },
           "b": {
-            "pkey": "wl0DnG1xrpYtOwjS",
-            "send": "Tito Ruiz",
-            "name": "Tito Ruiz",
+            "pkey": "XMrqOgIwHuV-_gHN",
+            "send": "Iker Ruiz",
+            "name": "Iker Ruiz",
             "photo": null
           },
           "pattern": {
@@ -1404,7 +1404,7 @@
           },
           "sentence": [
             {
-              "text": "Anel Paz y Tito Ruiz"
+              "text": "Anel Paz y Iker Ruiz"
             },
             {
               "text": "no coinciden como",
@@ -1414,7 +1414,7 @@
               "text": "BGV en domingo"
             }
           ],
-          "notation": "Anel Paz ≠ Tito Ruiz en Sun.BGV",
+          "notation": "Anel Paz ≠ Iker Ruiz en Sun.BGV",
           "locked": null
         }
       ],
@@ -1429,15 +1429,15 @@
               "photo": null
             },
             {
-              "pkey": "j4ZdOfyI7Lh_oIQE",
-              "send": "Gali",
-              "name": "Gali",
+              "pkey": "XMrqOgIwHuV-_gHN",
+              "send": "Iker Ruiz",
+              "name": "Iker Ruiz",
               "photo": null
             },
             {
-              "pkey": "wl0DnG1xrpYtOwjS",
-              "send": "Tito Ruiz",
-              "name": "Tito Ruiz",
+              "pkey": "j4ZdOfyI7Lh_oIQE",
+              "send": "Gali",
+              "name": "Gali",
               "photo": null
             }
           ],
@@ -1447,7 +1447,7 @@
           },
           "sentence": [
             {
-              "text": "Anel Paz, Gali o Tito Ruiz"
+              "text": "Anel Paz, Iker Ruiz o Gali"
             },
             {
               "text": "en",
@@ -1461,7 +1461,7 @@
               "dim": true
             }
           ],
-          "notation": "Anel Paz, Gali, Tito Ruiz en *.BGV c/sem",
+          "notation": "Anel Paz, Iker Ruiz, Gali en *.BGV c/sem",
           "locked": null
         }
       ],
@@ -1479,7 +1479,7 @@
     "unchanged": true,
     "rev": "rev-1",
     "noops": [
-      "Tito Ruiz ya estaba en la lista líder sábado."
+      "Iker Ruiz ya estaba en la lista líder sábado."
     ],
     "notes": [],
     "existing": []
@@ -1545,7 +1545,7 @@
         "op": "pool",
         "pool": "líder sábado",
         "add": [
-          "Tito Ruiz"
+          "Iker Ruiz"
         ]
       },
       {
@@ -1620,7 +1620,7 @@
       {
         "op": "notTogether",
         "a": "Anel Paz",
-        "b": "Tito Ruiz",
+        "b": "Iker Ruiz",
         "pattern": {
           "day": "domingo",
           "seat": "BGV"
@@ -1630,8 +1630,8 @@
         "op": "together",
         "persons": [
           "Anel Paz",
-          "Gali",
-          "Tito Ruiz"
+          "Iker Ruiz",
+          "Gali"
         ],
         "pattern": {
           "day": "ambos",
@@ -1649,7 +1649,7 @@
         "kind": "pool",
         "list": "Líder Sábado",
         "sign": "+",
-        "person": "Tito Ruiz",
+        "person": "Iker Ruiz",
         "effect": "empieza a poder: líder sábado, BGV domingo, BGV sábado, coro domingo, coro sábado"
       },
       {
@@ -1692,7 +1692,7 @@
       },
       {
         "kind": "new",
-        "text": "Anel Paz y Tito Ruiz no coinciden como BGV en domingo"
+        "text": "Anel Paz y Iker Ruiz no coinciden como BGV en domingo"
       },
       {
         "kind": "removed",
@@ -1700,7 +1700,7 @@
       },
       {
         "kind": "new",
-        "text": "Anel Paz, Gali o Tito Ruiz en BGV (sábado o domingo) cada semana"
+        "text": "Anel Paz, Iker Ruiz o Gali en BGV (sábado o domingo) cada semana"
       }
     ]
   },

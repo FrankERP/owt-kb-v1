@@ -2,13 +2,13 @@ import { describe, it, expect } from "vitest";
 import { findDuplicates, serviceTone, serviceConflicts, summarizeService, conflictLabel, agendaRows, monthStripDays, weekStripDays, mondayOf, addDays, mySeats, seatSectionOf, myNameFromSession, dayCellLabel, dayTitle, serviceClock, calendarCounts, calendarCountLine } from "../agenda";
 import type { ActiveDay } from "../../components/CalendarView";
 
-const sun = (date: string, extra: Partial<ActiveDay> = {}): ActiveDay => ({ day: "Domingo", date, leads: ["Jaime", "Marisela"], instruments: [{ label: "Keys", person: "Susi" }, { label: "Bass", person: "Mau" }], setlist: { songs: Array(5).fill({ _id: "s", title: "t" }) as never, week: date }, ...extra });
+const sun = (date: string, extra: Partial<ActiveDay> = {}): ActiveDay => ({ day: "Domingo", date, leads: ["Jaime", "Marisela"], instruments: [{ label: "Keys", person: "Suri" }, { label: "Bass", person: "Mau" }], setlist: { songs: Array(5).fill({ _id: "s", title: "t" }) as never, week: date }, ...extra });
 const sat = (date: string): ActiveDay => ({ day: "Sábado", date, leads: ["Anel"] });
 const special = (date: string): ActiveDay => ({ day: "Noche de alabanza", date, roleId: "sp1", leads: [] });
 
 describe("findDuplicates", () => {
   it("lowercases, trims, and returns only names seen more than once", () => {
-    expect([...findDuplicates(["Susi", " susi", "Mau"])]).toEqual(["susi"]);
+    expect([...findDuplicates(["Suri", " suri", "Mau"])]).toEqual(["suri"]);
   });
 });
 describe("serviceTone / serviceConflicts", () => {
@@ -18,7 +18,7 @@ describe("serviceTone / serviceConflicts", () => {
     expect(serviceTone(special("2026-09-15"))).toBe("special");
   });
   it("counts a person seated twice in one section, per section", () => {
-    const e = sun("2026-09-13", { leads: ["Anel", "Anel"], instruments: [{ label: "Keys", person: "Susi" }, { label: "Bass", person: "susi" }] });
+    const e = sun("2026-09-13", { leads: ["Anel", "Anel"], instruments: [{ label: "Keys", person: "Suri" }, { label: "Bass", person: "suri" }] });
     expect(serviceConflicts(e)).toBe(2);
     expect(serviceConflicts(sun("2026-09-13"))).toBe(0);
   });
@@ -32,7 +32,7 @@ describe("conflictLabel", () => {
 });
 describe("summarizeService", () => {
   it("joins lead · instruments · song count, skipping empty parts", () => {
-    expect(summarizeService(sun("2026-09-13"))).toBe("Lead Jaime, Marisela · Keys Susi · Bass Mau · 5 canciones");
+    expect(summarizeService(sun("2026-09-13"))).toBe("Lead Jaime, Marisela · Keys Suri · Bass Mau · 5 canciones");
     expect(summarizeService(sat("2026-09-12"))).toBe("Lead Anel");
     expect(summarizeService(special("2026-09-15"))).toBe("Sin asignaciones");
   });
@@ -100,16 +100,16 @@ describe("weekStripDays", () => {
     expect(days[6]).toMatchObject({ lit: true, tones: ["sun", "special"] });
   });
   it("flags the day a member is seated in, `mine`, only when `myName` is given", () => {
-    const active = { "2026-09-13": [sun("2026-09-13", { instruments: [{ label: "Keys", person: "Susi" }] })] };
+    const active = { "2026-09-13": [sun("2026-09-13", { instruments: [{ label: "Keys", person: "Suri" }] })] };
     expect(weekStripDays("2026-09-09", active, "2026-09-10")[6].mine).toBe(false);
-    expect(weekStripDays("2026-09-09", active, "2026-09-10", "susi")[6].mine).toBe(true);
+    expect(weekStripDays("2026-09-09", active, "2026-09-10", "suri")[6].mine).toBe(true);
     expect(weekStripDays("2026-09-09", active, "2026-09-10", "nadie")[6].mine).toBe(false);
   });
 });
 
 describe("myNameFromSession", () => {
   it("prefers the trimmed alias over the name, lowercased", () => {
-    expect(myNameFromSession({ alias: " Susi ", name: "Susana Ramírez" })).toBe("susi");
+    expect(myNameFromSession({ alias: " Suri ", name: "Susana Ramírez" })).toBe("suri");
   });
   it("falls back to name when there is no alias", () => {
     expect(myNameFromSession({ name: "Susana Ramírez" })).toBe("susana ramírez");
@@ -124,7 +124,7 @@ describe("myNameFromSession", () => {
 });
 
 describe("seatSectionOf", () => {
-  const e = sun("2026-09-13", { fohTeam: [{ label: "Stream", person: "Susi" }] });
+  const e = sun("2026-09-13", { fohTeam: [{ label: "Stream", person: "Suri" }] });
   it("puts the three voice seats in «voces», whatever the service lists", () => {
     expect(["Lead", "BGVs", "Coro"].map((s) => seatSectionOf({}, s))).toEqual(["voces", "voces", "voces"]);
   });
@@ -139,19 +139,19 @@ describe("seatSectionOf", () => {
 });
 describe("mySeats", () => {
   it("lists Lead and the instrument for a member seated in both, in DayCard's order", () => {
-    const e = sun("2026-09-13", { leads: ["Susi"], instruments: [{ label: "Keys", person: "Susi" }, { label: "Bass", person: "Mau" }] });
-    expect(mySeats(e, "susi")).toEqual(["Lead", "Keys"]);
+    const e = sun("2026-09-13", { leads: ["Suri"], instruments: [{ label: "Keys", person: "Suri" }, { label: "Bass", person: "Mau" }] });
+    expect(mySeats(e, "suri")).toEqual(["Lead", "Keys"]);
   });
   it("matches by alias in bgvs/chorus, case- and whitespace-insensitively", () => {
-    const e = sun("2026-09-13", { leads: [], instruments: [], bgvs: [{ member_name: "Susana Ramírez", alias: "Susi" }] });
-    expect(mySeats(e, "susi")).toEqual(["BGVs"]);
+    const e = sun("2026-09-13", { leads: [], instruments: [], bgvs: [{ member_name: "Susana Ramírez", alias: "Suri" }] });
+    expect(mySeats(e, "suri")).toEqual(["BGVs"]);
   });
   it("seats nobody when `myName` is empty", () => {
     expect(mySeats(sun("2026-09-13"), "")).toEqual([]);
   });
   it("dedupes a member seated on two instrument seats with the same label", () => {
-    const e = sun("2026-09-13", { leads: [], instruments: [{ label: "Keys", person: "Susi" }, { label: "Keys", person: "Susi" }] });
-    expect(mySeats(e, "susi")).toEqual(["Keys"]);
+    const e = sun("2026-09-13", { leads: [], instruments: [{ label: "Keys", person: "Suri" }, { label: "Keys", person: "Suri" }] });
+    expect(mySeats(e, "suri")).toEqual(["Keys"]);
   });
 });
 
@@ -169,20 +169,20 @@ describe("serviceClock", () => {
 
 describe("calendarCounts / calendarCountLine", () => {
   const days = {
-    "2026-09-06": [sun("2026-09-06", { leads: ["Susi"] })],
-    "2026-09-13": [sun("2026-09-13", { leads: ["Susi"] })],
-    "2026-09-20": [sun("2026-09-20", { leads: ["Anel"] }), { day: "Aniversario", date: "2026-09-20", roleId: "sp1", leads: ["Susi"] }],
+    "2026-09-06": [sun("2026-09-06", { leads: ["Suri"] })],
+    "2026-09-13": [sun("2026-09-13", { leads: ["Suri"] })],
+    "2026-09-20": [sun("2026-09-20", { leads: ["Anel"] }), { day: "Aniversario", date: "2026-09-20", roleId: "sp1", leads: ["Suri"] }],
     "2026-10-04": [sun("2026-10-04")],
   };
   it("counts the services from today on, across the whole fetch, in the rolling view", () => {
-    // Anel leads the 20th only; Susi is on Keys in every weekend fixture plus the special.
+    // Anel leads the 20th only; Suri is on Keys in every weekend fixture plus the special.
     expect(calendarCounts(days, "2026-09-10", "anel", null)).toEqual({ services: 4, mine: 1 });
-    expect(calendarCounts(days, "2026-09-10", "susi", null)).toEqual({ services: 4, mine: 4 });
+    expect(calendarCounts(days, "2026-09-10", "suri", null)).toEqual({ services: 4, mine: 4 });
   });
   it("counts the browsed month alone, past days included — the number sits under that month's name", () => {
     expect(calendarCounts(days, "2026-09-10", "anel", "2026-09")).toEqual({ services: 4, mine: 1 });
     expect(calendarCounts(days, "2026-09-10", "anel", "2026-10")).toEqual({ services: 1, mine: 0 });
-    expect(calendarCounts(days, "2026-09-10", "susi", "2026-11")).toEqual({ services: 0, mine: 0 });
+    expect(calendarCounts(days, "2026-09-10", "suri", "2026-11")).toEqual({ services: 0, mine: 0 });
   });
   it("seats nobody without a name", () => {
     expect(calendarCounts(days, "2026-09-10", "", null).mine).toBe(0);

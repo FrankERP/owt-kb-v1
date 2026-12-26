@@ -633,6 +633,7 @@ describe("the admin's next step", () => {
     const board = stubPublished();
     const { container } = mount();
     await waitFor(() => expect(step(container)).toBeTruthy());
+    await act(async () => {}); // the effect that listens for the tab, which a busy machine runs a moment later
     expect(board.reads()).toBe(1);
     const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
     vi.setSystemTime(Date.now() + 11 * 60_000);
@@ -650,6 +651,7 @@ describe("the admin's next step", () => {
     const board = stubPublished();
     const { container } = mount();
     await waitFor(() => expect(step(container)).toBeTruthy());
+    await act(async () => {}); // the effect that listens for the tab, which a busy machine runs a moment later
     const answer = board.fetchMock.getMockImplementation()!;
     board.fetchMock.mockRejectedValue(new Error("offline"));
     vi.setSystemTime(Date.now() + 11 * 60_000);

@@ -451,8 +451,8 @@ describe("DayCard", () => {
   });
 
   it("F1 — marks «tú» in the positive tone for a session alias seated on an instrument", () => {
-    mockUser = { alias: "Susi", role: "member" };
-    mount({ leads: ["Anel"], instruments: [{ label: "Keys", person: "Susi" }] });
+    mockUser = { alias: "Suri", role: "member" };
+    mount({ leads: ["Anel"], instruments: [{ label: "Keys", person: "Suri" }] });
     // Her seat opens Banda (the section she serves in), so her face shows with
     // the seat line «Keys · tú» in the positive tone.
     const seat = screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Keys · tú");
@@ -460,12 +460,12 @@ describe("DayCard", () => {
   });
 
   it("opens every team section for an admin, not just the one they serve in", () => {
-    mockUser = { alias: "Susi", role: "admin" };
-    mount({ leads: ["Anel"], instruments: [{ label: "Keys", person: "Susi" }], fohTeam: [{ label: "Audio", person: "Beto" }] });
+    mockUser = { alias: "Suri", role: "admin" };
+    mount({ leads: ["Anel"], instruments: [{ label: "Keys", person: "Suri" }], fohTeam: [{ label: "Audio", person: "Beto" }] });
     for (const s of [/Voces/, /Banda/, /Cabina/]) expect(screen.getByRole("button", { name: s }).getAttribute("aria-expanded")).toBe("true");
     cleanup();
-    mockUser = { alias: "Susi", role: "member" };
-    mount({ leads: ["Anel"], instruments: [{ label: "Keys", person: "Susi" }], fohTeam: [{ label: "Audio", person: "Beto" }] });
+    mockUser = { alias: "Suri", role: "member" };
+    mount({ leads: ["Anel"], instruments: [{ label: "Keys", person: "Suri" }], fohTeam: [{ label: "Audio", person: "Beto" }] });
     expect(screen.getByRole("button", { name: /Voces/ }).getAttribute("aria-expanded")).toBe("false");
     expect(screen.getByRole("button", { name: /Banda/ }).getAttribute("aria-expanded")).toBe("true");
   });

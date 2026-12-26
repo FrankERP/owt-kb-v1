@@ -40,7 +40,7 @@ const withOrder = (pairs: CasePair[]) => {
 
 const DEC = ["2026-12-06", "2026-12-13", "2026-12-20", "2026-12-27"];
 const NAMES: Record<string, string> = {
-  "t-anel": "Anel", "t-luis": "Luis", "t-vane": "Vane", "t-lin": "Leonela", "t-pau": "Pau", "t-max": "Max",
+  "t-anel": "Anel", "t-luis": "Luis", "t-vero": "Vero", "t-lin": "Leonela", "t-pau": "Pau", "t-max": "Max",
   "t-sol": "Sol", "t-teo": "Teo", "t-ivy": "Ivy", "t-gus": "Gus", "t-ema": "Ema", "t-rob": "Rob",
   // A8: a member who left Kids crosses as a `null` slot; the phone keys it `null:<pairId>` and names it «—».
   "null:zz9": "—",
@@ -48,7 +48,7 @@ const NAMES: Record<string, string> = {
 
 const PAIRS_A = [
   pair("Ab1", "Anel y Luis", "chiquitos", "t-anel", "t-luis"),
-  pair("aB2", "Vane y Leonela", "chiquitos", "t-vane", "t-lin"),
+  pair("aB2", "Vero y Leonela", "chiquitos", "t-vero", "t-lin"),
   pair("b3", "Pau y Max", "medianos", "t-pau", "t-max"),
   pair("B4", "Sol y Teo", "medianos", "t-sol", "t-teo"),
   pair("c5", "Ivy y Gus", "grandes", "t-ivy", "t-gus"),
@@ -89,7 +89,7 @@ const CASES: { name: string; input: OrderedInput }[] = [
       sundays: ["2027-01-03", "2027-01-10"],
       pairs: withOrder([
         pair("b2", "B dos", "chiquitos", "t-anel", "t-luis"),
-        pair("B1", "B uno", "chiquitos", "t-vane", "t-lin"),
+        pair("B1", "B uno", "chiquitos", "t-vero", "t-lin"),
         pair("a3", "A tres", "chiquitos", "t-pau", "t-max"),
         pair("A0", "A cero", "medianos", "t-sol", "t-teo"),
       ]),
