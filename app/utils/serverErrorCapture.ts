@@ -12,16 +12,19 @@ import { AsyncResource } from "node:async_hooks";
 
 import { writeClient } from "@/sanity/lib/serverClient";
 
+import { errorCaptureMuted } from "./serverErrorMute";
 import { fromConsole, fromRequestError, type ServerErrorRecord } from "./serverErrors";
 import { SERVER_ERROR_TYPE } from "./serverErrorType";
 
 const WINDOW_MS = 60_000;
+const WRITE_TIMEOUT_MS = 5_000;
 export const MAX_WRITES_PER_MINUTE = 10;
 
 export type ErrorWriter = (r: ServerErrorRecord, count: number, at: string) => Promise<unknown>;
 
 const writeRecord: ErrorWriter = (r, count, at) =>
   writeClient
+    .withConfig({ timeout: WRITE_TIMEOUT_MS })
     .transaction()
     .createIfNotExists({ _id: r.id, _type: SERVER_ERROR_TYPE, message: r.message, route: r.route, firstAt: at, count: 0 })
     .patch(r.id, (p) => p.set({ lastAt: at }).inc({ count }))
@@ -61,7 +64,7 @@ export function createRecorder(write: ErrorWriter = writeRecord, now: () => numb
 }
 
 export function installErrorCapture(record: (r: ServerErrorRecord) => Promise<void> = createRecorder()): {
-  onRequestError: (err: unknown, routePath: string) => Promise<void>;
+  onRequestError: (err: unknown, routePath: string) => void;
   uninstall: () => void;
 } {
   const outside = new AsyncResource("server-error-capture");
@@ -74,6 +77,7 @@ export function installErrorCapture(record: (r: ServerErrorRecord) => Promise<vo
   const tapped = (...args: unknown[]): void => {
     original.apply(console, args);
     try {
+      if (errorCaptureMuted()) return;
       const r = fromConsole(args);
       if (r) void detached(r);
     } catch {
@@ -82,9 +86,10 @@ export function installErrorCapture(record: (r: ServerErrorRecord) => Promise<vo
   };
   console.error = tapped;
   return {
-    onRequestError: async (err, routePath) => {
+    // Not waited for: Next holds the failed answer until this returns, and Sanity may be what is failing.
+    onRequestError: (err, routePath) => {
       const r = fromRequestError(err, routePath);
-      if (r) await detached(r);
+      if (r) void detached(r);
     },
     uninstall: () => {
       if (console.error === tapped) console.error = original;

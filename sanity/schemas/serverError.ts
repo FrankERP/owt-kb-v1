@@ -19,6 +19,7 @@ export const serverError = defineType({
     { name: "route", title: "Ruta", type: "string" },
     { name: "count", title: "Veces", type: "number" },
     { name: "countAtNotice", title: "Veces al último aviso", type: "number" },
+    { name: "attempts", title: "Intentos de aviso", type: "number" },
     { name: "firstAt", title: "Primera vez", type: "datetime" },
     { name: "lastAt", title: "Última vez", type: "datetime" },
     { name: "notifiedAt", title: "Último aviso", type: "datetime" },

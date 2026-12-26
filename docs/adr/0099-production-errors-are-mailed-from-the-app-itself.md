@@ -15,10 +15,14 @@ for one member was found when that member said so. The app already has a way to 
   500, so Next never sees most failures. **In server code, `console.error` now means «tell someone»**;
   use `console.warn` for what is normal.
 - Each distinct error is one hidden `serverError.<fingerprint>` document that counts repeats
-  (`serverErrors.ts`, `serverErrorCapture.ts`). Emails, ids and URL queries are taken out before storing;
-  objects are never stored; a structured line keeps only its `event` and `reason`.
+  (`serverErrors.ts`, `serverErrorCapture.ts`). Emails, links and long ids are taken out before
+  storing (best effort: a name in the text passes); objects are never stored; a structured line keeps only
+  its `event` and `reason`, and a next-auth one only its code, because a visitor can choose the rest.
 - The flush cron mails the new ones grouped, after its answer (`serverErrorSweep.ts`): at most once a day
-  for the same error, claimed under its revision so the cron's two callers cannot both mail.
+  for the same error, claimed under its revision so the cron's two callers cannot both mail. The claim lasts
+  an hour, so a mail that failed is tried again and not lost.
+- The alert's own failures are not heard (`serverErrorMute.ts`); otherwise one bad address would make an
+  error a day about itself, for ever.
 - `QUIET_PREFIXES` names the few logged errors that are normal or already have their own alarm, each
   with its reason.
 

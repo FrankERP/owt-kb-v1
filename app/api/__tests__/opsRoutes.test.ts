@@ -10,13 +10,13 @@ vi.mock("@/app/utils/opsAlert", () => ({ alertSuperAdmins: vi.fn() }));
 
 import { handleSanityBackup, type BackupRouteDeps } from "@/app/api/cron/sanity-backup/route";
 import { createHealth } from "@/app/api/health/route";
-import { handleBackupHealth } from "@/app/api/health/backup/route";
+import { handleBackupHealth, rememberFailure } from "@/app/api/health/backup/route";
 import { BackupError, type BackupReport } from "@/app/utils/sanityBackup";
 import { middlewareRuns } from "@/app/utils/routeMatcher";
 
 const REPORT: BackupReport = {
-  ok: true, file: "f", documents: 1, missingReferences: 0, gzipBytes: 1, images: { total: 0, copied: 0, pending: 0, failed: 0 },
-  kept: 1, pruned: 0, storedBytes: 1, nearLimit: false, ms: 1,
+  ok: true, file: "f", documents: 1, missingReferences: 0, gzipBytes: 1, ms: 1,
+  housekeeping: { images: { total: 0, copied: 0, pending: 0, failed: 0 }, kept: 1, pruned: 0, storedBytes: 1, nearLimit: false },
 };
 const call = (auth?: string) => new Request("https://x/api/cron/sanity-backup", { headers: auth ? { authorization: auth } : {} });
 function deps(over: Partial<BackupRouteDeps> = {}) {
@@ -58,9 +58,16 @@ describe("GET /api/cron/sanity-backup", () => {
     expect(d.alert).toHaveBeenCalledTimes(1);
   });
   it("warns before the free space runs out", async () => {
-    const d = deps({ run: async () => ({ ...REPORT, nearLimit: true }) });
+    const d = deps({ run: async () => ({ ...REPORT, housekeeping: { ...REPORT.housekeeping!, nearLimit: true } }) });
     expect((await handleSanityBackup(call("Bearer s3cret"), d)).status).toBe(200);
     expect(d.alert).toHaveBeenCalledWith(expect.objectContaining({ event: "sanity_backup_near_limit" }));
+  });
+  it("a good copy whose clean-up failed is a logged error, not a failed night", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const d = deps({ run: async () => ({ ...REPORT, housekeeping: null }) });
+    expect((await handleSanityBackup(call("Bearer s3cret"), d)).status).toBe(200);
+    expect(d.alert).not.toHaveBeenCalled();
+    expect(err).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -104,5 +111,15 @@ describe("GET /api/health/backup", () => {
     expect((await at("2026-12-26T09:00:00Z")).status).toBe(200);
     expect((await at("2026-12-23T09:00:00Z")).status).toBe(503);
     expect((await handleBackupHealth(async () => { throw new Error("x"); }, now)).status).toBe(503);
+  });
+  it("does not ask a failing store again for a minute", async () => {
+    let t = 0;
+    const store = vi.fn(async (): Promise<string> => { throw new Error("no backup yet"); });
+    const read = rememberFailure(store, 60_000, () => t);
+    for (let i = 0; i < 5; i++) await expect(read()).rejects.toThrow();
+    expect(store).toHaveBeenCalledTimes(1);
+    t = 60_000;
+    await expect(read()).rejects.toThrow();
+    expect(store).toHaveBeenCalledTimes(2);
   });
 });

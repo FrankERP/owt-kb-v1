@@ -9,6 +9,7 @@ import "server-only";
 import { appBaseUrl, escapeHtml } from "./assignmentEmail";
 import { C, shell, td, tr } from "./emailShell";
 import { ALARM_PUSH_MAX_MS, emailSuperAdmins, sendAlarmPush } from "./outboxLiveness";
+import { withoutErrorCapture } from "./serverErrorMute";
 
 export interface OpsAlert {
   /** Names the log lines of this alert. */
@@ -17,8 +18,8 @@ export interface OpsAlert {
   title: string;
   /** Plain text; each is escaped and becomes one paragraph. */
   paragraphs: readonly string[];
-  /** The push's body; the title is shared. */
-  push: string;
+  /** The push's body; the title is shared. Null: no push (a repeat of one already pushed). */
+  push: string | null;
 }
 
 export function buildOpsAlertEmail(a: Pick<OpsAlert, "subject" | "title" | "paragraphs">): { subject: string; html: string } {
@@ -31,13 +32,17 @@ export function buildOpsAlertEmail(a: Pick<OpsAlert, "subject" | "title" | "para
 }
 
 /** Email, then push (a push never runs before an email of the same moment). True when an email got out. */
-export async function alertSuperAdmins(a: OpsAlert): Promise<boolean> {
+export function alertSuperAdmins(a: OpsAlert): Promise<boolean> {
+  return withoutErrorCapture(() => deliver(a));
+}
+
+async function deliver(a: OpsAlert): Promise<boolean> {
   let mailed = false;
   try {
     mailed = await emailSuperAdmins(buildOpsAlertEmail(a), a.event);
   } catch (err) {
     console.warn(JSON.stringify({ event: `${a.event}_alert_failed`, name: err instanceof Error ? err.name : "unknown" }));
   }
-  await sendAlarmPush({ title: a.title, body: a.push, path: "/admin" }, ALARM_PUSH_MAX_MS);
+  if (a.push !== null) await sendAlarmPush({ title: a.title, body: a.push, path: "/admin" }, ALARM_PUSH_MAX_MS);
   return mailed;
 }

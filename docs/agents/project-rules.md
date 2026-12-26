@@ -385,7 +385,7 @@ several exist precisely to stop a plausible-looking change.
   reuse one answer, so a loop cannot spend Sanity's requests or the Blob store's operations.
 - **In server code `console.error` means «tell someone»** (ADR-0099): `instrumentation.ts` turns each
   distinct one into a mail and a push to the super-admins, in Production. Use `console.warn` for what is
-  normal. `serverErrors.ts` strips emails, long ids and URL queries, and never stores an object, but a
+  normal. `serverErrors.ts` strips emails, links and long ids, and never stores an object, but a
   name in the text would pass: keep people out of the message. Code on the alarm's own path
   (`opsAlert.ts`, `serverErrorCapture.ts`, `serverErrorSweep.ts`) logs with `warn` only.
 - **The nightly backup** (ADR-0098, `docs/BACKUPS.md`): a copy counts only after it is read back;

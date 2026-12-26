@@ -107,7 +107,7 @@ export default function PrivacyPage() {
         </p>
         <p>
           Cada noche se guarda una copia de respaldo privada de la base de datos en Vercel, por si algo se pierde o se
-          borra por error. Cada copia se borra sola a los 30 días.
+          borra por error. Cada copia se borra sola, normalmente a los 30 días.
         </p>
       </section>
 
@@ -129,7 +129,7 @@ export default function PrivacyPage() {
           propuestas de canciones que escribiste siguen ahí, se guarda a qué ministerio pertenecías, y los días
           que marcaste como no disponible siguen en los registros del reparto de servicios de cada mes. Los textos de los avisos que te mandamos se borran solos después de 400 días, y
           la base de datos guarda un historial de cambios que se borra solo después de un tiempo. En las copias de respaldo
-          tus datos siguen hasta que esas copias se borran, a los 30 días.
+          tus datos siguen hasta que esas copias se borran, normalmente a los 30 días.
         </p>
         <p>
           Si eres superadministrador, primero otro superadministrador tiene que quitarte ese papel; así el equipo

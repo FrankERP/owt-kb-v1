@@ -19,6 +19,8 @@ import { rawIntegrityClient } from "@/sanity/lib/operationalClient";
 // one also copies every album cover.
 export const maxDuration = 300;
 
+/** Everything ends before the platform's 300 s, so a night that hangs still reaches the alert below. */
+const DEADLINE_MS = 240_000;
 const EXPORT_API_VERSION = "v2025-02-19";
 const COUNT_QUERY = `count(*[!(_id in path("_.**"))])`;
 
@@ -30,8 +32,9 @@ export interface BackupRouteDeps {
 
 const realDeps: BackupRouteDeps = {
   configured: () => backupStoreConfigured(),
-  run: (started) =>
-    runSanityBackup({
+  run: (started) => {
+    const signal = AbortSignal.timeout(DEADLINE_MS);
+    return runSanityBackup({
       projectId,
       dataset,
       exportDataset: () => {
@@ -41,14 +44,15 @@ const realDeps: BackupRouteDeps = {
         return fetch(`https://${projectId}.api.sanity.io/${EXPORT_API_VERSION}/data/export/${dataset}`, {
           headers: { Authorization: `Bearer ${token}` },
           cache: "no-store",
-          signal: AbortSignal.timeout(200_000),
+          signal,
         });
       },
-      countDocuments: () => rawIntegrityClient.fetch<number>(COUNT_QUERY),
+      countDocuments: () => rawIntegrityClient.fetch<number>(COUNT_QUERY, {}, { signal }),
       fetchImage: (url) => fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20_000) }),
-      store: blobBackupStore,
-      imagesUntil: started + 220_000,
-    }),
+      store: blobBackupStore(signal),
+      imagesUntil: started + DEADLINE_MS - 40_000,
+    });
+  },
   alert: alertSuperAdmins,
 };
 
@@ -64,13 +68,15 @@ export async function handleSanityBackup(req: Request, deps: BackupRouteDeps = r
     if (!deps.configured()) throw new BackupError("no_store");
     const report = await deps.run(started);
     console.info(JSON.stringify({ event: "sanity_backup_done", ...report }));
-    if (report.nearLimit) {
+    // An error like any other from here on: it reaches the super-admins through ADR-0099.
+    if (!report.housekeeping) console.error("[sanity-backup] the copy is good, but old copies or covers failed");
+    if (report.housekeeping?.nearLimit) {
       await deps.alert({
         event: "sanity_backup_near_limit",
         subject: "Aviso: el respaldo de Backstage casi llena su espacio",
         title: "El respaldo se está quedando sin espacio",
         paragraphs: [
-          `Las copias ocupan ${Math.round(report.storedBytes / 1_000_000)} MB de los 1,000 MB gratis de Vercel Blob.`,
+          `Las copias ocupan ${Math.round(report.housekeeping.storedBytes / 1_000_000)} MB de los 1,000 MB gratis de Vercel Blob.`,
           "Si se pasa del límite, Vercel bloquea el almacén 30 días y no habría copias nuevas. Hay que guardar menos días o mover las copias (docs/BACKUPS.md).",
         ],
         push: "Las copias casi llenan el espacio gratis. Revisa el correo.",

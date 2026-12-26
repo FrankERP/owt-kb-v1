@@ -7,6 +7,7 @@ vi.mock("@/app/utils/opsAlert", () => ({ alertSuperAdmins: vi.fn() }));
 
 import { createRecorder, installErrorCapture, MAX_WRITES_PER_MINUTE } from "../serverErrorCapture";
 import { fromConsole, fromRequestError, redact, type ServerErrorRecord } from "../serverErrors";
+import { withoutErrorCapture } from "../serverErrorMute";
 import { errorAlert, LATEST_START_MS, serverErrorTick, sweepServerErrors, type ErrorSweepDeps } from "../serverErrorSweep";
 
 describe("fromConsole", () => {
@@ -18,7 +19,18 @@ describe("fromConsole", () => {
   it("keeps people and secrets out", () => {
     const r = fromConsole(["[assignmentEmail] send failed for dfAa0b1Cd2Ef3Gh4Ij5Kl6:", "550 ana.p@example.com unknown", { to: "otra@example.com" }])!;
     expect(r.message).toBe("[assignmentEmail] send failed for «id»: 550 «correo» unknown");
-    expect(redact("GET https://x.mx/a?token=abc")).toBe("GET https://x.mx/a?…");
+    expect(redact("GET https://x.mx/a?token=abc failed, see www.evil.mx/now")).toBe("GET «enlace» failed, see «enlace»");
+  });
+  it("never lets a visitor write the mail through next-auth's address", () => {
+    const text = "Tu cuenta vence, entra a https://evil.mx";
+    expect(fromConsole(["[next-auth][error][OAUTH_CALLBACK_HANDLER_ERROR]", text])).toBeNull();
+    expect(fromConsole(["[next-auth][error][SIGNIN_OAUTH_ERROR]", text])?.message).toBe("[next-auth] SIGNIN_OAUTH_ERROR");
+  });
+  it("reads a huge text in no time", () => {
+    const started = performance.now();
+    fromConsole(["[x] " + "a".repeat(2_000_000)]);
+    fromConsole(["[x] " + "a-1".repeat(500_000)]);
+    expect(performance.now() - started).toBeLessThan(250);
   });
   it("gives one id to the same failure with other numbers", () => {
     expect(fromConsole(["[email] timed out after 20000ms"])!.id).toBe(fromConsole(["[email] timed out after 15000ms"])!.id);
@@ -27,6 +39,8 @@ describe("fromConsole", () => {
   it.each([
     [["[next-auth][error][OAUTH_CALLBACK_ERROR]", "State cookie was missing."]],
     [[JSON.stringify({ event: "notify_sweep_claim_lost" }), ""]],
+    [["[next-auth][error][JWT_SESSION_ERROR]", new Error("decryption operation failed")]],
+    [[new Error("a lone error, which onRequestError reports")]],
     [[" ⨯", new Error("already reported")]],
     [[{ only: "an object" }]],
   ])("stays quiet for %j", (args) => expect(fromConsole(args)).toBeNull());
@@ -81,7 +95,12 @@ describe("installErrorCapture", () => {
       expect(printed).toHaveBeenCalledTimes(1);
       expect(record).toHaveBeenCalledWith(expect.objectContaining({ message: "[x] failed: Error: y" }));
       expect(waitUntil).toHaveBeenCalledWith(expect.any(Promise));
-      await capture.onRequestError(new Error("z"), "/api/z");
+      await withoutErrorCapture(async () => {
+        await Promise.resolve();
+        console.error("[email] SMTP send failed:", new Error("the alert itself"));
+      });
+      expect(record).toHaveBeenCalledTimes(1);
+      capture.onRequestError(new Error("z"), "/api/z");
       expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ route: "/api/z" }));
     } finally {
       capture.uninstall();
@@ -122,10 +141,13 @@ describe("sweepServerErrors", () => {
   }
   const e = { _id: "serverError.a", _rev: "r1", message: "boom", route: "/api/x", count: 7, countAtNotice: 4 };
 
-  it("claims under the revision it read, then mails once with the new repeats", async () => {
+  it("claims for an hour under the revision it read, mails once, and only then marks it mailed", async () => {
     const w = world([e]);
     expect(await sweepServerErrors(now, w.deps)).toEqual({ mailed: 1, pruned: 0 });
-    expect(w.ops).toEqual([{ id: "serverError.a", rev: "r1", notifiedAt: "2026-12-26T12:00:00.000Z", countAtNotice: 7 }]);
+    expect(w.ops).toEqual([
+      { id: "serverError.a", rev: "r1", notifiedAt: "2026-12-25T13:00:00.000Z", attempts: 1 },
+      { id: "serverError.a", notifiedAt: "2026-12-26T12:00:00.000Z", countAtNotice: 7, attempts: 0 },
+    ]);
     expect(w.alert.mock.calls[0][0].paragraphs[0]).toBe("/api/x · boom (3 veces)");
   });
   it("mails nothing when the other caller claimed first, and nothing when nothing is due", async () => {
@@ -140,7 +162,11 @@ describe("sweepServerErrors", () => {
   it("comes back in an hour when no mailbox took it", async () => {
     const w = world([e], { mailed: false });
     expect((await sweepServerErrors(now, w.deps)).mailed).toBe(0);
-    expect(w.ops[1]).toEqual({ id: "serverError.a", notifiedAt: "2026-12-25T13:00:00.000Z", countAtNotice: 4 });
+    expect(w.ops).toEqual([{ id: "serverError.a", rev: "r1", notifiedAt: "2026-12-25T13:00:00.000Z", attempts: 1 }]);
+  });
+  it("a retry mails without buzzing the phone again", () => {
+    expect(errorAlert([{ ...e, attempts: 1 }]).push).toBeNull();
+    expect(errorAlert([{ ...e, attempts: 1 }, { ...e, _id: "serverError.b" }]).push).not.toBeNull();
   });
   it("deletes old errors, and only errors", async () => {
     const w = world([], { old: ["serverError.old", "teamMember1"] });

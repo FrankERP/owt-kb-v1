@@ -20,6 +20,6 @@ export async function register(): Promise<void> {
   }
 }
 
-export const onRequestError: Instrumentation.onRequestError = async (err, _request, context) => {
-  await capture?.onRequestError(err, context.routePath);
+export const onRequestError: Instrumentation.onRequestError = (err, _request, context) => {
+  capture?.onRequestError(err, context.routePath);
 };
