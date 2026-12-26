@@ -639,8 +639,9 @@ became an aviso. Each one now ALSO goes through `sendPush` (`ministryEventPush.t
 cron's ONE push step. The aviso is kept with `ministry: "jovenes"` (`categoryMinistry`), so it counts on the
 iPhone's Jóvenes dot and shows tagged JÓVENES in «Avisos». The push audience is the email's minus what only an email
 needs (`pushRecipient`: an active member of Jóvenes, read now): a person with no address, or with the email switch
-off, is still pushed. The FCM `data` now carries `ministry` beside `path`, for a build that opens that ministry's
-screens on a tap (an older build opens Alabanza). A phone only buzzes where the app was asked for push: the iPhone and Android ask everyone in a ministry
+off, is still pushed. The FCM `data` carries, beside `path`: `ministry`, for a build that opens that ministry's
+screens on a tap (an older build opens Alabanza); `kind`, the push category, and `title`, the notice's own title, so
+the tap lands on the part that changed even when the app was closed. The test push carries no `kind`. A phone only buzzes where the app was asked for push: the iPhone and Android ask everyone in a ministry
 from the build after 1.0 (`asksForNotifications`); on 1.0 a Jóvenes-only person gets the aviso but no buzz.
 
 A move sends no email (Frank 2026-12-21: «solo push y aviso»); the outbox still classifies seat changes only.
