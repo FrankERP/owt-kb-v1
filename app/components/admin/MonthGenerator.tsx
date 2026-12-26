@@ -5355,7 +5355,6 @@ export default function MonthGenerator({
                   <>
                     <MenuSeparator />
                     <MenuItem
-                      danger
                       onSelect={() => {
                         if (clearPending) { clearCancelRef.current?.focus(); return; }
                         setClearIncludePublished(false);
