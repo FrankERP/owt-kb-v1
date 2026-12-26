@@ -71,7 +71,8 @@
         <!--
           Push: Firebase makes a token only when the app asks (signed in, notifications allowed), never at
           launch, so a signed-out phone has none. A push that arrives while the app is closed is drawn by
-          the system with this icon, colour and channel.
+          the system with this icon and colour, on the channel the server names by its ministry or, on a phone that
+          does not have it yet, on this one (`PushChannel`).
         -->
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
         <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />

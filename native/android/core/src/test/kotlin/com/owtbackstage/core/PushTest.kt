@@ -273,4 +273,30 @@ class PushAskTest {
         assertTrue(me("super-admin").asksForNotifications)
         assertFalse(me("member").asksForNotifications)
     }
+
+    // Channels
+
+    @Test
+    fun aPersonGetsTheChannelsOfTheirMinistriesAndAlwaysTheFirstOne() {
+        fun of(role: String, vararg ministries: String, manages: List<String> = emptyList()) =
+            PushChannel.of(Me("m", role = role, ministries = ministries.toList(), managesMinistries = manages)).map { it.id to it.name }
+
+        // The id every push has used so far keeps its place, so nobody loses what they chose for it.
+        assertEquals(listOf("avisos" to "Alabanza"), of("member", "worship"))
+        assertEquals(listOf("avisos" to "Alabanza", "avisos_jovenes" to "Jóvenes"), of("member", "worship", "jovenes"))
+        assertEquals(listOf("avisos" to "Alabanza", "avisos_kids" to "Kids", "avisos_jovenes" to "Jóvenes"), of("super-admin"))
+        // Outside Alabanza the first one is there for whatever names no channel, and does not claim a ministry they lack.
+        assertEquals(listOf("avisos" to "Avisos", "avisos_kids" to "Kids"), of("member", "kids"))
+        assertEquals(listOf("avisos" to "Avisos", "avisos_kids" to "Kids"), of("member", manages = listOf("kids")))
+        assertEquals(listOf("avisos" to "Avisos"), of("member"))
+        assertEquals(PushChannel.IDS, PushChannel.of(Me("m", role = "super-admin", ministries = emptyList())).map { it.id })
+    }
+
+    /** The manifest's channel is where a push lands on a phone without the one the server named: it has to be the one always made. */
+    @Test
+    fun theManifestFallsBackToTheChannelThatAlwaysExists() {
+        val manifest = java.io.File("../app/src/main/AndroidManifest.xml").readText()
+        val fallback = manifest.substringAfter("default_notification_channel_id\"").substringAfter("android:value=\"").substringBefore("\"")
+        assertEquals(PushChannel.MAIN, fallback)
+    }
 }

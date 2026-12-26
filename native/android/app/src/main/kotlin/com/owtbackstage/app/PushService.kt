@@ -19,7 +19,10 @@ class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val shown = message.notification
-        PushPlatform.show(this, shown?.title, shown?.body, message.data[PushPlatform.PATH_EXTRA], message.data[PushPlatform.KIND_EXTRA])
+        PushPlatform.show(
+            this, shown?.title, shown?.body, message.data[PushPlatform.PATH_EXTRA], message.data[PushPlatform.KIND_EXTRA],
+            channel = shown?.channelId,
+        )
         // The bell counts it now, and again shortly (the iPhone's `pushArrived`).
         app.scope.launch {
             if (app.controller.state.value.phase is Phase.SignedIn) app.notices.pushArrived()
