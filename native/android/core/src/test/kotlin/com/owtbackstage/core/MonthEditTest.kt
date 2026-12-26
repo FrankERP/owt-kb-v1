@@ -505,7 +505,7 @@ class MonthEditTest {
         val fairnessReplies = ArrayDeque<MonthFairnessOutcome>()
         val registers = mutableListOf<String>()
         val registerReplies = ArrayDeque<MonthRegisterOutcome>()
-        val changed = mutableListOf<String?>()
+        val changed = mutableListOf<AppToast?>()
         val pauses = mutableListOf<Long>()
         val controller = MonthEditController(
             today,
@@ -662,7 +662,7 @@ class MonthEditTest {
         r.controller.save()
         assertEquals(MonthEditJson.obj("saveBody"), json(r.saves.single()))
         assertNull("the confirmation closes", r.s.sheet)
-        assertEquals(listOf<String?>("Se guardaron 4 servicios"), r.changed)
+        assertEquals(listOf<AppToast?>(AppToast.good("Se guardaron 4 servicios")), r.changed)
         assertEquals("read again from stored", 0, r.sentEdits(2).size)
         assertTrue(r.s.edit.steps.isEmpty())
         assertTrue(r.s.edit.saveResult is MonthEditState.SaveResult.Done)
@@ -701,7 +701,7 @@ class MonthEditTest {
         assertEquals("the reopen and one more read", 4, r.checks.size)
         val result = r.s.edit.saveResult as MonthEditState.SaveResult.Partial
         assertEquals("Se guardaron 1 de 2; de domingo 15 nov no sabemos todavía.", result.headline)
-        assertEquals(listOf<String?>(null), r.changed)
+        assertEquals(listOf<AppToast?>(null), r.changed)
     }
 
     @Test fun aStaleSaveIsCheckedAgainWithTheSameSteps() = runBlocking {

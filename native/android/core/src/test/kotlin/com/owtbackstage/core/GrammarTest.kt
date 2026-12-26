@@ -34,6 +34,7 @@ class GrammarTest {
         for ((name, millis) in listOf("FAST" to "120", "BASE" to "200", "SLOW" to "320", "REVEAL" to "480", "SHIMMER" to "1_600")) {
             assertTrue(name, motion.contains("const val $name = $millis\n"))
         }
+        assertEquals(listOf(4_000L, 6_000L), listOf(AppToast.MILLIS, AppToast.ACTION_MILLIS))
     }
 
     @Test fun noScreenWritesItsOwnMotion() = assertNone(
@@ -43,6 +44,8 @@ class GrammarTest {
     )
 
     @Test fun noScreenWritesItsOwnHaptic() = assertNone("""performHapticFeedback|LocalHapticFeedback""", setOf("Haptics.kt"), "use Haptic")
+
+    @Test fun thereIsOneToast() = assertNone("""android\.widget\.Toast|Toast\.makeText""", emptySet(), "use AppToast")
 
     @Test fun thereIsOneSwitch() = assertNone("""(?<!\w)Switch\(""", setOf("Components.kt"), "use BrandSwitch")
 

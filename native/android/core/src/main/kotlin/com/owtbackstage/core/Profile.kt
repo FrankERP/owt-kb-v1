@@ -326,6 +326,10 @@ enum class ReauthOutcome(val line: String, val good: Boolean) {
     OtherAccount(ProfileCopy.REAUTH_OTHER_ACCOUNT, false),
     /** Cancelled, refused, offline: nothing changed. */
     NotCompleted(ProfileCopy.REAUTH_NOT_COMPLETED, false),
+    ;
+
+    /** The same words when the card that asked is gone. */
+    val toast: AppToast get() = if (good) AppToast.good(line) else AppToast.bad(line)
 }
 
 object AccountDeletionCopy {

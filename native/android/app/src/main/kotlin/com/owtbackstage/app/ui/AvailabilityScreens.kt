@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.AvailabilityAnswer
 import com.owtbackstage.core.AvailabilityApplyBody
 import com.owtbackstage.core.AvailabilityConfirm
@@ -133,7 +134,7 @@ internal sealed interface TeamAvailabilityAction {
 fun TeamAvailabilityScreen(
     controller: AvailabilityController,
     runner: AdminRunner,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     teamEditFor: (roleId: String, date: String) -> TeamEditController,
     @Suppress("UNUSED_PARAMETER") leave: () -> Unit,
 ) {

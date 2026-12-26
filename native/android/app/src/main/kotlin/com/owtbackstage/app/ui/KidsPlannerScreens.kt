@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.DayMath
 import com.owtbackstage.core.KidsAvailability
 import com.owtbackstage.core.KidsBoard
@@ -112,7 +113,7 @@ fun KidsPlanEntry(onClick: () -> Unit) {
 fun KidsPlannerScreen(
     controller: KidsPlannerController,
     runner: AdminRunner,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     lostAccess: () -> Unit,
     leave: (() -> Unit)?,
     leaveRequests: Int = 0,
@@ -143,7 +144,7 @@ fun KidsPlannerScreen(
             left = true
             picking = null
             pairSheet = null
-            toast(KidsCopy.LOST_ACCESS)
+            toast(AppToast.bad(KidsCopy.LOST_ACCESS))
             lostAccess()
             leave?.invoke()
         }

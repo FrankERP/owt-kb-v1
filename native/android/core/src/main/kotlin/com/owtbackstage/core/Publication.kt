@@ -467,7 +467,7 @@ object PublicationCopy {
     }
 
     /** The line over the tabs once a write landed; a publish says it in its own sheet ([PublishedResult]). */
-    fun toast(write: PublicationWrite): String? = if (write == PublicationWrite.Unpublish) TOAST_UNPUBLISHED else null
+    fun toast(write: PublicationWrite): AppToast? = if (write == PublicationWrite.Unpublish) AppToast.good(TOAST_UNPUBLISHED) else null
 }
 
 /**

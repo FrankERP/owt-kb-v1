@@ -461,7 +461,7 @@ class BandCopyController(roleId: String, private val calls: Calls, private val r
             fun live(api: ApiClient, app: AppController, drafts: DraftServicesStore): Calls = Calls(
                 read = { id -> adminGuarded(app, BandCopyReadOutcome.Failed) { api.bandCopyRead(id) } },
                 copy = { body -> adminGuarded(app, BandCopyOutcome.Unknown) { api.bandCopy(body) } },
-                copied = { drafts.edited(BandCopyCopy.COPIED) },
+                copied = { drafts.edited(AppToast.good(BandCopyCopy.COPIED)) },
             )
         }
     }

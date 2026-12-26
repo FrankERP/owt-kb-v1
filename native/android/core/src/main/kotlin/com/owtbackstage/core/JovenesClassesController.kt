@@ -186,7 +186,7 @@ class JovenesClassesController(private val calls: Calls, private val now: () -> 
      * The card's «Hecho» (D4c): one door, no optimistic flip; the card greys until the roster is read again. A lost answer
      * is never repeated (a repeat could undo it): the roster is read instead.
      */
-    suspend fun toggleDone(card: ClassCard, toast: (String) -> Unit) {
+    suspend fun toggleDone(card: ClassCard, toast: (AppToast) -> Unit) {
         val s = _state.value
         val rev = card.rev ?: return
         if (s.ticking != null || s.moving || card.isGap) return
@@ -195,18 +195,18 @@ class JovenesClassesController(private val calls: Calls, private val now: () -> 
             when (val answer = write(ClassWriteRequest.Done(card.token, ClassDoneBody(rev, card.date, !card.done)))) {
                 is PlannerWrite.Saved, PlannerWrite.AlreadyCreated -> reload()
                 PlannerWrite.Stale -> {
-                    toast(ClassesCopy.STALE)
+                    toast(AppToast.bad(ClassesCopy.STALE))
                     reload()
                 }
                 PlannerWrite.Gone -> {
-                    toast(ClassesCopy.GONE)
+                    toast(AppToast.bad(ClassesCopy.GONE))
                     reload()
                 }
-                is PlannerWrite.NotAllowed -> toast(answer.line)
-                is PlannerWrite.Refused -> toast(answer.line)
-                PlannerWrite.NotRun -> toast(PlannerCopy.NOT_RUN)
+                is PlannerWrite.NotAllowed -> toast(AppToast.bad(answer.line))
+                is PlannerWrite.Refused -> toast(AppToast.bad(answer.line))
+                PlannerWrite.NotRun -> toast(AppToast.bad(PlannerCopy.NOT_RUN))
                 PlannerWrite.Unknown -> {
-                    toast(ClassesCopy.UNKNOWN_WRITE)
+                    toast(AppToast.bad(ClassesCopy.UNKNOWN_WRITE))
                     reload()
                 }
                 PlannerWrite.NoAccess -> lostAccess()
@@ -256,7 +256,7 @@ class ClassSheet(
     form: ClassForm,
     val stored: ClassCard?,
     val token: String,
-    private val toast: (String) -> Unit,
+    private val toast: (AppToast) -> Unit,
     private val launch: (suspend () -> Unit) -> Unit,
 ) {
     data class State(val form: ClassForm, val opened: ClassForm, val status: ClassSheetStatus = ClassSheetStatus()) {
@@ -354,7 +354,7 @@ class BookSheet(
     private val controller: JovenesClassesController,
     val body: ClassesBody,
     form: BookForm,
-    private val toast: (String) -> Unit,
+    private val toast: (AppToast) -> Unit,
     private val launch: (suspend () -> Unit) -> Unit,
     private val mint: () -> String = ::newPlannerToken,
 ) {
@@ -448,7 +448,7 @@ class BookSheet(
                     is BookRun.Step.Next -> from = step.from
                     is BookRun.Step.Finished -> {
                         val published = if (form.published) ClassesCopy.bookPublished(step.count) else null
-                        if (published == null) toast(ClassesCopy.booked(step.count))
+                        if (published == null) toast(AppToast.good(ClassesCopy.booked(step.count)))
                         controller.showRoster(JovenesText.trim(form.series))
                         launch { controller.reload() }
                         _state.update { it.copy(published = published, closed = published == null) }
@@ -479,7 +479,7 @@ class BookSheet(
 class ShiftSheet(
     private val controller: JovenesClassesController,
     val card: ClassCard,
-    private val toast: (String) -> Unit,
+    private val toast: (AppToast) -> Unit,
     private val launch: (suspend () -> Unit) -> Unit,
 ) {
     data class State(
@@ -531,7 +531,7 @@ class SwapSheet(
     private val controller: JovenesClassesController,
     val card: ClassCard,
     val candidates: List<ClassCard>,
-    private val toast: (String) -> Unit,
+    private val toast: (AppToast) -> Unit,
     private val launch: (suspend () -> Unit) -> Unit,
 ) {
     data class State(val chosen: ClassCard? = null, val message: String? = null, val sending: Boolean = false, val closed: Boolean = false)

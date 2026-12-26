@@ -259,7 +259,7 @@ class AvailabilityTest {
         assertEquals(listOf(body), fake.applied)
         assertEquals(2, fake.readCount)
         val st = controller.state.value
-        assertEquals(AvailabilityCopy.applied(a.open[0].service), st.toast)
+        assertEquals(AppToast.good(AvailabilityCopy.applied(a.open[0].service)), st.toast)
         assertTrue(st.answer?.open?.isEmpty() ?: false)
         assertEquals(1, st.successes)
     }
@@ -422,7 +422,7 @@ class AvailabilityTest {
         )
         controller.check(conflict.id)
         assertNull(controller.state.value.pending[conflict.id])
-        assertEquals(AvailabilityCopy.KEPT_TOAST, controller.state.value.toast)
+        assertEquals(AppToast.good(AvailabilityCopy.KEPT_TOAST), controller.state.value.toast)
     }
 
     @Test fun checkSettlesAnUndoThatLanded() = runBlocking {
@@ -527,7 +527,7 @@ class AvailabilityTest {
         fake.reads.add(AvailabilityReadOutcome.Loaded(a))
         controller.sweep()
         assertNull(controller.state.value.sweepLine)
-        assertEquals("Revisado.", controller.state.value.toast)
+        assertEquals(AppToast.good("Revisado."), controller.state.value.toast)
         assertEquals(AvailabilityCopy.SWEEP_TITLE, AvailabilityScreen.sweepLabel(controller.state.value))
     }
 

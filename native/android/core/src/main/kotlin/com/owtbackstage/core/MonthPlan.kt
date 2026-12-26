@@ -1258,7 +1258,7 @@ class MonthPlanController(
         /** «Confirmar cambio»: the unsettled proposal save again. A lost answer is `Unknown`. */
         val proposalSave: suspend (body: String) -> MonthProposalSaveOutcome,
         /** After a create settled: the drafts read again, with the toast when every draft exists. */
-        val changed: suspend (toast: String?) -> Unit,
+        val changed: suspend (toast: AppToast?) -> Unit,
     ) {
         companion object {
             fun live(api: ApiClient, app: AppController, drafts: DraftServicesStore): Calls = Calls(
@@ -1276,7 +1276,7 @@ class MonthPlanController(
         /** When the solve on its way started (kept here, so leaving the page and coming back does not restart the count). */
         val solvingSince: Long? = null,
         /** «Cambio guardado en la propuesta» for a moment; the screen clears it. */
-        val toast: String? = null,
+        val toast: AppToast? = null,
         /** Bumped when every draft was created: the success haptic. */
         val done: Int = 0,
     ) {
@@ -1381,7 +1381,7 @@ class MonthPlanController(
         val create = plan?.create
         val done = create?.end == MonthPlanState.CreateEnd.Done
         publish { if (done) it.copy(done = it.done + 1) else it }
-        calls.changed(if (done) MonthPlanCopy.done(create?.createdCount ?: 0) else null)
+        calls.changed(if (done) AppToast.good(MonthPlanCopy.done(create?.createdCount ?: 0)) else null)
     }
 
     // The proposal's edits (A-M2)
@@ -1398,7 +1398,7 @@ class MonthPlanController(
     /** A sheet's save answered for [handle]: a landed version replaces the cards at once (only if still the plan's, D6). */
     fun proposalSaved(outcome: MonthProposalSaveOutcome, handle: String) {
         if (outcome is MonthProposalSaveOutcome.Saved && plan?.proposalEdited(outcome.answer, handle) == true) {
-            publish { it.copy(toast = ProposalEditCopy.SAVED) }
+            publish { it.copy(toast = AppToast.good(ProposalEditCopy.SAVED)) }
         }
     }
 
@@ -1422,7 +1422,7 @@ class MonthPlanController(
         val outcome = calls.proposalSave(sent.body)
         plan?.confirmEditLanded(outcome, sent)
         val now = plan?.edited
-        publish { if (outcome is MonthProposalSaveOutcome.Saved && now != null && now != before) it.copy(toast = ProposalEditCopy.SAVED) else it }
+        publish { if (outcome is MonthProposalSaveOutcome.Saved && now != null && now != before) it.copy(toast = AppToast.good(ProposalEditCopy.SAVED)) else it }
     }
 
     fun clearToast() {

@@ -724,7 +724,7 @@ class SetlistEditController(private val roleId: String, private val calls: Calls
                 },
                 save = { id, body -> adminGuarded(app, SetlistSaveOutcome.Unknown) { api.saveSetlist(id, body) } },
                 previousKeys = { ids -> adminGuarded(app, emptyMap()) { api.previousKeys(ids) } },
-                saved = { drafts.edited(SetlistEditCopy.SAVED) },
+                saved = { drafts.edited(AppToast.good(SetlistEditCopy.SAVED)) },
             )
         }
     }

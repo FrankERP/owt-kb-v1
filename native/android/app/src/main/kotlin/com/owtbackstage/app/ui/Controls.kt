@@ -1,5 +1,7 @@
 package com.owtbackstage.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -52,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.DayMath
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -357,30 +361,49 @@ fun ReadingColumn(modifier: Modifier = Modifier, max: Dp = 760.dp, content: @Com
 /** TalkBack reads these words when they appear, without moving the focus: a toast, a line that says something failed. */
 fun Modifier.announced(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }
 
-/** A short line at the foot of the screen («3 días marcados · Deshacer», «Guardado»). */
+/**
+ * The app's one toast, the same on the three: what happened, just over the bar at the bottom, with what it means as its
+ * icon and its edge ([AppToast.Tone]: only good news wears the check), and sometimes one thing to press. A sentence, never
+ * in capitals.
+ */
 @Composable
-fun ToastPill(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+fun ToastCard(toast: AppToast, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+    val (icon, tint) = when (toast.tone) {
+        AppToast.Tone.Good -> LineIcons.check to BS.positive
+        AppToast.Tone.Info -> LineIcons.info to BS.accent
+        AppToast.Tone.Bad -> LineIcons.warning to BS.warning
+    }
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier
             .padding(horizontal = 16.dp)
-            .clip(CircleShape)
+            .widthIn(max = 520.dp)
+            .shadow(8.dp, shape)
+            .clip(shape)
             .background(BS.raised)
-            .border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape)
+            .border(1.dp, tint.copy(alpha = 0.4f), shape)
             .padding(start = 16.dp, end = if (action != null) 6.dp else 16.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(text, style = bsBody(15, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.padding(vertical = 8.dp).announced())
-        if (action != null) {
-            Text(
-                action,
-                style = bsBody(15, BodyWeight.Semibold),
-                color = BS.accent,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onAction)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            )
-        }
+        LineIcon(icon, 18.dp, tint)
+        Text(
+            toast.text,
+            style = bsBody(15, BodyWeight.Semibold),
+            color = BS.ink,
+            modifier = Modifier.weight(1f, fill = false).padding(vertical = 8.dp).announced(),
+        )
+        if (action != null) TextAction(action, onAction, Modifier.padding(horizontal = 6.dp))
+    }
+}
+
+/** Where the app's toast comes and goes: [toast] null takes it away. */
+@Composable
+fun ToastHost(toast: AppToast?, modifier: Modifier = Modifier) {
+    // What it said stays drawn while it leaves.
+    var last by remember { mutableStateOf(toast) }
+    if (toast != null) last = toast
+    AnimatedVisibility(toast != null, modifier, enter = Motion.Appear + slideInVertically(Motion.enter()) { it / 2 }, exit = Motion.Vanish) {
+        last?.let { ToastCard(it) }
     }
 }

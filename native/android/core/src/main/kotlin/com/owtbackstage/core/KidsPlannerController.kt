@@ -73,11 +73,11 @@ class KidsPlannerController(
         val editPair: suspend (id: String, KidsPairPatchBody) -> KidsWrite<Boolean>,
         val saveAway: suspend (token: String, KidsAbsencesBody) -> KidsWrite<List<String>>,
         val refreshMe: suspend () -> Unit,
-        val toast: (String) -> Unit,
+        val toast: (AppToast) -> Unit,
     ) {
         companion object {
             /** The real doors. A session that ended goes to sign-in, as on every call; anything else is the door's answer. */
-            fun live(api: ApiClient, app: AppController, toast: (String) -> Unit): Calls = Calls(
+            fun live(api: ApiClient, app: AppController, toast: (AppToast) -> Unit): Calls = Calls(
                 planner = { month -> plannerGuarded(app, CalendarRead.Failed) { api.kidsPlanner(month) } },
                 generate = { body -> plannerGuarded(app, CalendarRead.Failed) { api.kidsGenerate(body) } },
                 saveSunday = { date, body -> plannerGuarded(app, KidsWrite.Unknown) { api.kidsSaveSunday(date, body) } },
@@ -170,7 +170,7 @@ class KidsPlannerController(
                 is CalendarRead.Loaded -> {
                     val adoption = current.adopt(answer.body, fresh)
                     setBoard(adoption.board)
-                    calls.toast(if (adoption.adopted) (if (fresh) KidsCopy.PROPOSED else KidsCopy.ANOTHER) else KidsCopy.EXHAUSTED)
+                    calls.toast(if (adoption.adopted) AppToast.good(if (fresh) KidsCopy.PROPOSED else KidsCopy.ANOTHER) else AppToast.info(KidsCopy.EXHAUSTED))
                 }
                 CalendarRead.NoAccess -> lose()
                 CalendarRead.Failed -> _state.update { it.copy(message = KidsCopy.MONTH_FAILED) }
@@ -249,7 +249,7 @@ class KidsPlannerController(
                 stillFailed = failed.filter { board?.isDirty(it) ?: true }
             }
             if (stillFailed.isEmpty()) {
-                calls.toast(KidsCopy.saved(savedCount))
+                calls.toast(AppToast.good(KidsCopy.saved(savedCount)))
             } else {
                 val lines = mutableListOf(KidsCopy.notSavedSundays(stillFailed))
                 for (w in words) if (w !in lines) lines.add(w)
@@ -274,7 +274,7 @@ class KidsPlannerController(
                     if (answer.value.published) {
                         _state.update { it.copy(published = PublishedResult("Domingo publicado", KidsCopy.sunday(date), latest.body.told(date, answer.value.seats))) }
                     } else {
-                        calls.toast(KidsCopy.BACK_TO_DRAFT)
+                        calls.toast(AppToast.good(KidsCopy.BACK_TO_DRAFT))
                     }
                 }
                 is KidsWrite.Changed -> _state.update { it.copy(board = latest.changed(date, answer.current), message = KidsCopy.CHANGED) }
@@ -314,7 +314,7 @@ class KidsPlannerController(
     private suspend fun afterPairWrite(answer: KidsWrite<*>, done: String, closeOnUnknown: Boolean = false): String? = when (answer) {
         is KidsWrite.Done -> {
             rereadRoster()
-            calls.toast(done)
+            calls.toast(AppToast.good(done))
             null
         }
         is KidsWrite.Refused -> answer.line
@@ -324,7 +324,7 @@ class KidsPlannerController(
             // A lost answer may have landed: the list is read again and shown, never repeated blind (D4b).
             rereadRoster()
             if (closeOnUnknown) {
-                calls.toast(KidsCopy.UNKNOWN_CREATE)
+                calls.toast(AppToast.bad(KidsCopy.UNKNOWN_CREATE))
                 null
             } else {
                 KidsCopy.UNKNOWN
@@ -356,7 +356,7 @@ class KidsPlannerController(
         return when (val answer = calls.saveAway(edit.token, KidsAbsencesBody(changes))) {
             is KidsWrite.Done -> {
                 rereadRoster()
-                calls.toast(KidsCopy.awaySaved(name))
+                calls.toast(AppToast.good(KidsCopy.awaySaved(name)))
                 KidsAwayAnswer(answer.value, null)
             }
             is KidsWrite.Busy -> {

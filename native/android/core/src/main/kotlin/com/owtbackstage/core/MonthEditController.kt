@@ -113,7 +113,7 @@ class MonthEditController(
         val fairness: suspend (month: String) -> MonthFairnessOutcome,
         val register: suspend (body: String) -> MonthRegisterOutcome,
         /** After a write to a month landed: the app's lists read again, with the toast the screen chose. */
-        val changed: suspend (toast: String?) -> Unit,
+        val changed: suspend (toast: AppToast?) -> Unit,
     ) {
         companion object {
             fun live(api: ApiClient, app: AppController, drafts: DraftServicesStore): Calls = Calls(
@@ -509,7 +509,8 @@ class MonthEditController(
         // The confirmation closes on any answer: the month's banner carries what comes next.
         if (_state.value.sheet == MonthSheet.ConfirmSave) close()
         when (val result = edit.saveResult) {
-            is MonthEditState.SaveResult.Done -> reopenAfterWrite(result.line)
+            is MonthEditState.SaveResult.Done ->
+                reopenAfterWrite(if (result.noticesUnconfirmed) AppToast.info(result.line) else AppToast.good(result.line))
             MonthEditState.SaveResult.Dropped -> reopenAfterWrite(null)
             is MonthEditState.SaveResult.Partial -> {
                 reopenAfterWrite(null)
@@ -530,8 +531,8 @@ class MonthEditController(
     }
 
     /** The month changed by a write: read it again, keep the result line, and tell the app. */
-    private suspend fun reopenAfterWrite(toast: String?) {
-        if (toast != null) publish { it.copy(landed = it.landed + 1) }
+    private suspend fun reopenAfterWrite(toast: AppToast?) {
+        if (toast?.tone == AppToast.Tone.Good) publish { it.copy(landed = it.landed + 1) }
         reopenKeepingResult()
         calls.changed(toast)
     }
@@ -544,7 +545,7 @@ class MonthEditController(
     // MARK: Immediate writes (D7)
 
     /** After «Nuevo servicio», «Intercambiar», «Limpiar mes» or a move to another month landed. */
-    suspend fun written(toast: String?, open: String? = null) {
+    suspend fun written(toast: AppToast?, open: String? = null) {
         reopenAfterWrite(toast)
         if (open != null && edit.board?.service(open) != null) publish { it.copy(openService = open) }
     }

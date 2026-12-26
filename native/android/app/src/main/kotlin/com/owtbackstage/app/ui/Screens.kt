@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.BackstageJson
 import com.owtbackstage.core.Catalogue
 import com.owtbackstage.core.LibraryFilters
@@ -160,6 +161,7 @@ import com.owtbackstage.core.Me
 import com.owtbackstage.core.Phase
 import com.owtbackstage.core.ServiceMonth
 import com.owtbackstage.core.ServicesState
+import kotlinx.coroutines.flow.filterNotNull
 
 /** What the screens can ask for. The activity wires it to the controller; a test passes no-ops. */
 interface AppActions {
@@ -211,6 +213,10 @@ interface AppActions {
     /** «Volver a entrar»: a second sign-in while signed in; [done] gets how it ended. */
     fun reenter(done: (ReauthOutcome) -> Unit) = done(ReauthOutcome.NotCompleted)
 
+    /** How a «Volver a entrar» ended when the card that asked was gone; [reentrySaid] once it is shown. */
+    val lateReentry: StateFlow<ReauthOutcome?>? get() = null
+    fun reentrySaid() {}
+
     /** «Cambiar foto»: the phone's photo picker; the photo goes to the profile store. */
     fun pickPhoto() {}
 
@@ -246,7 +252,7 @@ interface AppActions {
     val planners: Boolean get() = false
 
     /** The Kids planner (a Kids manager or a planner); [toast] may be called off the main thread. */
-    fun kidsPlanner(toast: (String) -> Unit): KidsPlannerController? = null
+    fun kidsPlanner(toast: (AppToast) -> Unit): KidsPlannerController? = null
 
     /** «Planear» for Jóvenes: meetings, and the groups' classes. */
     fun jovenesPlanner(): JovenesPlannerController? = null
@@ -256,7 +262,7 @@ interface AppActions {
     fun plannedMeeting(token: String, date: String): PlannedMeeting? = null
 
     /** «Editar el programa» from a member's meeting page. */
-    fun programEditor(token: String, date: String, toast: (String) -> Unit, launch: (suspend () -> Unit) -> Unit): ProgramEditor? = null
+    fun programEditor(token: String, date: String, toast: (AppToast) -> Unit, launch: (suspend () -> Unit) -> Unit): ProgramEditor? = null
 
     /** «Mi parte» over a planned meeting's own store. */
     fun partFormOver(store: MinistryStore<JovenesBody>, token: String, form: JovenesForm, words: JovenesPartWords, rev: String?): PartForm? = null
@@ -568,9 +574,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val libraryBanner by actions.library.banner.collectAsState()
     var showingProfile by rememberSaveable { mutableStateOf(false) }
     var onlyMine by rememberSaveable { mutableStateOf(false) }
-    var appToast by remember { mutableStateOf<String?>(null) }
+    var appToast by remember { mutableStateOf<AppToast?>(null) }
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
-    val postToast: (String) -> Unit = remember { { text: String -> mainHandler.post { appToast = text } } }
+    val postToast: (AppToast) -> Unit = remember { { said -> mainHandler.post { appToast = said } } }
     val calendarState by actions.calendar.state.collectAsState()
     val availabilityState by actions.availability.state.collectAsState()
     val loaded = state.services as? ServicesState.Loaded
@@ -626,7 +632,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     LaunchedEffect(meetingToken, jovenesState.body) {
         if (meetingToken != null && jovenesState.body != null && openMeeting == null) {
             meetingToken = null
-            appToast = JovenesCopy.GONE
+            appToast = AppToast.bad(JovenesCopy.GONE)
         }
     }
     // The Biblioteca reads its list when it is opened, and again after ten minutes away.
@@ -639,13 +645,16 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             actions.act { actions.availability.consumeToast() }
         }
     }
-    LaunchedEffect(appToast) {
-        val line = appToast
-        if (line != null) {
-            // A line that explains something needs longer than «Guardado».
-            delay(if (line.length > 40) 4_000 else 2_500)
-            appToast = null
+    LaunchedEffect(actions.lateReentry) {
+        actions.lateReentry?.filterNotNull()?.collect { outcome ->
+            appToast = outcome.toast
+            actions.reentrySaid()
         }
+    }
+    LaunchedEffect(appToast) {
+        if (appToast == null) return@LaunchedEffect
+        delay(AppToast.MILLIS)
+        appToast = null
     }
 
     val showingAvailability = availabilityOn && tab == availabilityTab
@@ -1340,9 +1349,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         }
                         }
                     }
-                    appToast?.let { line ->
-                        ToastPill(line, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (playerBar) 92.dp else 16.dp))
-                    }
+                    ToastHost(appToast, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (playerBar) 92.dp else 16.dp))
                     if (playerBar && mixes != null) {
                         Box(
                             Modifier
@@ -1470,7 +1477,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         // A 200: the toast, and the form closes (the reload already runs).
         LaunchedEffect(formState.closed) {
             if (formState.closed) {
-                appToast = JovenesCopy.savedToast(form.mine, words.label)
+                appToast = AppToast.good(JovenesCopy.savedToast(form.mine, words.label))
                 openForm(null)
             }
         }
@@ -1486,33 +1493,37 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         // Read again each time it opens, as on the iPhone: the devices, the calendar, whether the last sign-in is recent.
         if (profileStore != null) LaunchedEffect(Unit) { actions.act { profileStore.load() } }
         ModalBottomSheet(onDismissRequest = { showingProfile = false }, containerColor = BS.base) {
-            ProfileSheet(
-                me,
-                profileState,
-                profileHandlers(actions, profileStore),
-                privacyUrl = actions.origin + "/privacidad",
-                supportUrl = actions.origin + "/soporte",
-                availabilityEntry = {
-                    MyAvailabilityEntry(availabilityState.summary, {
-                        showingProfile = false
-                        openAvailability()
-                    })
-                },
-                notifications = if (pushStore != null && me.asksForNotifications) {
-                    {
-                        PushProfileRows(
-                            push,
-                            enable = actions::enablePush,
-                            openSettings = actions::openPushSettings,
-                            test = { actions.act { pushStore.test() } },
-                        )
-                    }
-                } else {
-                    null
-                },
-            ) {
-                showingProfile = false
-                actions.signOut()
+            Box {
+                ProfileSheet(
+                    me,
+                    profileState,
+                    profileHandlers(actions, profileStore),
+                    privacyUrl = actions.origin + "/privacidad",
+                    supportUrl = actions.origin + "/soporte",
+                    availabilityEntry = {
+                        MyAvailabilityEntry(availabilityState.summary, {
+                            showingProfile = false
+                            openAvailability()
+                        })
+                    },
+                    notifications = if (pushStore != null && me.asksForNotifications) {
+                        {
+                            PushProfileRows(
+                                push,
+                                enable = actions::enablePush,
+                                openSettings = actions::openPushSettings,
+                                test = { actions.act { pushStore.test() } },
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                ) {
+                    showingProfile = false
+                    actions.signOut()
+                }
+                // The sheet covers the page and its toast: an answer that comes while it is open shows here.
+                ToastHost(appToast, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp))
             }
         }
     }

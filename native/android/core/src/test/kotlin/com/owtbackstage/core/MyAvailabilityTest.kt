@@ -182,7 +182,7 @@ class MyAvailabilityStoreTest {
         assertEquals(1, r.sent.size)
         assertEquals("""{"changes":[{"date":"2026-12-20","marked":true,"note":"Viaje"}]}""", r.sent[0].encoded().decodeToString())
         assertTrue(r.s.pending.isEmpty())
-        assertEquals(MyAvailabilityCopy.SAVED, r.s.toast)
+        assertEquals(AppToast.good(MyAvailabilityCopy.SAVED), r.s.toast)
         assertEquals(AvailabilitySummary.Days(1), r.s.summary)
         assertNull(r.s.saveLine)
     }
@@ -314,7 +314,7 @@ class MyAvailabilityStoreTest {
         r.saves.add(MyAvailabilitySaveOutcome.Unavailable)
         r.settle()
         assertFalse(r.s.isMarked(sat))
-        assertEquals("No se pudo guardar. 19 de diciembre sigue sin marcar.", r.s.toast)
+        assertEquals(AppToast.bad("No se pudo guardar. 19 de diciembre sigue sin marcar."), r.s.toast)
         assertNull("nothing is left to try again from the bar", r.s.saveLine)
         assertEquals(1, r.s.failedCount)
         assertTrue("and nothing says it was marked", r.s.taps.isEmpty())
@@ -323,7 +323,7 @@ class MyAvailabilityStoreTest {
         r.store.removeNow(sat)
         r.settle()
         assertTrue(r.s.isMarked(sat))
-        assertEquals("No se pudo guardar. 19 de diciembre sigue marcado.", r.s.toast)
+        assertEquals(AppToast.bad("No se pudo guardar. 19 de diciembre sigue marcado."), r.s.toast)
     }
 
     /** The server applies each body in turn, so what it holds at the end is what the taps said, in their order. */
@@ -414,7 +414,7 @@ class MyAvailabilityStoreTest {
         r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(listOf(day(sun)))))
         r.store.confirmIfDue()
         assertFalse(r.s.isMarked(sat))
-        assertEquals("No se pudo guardar. 19 de diciembre sigue sin marcar.", r.s.toast)
+        assertEquals(AppToast.bad("No se pudo guardar. 19 de diciembre sigue sin marcar."), r.s.toast)
         assertEquals("once for the lost answer, once for the day that went back", 2, r.s.failedCount)
         assertEquals("only the other day is offered back", listOf(QuickTap(sun, null)), r.s.taps)
         assertEquals(MyAvailabilityBody(listOf(MyAvailabilityChange(sun, true))), r.sent.last())

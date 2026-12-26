@@ -96,7 +96,7 @@ class RulesController(private val calls: Calls, private val now: () -> Long = Sy
         /** «No sabemos si se guardó.» (D6h). */
         val unknownSave: Boolean = false,
         /** A toast the screen hands to the app once ([clearToast]). */
-        val toast: String? = null,
+        val toast: AppToast? = null,
         // Haptics: each bump is one.
         val refusals: Int = 0,
         val saves: Int = 0,
@@ -395,12 +395,12 @@ class RulesController(private val calls: Calls, private val now: () -> Long = Sy
         return when (outcome) {
             is RulesSaveOutcome.Saved -> {
                 set { copy(saves = saves + 1) }
-                draftLanded(RulesCopy.SAVED)
+                draftLanded(AppToast.good(RulesCopy.SAVED))
                 reloadAfterSave()
                 true
             }
             RulesSaveOutcome.Unchanged -> {
-                draftLanded(RulesCopy.ALREADY_SO)
+                draftLanded(AppToast.info(RulesCopy.ALREADY_SO))
                 reloadAfterSave()
                 true
             }
@@ -445,7 +445,7 @@ class RulesController(private val calls: Calls, private val now: () -> Long = Sy
 
     /** After a save: the new rules, or a line saying the screen still shows the old ones. */
     private suspend fun reloadAfterSave() {
-        if (!land(calls.read())) set { copy(toast = RulesCopy.SAVED_STALE) }
+        if (!land(calls.read())) set { copy(toast = AppToast.info(RulesCopy.SAVED_STALE)) }
     }
 
     /** The token ran out: check again; the same lines keep S4 with the new token. */
@@ -470,14 +470,14 @@ class RulesController(private val calls: Calls, private val now: () -> Long = Sy
         set { copy(unknownSave = false) }
         val left = s.draft.ops(now)
         if (left.ops.isEmpty() && left.blocked.isEmpty()) {
-            draftLanded(RulesCopy.VERIFIED)
+            draftLanded(AppToast.good(RulesCopy.VERIFIED))
             set { copy(sheet = null) }
         } else {
             check(afterListo = false)
         }
     }
 
-    private fun draftLanded(line: String) {
+    private fun draftLanded(line: AppToast) {
         set {
             copy(
                 draft = draft.cleared(),

@@ -199,7 +199,7 @@ class MonthCreateSheet(private val controller: MonthEditController) {
             is MonthCreateOutcome.Created -> {
                 _state.value = _state.value.copy(unsettled = null)
                 controller.close {
-                    controller.written(if (outcome.already) "Ese servicio ya estaba creado" else "Servicio creado", outcome.service)
+                    controller.written(if (outcome.already) AppToast.info("Ese servicio ya estaba creado") else AppToast.good("Servicio creado"), outcome.service)
                 }
             }
             MonthCreateOutcome.Unknown -> _state.value = _state.value.copy(unsettled = body, line = MonthEditCopy.CREATE_UNKNOWN)
@@ -335,7 +335,7 @@ class MonthSwapSheet(private val controller: MonthEditController, first: String?
         val outcome = controller.calls.swap(body)
         _state.value = _state.value.copy(sending = false)
         when (outcome) {
-            MonthSwapOutcome.Done -> controller.close { controller.written("Intercambiado") }
+            MonthSwapOutcome.Done -> controller.close { controller.written(AppToast.good("Intercambiado")) }
             MonthSwapOutcome.Unknown -> _state.value = _state.value.copy(settled = true, line = MonthEditCopy.SWAP_UNKNOWN)
             is MonthSwapOutcome.Refused -> {
                 val label = outcome.service?.let { id -> listOf(sa, sb).firstOrNull { it.service == id }?.label?.capitalizedFirst() }
@@ -452,7 +452,7 @@ class MonthDeletesSheet(private val controller: MonthEditController) {
         _state.value = _state.value.copy(sending = false, touched = _state.value.touched || outcome !is MonthDeleteOutcome.Done)
         when (outcome) {
             is MonthDeleteOutcome.Done ->
-                controller.close { controller.written(if (outcome.count == 1) "Se borró 1 servicio" else "Se borraron ${outcome.count} servicios") }
+                controller.close { controller.written(AppToast.good(if (outcome.count == 1) "Se borró 1 servicio" else "Se borraron ${outcome.count} servicios")) }
             MonthDeleteOutcome.RepeatSame -> _state.value = _state.value.copy(unsettled = body, line = MonthEditCopy.DELETE_UNKNOWN)
             is MonthDeleteOutcome.Recheck -> {
                 runCheck()
@@ -698,12 +698,12 @@ class MonthMoveSheet(private val controller: MonthEditController, val service: S
         publish()
         if (d.saveResult is MonthEditState.SaveResult.Done) {
             val month = MonthCalendar.label(date.take(7), controller.today.take(7))
-            finish("${label.capitalizedFirst()} pasó al ${ServiceDay.longLabel(date)}. Míralo en ${month.lowercase()}.")
+            finish(AppToast.good("${label.capitalizedFirst()} pasó al ${ServiceDay.longLabel(date)}. Míralo en ${month.lowercase()}."))
         }
     }
 
     /** The source month re-opens from stored: it shows whether the service left. */
-    suspend fun finish(toast: String? = null) {
+    suspend fun finish(toast: AppToast? = null) {
         controller.close { controller.written(toast) }
     }
 

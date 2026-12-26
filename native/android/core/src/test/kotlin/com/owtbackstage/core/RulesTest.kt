@@ -426,7 +426,7 @@ class RulesTest {
         fake.saves.add(RulesSaveOutcome.Saved(emptyList()))
         assertTrue(controller.save())
         assertTrue(controller.state.value.draft.isEmpty)
-        assertEquals(RulesCopy.SAVED_STALE, controller.state.value.toast)
+        assertEquals(AppToast.info(RulesCopy.SAVED_STALE), controller.state.value.toast)
     }
 
     @Test fun aRefusalAfterAListoRereadsOnceThenShowsTheStrip() = runBlocking {
@@ -512,7 +512,7 @@ class RulesTest {
         controller.verifyUnknown()
         assertTrue(controller.state.value.draft.isEmpty)
         assertFalse(controller.state.value.unknownSave)
-        assertEquals(RulesCopy.VERIFIED, controller.state.value.toast)
+        assertEquals(AppToast.good(RulesCopy.VERIFIED), controller.state.value.toast)
     }
 
     @Test fun aFailedComprobarSaysSo() = runBlocking {
@@ -538,7 +538,7 @@ class RulesTest {
         assertTrue(controller.save())
         val st = controller.state.value
         assertTrue(st.draft.isEmpty)
-        assertEquals(RulesCopy.SAVED, st.toast)
+        assertEquals(AppToast.good(RulesCopy.SAVED), st.toast)
         assertEquals("rev-2", st.rev)
         assertEquals(1, st.saves)
         assertNull(st.sheet)
