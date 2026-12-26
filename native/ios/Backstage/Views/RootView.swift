@@ -33,9 +33,7 @@ struct RootView: View {
         Group {
             switch model.phase {
             case .starting:
-                ProgressView()
-                    .tint(BS.accent)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LaunchView()
             case .signedOut(let notice):
                 SignInView(notice: notice, busy: false)
             case .signingIn:
@@ -46,6 +44,44 @@ struct RootView: View {
             case .offline:
                 OfflineView()
             }
+        }
+    }
+}
+
+// MARK: Opening
+
+/// While the phone opens its session: the launch screen's own picture, so nothing blinks between the two. With a kept
+/// copy it is gone at once (`AppModel.start`); without one the first read is on the network, and the shape of the page
+/// takes its place instead of a spinner.
+struct LaunchView: View {
+    @State private var waited = false
+
+    var body: some View {
+        ZStack {
+            if waited {
+                VStack(alignment: .leading, spacing: 10) {
+                    SkeletonBlock(width: 130, height: 16)
+                    SkeletonBlock(width: 240, height: 34)
+                    ServicesSkeleton(title: "Cargando")
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 76)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .transition(.opacity)
+            } else {
+                // Centred on the whole screen, as the system draws the launch image.
+                Image("LaunchMark")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: waited)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Cargando Backstage")
+        .task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { waited = true }
         }
     }
 }
@@ -368,7 +404,7 @@ extension MainTabs {
     fileprivate func openNotice(_ notice: MemberNotice) {
         showingNotices = false
         Task { await model.notices.markRead(notice.id) }
-        model.pushTapped(path: notice.path, ministry: notice.ministry)
+        model.pushTapped(path: notice.path, ministry: notice.ministry, kind: notice.kind)
     }
 
     /// One ministry's screens: its tabs, or its one screen with no tab bar. Only the page showing takes the profile's
@@ -568,9 +604,15 @@ struct HomeView: View {
         // 2026-12-23).
         guard ministryShowing, let target = model.pushTarget, !target.isAdmin, !target.isJovenes,
               let taken = model.consumePushTarget() else { return }
-        if path.contains(where: { if case .proposal = $0 { return true } else { return false } }) { return }
+        if path.contains(where: { if case .proposal = $0 { return true } else { return false } }) {
+            model.forgetArrival()
+            return
+        }
         switch taken {
-        case .service(let service): path = [.service(service)]
+        case .service(let service):
+            // Already on that page: it stays, and only marks what changed.
+            if path.count == 1, case .service(let open)? = path.first, open.id == service.id { return }
+            path = [.service(service)]
         case .proposal(let service): path = [.service(service), .proposal(service)]
         case .home, .admin, .adminAvailability, .jovenesMeeting: path = []
         }

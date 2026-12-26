@@ -321,16 +321,28 @@ struct ServiceHead: View {
                     }
                     .foregroundStyle(BS.inkMuted)
                 }
-                let countdown = ServiceDay.countdown(from: today, to: service.date)
-                if countdown != nil || service.isMine {
-                    ChipRow {
-                        if let countdown { CountdownChip(text: countdown) }
-                        if service.isMine { MineChip(seats: service.mySeats) }
+                // Its own day: the countdown moves by the minute, only while it shows. VoiceOver reads the new words
+                // when it comes back to the card and is never interrupted by them.
+                if ServiceCountdown.ticks(today: today, date: service.date, time: service.time, now: Date()) {
+                    TimelineView(.everyMinute) { context in
+                        chips(ServiceCountdown.words(today: today, date: service.date, time: service.time, now: context.date))
                     }
+                } else {
+                    chips(ServiceDay.countdown(from: today, to: service.date))
                 }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func chips(_ countdown: String?) -> some View {
+        if countdown != nil || service.isMine {
+            ChipRow {
+                if let countdown { CountdownChip(text: countdown) }
+                if service.isMine { MineChip(seats: service.mySeats) }
+            }
+        }
     }
 }
 
@@ -379,6 +391,8 @@ struct ServiceFoldedCard: View {
 /// The service as a card: the head, then the setlist, the pastor's message, the team notes and
 /// the team by section (`DayCard`, framed).
 struct ServiceFullCard: View {
+    /// Optional so the snapshots draw the card without a model: a member's card.
+    @Environment(AppModel.self) private var model: AppModel?
     let service: AppService
     let today: String
     /// «Proponer setlist» (W1); off where no navigation stack can take the link (the Calendario's day sheet).
@@ -406,7 +420,9 @@ struct ServiceFullCard: View {
                 // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
                 if proposes { ProposeEntry(service: service) }
                 SetlistSection(songs: service.songs)
+                    .arrivalPart(.setlist)
                 if !service.sections.isEmpty {
+                    let admin = model.map { ServiceAdminActions.shown($0) } ?? false
                     VStack(alignment: .leading, spacing: 4) {
                         SheetTitle(text: "Equipo")
                             .padding(.bottom, 4)
@@ -414,9 +430,11 @@ struct ServiceFullCard: View {
                             if index > 0 {
                                 Rectangle().fill(BS.ink.opacity(0.06)).frame(height: 1)
                             }
-                            TeamSectionView(section: section)
+                            TeamSectionView(section: section, startsOpen: TeamOpening.startsOpen(section, admin: admin))
                         }
                     }
+                    // Another service under this spot (Inicio's next one) starts from its own sections.
+                    .id(service.id)
                 }
             }
             .padding(.vertical, 20)
@@ -659,7 +677,11 @@ struct SongRowView: View {
 /// faces with names (`TeamSections`). Folds on a tap.
 private struct TeamSectionView: View {
     let section: AppSection
-    @State private var isOpen = true
+    /// `TeamOpening`'s answer, followed until the reader chooses: a list read again never folds what they opened.
+    let startsOpen: Bool
+    @State private var choice: Bool?
+
+    private var isOpen: Bool { choice ?? startsOpen }
 
     /// The section's people grouped by seat, in the order the seats first appear.
     private var groups: [(seat: String, people: [AppPerson])] {
@@ -676,7 +698,7 @@ private struct TeamSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                withAnimation(.easeOut(duration: 0.25)) { isOpen.toggle() }
+                withAnimation(.easeOut(duration: 0.25)) { choice = !isOpen }
             } label: {
                 HStack(spacing: 12) {
                     LineIcon(name: SeatGlyph.section(section.id), size: 16)
@@ -706,7 +728,7 @@ private struct TeamSectionView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .sensoryFeedback(.selection, trigger: isOpen)
+            .sensoryFeedback(.selection, trigger: choice)
             .accessibilityLabel({
                 let n = FaceStack.unique(section.people).count
                 return "\(section.label), \(n) \(n == 1 ? "persona" : "personas")"
@@ -968,15 +990,21 @@ struct ServiceDetailView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                ServiceFullCard(service: current, today: today)
-                ServiceAdminActions(service: current, today: today)
-                // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
-                ServiceSeenSection(roleId: current.id)
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(spacing: 14) {
+                    ServiceFullCard(service: current, today: today)
+                    ServiceAdminActions(service: current, today: today)
+                    // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
+                    ServiceSeenSection(roleId: current.id)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            // «Cambió el setlist»: the page goes to the setlist and marks it once.
+            .landsOnArrival(.setlist, serviceId: service.id) {
+                reader.scrollTo(ArrivalPart.setlist, anchor: ArrivalPart.anchor)
+            }
         }
         .background(BS.base.ignoresSafeArea())
         .closablePage()

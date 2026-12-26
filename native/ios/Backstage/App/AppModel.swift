@@ -141,6 +141,10 @@ final class AppModel {
     /// The ministry the held tap belongs to: every push today is Alabanza's; an aviso says its own (N-N1 D8). nil: an
     /// aviso of a ministry this build does not know, which opens in the ministry showing.
     private var pendingPushMinistry: AppMinistry? = .worship
+    /// The held tap's push category, when it came with one.
+    private var pendingPushKind: String?
+    /// The part of the service just opened that the notice is about, until its screen takes it (`takeArrival`).
+    @ObservationIgnored private var arrival: (part: ArrivalPart, serviceId: String)?
     /// The ministry of the last resolved tap, which the tabs bring forward when the person has it.
     private(set) var pushMinistry: AppMinistry? = .worship
     private let authority: SessionAuthority
@@ -375,17 +379,20 @@ final class AppModel {
     /// shows no notices, so such a tap can only be stale. Otherwise it is held and the services
     /// read again, so a service published since the list loaded can open.
     /// `ministry`: the aviso's, for a row tapped in «Avisos» (N-N1 D8); a tapped push is Alabanza's.
-    func pushTapped(path: String?, ministry: AppMinistry? = .worship) {
+    /// `kind`: its push category, which says what part of the screen changed (`ArrivalPart`); an older server sends none.
+    func pushTapped(path: String?, ministry: AppMinistry? = .worship, kind: String? = nil) {
         switch phase {
         case .signedOut, .signingIn:
             return
         case .starting, .offline:
             pendingPushRoute = PushRoute.from(path)
             pendingPushMinistry = ministry
+            pendingPushKind = kind
         case .signedIn:
             let route = PushRoute.from(path)
             pendingPushRoute = route
             pendingPushMinistry = ministry
+            pendingPushKind = kind
             // Fable review 2026-12-23: a tap opened at once when the list already answers it (Inicio, Admin, a
             // Jóvenes meeting, a service already listed); the services are read again only for a service id the
             // list does not hold yet (one published since it loaded).
@@ -393,6 +400,9 @@ final class AppModel {
                 Task { await loadServices() }
             } else {
                 resolvePendingPushRoute()
+                // The screen opens at once and goes to what changed, so the list behind it is read again: the one in
+                // hand may be from before the change.
+                if arrival?.part == .setlist { Task { await loadServices() } }
             }
         }
     }
@@ -426,6 +436,10 @@ final class AppModel {
         // A Jóvenes meeting opens in Jóvenes whatever ministry the push named (an older payload names none).
         pushMinistry = target.isJovenes ? .jovenes : pendingPushMinistry
         pushTarget = target
+        arrival = ArrivalPart.of(kind: pendingPushKind, target: target).flatMap { part in
+            target.serviceId.map { (part: part, serviceId: $0) }
+        }
+        pendingPushKind = nil
         pushOpensAdmin = target.isAdmin
         pushTargetTick += 1
     }
@@ -435,6 +449,16 @@ final class AppModel {
         defer { pushTarget = nil }
         return pushTarget
     }
+
+    /// The screen of the part that changed takes the arrival, once: coming back to it later marks nothing.
+    func takeArrival(_ part: ArrivalPart, serviceId: String) -> Bool {
+        guard let arrival, arrival.part == part, arrival.serviceId == serviceId else { return false }
+        self.arrival = nil
+        return true
+    }
+
+    /// The tap opened nothing (an open proposal kept the screen): its part is not marked later.
+    func forgetArrival() { arrival = nil }
 
     func registerPushDevice(token: String) async -> Bool {
         do {
@@ -1475,6 +1499,8 @@ final class AppModel {
         notices.reset()
         pendingPushRoute = nil
         pendingPushMinistry = .worship
+        pendingPushKind = nil
+        arrival = nil
         pushTarget = nil
         // The next person's activity is their own (MA1 D4, D8).
         activityThrottle = MemberActivityThrottle()

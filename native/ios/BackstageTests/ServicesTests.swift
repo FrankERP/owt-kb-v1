@@ -96,6 +96,46 @@ final class ServiceDayTests: XCTestCase {
         XCTAssertNil(ServiceDay.countdown(from: "2026-11-28", to: "2026-11-27"))
     }
 
+    /// The service's own day, in the team's zone (UTC-6): 11:00 there is 17:00Z.
+    func testTheDayOfTheServiceCountsToItsHour() {
+        func words(_ now: String, time: String? = "11:00", today: String = "2026-12-13", date: String = "2026-12-13") -> String? {
+            ServiceCountdown.words(today: today, date: date, time: time, now: ISO8601DateFormatter().date(from: now)!)
+        }
+        XCTAssertEqual(words("2026-12-13T06:00:00Z"), "Empieza en 11 h")
+        XCTAssertEqual(words("2026-12-13T14:01:00Z"), "Empieza en 2 h", "2 h 59 min is still 2")
+        XCTAssertEqual(words("2026-12-13T15:00:00Z"), "Empieza en 2 h")
+        XCTAssertEqual(words("2026-12-13T15:01:00Z"), "Empieza en 1 h 59 min")
+        XCTAssertEqual(words("2026-12-13T15:59:00Z"), "Empieza en 1 h 1 min")
+        XCTAssertEqual(words("2026-12-13T16:00:00Z"), "Empieza en 1 h")
+        XCTAssertEqual(words("2026-12-13T16:01:00Z"), "Empieza en 59 min")
+        XCTAssertEqual(words("2026-12-13T16:59:59Z"), "Empieza en 1 min")
+        XCTAssertEqual(words("2026-12-13T17:00:00Z"), "En curso")
+        XCTAssertEqual(words("2026-12-13T18:59:59Z"), "En curso")
+        XCTAssertEqual(words("2026-12-13T19:00:00Z"), "Hoy")
+        // No hour, or one that is not an hour: the day, as before.
+        XCTAssertEqual(words("2026-12-13T16:30:00Z", time: nil), "Hoy")
+        XCTAssertEqual(words("2026-12-13T16:30:00Z", time: "pronto"), "Hoy")
+        // Another day keeps its words, at any hour.
+        XCTAssertEqual(words("2026-12-13T16:30:00Z", date: "2026-12-14"), "Mañana")
+        XCTAssertNil(words("2026-12-13T16:30:00Z", date: "2026-12-12"))
+        // A list read yesterday, or a phone on another day: never an invented hour.
+        XCTAssertEqual(words("2026-12-14T16:30:00Z"), "Hoy")
+        // 23:30 in Mexico City, already the 14th in UTC, is still the service's day.
+        XCTAssertEqual(words("2026-12-14T05:30:00Z", time: "23:45"), "Empieza en 15 min")
+    }
+
+    func testTheReadersOwnSectionStartsOpen() {
+        func section(_ mine: Bool) -> AppSection {
+            AppSection(id: "banda", label: "Banda", people: [
+                AppPerson(name: "Ana", seat: "Keys", photo: nil, mine: false),
+                AppPerson(name: "Beto", seat: "Drums", photo: nil, mine: mine),
+            ])
+        }
+        XCTAssertTrue(TeamOpening.startsOpen(section(true), admin: false))
+        XCTAssertFalse(TeamOpening.startsOpen(section(false), admin: false))
+        XCTAssertTrue(TeamOpening.startsOpen(section(false), admin: true))
+    }
+
     func testLabelsAreSpanishAndIgnoreThePhonesTimeZone() {
         XCTAssertEqual(ServiceDay.longLabel("2026-11-29"), "domingo 29 de noviembre")
         XCTAssertEqual(ServiceDay.longLabel("2026-11-29").capitalizedFirst, "Domingo 29 de noviembre")

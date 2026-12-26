@@ -55,6 +55,18 @@ final class PushRouteTests: XCTestCase {
         XCTAssertFalse(PushTarget.home.isJovenes)
     }
 
+    /// Only a category that names one part for certain marks it, and only on the screen that has it.
+    func testTheCategoryNamesThePartThatChanged() {
+        let one = service("a", canPropose: true)
+        XCTAssertEqual(ArrivalPart.of(kind: "setlist", target: .service(one)), .setlist)
+        XCTAssertEqual(ArrivalPart.of(kind: "proposals", target: .proposal(one)), .review)
+        // No longer a lead: the proposal's notice opened the service's page, which has no review.
+        XCTAssertNil(ArrivalPart.of(kind: "proposals", target: .service(one)))
+        XCTAssertNil(ArrivalPart.of(kind: "assignments", target: .service(one)))
+        XCTAssertNil(ArrivalPart.of(kind: "setlist", target: .home))
+        XCTAssertNil(ArrivalPart.of(kind: nil, target: .service(one)))
+    }
+
     /// Fable review 2026-12-23: only a service the list does not hold makes a tap read the services again.
     func testOnlyAnUnlistedServiceNeedsAServicesRead() {
         let listed = [service("a"), service("b")]
@@ -413,5 +425,34 @@ final class PushTapTests: XCTestCase {
         model.pushTapped(path: "/admin")
         XCTAssertEqual(model.pushTarget, .home, "not an admin: Inicio, at once")
         XCTAssertEqual(transport.requests(to: "/api/app/v1/services").count, reads, "no new services read")
+    }
+
+    /// What changed is marked once, on its own service, and the list behind it is read again.
+    func testAnArrivalIsTakenOnceByItsOwnService() async {
+        let transport = ScriptedTransport()
+        let list = #"{"today":"2026-12-20","services":[{"id":"s1","kind":"sunday","date":"2026-12-27","time":"11:00","title":"Domingo","worshipNight":false,"seated":true,"mySeats":[],"sections":[],"songs":[],"teamNotes":null,"pastorMessage":null}]}"#
+        transport.enqueue("/api/app/v1/me", .init(status: 200, json: #"{"id":"m1","name":"Ana","alias":null,"photoUrl":null,"role":"member","ministries":["worship"]}"#))
+        transport.enqueue("/api/app/v1/services", .init(status: 200, json: list))
+        transport.enqueue("/api/app/v1/services", .init(status: 200, json: list))
+        let model = AppModel(
+            config: AppConfig(origin: "https://owt-backstage.vercel.app"),
+            store: MemoryTokenStore(TokenSet(accessToken: "a1", refreshToken: "r1", accessExpiresAt: Date().addingTimeInterval(3600))),
+            transport: transport
+        )
+        await model.start()
+        guard case .signedIn = model.phase else { return XCTFail("expected a session, got \(model.phase)") }
+
+        model.pushTapped(path: "/?service=s1", kind: "setlist")
+        XCTAssertFalse(model.takeArrival(.setlist, serviceId: "s2"), "another service's page")
+        XCTAssertFalse(model.takeArrival(.review, serviceId: "s1"), "another part")
+        XCTAssertTrue(model.takeArrival(.setlist, serviceId: "s1"))
+        XCTAssertFalse(model.takeArrival(.setlist, serviceId: "s1"), "once")
+
+        model.pushTapped(path: "/?service=s1", kind: "setlist")
+        model.forgetArrival()
+        XCTAssertFalse(model.takeArrival(.setlist, serviceId: "s1"))
+        model.pushTapped(path: "/?service=s1", kind: "setlist")
+        model.pushTapped(path: "/?service=s1", kind: "assignments")
+        XCTAssertFalse(model.takeArrival(.setlist, serviceId: "s1"), "the latest tap wins")
     }
 }

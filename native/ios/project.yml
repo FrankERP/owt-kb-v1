@@ -62,7 +62,11 @@ targets:
         # «Tu perfil» → «Cambiar foto» → «Tomar foto» (N-PF1 D5). Choosing from the library needs no
         # permission (PhotosPicker runs outside the app).
         NSCameraUsageDescription: Backstage usa la cámara solo para tomar tu foto de perfil.
-        UILaunchScreen: {}
+        # The house background (`BS.base`, by the system's light or dark) and the mark in the middle; the first frame
+        # (`LaunchView`) draws the same two, so opening never blinks.
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchMark
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         UISupportedInterfaceOrientations~ipad:
