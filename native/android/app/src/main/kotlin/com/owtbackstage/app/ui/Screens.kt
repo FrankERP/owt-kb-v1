@@ -313,6 +313,9 @@ interface AppActions {
     /** A service's page (or Inicio's next service) showed: «abrió el servicio» for the admins' activity view. */
     fun serviceOpened(id: String) {}
 
+    /** Inicio's services read again if they are more than ten minutes old. */
+    fun refreshIfStale() {}
+
     /** Runs [work] where the controllers live (the app's worker), then [then] on the main thread with its answer. */
     fun <T> perform(work: suspend () -> T, then: (T) -> Unit = {})
 }
@@ -788,6 +791,11 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         actions.ministryChoice?.keep(me.id, ministry)
         availabilityOn = false
     }
+    /** What brought someone to Admin is newer than what it holds: it says what to do next only once it has read again. */
+    fun readAdminAgain() {
+        actions.adminProposals?.let { store -> actions.act { store.loadAgain() } }
+        actions.draftServices?.let { store -> actions.act { store.loadAgain() } }
+    }
     /**
      * A tapped push or aviso opens what it is about: its ministry first (when the person has it), then its service on
      * Inicio, its Jóvenes meeting, or that ministry's page.
@@ -822,6 +830,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 rulesOverPlan = false
                 adminSection = "availability"
                 tabName = MainTab.Admin.name
+                readAdminAgain()
             } else {
                 tabName = MainTab.Home.name
             }
@@ -831,6 +840,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 adminArchived = null
                 adminDraftsOn = false
                 tabName = MainTab.Admin.name
+                readAdminAgain()
             } else {
                 tabName = MainTab.Home.name
             }
@@ -1222,7 +1232,16 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         },
                                         optionsAttention = AdminOptionsCopy.attention(monthPlanState.pending, integrityState.entry),
                                         services = loaded?.services,
-                                        plan = { adminSection = "plan" },
+                                        servicesReadAt = state.servicesReadAt,
+                                        clear = { at -> actions.serviceIntegrity == null || AdminOptionsCopy.clear(monthPlanState.pending, integrityState, at) },
+                                        readOthers = {
+                                            actions.refreshIfStale()
+                                            actions.serviceIntegrity?.let { store -> actions.act { store.loadIfNeeded() } }
+                                        },
+                                        plan = { month ->
+                                            actions.monthPlan?.let { plan -> actions.act { plan.openOn(month) } }
+                                            adminSection = "plan"
+                                        },
                                     )
                                 }
                             }

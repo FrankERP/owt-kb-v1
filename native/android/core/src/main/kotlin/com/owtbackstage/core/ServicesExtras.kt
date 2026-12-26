@@ -641,6 +641,10 @@ object AdminOptionsCopy {
         if (integrity is IntegrityLoad.Loaded && !integrity.answer.clean) parts.add("Datos de servicios con avisos")
         return if (parts.isEmpty()) null else parts.joinToString(" · ")
     }
+
+    /** Nothing in the row waits for a look, and that was checked a moment ago: a check that failed or is old is not a yes. */
+    fun clear(generatePending: Boolean, integrity: ServiceIntegrityStore.State, now: Long): Boolean =
+        integrity.entry is IntegrityLoad.Loaded && AdminNextStep.fresh(integrity.readAt, now) && attention(generatePending, integrity.entry) == null
 }
 
 /**
@@ -672,10 +676,16 @@ class ServiceIntegrityStore(private val calls: Calls, private val now: () -> Lon
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+    private var reading = 0
 
     /** One read. True when it landed (the pull's haptic). */
     suspend fun load(): Boolean {
-        val answer = calls.read()
+        reading++
+        val answer = try {
+            calls.read()
+        } finally {
+            reading--
+        }
         val st = _state.value
         if (answer is IntegrityLoad.Loaded) {
             _state.value = st.copy(load = answer, stale = false, readAt = now())
@@ -685,8 +695,9 @@ class ServiceIntegrityStore(private val calls: Calls, private val now: () -> Lon
         return false
     }
 
-    /** The tab appeared: a read unless a fresh one (under five minutes) is already shown. */
+    /** The tab appeared: a read unless a fresh one (under five minutes) is already shown, or one is on its way. */
     suspend fun loadIfNeeded() {
+        if (reading > 0) return
         val st = _state.value
         val at = st.readAt
         if (st.load is IntegrityLoad.Loaded && !st.stale && at != null && now() - at < FRESH_MILLIS) return

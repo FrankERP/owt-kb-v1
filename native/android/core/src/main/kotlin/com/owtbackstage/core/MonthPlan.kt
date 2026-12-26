@@ -1301,6 +1301,12 @@ class MonthPlanController(
         publish()
     }
 
+    /** «Planear enero»: its form on that month. A plan already solved or being created is left as it is. */
+    fun openOn(month: String) {
+        open()
+        if (plan?.let { it.plan == null && it.create == null && it.canEdit } == true) chooseMonth(month)
+    }
+
     // The form
 
     private fun form(change: (MonthPlanForm) -> MonthPlanForm) {

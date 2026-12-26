@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.owtbackstage.core.AdminFilter
 import com.owtbackstage.core.AdminNextStep
 import com.owtbackstage.core.AdminProposal
@@ -247,7 +248,8 @@ fun adminCovers(catalogue: Catalogue): Map<String, String> =
  * filters and, under «Aprobadas», the past months. A pull reads the list, the drafts and the history again.
  *
  * [open] pushes a proposal's detail (by id), [openArchived] a past one's, [openDrafts] «Servicios sin publicar», [plan]
- * «Generar mes». [services]: the published ones, for the next step; null while they are not read.
+ * «Generar mes» on a month. For the next step: [services], the published ones and when they were read (null while they are
+ * not); [clear], whether nothing in the options waits for a look; and [readOthers], those two again if they are old.
  */
 @Composable
 fun AdminTab(
@@ -260,25 +262,44 @@ fun AdminTab(
     options: (@Composable () -> Unit)? = null,
     optionsAttention: String? = null,
     services: List<AppService>? = null,
-    plan: () -> Unit = {},
+    servicesReadAt: Long? = null,
+    clear: (now: Long) -> Boolean = { true },
+    readOthers: () -> Unit = {},
+    plan: (month: String) -> Unit = {},
     today: String = DayMath.cdmxToday(System.currentTimeMillis()),
 ) {
     val state by store.state.collectAsState()
     val draftsState by drafts.state.collectAsState()
-    val unpublished = (draftsState.load as? AdminRead.Loaded)?.value
-    val step = remember(today, unpublished, state.proposals, services) { AdminNextStep.of(today, unpublished, state.proposals, services) }
+    // The clock moves only with the tab in front, and at once when it comes back: what got old meanwhile says nothing.
+    val now = rememberMinuteClock()
+    val step = AdminNextStep.from(now, today, draftsState, state, services, servicesReadAt, clear(now))
+    var lastStep by remember { mutableStateOf(step) }
+    step?.let { lastStep = it }
     var filterName by rememberSaveable { mutableStateOf(AdminFilter.Pending.name) }
     val filter = AdminFilter.entries.firstOrNull { it.name == filterName } ?: AdminFilter.Pending
     var optionsOpen by rememberSaveable { mutableStateOf(false) }
     val history = remember(store) { ApprovedHistoryModel(store, runner) }
 
-    LaunchedEffect(store) { runner.act { store.loadIfIdle() } }
-    // Each visit: a first read that failed is tried again, and a publish or unpublish anywhere reads the list again.
-    LaunchedEffect(drafts, draftsState.publicationChanges) { runner.act { drafts.loadIfNeeded() } }
+    val readOld = {
+        runner.act { store.loadIfStale() }
+        runner.act { drafts.loadIfStale() }
+        readOthers()
+    }
+    // Each visit, and each time the app comes back to it: whatever is not from the last ten minutes, once.
+    LifecycleStartEffect(store, drafts) {
+        readOld()
+        onStopOrDispose { }
+    }
+    // Ten minutes in front without leaving. Without a signal it waits for the next visit, or a pull.
+    val old = !AdminNextStep.fresh(state.readAt, now) || !AdminNextStep.fresh(draftsState.readAt, now)
+    LaunchedEffect(old) { if (old) readOld() }
+    // A publish or unpublish anywhere reads the list again.
+    LaunchedEffect(drafts, draftsState.publicationChanges) { runner.act { drafts.loadIfStale() } }
     // «Aprobadas»'s past months, read when that filter is first shown; a history read on another day starts over.
     LaunchedEffect(filter) { if (filter == AdminFilter.Approved) history.start() }
 
     AdminPullToRefresh({ done ->
+        readOthers()
         runner.perform({
             store.clearNotice()
             drafts.clearBanner()
@@ -305,18 +326,22 @@ fun AdminTab(
                     openArchived = openArchived,
                 ) {
                     AnimatedVisibility(step != null, enter = Motion.Unfold, exit = Motion.Fold) {
-                        step?.let { next ->
+                        // Kept while it folds away.
+                        lastStep?.let { next ->
                             AdminNextStepCard(next) {
                                 when (next) {
                                     is AdminNextStep.Publish -> openDrafts()
                                     is AdminNextStep.Review -> open(next.first)
-                                    is AdminNextStep.Plan -> plan()
+                                    is AdminNextStep.Plan -> plan(next.month)
                                     AdminNextStep.Done -> Unit
                                 }
                             }
                         }
                     }
-                    DraftServicesEntry(draftsState.load, openDrafts)
+                    // The card already counts them, and its button is this row's.
+                    AnimatedVisibility(step !is AdminNextStep.Publish, enter = Motion.Unfold, exit = Motion.Fold) {
+                        DraftServicesEntry(draftsState.load, openDrafts)
+                    }
                     if (options != null) {
                         AdminOptionsFold(optionsOpen, { optionsOpen = !optionsOpen }, optionsAttention) { options() }
                     }

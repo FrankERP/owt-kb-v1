@@ -196,6 +196,9 @@ class MainActivity : ComponentActivity() {
         override fun reenter(done: (ReauthOutcome) -> Unit) = openReentry(done)
         override val lateReentry get() = this@MainActivity.lateReentry
         override fun reentrySaid() { this@MainActivity.lateReentry.value = null }
+        override fun refreshIfStale() {
+            app.scope.launch { controller.refreshIfStale() }
+        }
         override val adminProposals get() = app.adminProposals
         override val draftServices get() = app.draftServices
         override val serviceAdminTools: ServiceAdminTools by lazy {
