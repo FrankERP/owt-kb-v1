@@ -52,7 +52,7 @@ struct SongTextSizeControl: View {
             step("A−", size: 14, label: "Letra más chica", to: SongTextSize.smaller(than: now, on: ladder))
             step("A+", size: 17, label: "Letra más grande", to: SongTextSize.larger(than: now, on: ladder))
         }
-        .sensoryFeedback(.selection, trigger: stored)
+        .haptic(.pick, trigger: stored)
     }
 
     private func step(_ text: String, size: CGFloat, label: String, to next: Double?) -> some View {
@@ -66,7 +66,7 @@ struct SongTextSizeControl: View {
                 .overlay(Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(next == nil)
         .opacity(next == nil ? 0.4 : 1)
         .accessibilityLabel(label)
@@ -97,7 +97,7 @@ struct SongReadingHeader<Tools: View>: View {
             HStack(spacing: 8) {
                 SongSectionTitle(text: title, symbol: symbol)
                 Button {
-                    withAnimation(.easeOut(duration: 0.2)) { open.toggle() }
+                    withAnimation(Motion.move) { open.toggle() }
                 } label: {
                     Text("Aa")
                         .font(.bsBody(17, .semibold))
@@ -106,7 +106,7 @@ struct SongReadingHeader<Tools: View>: View {
                         .overlay(Circle().strokeBorder(open ? BS.accent.opacity(0.45) : BS.ink.opacity(0.16), lineWidth: 1))
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .accessibilityLabel(chords ? "Tamaño de letra y acordes" : "Tamaño de letra")
                 .accessibilityValue(open ? "Abierto" : "Cerrado")
                 tools
@@ -116,12 +116,11 @@ struct SongReadingHeader<Tools: View>: View {
                     SongTextSizeControl()
                     Spacer(minLength: 0)
                     if chords {
-                        Toggle("Acordes", isOn: $showChords.animation(.easeOut(duration: 0.2)))
+                        Toggle("Acordes", isOn: $showChords.animation(Motion.move))
                             .font(.bsBody(15, .semibold))
                             .foregroundStyle(BS.ink)
-                            .tint(BS.accent)
+                            .toggleStyle(BrandToggleStyle())
                             .fixedSize()
-                            .sensoryFeedback(.selection, trigger: showChords)
                     }
                 }
                 .padding(.horizontal, 12)
@@ -141,7 +140,7 @@ struct HiddenChords: View {
 
     var body: some View {
         Button {
-            withAnimation(.easeOut(duration: 0.2)) { showChords = true }
+            withAnimation(Motion.move) { showChords = true }
         } label: {
             HStack(spacing: 4) {
                 Text("Acordes ocultos ·")
@@ -154,7 +153,7 @@ struct HiddenChords: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel("Acordes ocultos. Mostrar")
     }
 }
@@ -193,13 +192,13 @@ struct KeyStepper: View {
                 .frame(minHeight: 52)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .disabled(!moved)
             .accessibilityLabel(["Tono \(Transpose.spoken(sounding))", spokenCapo].compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint(moved ? "Toca para volver al tono original, \(Transpose.spoken(written))" : "")
             half("plus", label: "Subir medio tono") { step(1) }
         }
-        .sensoryFeedback(.selection, trigger: semitones)
+        .haptic(.pick, trigger: semitones)
     }
 
     private var spokenCapo: String? {
@@ -215,7 +214,7 @@ struct KeyStepper: View {
                 .overlay(Circle().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(label)
     }
 }

@@ -163,7 +163,6 @@ struct LibraryView: View {
     let profile: () -> Void
     @State private var query = ""
     @State private var path: [Route] = []
-    @State private var refreshes = 0
     @State private var filters = LibraryFilters()
     @State private var editingFilters = false
     @State private var creating = false
@@ -262,9 +261,7 @@ struct LibraryView: View {
         }
         .refreshable {
             await model.loadCatalogue(force: true)
-            refreshes += 1
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         .toolbar(.hidden, for: .navigationBar)
     }
 
@@ -272,9 +269,6 @@ struct LibraryView: View {
     private var stackView: some View {
         NavigationStack(path: $path) {
             list
-                .sensoryFeedback(trigger: path) { old, new in
-                    new.count > old.count ? .impact(weight: .light) : nil
-                }
                 .navigationDestination(for: Route.self) { route in
                     RouteDestination(route: route, today: model.lastToday, zoom: zoom)
                 }
@@ -324,7 +318,7 @@ struct LibraryView: View {
 
     private func setAlone(_ on: Bool) {
         songAlone = on
-        withAnimation(.easeOut(duration: 0.25)) { columns = on ? .detailOnly : .all }
+        withAnimation(Motion.slide) { columns = on ? .detailOnly : .all }
     }
 
     /// The width changed with the Biblioteca open: carry what was shown to the other navigation.
@@ -407,9 +401,9 @@ struct LibraryScreen: View {
                     Button(action: newSong) {
                         Image(systemName: "plus")
                             .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(BS.base)
+                            .foregroundStyle(BS.onBrand)
                             .frame(width: 40, height: 40)
-                            .background(Circle().fill(BS.accent))
+                            .brandFill(Circle())
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
@@ -582,8 +576,9 @@ struct SearchLine: View {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 16))
                             .foregroundStyle(BS.inkDim)
+                            .reach(14)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel("Borrar la búsqueda")
                 }
             }
@@ -591,7 +586,7 @@ struct SearchLine: View {
                 .fill(focused ? BS.accent : BS.ink.opacity(0.16))
                 .frame(height: 1)
         }
-        .animation(.easeOut(duration: 0.15), value: focused)
+        .animation(Motion.fadeFast, value: focused)
         .onChange(of: focusRequest) { _, _ in focused = true }
     }
 }
@@ -796,7 +791,7 @@ private struct SongScreen: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: autoscroll.mode == .off)
+        .animation(Motion.fade, value: autoscroll.mode == .off)
         .background(BS.base.ignoresSafeArea())
         .closablePage(action: editAction, songAlone: songAlone)
         // Chords and lyrics are read on a music stand: the screen must not dim mid-song (Fable review 2026-12-23).
@@ -831,7 +826,7 @@ private struct SongScreen: View {
     private func fetch() async {
         let answer = await model.loadSong(slug: currentSlug)
         if Task.isCancelled { return }
-        withAnimation(.easeOut(duration: 0.2)) { load = answer }
+        withAnimation(Motion.fade) { load = answer }
     }
 }
 
@@ -1268,30 +1263,12 @@ struct ChartSection: View {
             }
             .columnWide()
             if charts.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(Array(charts.enumerated()), id: \.offset) { index, option in
-                            Button {
-                                pick(chart: index, semitones: 0)
-                            } label: {
-                                // Never upper-cased whole: «F♯m» would read «F♯M», the other key.
-                                Text(option.key.map { "TONO \(Transpose.shown($0))" } ?? "VERSIÓN \(index + 1)")
-                                    .font(.bsLabel(11))
-                                    .tracking(1)
-                                    .foregroundStyle(index == selected ? BS.accent : BS.inkDim)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
-                                    .background(Capsule().fill(index == selected ? BS.accent.opacity(0.12) : .clear))
-                                    .overlay(Capsule().strokeBorder(index == selected ? BS.accent.opacity(0.35) : BS.ink.opacity(0.12), lineWidth: 1))
-                                    .frame(minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(index == selected ? .isSelected : [])
-                        }
-                    }
-                }
-                .sensoryFeedback(.selection, trigger: selected)
+                BrandSegments<Int>(
+                    segments: charts.indices.map { index in
+                        .init(value: index, label: charts[index].key.map { "Tono \(Transpose.shown($0))" } ?? "Versión \(index + 1)")
+                    },
+                    selection: Binding(get: { selected }, set: { pick(chart: $0, semitones: 0) })
+                )
             }
             if movable != nil || hidden || stage != nil {
                 // Never a `ViewThatFits`: Atril hangs from its button, and a change of arrangement would close it.

@@ -161,20 +161,20 @@ struct MyAvailabilityScreen: View {
             }
             .task(id: editsUndo?.id) {
                 guard editsUndo != nil else { return }
-                try? await Task.sleep(for: .seconds(6))
+                try? await Task.sleep(for: .seconds(AppToast.secondsWithAction))
                 if !Task.isCancelled { editsUndo = nil }
             }
             // From the answer, not from the tap: a slow save must not spend the time to take it back.
             .task(id: TapUndoClock(taps: store.tapUndo, waits: store.tapUndoWaits)) {
                 guard !store.tapUndo.isEmpty, !store.tapUndoWaits else { return }
-                try? await Task.sleep(for: .seconds(6))
+                try? await Task.sleep(for: .seconds(AppToast.secondsWithAction))
                 if !Task.isCancelled { store.dropTapUndo() }
             }
             .onDisappear { store.dropTapUndo() }
             // Success only once the server has it; the tap itself is the light impact below.
-            .sensoryFeedback(.success, trigger: store.savedCount)
-            .sensoryFeedback(.error, trigger: store.failedCount)
-            .sensoryFeedback(.impact(weight: .light), trigger: marks)
+            .haptic(.done, trigger: store.savedCount)
+            .haptic(.warn, trigger: store.failedCount)
+            .haptic(.toggle, trigger: marks)
     }
 
     private var leavingTitle: String {
@@ -195,6 +195,7 @@ struct MyAvailabilityScreen: View {
                         .foregroundStyle(BS.accent)
                         .frame(width: 44, height: 44)
                 }
+                .buttonStyle(PressStyle())
                 .accessibilityLabel("Atrás")
                 Spacer()
                 Text(MyAvailabilityCopy.title.uppercased())
@@ -353,6 +354,7 @@ struct MyAvailabilityScreen: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button(action, action: perform)
+                .buttonStyle(WordButtonStyle())
                 .font(.bsBody(14, .semibold))
                 .foregroundStyle(tone)
                 .frame(minHeight: 32)
@@ -374,7 +376,7 @@ struct MyAvailabilityScreen: View {
                 .frame(minHeight: 44)
                 .background(Capsule().fill(BS.accent.opacity(0.10)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(store.phase != .ready)
     }
 
@@ -416,7 +418,7 @@ struct MyAvailabilityScreen: View {
                     let hasDays = store.markedDays.contains { $0.hasPrefix(month) && $0 >= store.today }
                     Button {
                         // Always scrolls, also back to the top of the month already on screen.
-                        withAnimation(.snappy) { calendarProxy.scrollTo(month, anchor: .top) }
+                        withAnimation(Motion.slide) { calendarProxy.scrollTo(month, anchor: .top) }
                         visibleMonth = month
                     } label: {
                         VStack(spacing: 3) {
@@ -426,12 +428,13 @@ struct MyAvailabilityScreen: View {
                             Circle().fill(hasDays ? BS.availability : .clear).frame(width: 4, height: 4)
                         }
                         .padding(.horizontal, 8)
-                        .frame(minHeight: 36)
+                        .frame(minWidth: 44, minHeight: 44)
                         .overlay(alignment: .bottom) {
                             if on { Rectangle().fill(BS.ink).frame(height: 1.5) }
                         }
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel(Self.monthName(month))
                     .id(month)
                 }
@@ -441,7 +444,7 @@ struct MyAvailabilityScreen: View {
         // The chip of the month on screen stays in view as the calendar scrolls.
         .onChange(of: visibleMonth) { _, month in
             guard let month else { return }
-            withAnimation(.snappy) { strip.scrollTo(month, anchor: .center) }
+            withAnimation(Motion.slide) { strip.scrollTo(month, anchor: .center) }
         }
         .onAppear {
             // Back from «Lista»: the strip is rebuilt at its start, so bring the current chip into view.
@@ -651,40 +654,23 @@ struct MyAvailabilityScreen: View {
         }
     }
 
+    /// The app's toast with its one action, over the save bar. It waits its turn while the app says something else there.
     @ViewBuilder
     private var undoLine: some View {
-        if let editsUndo {
-            undoView(editsUndo.text) {
-                store.restore(editsUndo.undo)
-                self.editsUndo = nil
-            }
-        } else if !store.tapUndo.isEmpty {
-            undoView(MyAvailabilityCopy.taps(store.tapUndo, saving: store.tapUndoWaits)) {
-                if hasSignal() { store.undoTaps() }
+        if model.toast == nil {
+            if let editsUndo {
+                ToastView(toast: .info(editsUndo.text), action: ToastAction(title: "Deshacer") {
+                    store.restore(editsUndo.undo)
+                    self.editsUndo = nil
+                })
+            } else if !store.tapUndo.isEmpty {
+                let waits = store.tapUndoWaits
+                let text = MyAvailabilityCopy.taps(store.tapUndo, saving: waits)
+                ToastView(toast: waits ? .info(text) : .good(text), action: ToastAction(title: "Deshacer") {
+                    if hasSignal() { store.undoTaps() }
+                })
             }
         }
-    }
-
-    private func undoView(_ text: String, undo: @escaping () -> Void) -> some View {
-        HStack(spacing: 12) {
-            Text(text)
-                .font(.bsBody(15, .semibold))
-                .foregroundStyle(BS.ink)
-            Spacer(minLength: 4)
-            Button(action: undo) {
-                Text("Deshacer")
-                    .font(.bsBody(15, .semibold))
-                    .foregroundStyle(BS.accent)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.horizontal, 16)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
-        .padding(.horizontal, 16)
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -697,7 +683,6 @@ private struct TapUndoClock: Equatable {
 // MARK: A day cell
 
 private struct MyDayCell: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let day: Int
     let marked: Bool
     let hasReason: Bool
@@ -722,7 +707,7 @@ private struct MyDayCell: View {
                         if pulse { Circle().strokeBorder(BS.accent.opacity(0.5), lineWidth: 2).padding(-3) }
                     }
                     .frame(width: 38, height: 38)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: marked)
+                    .animation(Motion.move, value: marked)
                 Text("\(day)")
                     .font(.bsBody(16, isToday ? .semibold : .regular))
                     .monospacedDigit()
@@ -836,8 +821,8 @@ struct MyAvailabilitySaveBar: View {
         .padding(.horizontal, 16)
         .padding(.vertical, hasContent ? 10 : 0)
         .background(hasContent ? AnyShapeStyle(BS.base.opacity(0.97)) : AnyShapeStyle(Color.clear))
-        .animation(.easeOut(duration: 0.2), value: store.pendingCount)
-        .animation(.easeOut(duration: 0.2), value: said)
+        .animation(Motion.move, value: store.pendingCount)
+        .animation(Motion.move, value: said)
         .onChange(of: store.savedDrafts) { _, now in
             said = now
             Task {
@@ -1040,14 +1025,14 @@ struct MyAvailabilityDaySheet: View {
             }
             if single || extending {
                 Button {
-                    withAnimation(.snappy) { extending.toggle() }
+                    withAnimation(Motion.slide) { extending.toggle() }
                 } label: {
                     Label("Varios días seguidos", systemImage: "calendar.day.timeline.left")
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.accent)
                         .frame(minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
             if extending, let start = dates.first, let first = DayMath.date(start), let last = DayMath.date(store.until.isEmpty ? start : store.until) {
                 DatePicker("Hasta el", selection: $through, in: first...max(first, last), displayedComponents: .date)
@@ -1097,7 +1082,7 @@ struct MyAvailabilityDaySheet: View {
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .overlay(Capsule().strokeBorder(BS.negative.opacity(0.4), lineWidth: 1))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             if let undo, undo.count > 0 {
                 Button {
                     store.restore(undo)
@@ -1108,7 +1093,7 @@ struct MyAvailabilityDaySheet: View {
                         .foregroundStyle(BS.accent)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
             Button("Listo") { dismiss() }
                 .buttonStyle(BrandButtonStyle())
@@ -1263,11 +1248,10 @@ struct MyAvailabilityRepeatSheet: View {
                             } label: {
                                 Text(Self.letters[i])
                                     .font(.bsBody(15, .semibold))
-                                    .foregroundStyle(weekday == i ? BS.base : BS.inkMuted)
-                                    .frame(maxWidth: .infinity, minHeight: 40)
-                                    .background(Capsule().fill(weekday == i ? BS.accent : BS.ink.opacity(0.06)))
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .chosen(weekday == i, in: Capsule())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressStyle())
                             .accessibilityLabel(DayMath.weekdayNames[i])
                             .accessibilityAddTraits(weekday == i ? .isSelected : [])
                         }
@@ -1286,12 +1270,13 @@ struct MyAvailabilityRepeatSheet: View {
                                 Button { startIndex = item.offset } label: {
                                     Text(DayMath.chipLabel(item.element))
                                         .font(.bsBody(14, .semibold))
-                                        .foregroundStyle(startIndex == item.offset ? BS.base : BS.inkMuted)
                                         .padding(.horizontal, 12)
                                         .frame(minHeight: 36)
-                                        .background(Capsule().fill(startIndex == item.offset ? BS.accent : BS.ink.opacity(0.06)))
+                                        .chosen(startIndex == item.offset, in: Capsule())
+                                        .frame(minHeight: 44)
+                                        .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(PressStyle())
                             }
                         }
                     }
@@ -1327,7 +1312,7 @@ struct MyAvailabilityRepeatSheet: View {
                         .frame(maxWidth: .infinity, minHeight: 50)
                         .overlay(Capsule().strokeBorder(BS.negative.opacity(0.4), lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(already == 0)
                 .opacity(already == 0 ? 0.5 : 1)
                 Text("Puedes ajustar días sueltos después. Nada se guarda hasta «Guardar».")

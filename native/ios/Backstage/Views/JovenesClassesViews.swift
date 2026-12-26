@@ -75,7 +75,7 @@ private struct ClassesGroupChip: View {
             .overlay(Capsule().strokeBorder(on ? tone : BS.ink.opacity(0.14), lineWidth: on ? 1.5 : 1))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(group.name)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -125,12 +125,12 @@ private struct ClassDoneButton: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(!enabled)
         .opacity(enabled || running ? 1 : 0.5)
         .accessibilityLabel("Hecho: \(card.heading), \(ServiceDay.longLabel(card.date))")
         .accessibilityAddTraits(card.done ? .isSelected : [])
-        .sensoryFeedback(.success, trigger: card.done)
+        .haptic(.done, trigger: card.done) { _, now in now }
     }
 }
 
@@ -304,7 +304,7 @@ struct JovenesClassesContent: View {
                 .padding(.vertical, 2)
             }
             .scrollClipDisabled()
-            .sensoryFeedback(.selection, trigger: body.group)
+            .haptic(.pick, trigger: body.group)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Grupo")
             .padding(.top, 16)
@@ -376,7 +376,7 @@ struct JovenesClassesContent: View {
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityValue(showPast ? "abiertas" : "cerradas")
             .padding(.top, 10)
             if showPast {
@@ -475,7 +475,7 @@ struct JovenesClassesSection: View {
             controller.picked = series
             controller.showPast = false
         case .togglePast:
-            withAnimation(.snappy(duration: 0.25)) { controller.showPast.toggle() }
+            withAnimation(Motion.slide) { controller.showPast.toggle() }
         case .newClass:
             // The web's `openClass(null)`: the roster on screen, today's date, the group's defaults.
             var form = body.newClass
@@ -570,12 +570,12 @@ private struct ClassTrackPicker: View {
                             .overlay(Capsule().strokeBorder(on ? tone : BS.ink.opacity(0.14), lineWidth: on ? 1.5 : 1))
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(disabled)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            .sensoryFeedback(.selection, trigger: track)
+            .haptic(.pick, trigger: track)
             if track == .corazon {
                 Text(ClassesCopy.corazonHelp).font(.bsBody(13)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
@@ -662,7 +662,7 @@ struct ClassSheet: View {
                             FlowLayout(spacing: 6, lineSpacing: 6) {
                                 ForEach(suggestions, id: \.self) { s in
                                     Button { form.series = s } label: { JovenesChip(text: s) }
-                                        .buttonStyle(.plain)
+                                        .buttonStyle(PressStyle())
                                         .disabled(locked)
                                         .accessibilityLabel("Usar el rol \(s)")
                                 }
@@ -734,7 +734,7 @@ struct ClassSheet: View {
         Button {
             Task { await save() }
         } label: {
-            if state.saving { ProgressView().tint(BS.base) } else { Text(state.frozen ? "Intentar de nuevo" : "Guardar") }
+            if state.saving { ProgressView().tint(BS.onBrand) } else { Text(state.frozen ? "Intentar de nuevo" : "Guardar") }
         }
         .buttonStyle(BrandButtonStyle())
         .disabled(state.saving || state.settled)
@@ -750,6 +750,7 @@ struct ClassSheet: View {
                 .disabled(locked)
             } else {
                 Button("Borrar clase") { state.confirmDelete = true }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.negative)
                     .frame(maxWidth: .infinity)
@@ -844,7 +845,7 @@ struct BookFormContent: View {
             if !rows.isEmpty { list }
             if let message { plannerLine(message, tone: BS.negative) }
             Button(action: create) {
-                if sending { ProgressView().tint(BS.base) } else { Text(frozen ? "Intentar de nuevo" : "Crear clases") }
+                if sending { ProgressView().tint(BS.onBrand) } else { Text(frozen ? "Intentar de nuevo" : "Crear clases") }
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(sending)
@@ -902,9 +903,9 @@ struct BookFormContent: View {
 
     private func small(_ icon: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(BS.inkMuted).frame(width: 40, height: 40)
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(BS.inkMuted).frame(width: 44, height: 44)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(locked || !enabled)
         .opacity(enabled ? 1 : 0.3)
         .accessibilityLabel(label)
@@ -1124,7 +1125,7 @@ struct ShiftSheet: View {
                 Button {
                     Task { await confirm(p) }
                 } label: {
-                    if sending { ProgressView().tint(BS.base) } else { Text("Recorrer") }
+                    if sending { ProgressView().tint(BS.onBrand) } else { Text("Recorrer") }
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(sending)
@@ -1193,7 +1194,7 @@ struct SwapSheet: View {
                     Button {
                         Task { await confirm() }
                     } label: {
-                        if sending { ProgressView().tint(BS.base) } else { Text("Cambiar") }
+                        if sending { ProgressView().tint(BS.onBrand) } else { Text("Cambiar") }
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(sending || chosen == nil)
@@ -1233,7 +1234,7 @@ struct SwapSheet: View {
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(on ? BS.accent : BS.ink.opacity(0.12), lineWidth: on ? 1.5 : 1))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(sending)
         .accessibilityLabel("\(ServiceDay.longLabel(c.date)), \(c.heading), \(c.responsable?.name ?? "sin responsable")")
         .accessibilityAddTraits(on ? .isSelected : [])

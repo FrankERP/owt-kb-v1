@@ -20,7 +20,6 @@ struct DraftServiceDetail: View {
     @State private var state = PublicationState()
     @State private var problem: AppModel.PublicationLoad?
     @State private var leaving = false
-    @State private var refreshes = 0
     /// A read answered 404 after the page had a read: the service is gone.
     @State private var gone = false
     /// The last confirmation shown, so the sheet keeps its content while it animates out.
@@ -88,11 +87,10 @@ struct DraftServiceDetail: View {
             guard !state.busy, !gone else { return }
             if case .unknown = state.phase {
                 await check(again: true)
-            } else if await read() {
-                refreshes += 1
+            } else {
+                await read()
             }
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         .task { await read() }
         .sheet(isPresented: confirmationShown, onDismiss: { if leaving { dismiss() } }) {
             if let end {
@@ -481,6 +479,7 @@ struct PublicationConfirmContent: View {
             .buttonStyle(PublicationActionStyle(destructive: confirmation.write == .unpublish))
             .allowsHitTesting(!waits)
             Button("Cancelar", action: cancel)
+                .buttonStyle(WordButtonStyle())
                 .font(.bsBody(16, .semibold))
                 .foregroundStyle(BS.accent)
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -493,6 +492,7 @@ struct PublicationConfirmContent: View {
                 .foregroundStyle(BS.warning)
             Button("Comprobar de nuevo", action: recheck).buttonStyle(BrandButtonStyle())
             Button("Cerrar", action: cancel)
+                .buttonStyle(WordButtonStyle())
                 .font(.bsBody(16, .semibold))
                 .foregroundStyle(BS.accent)
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -507,14 +507,13 @@ struct PublicationActionStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.bsBody(17, .semibold))
-            .foregroundStyle(BS.base)
+            .foregroundStyle(destructive ? BS.base : BS.onBrand)
             .padding(.horizontal, 20)
             .frame(minHeight: 50)
             .frame(maxWidth: .infinity)
-            .background(Capsule().fill(destructive ? BS.warning : BS.accent))
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .background(Capsule().fill(destructive ? BS.warning : BS.brand))
+            .overlay(Capsule().strokeBorder(destructive ? .clear : BS.brandEdge, lineWidth: 1))
+            .pressFeel(configuration.isPressed)
     }
 }
 
@@ -665,37 +664,5 @@ struct UnpublishRow: View {
         leaving = true
         if !sheetOpen { dismiss() }
         await model.publicationLanded(write)
-    }
-}
-
-// MARK: The toast
-
-/// A line over the tabs for a moment (D7): its icon and edge follow what it means (`AppToast.Tone`).
-struct ToastView: View {
-    let toast: AppToast
-
-    private var tint: Color {
-        switch toast.tone {
-        case .good: BS.positive
-        case .info: BS.accent
-        case .bad: BS.warning
-        }
-    }
-
-    var body: some View {
-        Label {
-            Text(toast.text).foregroundStyle(BS.ink)
-        } icon: {
-            Image(systemName: toast.symbol).foregroundStyle(tint)
-        }
-        .font(.bsBody(15, .semibold))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(tint.opacity(0.4), lineWidth: 1))
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isStaticText)
     }
 }

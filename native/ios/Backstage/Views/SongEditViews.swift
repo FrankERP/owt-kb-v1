@@ -62,7 +62,7 @@ struct SongEditorSheet: View {
         }
         .interactiveDismissDisabled(state.isDirty || state.saving || deleting)
         .task { if phase == .loading { await load() } }
-        .sensoryFeedback(.success, trigger: saves)
+        .haptic(.done, trigger: saves)
         .confirmationDialog("¿Descartar los cambios?", isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Descartar", role: .destructive) { dismiss() }
             Button("Seguir editando", role: .cancel) {}
@@ -229,7 +229,7 @@ struct SongEditorSheet: View {
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
     }
@@ -295,7 +295,7 @@ struct SongEditorSheet: View {
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 if !state.form.charts.isEmpty, !state.form.lyrics.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     hint(SongEditCopy.chartsHideLyrics)
                 }
@@ -315,7 +315,7 @@ struct SongEditorSheet: View {
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .overlay(Capsule().strokeBorder((state.usedBy > 0 ? BS.inkDim : BS.negative).opacity(0.5), lineWidth: 1))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .disabled(state.usedBy > 0 || deleting || state.saving || state.isDirty)
             if state.usedBy > 0 {
                 hint(SongEditCopy.usedBy(state.usedBy))
@@ -611,19 +611,17 @@ struct SongChip: View {
                     Text("\(count)")
                         .font(.bsBody(12))
                         .monospacedDigit()
-                        .foregroundStyle(selected ? BS.base.opacity(0.7) : BS.inkDim)
+                        .foregroundStyle(selected ? BS.onBrand.opacity(0.75) : BS.inkDim)
                 }
                 if let trailing {
                     Image(systemName: trailing).font(.system(size: 10, weight: .bold))
                 }
             }
-            .foregroundStyle(selected ? BS.base : BS.ink)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(Capsule().fill(selected ? BS.accent : BS.ink.opacity(0.06)))
-            .overlay(Capsule().strokeBorder(selected ? Color.clear : BS.ink.opacity(0.12), lineWidth: 1))
+            .chosen(selected, in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -748,7 +746,7 @@ struct SongLinkRows: View {
                             .foregroundStyle(BS.negative)
                             .frame(width: 44, height: 48)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel("Quitar")
                 }
                 if row.url.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix("http://") {
@@ -762,7 +760,7 @@ struct SongLinkRows: View {
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.accent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
         }
     }
 }
@@ -813,7 +811,7 @@ struct SongTagPicker: View {
                     }
                     .foregroundStyle(BS.accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(creating)
             }
         }
@@ -876,7 +874,7 @@ struct SongArtistPicker: View {
                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .overlay(alignment: .bottom) { Rectangle().fill(BS.ink.opacity(0.06)).frame(height: 1) }
     }
 }
@@ -1010,17 +1008,17 @@ struct SongLyricsEditor: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(Capsule().fill(BS.ink.opacity(0.08)))
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressStyle())
                     }
                     Button { handle.wrap("**") } label: { Text("B").bold().frame(width: 36, height: 34) }
                         .foregroundStyle(BS.ink)
                         .background(Capsule().fill(BS.ink.opacity(0.08)))
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                         .accessibilityLabel("Negrita")
                     Button { handle.wrap("*") } label: { Text("I").italic().frame(width: 36, height: 34) }
                         .foregroundStyle(BS.ink)
                         .background(Capsule().fill(BS.ink.opacity(0.08)))
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                         .accessibilityLabel("Cursiva")
                 }
                 .padding(.horizontal, 16)
@@ -1083,7 +1081,7 @@ struct SongChartEditor: View {
                         .foregroundStyle(BS.negative)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .confirmationDialog("¿Quitar este acorde?", isPresented: $confirmRemove, titleVisibility: .visible) {
                     Button("Quitar acorde", role: .destructive) {
                         remove()

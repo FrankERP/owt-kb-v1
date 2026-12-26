@@ -108,8 +108,8 @@ struct BandCopySheet: View {
             if state.read == nil, state.problem == nil { await read() }
         }
         .onChange(of: state.refused) { _, refused in model.bandCopyRefused.formUnion(refused) }
-        .sensoryFeedback(.success, trigger: copies)
-        .sensoryFeedback(.warning, trigger: state.message)
+        .haptic(.done, trigger: copies)
+        .haptic(.warn, trigger: state.message) { _, now in now != nil }
         .alert(
             confirming.map { BandCopyCopy.confirmTitle(from: $0.source, to: $0.target) } ?? "",
             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
@@ -350,9 +350,8 @@ struct BandSeatLine: View {
 
 struct DraftBadge: View {
     var body: some View {
-        Text(BandCopyCopy.draft.uppercased())
-            .font(.bsLabel(10))
-            .tracking(10 * 0.16)
+        Text(BandCopyCopy.draft)
+            .font(.bsLabel(12))
             .foregroundStyle(BS.warning)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
@@ -431,6 +430,7 @@ struct BandCopyBanner: View {
             }
             if let retry {
                 Button(BandCopyCopy.retry, action: retry)
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(14, .semibold))
                     .foregroundStyle(BS.accent)
             }
@@ -486,7 +486,6 @@ struct ServiceIntegrityScreen: View {
     let load: IntegrityLoad?
     /// True when a read landed.
     let reload: () async -> Bool
-    @State private var refreshes = 0
 
     var body: some View {
         ScrollView {
@@ -497,9 +496,8 @@ struct ServiceIntegrityScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .refreshable {
-            if await reload() { refreshes += 1 }
+            _ = await reload()
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
     }
 }
 
@@ -547,6 +545,7 @@ struct ServiceIntegrityList: View {
                             .foregroundStyle(BS.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Button(IntegrityCopy.retry, action: retry)
+                            .buttonStyle(WordButtonStyle())
                             .font(.bsBody(14, .semibold))
                             .foregroundStyle(BS.accent)
                     }
@@ -651,7 +650,7 @@ struct IntegrityEntryCard: View {
                         .font(.bsBody(14, .semibold))
                         .foregroundStyle(BS.accent)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
         .padding(14)

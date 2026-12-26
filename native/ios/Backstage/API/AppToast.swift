@@ -1,6 +1,6 @@
 import Foundation
 
-/// A short line over the tabs, and what it means. The tone is always named by whoever says it: a line with no tone
+/// A short line just over the tab bar, and what it means. The tone is always named by whoever says it: a line with no tone
 /// used to take a green check, so «Ya no puedes planear Jóvenes» looked like good news.
 struct AppToast: Equatable, Sendable {
     enum Tone: Equatable, Sendable {
@@ -28,6 +28,7 @@ struct AppToast: Equatable, Sendable {
         }
     }
 
-    /// Two lines need longer to read than «Publicado».
-    var seconds: Double { text.count > 40 ? 4.5 : 2.5 }
+    /// How long it stays, the same on the three apps; one with something to press stays longer.
+    static let seconds: Double = 4
+    static let secondsWithAction: Double = 6
 }

@@ -108,7 +108,7 @@ extension View {
     }
 }
 
-/// A small-caps capsule chip.
+/// A capsule chip.
 struct JovenesChip: View {
     let text: String
     var color: Color = BS.inkMuted
@@ -120,9 +120,7 @@ struct JovenesChip: View {
             if let dot {
                 Circle().fill(dot).frame(width: 7, height: 7)
             }
-            Text(text.uppercased())
-                .font(.bsLabel(10))
-                .tracking(1)
+            Text(text).font(.bsLabel(12))
         }
         .foregroundStyle(mine ? BS.positive : color)
         .padding(.horizontal, 10)
@@ -314,7 +312,7 @@ private struct MeetingBodyView: View {
                             .frame(minHeight: 24, alignment: .leading)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel("Agregar tu foto")
                 }
             }
@@ -441,7 +439,7 @@ private struct StepView: View {
                         .frame(minHeight: 32)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
     }
@@ -600,7 +598,7 @@ struct JovenesQuietStyle: ButtonStyle {
             .background(Capsule().fill(BS.ink.opacity(0.05)))
             .overlay(Capsule().strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
             .contentShape(Capsule())
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .pressFeel(configuration.isPressed)
     }
 }
 
@@ -616,7 +614,6 @@ struct JovenesTab: View {
     let opensAvailability: Bool
     let profile: () -> Void
     @State private var path: [JovenesRoute] = []
-    @State private var refreshes = 0
     /// A tapped meeting taken while the list was still loading: opened once it lands (Fable review 2026-12-23).
     @State private var pushedMeeting: String?
     @Namespace private var zoom
@@ -645,10 +642,7 @@ struct JovenesTab: View {
             .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
             .refreshable {
                 await controller.reload()
-                refreshes += 1
             }
-            .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
-            .sensoryFeedback(trigger: path) { old, new in new.count > old.count ? .impact(weight: .light) : nil }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: JovenesRoute.self) { route in
                 switch route {
@@ -776,7 +770,7 @@ struct JovenesHomeScreen: View {
             .padding(.top, 18)
             switch phase {
             case .loading:
-                ServicesSkeleton(title: "Próxima reunión").accessibilityLabel("Cargando reuniones")
+                ServicesSkeleton(title: "Próxima reunión", whole: false).accessibilityLabel("Cargando reuniones")
             case .unavailable:
                 quiet(JovenesCopy.unavailable)
             case .gone:
@@ -906,7 +900,7 @@ struct JovenesCalendarScreen: View {
                 if let answer = controller.body {
                     content(answer)
                 } else {
-                    ServicesSkeleton(title: "Próxima reunión")
+                    ServicesSkeleton(title: "Próxima reunión", whole: false)
                 }
             }
             .padding(.horizontal, 20)
@@ -943,38 +937,15 @@ struct JovenesCalendarScreen: View {
     }
 
     private func filterRow(_ filters: [JovenesFilter], active: String) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(filters, id: \.value) { f in
-                    let on = f.value == active
-                    Button {
-                        withAnimation(.snappy(duration: 0.25)) { filter = f.value; picked = nil }
-                    } label: {
-                        HStack(spacing: 6) {
-                            if f.value != "all", f.value != "mine" {
-                                Circle().fill(JovenesTone.color(f.value)).frame(width: 8, height: 8)
-                            } else if f.value == "mine" {
-                                Circle().fill(BS.positive).frame(width: 8, height: 8)
-                            }
-                            Text(f.label).font(.bsBody(14, on ? .semibold : .regular))
-                            Text("\(f.count)").font(.bsBody(12, .semibold)).monospacedDigit().foregroundStyle(on ? BS.ink : BS.inkDim)
-                        }
-                        .foregroundStyle(on ? BS.ink : BS.inkMuted)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 34)
-                        .background(Capsule().fill(on ? BS.accent.opacity(0.14) : BS.ink.opacity(0.04)))
-                        .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.45) : BS.ink.opacity(0.12), lineWidth: 1))
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                    .accessibilityLabel("\(f.label), \(f.count)")
-                }
-            }
-            .padding(.vertical, 2)
-        }
-        .scrollClipDisabled()
-        .sensoryFeedback(.selection, trigger: filter)
+        BrandSegments<String>(
+            segments: filters.map { f in
+                .init(
+                    value: f.value, label: f.label, count: f.count,
+                    dot: f.value == "all" ? nil : f.value == "mine" ? BS.positive : JovenesTone.color(f.value)
+                )
+            },
+            selection: Binding(get: { active }, set: { filter = $0; picked = nil })
+        )
     }
 
     @ViewBuilder
@@ -1004,6 +975,7 @@ struct JovenesCalendarScreen: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Button { step(months, index - 1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
+                    .buttonStyle(PressStyle(dims: true))
                     .disabled(index == 0)
                     .accessibilityLabel("Mes anterior")
                 Spacer()
@@ -1013,6 +985,7 @@ struct JovenesCalendarScreen: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button { step(months, index + 1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
+                    .buttonStyle(PressStyle(dims: true))
                     .disabled(index >= months.count - 1)
                     .accessibilityLabel("Mes siguiente")
             }
@@ -1039,7 +1012,7 @@ struct JovenesCalendarScreen: View {
 
     private func step(_ months: [String], _ to: Int) {
         guard months.indices.contains(to) else { return }
-        withAnimation(.snappy(duration: 0.25)) {
+        withAnimation(Motion.slide) {
             month = months[to]
             picked = nil
         }
@@ -1066,7 +1039,7 @@ struct JovenesCalendarScreen: View {
         let on = picked == cell.date
         return Button {
             guard mark != nil else { return }
-            withAnimation(.snappy(duration: 0.2)) { picked = on ? nil : cell.date }
+            withAnimation(Motion.move) { picked = on ? nil : cell.date }
         } label: {
             VStack(spacing: 4) {
                 Text("\(cell.day)")
@@ -1089,7 +1062,7 @@ struct JovenesCalendarScreen: View {
             )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(cellName(cell, mark: mark, isToday: isToday))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -1142,7 +1115,7 @@ struct JovenesMeetingScreen: View {
                 case .gone:
                     Text(JovenesCopy.gone).font(.bsBody(15)).foregroundStyle(BS.inkMuted).padding(20)
                 default:
-                    ServicesSkeleton(title: "Próxima reunión").padding(.horizontal, 20)
+                    ServicesSkeleton(title: "Próxima reunión", whole: false).padding(.horizontal, 20)
                 }
             }
         }
@@ -1381,7 +1354,7 @@ struct PartFormSheet: View {
                     Button {
                         Task { await save() }
                     } label: {
-                        if saving { ProgressView().tint(BS.base) } else { Text(form.mine ? "Guardar mi parte" : "Guardar") }
+                        if saving { ProgressView().tint(BS.onBrand) } else { Text(form.mine ? "Guardar mi parte" : "Guardar") }
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(!canSave)
@@ -1430,25 +1403,23 @@ struct PartFormSheet: View {
                 ForEach(choices, id: \.value) { choice in
                     let on = typed.music == choice.value
                     Button {
-                        withAnimation(.snappy(duration: 0.25)) { typed.music = choice.value }
+                        withAnimation(Motion.slide) { typed.music = choice.value }
                         message = nil
                     } label: {
                         Text(choice.short)
                             .font(.bsBody(15, on ? .semibold : .regular))
-                            .foregroundStyle(on ? BS.base : BS.inkMuted)
                             .padding(.horizontal, 14)
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                            .background(Capsule().fill(on ? BS.accent : BS.ink.opacity(0.05)))
-                            .overlay(Capsule().strokeBorder(on ? .clear : BS.ink.opacity(0.10), lineWidth: 1))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .chosen(on, in: Capsule())
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(partLost || saving)
                     .accessibilityLabel(choice.option)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            .sensoryFeedback(.selection, trigger: typed.music)
+            .haptic(.pick, trigger: typed.music)
             if typed.music == "alabanza" {
                 Text(JovenesCopy.alabanzaNotice)
                     .font(.bsBody(14))

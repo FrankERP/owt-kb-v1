@@ -126,7 +126,7 @@ struct ProposalEditorView: View {
                 // The covers come from the Biblioteca the phone already keeps.
                 await model.loadCatalogue()
             }
-            .sensoryFeedback(.success, trigger: saves)
+            .haptic(.done, trigger: saves)
             .sheet(isPresented: $picking) {
                 SongPicker(chosen: Set(draft?.songs.map(\.songId) ?? [])) { song in add(song) }
             }
@@ -166,7 +166,7 @@ struct ProposalEditorView: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityLabel("Cerrar")
         }
         .padding(.horizontal, 12)
@@ -283,7 +283,7 @@ struct ProposalEditorView: View {
                         .opacity(enabled || sendStage != .idle ? 1 : 0.5)
                     }
                 }
-                .animation(.easeOut(duration: 0.2), value: state?.isDirty)
+                .animation(Motion.move, value: state?.isDirty)
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
                 .padding(.bottom, 8)
@@ -569,6 +569,7 @@ struct ProposalEditorContent: View {
                 Text("Propuesta actualizada").font(.bsBody(15, .semibold))
                 Spacer()
                 Button(reloading ? "Recargando…" : "Recargar", action: reload)
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .disabled(reloading || !draft.canReload)
             }
@@ -594,7 +595,7 @@ struct ProposalEditorContent: View {
             Spacer(minLength: 0)
             if dismissible {
                 Button { draft.dismissNotice() } label: { Image(systemName: "xmark").font(.system(size: 12, weight: .bold)) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel("Cerrar aviso")
             }
         }
@@ -628,7 +629,7 @@ struct ProposalEditorContent: View {
                             MedleyLink(
                                 linked: MedleyTags.linked(tags, at: index - 1),
                                 editable: !approved,
-                                toggle: { withAnimation(.snappy(duration: 0.22)) { draft.toggleMedley(at: index - 1) } }
+                                toggle: { withAnimation(Motion.move) { draft.toggleMedley(at: index - 1) } }
                             )
                         }
                         ProposalSongRow(
@@ -666,7 +667,8 @@ struct ProposalEditorContent: View {
                     dragging = nil
                     return true
                 }
-                .sensoryFeedback(.selection, trigger: draft.songs.map(\.id))
+                // One tick for each place it crosses; a song added or taken off says it elsewhere.
+                .haptic(.pick, trigger: draft.songs.map(\.id)) { before, now in before.count == now.count }
                 if !approved {
                     addButton
                         .disabled(draft.songs.count >= ProposalLimits.songsMax)
@@ -731,7 +733,7 @@ struct ProposalEditorContent: View {
         guard moving != target,
               let from = draft.songs.firstIndex(where: { $0.id == moving }),
               let to = draft.songs.firstIndex(where: { $0.id == target }) else { return }
-        withAnimation(.snappy(duration: 0.22)) {
+        withAnimation(Motion.move) {
             draft.move(from: IndexSet(integer: from), to: to > from ? to + 1 : to)
         }
     }
@@ -744,7 +746,7 @@ struct ProposalEditorContent: View {
         guard let index = draft.songs.firstIndex(where: { $0.id == id }) else { return }
         let to = index + delta
         guard draft.songs.indices.contains(to) else { return }
-        withAnimation(.snappy(duration: 0.22)) {
+        withAnimation(Motion.move) {
             draft.move(from: IndexSet(integer: index), to: delta > 0 ? to + 1 : to)
         }
     }
@@ -752,7 +754,7 @@ struct ProposalEditorContent: View {
     private func removeSong(_ id: UUID) {
         dragging = nil
         guard let index = draft.songs.firstIndex(where: { $0.id == id }) else { return }
-        withAnimation(.snappy(duration: 0.22)) { draft.remove(at: IndexSet(integer: index)) }
+        withAnimation(Motion.move) { draft.remove(at: IndexSet(integer: index)) }
     }
 
     private func setKey(_ key: String, for id: UUID) {
@@ -920,7 +922,7 @@ private struct ShineOnce: ViewModifier {
         running = true
         // One frame with the light at its start, so it sweeps instead of appearing at the end.
         try? await Task.sleep(for: .milliseconds(30))
-        withAnimation(.easeInOut(duration: 0.6)) { swept = true }
+        withAnimation(Motion.pass(Motion.shine)) { swept = true }
         try? await Task.sleep(for: .milliseconds(650))
         running = false
         swept = false
@@ -1068,8 +1070,9 @@ struct MedleyLink: View {
                         .padding(.vertical, 3)
                         .background(Capsule().fill(linked ? BS.accent.opacity(0.12) : Color.clear))
                         .overlay(Capsule().strokeBorder(linked ? BS.accent.opacity(0.40) : BS.ink.opacity(0.12), lineWidth: 1))
+                        .reach(11)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(!editable)
                 .accessibilityHint(linked ? "Separa estas dos canciones" : "Las une en un medley")
             }
@@ -1256,7 +1259,7 @@ struct SongPicker: View {
                 case .failed(let text):
                     VStack(spacing: 12) {
                         Text(text).font(.bsBody(15)).foregroundStyle(BS.inkDim).multilineTextAlignment(.center)
-                        Button("Intentar de nuevo") { Task { await model.loadCatalogue(force: true) } }
+                        Button("Intentar de nuevo") { Task { await model.loadCatalogue(force: true) } }.buttonStyle(WordButtonStyle(tone: BS.accent))
                     }
                     .padding(24)
                 case .loaded(let songs):
@@ -1285,13 +1288,13 @@ struct SongPicker: View {
                                     .font(.system(size: 22))
                                     .foregroundStyle(inList ? BS.positive : BS.accent)
                                     .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                                    .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: inList)
+                                    .animation(Motion.move, value: inList)
                                     .frame(width: 30, height: 44)
                                     .accessibilityHidden(true)
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                         .accessibilityValue(inList ? "En la lista" : "")
                         .accessibilityHint(inList ? "" : "La agrega a la lista")
                         .listRowBackground(BS.card)
@@ -1313,7 +1316,7 @@ struct SongPicker: View {
                                 .monospacedDigit()
                                 .foregroundStyle(BS.ink)
                                 .contentTransition(.numericText())
-                                .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: chosen.count)
+                                .animation(Motion.move, value: chosen.count)
                                 .fixedSize()
                                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         }
@@ -1322,7 +1325,7 @@ struct SongPicker: View {
                 }
             }
         }
-        .sensoryFeedback(.selection, trigger: chosen)
+        .haptic(.pick, trigger: chosen)
         .task { await model.loadCatalogue() }
     }
 }

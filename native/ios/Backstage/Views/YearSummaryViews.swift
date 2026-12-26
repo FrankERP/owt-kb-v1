@@ -31,7 +31,6 @@ struct YearSummaryScreen: View {
     @Environment(AppModel.self) private var model
     /// nil while the first read is in flight.
     @State private var load: YearSummaryLoad?
-    @State private var refreshes = 0
 
     var body: some View {
         ScrollView {
@@ -44,9 +43,8 @@ struct YearSummaryScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .refreshable {
-            if await reload() { refreshes += 1 }
+            _ = await reload()
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         .task {
             if load == nil { _ = await reload() }
         }
@@ -103,7 +101,7 @@ struct YearSummaryScreen: View {
     private func reload() async -> Bool {
         let answer = await model.yearSummary()
         if case .loaded = answer {
-            withAnimation(.snappy) { load = answer }
+            withAnimation(Motion.fade) { load = answer }
             return true
         }
         // Only a failed read keeps the summary on screen; a refusal (no longer admin, closed) replaces it.
@@ -213,8 +211,9 @@ private struct YearSongsCard: View {
                 }
                 if songs.count > 5 {
                     Button(all ? YearSummaryCopy.showLess : YearSummaryCopy.showAll(songs.count)) {
-                        withAnimation(.snappy) { all.toggle() }
+                        withAnimation(Motion.slide) { all.toggle() }
                     }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(15, .semibold))
                     .foregroundStyle(BS.accent)
                 }
@@ -237,11 +236,11 @@ private struct YearSeatsCard: View {
             ForEach(seats) { group in
                 VStack(alignment: .leading, spacing: 8) {
                     Button {
-                        withAnimation(.snappy) { opened = opened == group.seat ? nil : group.seat }
+                        withAnimation(Motion.slide) { opened = opened == group.seat ? nil : group.seat }
                     } label: {
                         seatLine(group, most: most)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(group.people.isEmpty)
                     .accessibilityHint(group.people.isEmpty ? "" : "Muestra a cada quien")
                     if opened == group.seat {

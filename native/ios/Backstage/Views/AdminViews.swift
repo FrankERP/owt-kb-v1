@@ -15,7 +15,6 @@ struct AdminTab: View {
     let profile: () -> Void
     @State private var path: [String] = []
     @State private var filter: AdminFilter = .pending
-    @State private var refreshes = 0
     /// «Servicios sin publicar» (A-W2 amendment A11): nil until the first read lands.
     @State private var drafts: AppModel.DraftServicesLoad?
     @State private var showDrafts = false
@@ -103,9 +102,7 @@ struct AdminTab: View {
                 // Whatever the filter: the history is read again with the list it sits under.
                 history.restart(day: ApprovedHistory.currentDay())
                 if filter == .approved { await startHistory() }
-                refreshes += 1
             }
-            .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { id in
                 AdminProposalDetail(proposalId: id)
@@ -338,7 +335,7 @@ struct AdminOptionsFold<Content: View>: View {
     var body: some View {
         VStack(spacing: 12) {
             Button {
-                withAnimation(.snappy(duration: 0.25)) { open.toggle() }
+                withAnimation(Motion.slide) { open.toggle() }
             } label: {
                 header
             }
@@ -444,7 +441,7 @@ struct AdminProposalList<Accessory: View>: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 32)
-        .animation(.snappy(duration: 0.25), value: filter)
+        .animation(Motion.slide, value: filter)
     }
 
     /// The queue's counts only: an approved or draft count would read as work to do.
@@ -561,7 +558,7 @@ struct AdminProposalDetail: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .refreshable { await reload() }
-        .sensoryFeedback(.success, trigger: decisions)
+        .haptic(.done, trigger: decisions)
         .task {
             if state == nil, case .loaded(let list) = model.adminProposals,
                let row = list.first(where: { $0.id == proposalId }) {
@@ -793,8 +790,9 @@ struct AdminProposalContent: View {
             Text("Revisa las canciones y notas antes de decidir.")
                 .font(.bsBody(14))
             Button("Ya la revisé") {
-                withAnimation(.snappy(duration: 0.2)) { state.acknowledgeChange() }
+                withAnimation(Motion.move) { state.acknowledgeChange() }
             }
+            .buttonStyle(WordButtonStyle())
             .font(.bsBody(15, .semibold))
         }
         .foregroundStyle(BS.warning)
@@ -814,6 +812,7 @@ struct AdminProposalContent: View {
                  : "Cambió mientras la revisabas. Recarga y vuelve a revisar.")
                 .font(.bsBody(14))
             Button(reloading ? "Recargando…" : "Recargar", action: reload)
+                .buttonStyle(WordButtonStyle())
                 .font(.bsBody(15, .semibold))
                 .disabled(reloading || !state.canApply)
         }
@@ -892,7 +891,7 @@ struct AdminProposalContent: View {
         case .pending, .changesRequested:
             VStack(spacing: 10) {
                 Button { decide(.approve) } label: {
-                    if state.deciding { ProgressView().tint(BS.base) } else { Text("Aprobar") }
+                    if state.deciding { ProgressView().tint(BS.onBrand) } else { Text("Aprobar") }
                 }
                 .buttonStyle(BrandButtonStyle())
                 .disabled(reloading || !state.canDecide(.approve))
@@ -902,6 +901,7 @@ struct AdminProposalContent: View {
                         .foregroundStyle(BS.inkDim)
                 }
                 Button("Pedir cambios") { decide(.requestChanges) }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(16, .semibold))
                     .foregroundStyle(BS.accent)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -914,6 +914,7 @@ struct AdminProposalContent: View {
                     .foregroundStyle(published == false ? BS.warning : BS.positive)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Reabrir para ajustes") { decide(.reopen) }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(16, .semibold))
                     .foregroundStyle(BS.accent)
                     .frame(minHeight: 44)
@@ -1056,7 +1057,7 @@ struct DecisionSheetView: View {
                             }
                         }
                     } label: {
-                        if sending { ProgressView().tint(BS.base) } else { Text(confirmLabel) }
+                        if sending { ProgressView().tint(BS.onBrand) } else { Text(confirmLabel) }
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(!canConfirm)
@@ -1124,6 +1125,7 @@ struct ApprovedHistorySection: View {
                         .foregroundStyle(BS.inkMuted)
                         .multilineTextAlignment(.center)
                     Button("Intentar de nuevo", action: loadOlder)
+                        .buttonStyle(WordButtonStyle())
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.accent)
                 }
@@ -1135,7 +1137,7 @@ struct ApprovedHistorySection: View {
                         .foregroundStyle(BS.accent)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
             }
         }
     }

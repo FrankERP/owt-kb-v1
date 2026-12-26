@@ -19,7 +19,6 @@ struct KidsTab: View {
     let opensAvailability: Bool
     let profile: () -> Void
     @State private var path: [KidsRoute] = []
-    @State private var refreshes = 0
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -46,9 +45,7 @@ struct KidsTab: View {
                     .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
                     .refreshable {
                         await controller.reload()
-                        refreshes += 1
                     }
-                    .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
                     .toolbar(.hidden, for: .navigationBar)
                     .task {
                         controller.attach(.live(model))
@@ -73,7 +70,6 @@ struct KidsTab: View {
                 }
             }
         }
-        .sensoryFeedback(trigger: path) { old, new in new.count > old.count ? .impact(weight: .light) : nil }
         .task { await model.myAvailability.loadIfNeeded() }
         // On first appearance too: a request made before this tab existed is still taken.
         .task(id: model.myAvailabilityRequests) {
@@ -129,7 +125,7 @@ struct KidsHomeScreen: View {
             .padding(.top, 18)
             switch phase {
             case .loading:
-                ServicesSkeleton(title: "Próximos domingos").accessibilityLabel("Cargando domingos")
+                ServicesSkeleton(title: "Próximos domingos", whole: false).accessibilityLabel("Cargando domingos")
             case .unavailable:
                 quiet(KidsCopy.unavailable)
             case .failed:

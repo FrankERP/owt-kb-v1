@@ -18,16 +18,16 @@ struct NoticesBellButton: View {
                         Text(badge)
                             .font(.system(size: 11, weight: .bold))
                             .monospacedDigit()
-                            .foregroundStyle(BS.base)
+                            .foregroundStyle(BS.onBrand)
                             .padding(.horizontal, 5)
                             .frame(minWidth: 18, minHeight: 18)
-                            .background(Capsule().fill(BS.accent))
+                            .brandFill(Capsule())
                             .offset(x: -1, y: 3)
                     }
                 }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityLabel(NoticesCopy.bell)
         .accessibilityValue(NoticesCopy.bellValue(bell.unread))
     }
@@ -95,6 +95,7 @@ struct NoticesScreen: View {
                     ProfileLine(text: line, tone: BS.warning)
                     if !loaded {
                         Button(NoticesCopy.retry, action: retry)
+                            .buttonStyle(WordButtonStyle())
                             .font(.bsBody(15, .semibold))
                             .foregroundStyle(BS.accent)
                             .frame(minHeight: 44)
@@ -187,9 +188,8 @@ struct NoticeRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     if let ministry = notice.ministry {
-                        Text(ministry.label.uppercased())
-                            .font(.bsLabel(10))
-                            .tracking(1)
+                        Text(ministry.label)
+                            .font(.bsLabel(12))
                             .foregroundStyle(BS.accent)
                     }
                     Spacer(minLength: 4)

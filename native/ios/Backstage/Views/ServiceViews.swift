@@ -103,9 +103,7 @@ struct CountdownChip: View {
             if look == .running {
                 Circle().fill(BS.positive).frame(width: 6, height: 6)
             }
-            Text(text.uppercased())
-                .font(.bsLabel(10))
-                .tracking(1)
+            Text(text).font(.bsLabel(12))
         }
         .foregroundStyle(ink)
         .padding(.horizontal, 10)
@@ -155,9 +153,8 @@ struct MineChip: View {
     var body: some View {
         HStack(spacing: 6) {
             LineIcon(name: SeatGlyph.asset(for: seats.first ?? ""), size: 11)
-            Text((seats.isEmpty ? "Te toca" : "Tú · \(seats.joined(separator: ", "))").uppercased())
-                .font(.bsLabel(10))
-                .tracking(1)
+            Text(seats.isEmpty ? "Te toca" : "Tú · \(seats.joined(separator: ", "))")
+                .font(.bsLabel(12))
         }
         .foregroundStyle(BS.positive)
         .padding(.horizontal, 10)
@@ -520,7 +517,7 @@ struct NoteBox: View {
                     .foregroundStyle(BS.inkMuted)
                     .lineLimit(expanded ? nil : 3)
                     .textSelection(.enabled)
-                    .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } }
+                    .onTapGesture { withAnimation(Motion.move) { expanded.toggle() } }
             }
         }
         .padding(.horizontal, 14)
@@ -661,7 +658,7 @@ struct SongRowView: View {
         let origin = "setlist-\(number)-\(song.slug ?? "")"
         if !isCurrent, let openSong, let seed = SongSeed(song, origin: zoom == nil ? nil : origin, set: set, spot: spot) {
             Button { openSong(seed) } label: { row.contentShape(Rectangle()) }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .zoomSource(id: origin, in: zoom)
                 .accessibilityHint("Abre la canción")
         } else {
@@ -755,7 +752,7 @@ private struct TeamSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Button {
-                withAnimation(.easeOut(duration: 0.25)) { choice = !isOpen }
+                withAnimation(Motion.slide) { choice = !isOpen }
             } label: {
                 HStack(spacing: 12) {
                     LineIcon(name: SeatGlyph.section(section.id), size: 16)
@@ -784,8 +781,7 @@ private struct TeamSectionView: View {
                 .padding(.vertical, 8)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .sensoryFeedback(.selection, trigger: choice)
+            .buttonStyle(PressStyle())
             .accessibilityLabel({
                 let n = FaceStack.unique(section.people).count
                 return "\(section.label), \(n) \(n == 1 ? "persona" : "personas")"
@@ -1010,7 +1006,7 @@ struct ServiceOptionsToggle: View {
 
     var body: some View {
         Button {
-            withAnimation(.snappy(duration: 0.25)) { open.toggle() }
+            withAnimation(Motion.slide) { open.toggle() }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "ellipsis.circle")

@@ -52,8 +52,9 @@ struct PushInviteRow: View {
                     }
                     .buttonStyle(BrandButtonStyle())
                     Button(PushCopy.notNow) {
-                        withAnimation(.easeOut(duration: 0.2)) { model.push.snoozeInvite() }
+                        withAnimation(Motion.move) { model.push.snoozeInvite() }
                     }
+                    .buttonStyle(WordButtonStyle())
                     .font(.bsBody(16, .semibold))
                     .foregroundStyle(BS.inkMuted)
                     .frame(minHeight: 50)
@@ -109,7 +110,7 @@ struct PushProfileRows: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: model.push.testOutcome)
+            .animation(Motion.fade, value: model.push.testOutcome)
         }
     }
 

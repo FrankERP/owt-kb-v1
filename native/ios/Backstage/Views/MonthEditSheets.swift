@@ -94,12 +94,17 @@ struct MonthActionRow: View {
     }
 }
 
-/// «Mantén para …»: a button that fires after a 1 s hold, filling as it goes (UX §8).
+/// «Mantén para …»: a button that fires after a 1 s hold, filling as it goes (UX §8). A hold is only for a finger: with
+/// VoiceOver, Switch Control or a keyboard it is «Borrar 4 servicios», and that asks before it deletes. The sheet that
+/// deletes says how it ended; the hold itself only warns.
 struct HoldButton: View {
     let title: String
+    /// The same without the holding: what it does.
+    let plain: String
     let action: () -> Void
     @State private var progress: CGFloat = 0
-    @State private var fired = 0
+    @State private var held = 0
+    @State private var asking = false
 
     var body: some View {
         Text(title)
@@ -116,17 +121,30 @@ struct HoldButton: View {
             )
             .overlay(Capsule().strokeBorder(BS.negative.opacity(0.45), lineWidth: 1))
             .contentShape(Capsule())
-            .onLongPressGesture(minimumDuration: 1.0, maximumDistance: 30) {
-                fired += 1
+            .onLongPressGesture(minimumDuration: Motion.hold, maximumDistance: 30) {
+                held += 1
                 progress = 0
                 action()
             } onPressingChanged: { pressing in
-                withAnimation(pressing ? .linear(duration: 1.0) : .easeOut(duration: 0.2)) { progress = pressing ? 1 : 0 }
+                withAnimation(pressing ? .linear(duration: Motion.hold) : Motion.fade) { progress = pressing ? 1 : 0 }
             }
-            .sensoryFeedback(.success, trigger: fired)
+            .haptic(.warn, trigger: held)
+            .focusable(interactions: .activate)
+            .onKeyPress(keys: [.return, .space]) { _ in
+                asking = true
+                return .handled
+            }
+            .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(title)
-            .accessibilityAction { action() }
+            .accessibilityLabel(plain)
+            .accessibilityHint("Pide confirmar")
+            .accessibilityAction { asking = true }
+            .confirmationDialog("¿\(plain)?", isPresented: $asking, titleVisibility: .visible) {
+                Button(plain, role: .destructive, action: action)
+                Button("Cancelar", role: .cancel) {}
+            } message: {
+                Text("No se puede deshacer.")
+            }
     }
 }
 
@@ -435,7 +453,7 @@ struct MonthServicePage: View {
                                 Circle().fill(changed[other.service] != nil ? BS.positive : .clear).frame(width: 6, height: 6)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                         .id(other.service)
                         .opacity(other.past(today: controller.today) ? 0.5 : 1)
                     }
@@ -704,7 +722,7 @@ struct MonthTargetsSheet: View {
                 .background(Capsule().fill(BS.accent.opacity(0.10)))
                 .overlay(Capsule().strokeBorder(BS.accent.opacity(0.35), lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -773,7 +791,7 @@ struct MonthHeaderSheet: View {
                                 Text("Entra al saldo de quien sirva ese día").font(.bsBody(13)).foregroundStyle(BS.inkDim)
                             }
                         }
-                        .tint(BS.accent)
+                        .toggleStyle(BrandToggleStyle())
                     }
                     Button("Listo") { done(service) }
                         .buttonStyle(BrandButtonStyle())
@@ -842,7 +860,7 @@ struct MonthHeaderSheet: View {
                                     .font(.bsBody(10)).foregroundStyle(BS.inkDim)
                             }
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                         .id(day)
                     }
                 }
@@ -971,6 +989,7 @@ struct MonthConfirmSheet: View {
                         .buttonStyle(BrandButtonStyle())
                         .disabled(!state.canSave)
                     Button("Seguir editando") { controller.close() }
+                        .buttonStyle(WordButtonStyle(tone: BS.accent))
                         .font(.bsBody(15, .semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
@@ -1056,7 +1075,7 @@ struct MonthCreateSheet: View {
                             Text("Se decide al crearlo y no cambia después").font(.bsBody(13)).foregroundStyle(BS.inkDim)
                         }
                     }
-                    .tint(BS.accent)
+                    .toggleStyle(BrandToggleStyle())
                     .disabled(unsettled != nil)
                 }
                 VStack(alignment: .leading, spacing: 8) {
@@ -1067,7 +1086,7 @@ struct MonthCreateSheet: View {
                                 Button { form.date = day } label: {
                                     MiniLeaf(date: day, tone: tone, selected: form.date == day)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(PressStyle())
                                 .disabled(unsettled != nil)
                             }
                         }
@@ -1094,7 +1113,7 @@ struct MonthCreateSheet: View {
                         Text("Entra al saldo de quien sirva ese día").font(.bsBody(13)).foregroundStyle(BS.inkDim)
                     }
                 }
-                .tint(BS.accent)
+                .toggleStyle(BrandToggleStyle())
                 .disabled(unsettled != nil)
                 TeamStrip(text: "Se crea vacío y como borrador: nadie recibe aviso hasta que lo publiques.", tone: BS.accent)
                 if let line {
@@ -1160,12 +1179,13 @@ struct MonthCreateSheet: View {
         } label: {
             Text(type.title)
                 .font(.bsBody(15, on ? .semibold : .regular))
-                .foregroundStyle(on ? BS.base : BS.inkMuted)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 38)
-                .background(Capsule().fill(on ? BS.accent : BS.ink.opacity(0.05)))
+                .chosen(on, in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(unsettled != nil)
     }
 
@@ -1218,23 +1238,7 @@ struct MonthSwapSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 MonthSheetHeading(eyebrow: controller.monthLabel(controller.month), title: "Intercambiar")
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(MonthSwapKind.allCases, id: \.self) { item in
-                            let on = item == kind
-                            Button { kind = item } label: {
-                                Text(item.title)
-                                    .font(.bsBody(14, on ? .semibold : .regular))
-                                    .foregroundStyle(on ? BS.base : BS.inkMuted)
-                                    .padding(.horizontal, 12)
-                                    .frame(minHeight: 34)
-                                    .background(Capsule().fill(on ? BS.accent : BS.ink.opacity(0.05)))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-                .scrollClipDisabled()
+                BrandSegments<MonthSwapKind>(segments: MonthSwapKind.allCases.map { .init(value: $0, label: $0.title) }, selection: $kind)
                 .disabled(settled)
                 SheetTitle(text: "Dos servicios", hairline: true)
                 ForEach(services) { service in
@@ -1384,7 +1388,7 @@ struct MonthDeletesSheet: View {
                             .font(.bsBody(13)).foregroundStyle(includePublished ? BS.warning : BS.inkDim)
                     }
                 }
-                .tint(BS.negative)
+                .toggleStyle(BrandToggleStyle(tint: BS.negative, edge: .clear))
                 .disabled(sending || unsettled != nil)
                 if loading {
                     ProgressView().frame(maxWidth: .infinity)
@@ -1425,7 +1429,8 @@ struct MonthDeletesSheet: View {
                         Button("Revisar de nuevo") { Task { await runCheck() } }
                             .buttonStyle(BrandButtonStyle())
                     } else if n > 0, let raw, let body = MonthEditBodies.delete(month: controller.month, checkAnswer: raw) {
-                        HoldButton(title: "Mantén para borrar \(n) \(n == 1 ? "servicio" : "servicios")") {
+                        let what = "\(n) \(n == 1 ? "servicio" : "servicios")"
+                        HoldButton(title: "Mantén para borrar \(what)", plain: "Borrar \(what)") {
                             Task { await send(body) }
                         }
                     }
@@ -1435,6 +1440,7 @@ struct MonthDeletesSheet: View {
                 }
                 if touched, !sending {
                     Button("Volver al mes") { controller.close { Task { await controller.written(toast: nil) } } }
+                        .buttonStyle(WordButtonStyle(tone: BS.accent))
                         .font(.bsBody(15, .semibold))
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
@@ -1800,6 +1806,7 @@ struct MonthCopySheet: View {
                 Button("Copiar a \(places.count) \(places.count == 1 ? "servicio" : "servicios")") { controller.confirmCopy(open) }
                     .buttonStyle(BrandButtonStyle())
                 Button("Cancelar") { controller.close() }
+                    .buttonStyle(WordButtonStyle(tone: BS.accent))
                     .font(.bsBody(15, .semibold))
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -1960,7 +1967,7 @@ struct MonthMoveSheet: View {
                                 Text("⚠ " + [f.where, f.sentence].compactMap { $0 }.joined(separator: ": ")).font(.bsBody(14)).foregroundStyle(BS.warning)
                             }
                             Button("Mover de todos modos") { answer(true) }.buttonStyle(BrandButtonStyle())
-                            Button("No mover") { controller.close() }.font(.bsBody(15, .semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                            Button("No mover") { controller.close() }.buttonStyle(WordButtonStyle(tone: BS.accent)).font(.bsBody(15, .semibold)).frame(maxWidth: .infinity, minHeight: 44)
                         }
                     }
                     if let notice = dest.notice { TeamStrip(text: notice, tone: BS.warning) }
@@ -1989,7 +1996,7 @@ struct MonthMoveSheet: View {
         switch dest.saveResult {
         case .unknown:
             Button("Guardar de nuevo") { Task { await resend() } }.buttonStyle(BrandButtonStyle())
-            Button("Descartar y volver a cargar") { finish(toast: nil) }.font(.bsBody(15, .semibold)).frame(maxWidth: .infinity, minHeight: 44)
+            Button("Descartar y volver a cargar") { finish(toast: nil) }.buttonStyle(WordButtonStyle(tone: BS.accent)).font(.bsBody(15, .semibold)).frame(maxWidth: .infinity, minHeight: 44)
         case .retry:
             Button("Intentar de nuevo") { Task { await resend() } }.buttonStyle(BrandButtonStyle())
         case .unfinished:
@@ -2002,7 +2009,7 @@ struct MonthMoveSheet: View {
                     .buttonStyle(BrandButtonStyle())
                     .disabled(!dest.canSave)
                     .opacity(dest.canSave ? 1 : 0.4)
-                Button("Cancelar") { controller.close() }.font(.bsBody(15, .semibold)).frame(maxWidth: .infinity, minHeight: 44)
+                Button("Cancelar") { controller.close() }.buttonStyle(WordButtonStyle(tone: BS.accent)).font(.bsBody(15, .semibold)).frame(maxWidth: .infinity, minHeight: 44)
             }
         }
     }

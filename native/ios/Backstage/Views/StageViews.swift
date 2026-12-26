@@ -39,7 +39,7 @@ struct StageButton: View {
             .overlay(Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityHint("Letra y acordes en grande, a pantalla completa")
         .fullScreenCover(isPresented: $open) { StageView(place: place) }
     }
@@ -231,7 +231,7 @@ struct StageScreen: View {
                     .background(Circle().fill(BS.ink.opacity(0.07)))
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .accessibilityLabel("Cerrar Atril")
             VStack(alignment: .leading, spacing: 1) {
                 Text(song.shortTitle)
@@ -269,7 +269,7 @@ struct StageScreen: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PressStyle())
             .disabled(before == nil)
             .opacity(before == nil ? 0.3 : 1)
             .accessibilityLabel(before.map { "Canción anterior: \($0.shortTitle)" } ?? "Canción anterior")
@@ -296,7 +296,7 @@ struct StageScreen: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .accessibilityLabel(["Sigue: \(after.shortTitle)", after.playKey.map { "tono \(Transpose.spoken($0))" }].compactMap { $0 }.joined(separator: ", "))
             } else {
                 Text("Última canción")
@@ -527,7 +527,7 @@ private struct StagePage<Content: View>: View {
             ZStack {
                 if hinting { StageZones(turn: { turn($0) }, end: endHint).transition(.opacity) }
             }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hinting)
+            .animation(Motion.move, value: hinting)
         }
         .accessibilityAction(named: "Página siguiente") { turn(1) }
         .accessibilityAction(named: "Página anterior") { turn(-1) }

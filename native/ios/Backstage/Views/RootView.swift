@@ -18,8 +18,8 @@ struct RootView: View {
         }
         .background(BS.base.ignoresSafeArea())
         .tint(BS.accent)
-        .animation(.default, value: model.phase)
-        .animation(.default, value: model.upgradeRequired)
+        .animation(Motion.fade, value: model.phase)
+        .animation(Motion.fade, value: model.upgradeRequired)
         // The person's theme and text size (N-PF1 D7). One modifier each, whatever the choice, so a
         // change never rebuilds the screen; the windows follow too, for what UIKit presents.
         .preferredColorScheme(model.profile.theme.colorScheme)
@@ -76,7 +76,7 @@ struct LaunchView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.2), value: waited)
+        .animation(Motion.fade, value: waited)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Cargando Backstage")
         .task {
@@ -173,7 +173,7 @@ struct SignInView: View {
             Button {
                 Task { await model.signIn(using: webAuthenticationSession) }
             } label: {
-                if busy { ProgressView().tint(BS.base) } else { Text("Entrar") }
+                if busy { ProgressView().tint(BS.onBrand) } else { Text("Entrar") }
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(busy)
@@ -307,7 +307,7 @@ struct MainTabs: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.25), value: model.connection)
+        .animation(Motion.move, value: model.connection)
         .sheet(isPresented: $showingProfile) {
             ProfileSheet(me: me)
         }
@@ -315,19 +315,13 @@ struct MainTabs: View {
             NoticesSheet { openNotice($0) }
         }
         .onChange(of: model.pushTargetTick) { _, _ in routePush() }
-        // «Despublicado», «Setlist guardado»… (A-W3 D7), over whichever tab is showing.
-        .overlay(alignment: .top) {
-            if let toast = model.toast {
-                ToastView(toast: toast)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .animation(.easeOut(duration: 0.25), value: model.toast)
+        // «Despublicado», «Setlist guardado»… (A-W3 D7): each tab draws it over its own bar (`toastLine`), this keeps
+        // its time.
         .task(id: model.toast) {
             guard let toast = model.toast else { return }
             // It leaves by itself, so VoiceOver has to be told.
             AccessibilityNotification.Announcement(toast.text).post()
-            try? await Task.sleep(for: .seconds(toast.seconds))
+            try? await Task.sleep(for: .seconds(AppToast.seconds))
             if !Task.isCancelled { model.toast = nil }
         }
     }
@@ -424,13 +418,16 @@ extension MainTabs {
             JovenesTab(me: me, controller: jovenes, opensAvailability: showing) { showingProfile = true }
                 .miniPlayer()
                 .readableColumn()
+                .toastLine()
         } else if set.first == .kids {
             KidsTab(me: me, controller: kids, opensAvailability: showing) { showingProfile = true }
                 .miniPlayer()
                 .readableColumn()
+                .toastLine()
         } else {
             HomeView(me: me) { showingProfile = true }
                 .readableColumn(AdaptiveLayout.wide)
+                .toastLine()
         }
     }
 
@@ -442,7 +439,7 @@ extension MainTabs {
             TabView(selection: tab(page)) {
                 ForEach(set, id: \.self) { destination in
                     Tab(value: destination) {
-                        tabContent(destination, in: set, showing: showing)
+                        tabContent(destination, in: set, showing: showing).toastLine()
                     } label: {
                         Label(destination.title, systemImage: destination.systemImage)
                     }
@@ -453,7 +450,7 @@ extension MainTabs {
         } else {
             TabView(selection: tab(page)) {
                 ForEach(set, id: \.self) { destination in
-                    tabContent(destination, in: set, showing: showing)
+                    tabContent(destination, in: set, showing: showing).toastLine()
                         .tabItem { Label(destination.title, systemImage: destination.systemImage) }
                         .badge(destination == .admin ? model.pendingProposalCount : 0)
                         .tag(destination)
@@ -537,7 +534,6 @@ struct HomeView: View {
     let profile: () -> Void
     @State private var onlyMine = false
     @State private var path: [Route] = []
-    @State private var refreshes = 0
     @State private var calendarEvent: CalendarDraft?
     @Namespace private var zoom
 
@@ -565,11 +561,6 @@ struct HomeView: View {
             }
             .refreshable {
                 await model.reload()
-                refreshes += 1
-            }
-            .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
-            .sensoryFeedback(trigger: path) { old, new in
-                new.count > old.count ? .impact(weight: .light) : nil
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
@@ -716,6 +707,7 @@ struct TopBar: View {
                     Button(action: profile) {
                         FaceView(name: me.displayName, photo: me.photoUrl, size: 36)
                     }
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel("Tu perfil")
                 }
                 Group {
@@ -744,7 +736,7 @@ struct TopBar: View {
     }
 }
 
-/// The ministry showing as the bar's title, «ALABANZA ⌄»; a tap lists the person's ministries, the one showing
+/// The ministry showing as the bar's title, «Alabanza ⌄»; a tap lists the person's ministries, the one showing
 /// ticked and each other with what waits there. A dot by the title when something waits in another one.
 struct MinistryMenu: View {
     let control: MinistrySwitch
@@ -786,9 +778,8 @@ struct MinistryMenuLabel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(current.label.uppercased())
-                .font(.bsLabel(15))
-                .tracking(3)
+            Text(current.label)
+                .font(.bsLabel(17))
                 .foregroundStyle(BS.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -998,7 +989,7 @@ struct HomeScreen: View {
     }
 }
 
-/// «Todos / Los míos» as two small-caps pills.
+/// «Todos / Los míos» as two small pills.
 private struct MineFilter: View {
     @Binding var onlyMine: Bool
 
@@ -1008,33 +999,23 @@ private struct MineFilter: View {
             pill("Los míos", selected: onlyMine) { onlyMine = true }
         }
         .fixedSize()
-        .sensoryFeedback(.selection, trigger: onlyMine)
+        .haptic(.pick, trigger: onlyMine)
     }
 
     private func pill(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            withAnimation(.easeOut(duration: 0.2)) { action() }
+            withAnimation(Motion.fade) { action() }
         } label: {
-            Text(title.uppercased())
-                .font(.bsLabel(10))
-                .tracking(1)
-                .foregroundStyle(selected ? BS.accent : BS.inkDim)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(selected ? BS.accent.opacity(0.12) : .clear))
-                .overlay(Capsule().strokeBorder(selected ? BS.accent.opacity(0.35) : BS.ink.opacity(0.12), lineWidth: 1))
+            Text(title)
+                .font(.bsBody(13, selected ? .semibold : .regular))
+                .padding(.horizontal, 12)
+                .frame(minHeight: 28)
+                .chosen(selected, in: Capsule())
+                // Drawn small beside the title, touched at 44.
+                .reach(8)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-/// A card that sinks a little under the finger.
-struct CardPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.985 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
 
@@ -1107,7 +1088,7 @@ private struct ClosablePage: ViewModifier {
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                         .accessibilityLabel(songAlone.on ? "Mostrar la lista" : "Ver la canción a pantalla completa")
                     }
                     Spacer()
@@ -1123,7 +1104,7 @@ private struct ClosablePage: ViewModifier {
                                 .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                     }
                     Button { close() } label: {
                         Image(systemName: "xmark")
@@ -1135,7 +1116,7 @@ private struct ClosablePage: ViewModifier {
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .accessibilityLabel("Cerrar")
                 }
                 .padding(.horizontal, 12)
@@ -1176,61 +1157,123 @@ extension EnvironmentValues {
 
 // MARK: Loading
 
-/// The list's shape while it loads: the next service's card and two folded ones as quiet
-/// blocks that breathe (the web's `Skeleton`), so the page doesn't jump when the data lands.
+/// The list's shape while it loads: the next service's card and two folded ones as quiet blocks (the web's `Skeleton`),
+/// so the page doesn't jump when the data lands.
 struct ServicesSkeleton: View {
     /// The first section's title («Próxima reunión» on Jóvenes).
     var title = "Próximo servicio"
+    /// The first card comes whole, with its songs, as on Inicio; a list of days starts folded.
+    var whole = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SheetTitle(text: title, hairline: true)
                 .padding(.top, 28)
                 .padding(.bottom, 12)
-            card(lines: 5)
-            SkeletonBlock(width: 120, height: 12)
-                .padding(.top, 40)
-                .padding(.bottom, 14)
+            if whole {
+                full
+                SkeletonBlock(width: 120, height: 12)
+                    .padding(.top, 40)
+                    .padding(.bottom, 14)
+            }
             VStack(spacing: 12) {
-                card(lines: 2)
-                card(lines: 2)
+                ForEach(0..<(whole ? 2 : 4), id: \.self) { _ in folded }
             }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Cargando servicios")
     }
 
-    private func card(lines: Int) -> some View {
+    /// `ServiceHead`'s: the leaf, the day, the hour and the chips.
+    private var head: some View {
         HStack(alignment: .top, spacing: 14) {
-            SkeletonBlock(width: 58, height: 76, radius: 12)
+            SkeletonBlock(width: 58, height: 80, radius: 12)
             VStack(alignment: .leading, spacing: 10) {
-                SkeletonBlock(width: 140, height: 20)
-                SkeletonBlock(width: 70, height: 12)
-                ForEach(0..<lines, id: \.self) { line in
-                    SkeletonBlock(width: line.isMultiple(of: 2) ? 200 : 150, height: 12)
+                SkeletonBlock(width: 140, height: 22)
+                SkeletonBlock(width: 70, height: 14)
+                SkeletonBlock(width: 110, height: 20, radius: 10)
+            }
+            .padding(.top, 2)
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// `ServiceFullCard`'s first screen: the head, a line, and the setlist's rows.
+    private var full: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            head.padding(16)
+            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
+            VStack(alignment: .leading, spacing: 16) {
+                SkeletonBlock(width: 80, height: 12)
+                ForEach(0..<4, id: \.self) { row in
+                    HStack(spacing: 14) {
+                        SkeletonBlock(width: 52, height: 52, radius: 10)
+                        VStack(alignment: .leading, spacing: 8) {
+                            SkeletonBlock(width: row.isMultiple(of: 2) ? 170 : 130, height: 15)
+                            SkeletonBlock(width: 100, height: 12)
+                        }
+                        Spacer(minLength: 0)
+                        SkeletonBlock(width: 38, height: 24, radius: 12)
+                    }
                 }
             }
+            .padding(16)
+        }
+        .cardSurface()
+    }
+
+    /// `ServiceFoldedCard`'s: the head, then who leads and the covers under the day.
+    private var folded: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            head
+            VStack(alignment: .leading, spacing: 8) {
+                SkeletonBlock(width: 150, height: 22, radius: 11)
+                SkeletonBlock(width: 180, height: 28)
+            }
+            .padding(.leading, 72)
         }
         .padding(16)
         .cardSurface()
     }
 }
 
+/// A grey block where something will be, with the web's light passing over it (`.brand-skeleton`). Every block reads the
+/// same clock, so the light crosses a whole screen of them at once. Under Reduce Motion it stays still.
 struct SkeletonBlock: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var width: CGFloat?
     var height: CGFloat
     var radius: CGFloat = 6
-    @State private var lit = false
 
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .fill(BS.ink.opacity(lit ? 0.12 : 0.06))
+            .fill(BS.skeleton)
             .frame(width: width, height: height)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { lit = true }
+            .overlay { if !reduceMotion { SkeletonLight() } }
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+private struct SkeletonLight: View {
+    var body: some View {
+        // Half the screen's own rate is plenty for something this soft.
+        TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+            let turn = context.date.timeIntervalSinceReferenceDate / Motion.shimmer
+            let along = CGFloat(turn - turn.rounded(.down))
+            GeometryReader { geo in
+                LinearGradient(
+                    stops: [
+                        .init(color: BS.skeletonLight.opacity(0), location: 0.2),
+                        .init(color: BS.skeletonLight, location: 0.5),
+                        .init(color: BS.skeletonLight.opacity(0), location: 0.8),
+                    ],
+                    startPoint: UnitPoint(x: 0, y: 0.4), endPoint: UnitPoint(x: 1, y: 0.6)
+                )
+                .offset(x: geo.size.width * (along * 2 - 1))
             }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

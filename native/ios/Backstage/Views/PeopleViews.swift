@@ -42,7 +42,7 @@ final class PeopleController {
     func reload(_ model: AppModel) async -> Bool {
         let answer = await model.people()
         if case .loaded = answer {
-            withAnimation(.snappy) { load = answer }
+            withAnimation(Motion.fade) { load = answer }
             return true
         }
         if read != nil {
@@ -83,7 +83,6 @@ struct PeopleScreen: View {
     @State private var opened: OpenedPerson?
     @State private var adding = false
     @State private var showFilters = false
-    @State private var refreshes = 0
 
     var body: some View {
         ScrollView {
@@ -105,9 +104,8 @@ struct PeopleScreen: View {
             }
         }
         .refreshable {
-            if await controller.reload(model) { refreshes += 1 }
+            _ = await controller.reload(model)
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         .task {
             if controller.load == nil { await controller.reload(model) }
         }
@@ -298,7 +296,7 @@ struct PersonRow: View {
             .frame(minHeight: 64)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .accessibilityElement(children: .combine)
         .accessibilityValue(person.hasPassword ? PeopleCopy.withPassword : PeopleCopy.ssoOnly)
         .accessibilityHint("Abre la persona")
@@ -348,6 +346,7 @@ struct PeopleFiltersSheet: View {
                         .buttonStyle(BrandButtonStyle())
                     if !filters.isEmpty {
                         Button("Limpiar filtros") { filters = PeopleFilters() }
+                            .buttonStyle(WordButtonStyle())
                             .font(.bsBody(15, .semibold))
                             .foregroundStyle(BS.accent)
                     }
@@ -363,7 +362,7 @@ struct PeopleFiltersSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .sensoryFeedback(.selection, trigger: filters)
+        .haptic(.pick, trigger: filters)
     }
 
     private func choices(_ list: [PeopleChoice]) -> [BrandSegments<String?>.Segment] {
@@ -521,9 +520,9 @@ struct PersonSheet: View {
                         }
                     Image(systemName: "camera.fill")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(BS.base)
+                        .foregroundStyle(BS.onBrand)
                         .frame(width: 28, height: 28)
-                        .background(Circle().fill(BS.accent))
+                        .background(Circle().fill(BS.brand))
                         .overlay(Circle().strokeBorder(BS.base, lineWidth: 2))
                         .offset(x: 2, y: 2)
                 }
@@ -642,7 +641,7 @@ struct PersonSheet: View {
             .frame(minHeight: 50)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
 
     @ViewBuilder
@@ -858,7 +857,7 @@ struct PersonFormSheet: View {
                         .font(.bsBody(16, .semibold))
                         .foregroundStyle(BS.ink)
                 }
-                .tint(BS.accent)
+                .toggleStyle(BrandToggleStyle())
                 hint("Sin marcar, nunca tiene una voz y un instrumento en el mismo servicio.")
             }
         }
@@ -884,7 +883,7 @@ struct PersonFormSheet: View {
                             .font(.bsBody(16))
                             .foregroundStyle(BS.ink)
                     }
-                    .tint(BS.accent)
+                    .toggleStyle(BrandToggleStyle())
                 }
             }
         }
