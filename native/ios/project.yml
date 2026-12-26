@@ -2,6 +2,9 @@
 # same target built for Mac Catalyst (IP2, Frank 2026-12-13): one app, one bundle id, one App Store record.
 # The .xcodeproj is GENERATED from this file and never committed: `xcodegen generate`.
 name: Backstage
+# THE WIDGET'S SWITCH (native/ios/WIDGET.md): off until the App Group, the widget's App ID and its profile exist in the
+# Apple account, because the app cannot be signed with them before. To turn it on, uncomment the next line, and nothing else.
+# include: [widget.yml]
 options:
   bundleIdPrefix: com.owtBackstage
   deploymentTarget:

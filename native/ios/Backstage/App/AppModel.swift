@@ -104,6 +104,8 @@ final class AppModel {
     private let launchCache: LaunchCaching
     /// The phone's copy of the next services' songs; nil keeps none (a test that does not ask for one).
     private let songCache: SongCaching?
+    /// What the Home Screen's widget draws; nothing in a test.
+    private let nextService: NextServiceShare
     /// The songs being read ahead, one at a time (`keepSongs`).
     @ObservationIgnored private(set) var songKeeping: Task<Void, Never>?
     /// Bumped by every round and every sign-out: an older round stops after the song it is on.
@@ -175,11 +177,13 @@ final class AppModel {
         connectivity: ConnectivityWatching = SilentConnectivity(),
         deleteMark: DeleteMarkStoring = MemoryDeleteMark(),
         backgroundGrace: BackgroundGrace = .inert,
+        nextService: NextServiceShare = .none,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.config = config
         self.launchCache = launchCache
         self.songCache = songCache
+        self.nextService = nextService
         self.connectivity = connectivity
         self.deleteMark = deleteMark
         authority = SessionAuthority(
@@ -214,7 +218,8 @@ final class AppModel {
             songCache: FileSongCache(),
             connectivity: NetworkConnectivity(),
             deleteMark: KeychainDeleteMark(),
-            backgroundGrace: .live
+            backgroundGrace: .live,
+            nextService: .live
         )
     }
 
@@ -348,6 +353,7 @@ final class AppModel {
             if let readFor, readFor == signedInMemberId {
                 launchCache.saveServices(bytes, memberId: readFor, at: now)
                 keepSongs(of: answer.services, memberId: readFor)
+                nextService.show(NextServicePlan.make(answer.services, now: now))
             }
         } catch APIError.forbidden {
             guard generation == sessionGeneration else { return }
@@ -356,6 +362,7 @@ final class AppModel {
             if let readFor, readFor == signedInMemberId { launchCache.saveNotInWorship(memberId: readFor, at: Date()) }
             // Someone who left Alabanza keeps none of its songs.
             songCache?.clear()
+            nextService.show(nil)
         } catch {
             guard generation == sessionGeneration else { return }
             let cause = Self.sessionError(from: error)
@@ -1502,6 +1509,7 @@ final class AppModel {
         // Nothing of this person's is kept for the next launch, nor shown as offline.
         launchCache.clear()
         songCache?.clear()
+        nextService.show(nil)
         songKeepingRound += 1
         connection = .online
         servicesShownSince = nil
