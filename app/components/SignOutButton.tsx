@@ -17,7 +17,7 @@ export function SignOutButton() {
           b.cancel();
         }
       }}
-      className="font-label text-xs uppercase tracking-widest text-mono-500 hover:text-negative-fg transition-colors"
+      className="font-body text-[15px] font-medium text-mono-500 hover:text-negative-fg transition-colors"
     >
       Salir
     </button>

@@ -50,10 +50,10 @@ export default function SongReadingHeader({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink/[0.10] bg-surface-card px-4 py-1.5">
           <SongTextSize />
           {chords && (
-            <div className="flex min-h-[44px] items-center gap-2.5">
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5">
               <span className="select-none font-body text-[15px] text-ink-muted">Acordes</span>
               <Switch size="sm" aria-label="Mostrar acordes" checked={showChords} onChange={saveSongChords} />
-            </div>
+            </label>
           )}
         </div>
       </Collapse>

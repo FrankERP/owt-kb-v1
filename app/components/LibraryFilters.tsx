@@ -122,9 +122,9 @@ export default function LibraryFilters({
           <section>
             <p className={EYEBROW}>Temas</p>
             <ChipSearch label="Buscar tema" value={themeQ} onChange={setThemeQ} />
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {shownThemes.map((t) => (
-                <Button key={t._id} variant="pill" size="sm" active={filters.tags.includes(t.slug.current)} onClick={() => toggleTag(t.slug.current)} className={chipSize((t.postCount ?? 0) / max)}>#{t.name} <span className="text-ink-dim">{t.postCount}</span></Button>
+                <Button key={t._id} variant="pill" size="sm" active={filters.tags.includes(t.slug.current)} onClick={() => toggleTag(t.slug.current)} className={`min-h-9 ${chipSize((t.postCount ?? 0) / max)}`}>#{t.name} <span className="text-ink-dim">{t.postCount}</span></Button>
               ))}
             </div>
             {shownThemes.length === 0 && <p className="font-label text-xs text-ink-dim">Sin temas que coincidan</p>}
@@ -132,9 +132,9 @@ export default function LibraryFilters({
           <section>
             <p className={EYEBROW}>Artista</p>
             <ChipSearch label="Buscar artista" value={artistQ} onChange={setArtistQ} />
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {shownArtists.map((a) => (
-                <Button key={a._id} variant="pill" size="sm" active={filters.author === a.slug.current} onClick={() => pickArtist(a.slug.current)} className={chipSize((a.postCount ?? 0) / artistMax)}>{a.name}{(a.postCount ?? 0) > 0 && <span className="text-ink-dim">{a.postCount}</span>}</Button>
+                <Button key={a._id} variant="pill" size="sm" active={filters.author === a.slug.current} onClick={() => pickArtist(a.slug.current)} className={`min-h-9 ${chipSize((a.postCount ?? 0) / artistMax)}`}>{a.name}{(a.postCount ?? 0) > 0 && <span className="text-ink-dim">{a.postCount}</span>}</Button>
               ))}
             </div>
             {shownArtists.length === 0 && <p className="font-label text-xs text-ink-dim">Sin artistas que coincidan</p>}
@@ -155,7 +155,7 @@ export default function LibraryFilters({
             <Button variant="ghost" onClick={() => onChange({ ...filters, tags: [], author: "", key: "" })}>Limpiar filtros</Button>
             {/* The primary says what it will show, not «Listo»: the drawer answers its
                 own question before it closes. */}
-            <Button variant="cta" onClick={() => setOpen(false)}>
+            <Button variant="primary" onClick={() => setOpen(false)}>
               {`Ver ${plural(resultCount, "canción", "canciones")}`}
             </Button>
           </div>

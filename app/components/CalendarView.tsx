@@ -69,6 +69,8 @@ import KidsDayCard from "./KidsDayCard";
 import JovenesDayCard from "./JovenesDayCard";
 import { CALENDAR_VIEW_COOKIE, CALENDAR_VIEW_MAX_AGE, calendarViewOptions, filterActiveDays, type CalendarView as MinistryView, type ExtraCalendarMinistry } from "../utils/calendarMinistry";
 import type { KidsSeat } from "../utils/kidsTypes";
+import QuietState from "@/app/components/ui/QuietState";
+import { CalendarIcon } from "@/app/components/ui/icons";
 
 /** One seat of an Oasis Kids Sunday: the pair standing in it, and whether the viewer is in that pair. */
 export type KidsDaySeat = { seat: KidsSeat; label: string; pair: string | null; mine: boolean };
@@ -301,7 +303,7 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
               photos={photos}
             />
           ) : isEmpty ? (
-            <p className="py-20 text-center font-body text-base text-ink-muted">{emptyMessage}</p>
+            <QuietState text={emptyMessage} icon={<CalendarIcon size={24} />} />
           ) : (
             <>
               <div className="grid grid-cols-1 gap-10 md:grid-cols-3">

@@ -115,7 +115,6 @@ export default function PracticePlaylistButton({
       toast({
         message: `Sin multitrack, ${skipped.length === 1 ? "se salta" : "se saltan"}: ${skipped.join(", ")}`,
         tone: "info",
-        duration: 5000,
       });
     }
   }
@@ -222,7 +221,7 @@ export default function PracticePlaylistButton({
             // breaking restoration for the pending Ensayar trigger.
             <Button
               ref={triggerRef}
-              variant="cta"
+              variant="primary"
               size="lg"
               className="w-full"
               onClick={onTriggerClick}
@@ -244,7 +243,7 @@ export default function PracticePlaylistButton({
               aria-disabled={pending ? "true" : undefined}
               title="Ensayar el set con los multitracks"
               style={{ color: themeColour(accentVar), borderColor: `${themeColour(accentVar, 0.3333)}`, background: `${themeColour(accentVar, 0.0784)}` }}
-              className="flex items-center gap-1.5 px-2 py-1 rounded-full border font-label text-[11px] uppercase tracking-widest transition-opacity hover:opacity-80 aria-disabled:opacity-50"
+              className="flex items-center gap-1.5 px-2 py-1 rounded-full border font-label text-[12px] transition-opacity hover:opacity-80 aria-disabled:opacity-50"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" />

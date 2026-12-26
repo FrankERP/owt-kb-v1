@@ -32,16 +32,16 @@ export default function DayDots({ tones, mine = false }: { tones: Tone[]; mine?:
  *  (the «millones» pass): the number in the display face, no card around it; the dots
  *  sit UNDER the circle, outside it, so a fill never recolours them. */
 export const DAY_CELL_BASE =
-  "relative flex items-center justify-center rounded-full font-display font-semibold leading-none tabular-nums transition-[color,background-color,box-shadow,transform] duration-fast ease-out-brand";
+  "brand-hit relative flex items-center justify-center rounded-full font-display font-semibold leading-none tabular-nums transition-[color,background-color,box-shadow,transform] duration-fast ease-out-brand";
 /** A day with a service: ink, pressable. */
-export const DAY_CELL_LIT = "text-ink cursor-pointer hover:text-accent active:scale-[0.94]";
+export const DAY_CELL_LIT = "text-ink cursor-pointer hover:text-accent";
 /** A day with a service the fetch already passed (a browsed month): still pressable, quieter. */
-export const DAY_CELL_LIT_PAST = "text-ink-muted cursor-pointer hover:text-accent active:scale-[0.94]";
+export const DAY_CELL_LIT_PAST = "text-ink-muted cursor-pointer hover:text-accent";
 /** A day with nothing on it: just the number, not an affordance. */
 export const DAY_CELL_EMPTY = "text-mono-400 cursor-default";
 /** Today: a thin inset ink ring, whatever the day carries. */
 export const DAY_CELL_TODAY = "ring-1 ring-inset ring-ink/70";
-/** Today while SELECTED: an ink ring reads as a border on the accent fill, so it turns base. */
-export const DAY_CELL_TODAY_ON_FILL = "ring-1 ring-inset ring-surface-base/70";
-/** The grid's selected day: the accent fill. */
-export const DAY_CELL_SELECTED = "bg-accent text-surface-base cursor-pointer active:scale-[0.94]";
+/** Today while SELECTED: the ring takes the fill's own ink. */
+export const DAY_CELL_TODAY_ON_FILL = "ring-1 ring-inset ring-on-brand/70";
+/** The grid's selected day: the brand fill. */
+export const DAY_CELL_SELECTED = "border border-brand-edge bg-brand text-on-brand cursor-pointer";

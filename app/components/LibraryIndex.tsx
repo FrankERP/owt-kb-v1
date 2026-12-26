@@ -28,6 +28,8 @@ import LibraryRow from "./LibraryRow";
 import LibraryShelf from "./LibraryShelf";
 import QuickActions, { type QuickAction } from "./ui/QuickActions";
 import { useToast } from "./ui/Toast";
+import QuietState from "@/app/components/ui/QuietState";
+import { MusicNoteIcon } from "@/app/components/ui/icons";
 
 export type LibraryIndexProps = { posts: Post[]; tags: Tag[]; authors: Author[]; initial: LibraryFiltersState };
 
@@ -167,7 +169,7 @@ export default function LibraryIndex(props: LibraryIndexProps) {
                 onSelect: async () => {
                   try {
                     await navigator.clipboard.writeText(`${window.location.origin}/posts/${slug}`);
-                    toast({ message: "Enlace copiado", tone: "ok", duration: 2000 });
+                    toast({ message: "Enlace copiado", tone: "ok" });
                   } catch {
                     // Denied permission, an insecure origin, or no clipboard at all —
                     // never close as success (the client-handler invariant).
@@ -269,21 +271,18 @@ export default function LibraryIndex(props: LibraryIndexProps) {
         {filtered.length === 0 ? (
           // The way out sits under the message, not up by the search box: a reader
           // who just typed something that found nothing is looking HERE.
-          <div className="flex flex-col items-center gap-3 py-20 text-center text-mono-400">
-            <p className="font-label text-sm uppercase tracking-widest">
-              {filters.q ? `Nada para «${filters.q}»` : "No se encontraron canciones"}
-            </p>
-            {filterCount > 0 && (
-              <p className="font-body text-sm text-ink-dim">
-                {filterCount === 1 ? "con 1 filtro activo" : `con ${filterCount} filtros activos`}
-              </p>
-            )}
+          <QuietState
+            text={`${filters.q ? `Nada para «${filters.q}»` : "No se encontraron canciones"}${
+              filterCount === 0 ? "" : filterCount === 1 ? " con 1 filtro activo" : ` con ${filterCount} filtros activos`
+            }.`}
+            icon={<MusicNoteIcon size={24} />}
+          >
             {active && (
-              <Button variant="secondary" size="sm" onClick={clear}>
+              <Button variant="primary" onClick={clear}>
                 {filterCount > 0 ? "Quitar filtros" : "Limpiar búsqueda"}
               </Button>
             )}
-          </div>
+          </QuietState>
         ) : (
           <div className={letters.length > 1 ? "pr-7" : ""}>
             {groups.map((g) => (

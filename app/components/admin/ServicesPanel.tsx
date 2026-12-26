@@ -1,6 +1,6 @@
 "use client";
 
-import { useToast } from "@/app/components/ui/Toast";
+import { useToast, type ToastTone } from "@/app/components/ui/Toast";
 import Collapse from "@/app/components/ui/Collapse";
 
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from "react";
@@ -98,7 +98,7 @@ import type { ParticipantRole } from "@/app/utils/computeParticipation";
 import CueDialog from "../ui/CueDialog";
 import CueDialogStatus from "../ui/CueDialogStatus";
 import ServiceMessagesDialog from "./ServiceMessagesDialog";
-import Button from "../ui/Button";
+import Button, { BRAND_FILL } from "../ui/Button";
 import Menu, { MenuItem } from "../ui/Menu";
 import Skeleton, { SkeletonGroup } from "../ui/Skeleton";
 import { revealProps } from "@/app/utils/reveal";
@@ -116,6 +116,7 @@ import { PAGE_LEDE, PAGE_TITLE } from "@/app/utils/homeHero";
 import { SetlistEditor } from "./SetlistEditor";
 import { confirmLeaveIfUnsaved } from "@/app/utils/useUnsavedGuard";
 import type { SolverEngine } from "./solverEngine";
+import QuietState from "@/app/components/ui/QuietState";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -240,7 +241,10 @@ export default function ServicesPanel({
   const [overviewOpen, setOverviewOpen] = useState(false);
   const closeOverview = useCallback(() => setOverviewOpen(false), []);
   const { toast } = useToast();
-  const showToast = useCallback((msg: string) => toast({ message: msg }), [toast]);
+  const showToast = useCallback((message: string, tone: ToastTone = "ok") => toast({ message, tone }), [toast]);
+  /** What was done; with a list that did not reload behind it, that, and not as good news. */
+  const announce = (...outcome: Parameters<typeof mutationOutcomeMessage>) =>
+    showToast(mutationOutcomeMessage(...outcome), outcome[1].length > 0 ? "error" : "ok");
   // «Limpiar mes» outcome with at least one refused delete. A toast is too
   // short for a list of reasons, so it PERSISTS as a banner until dismissed.
   const [clearReport, setClearReport] = useState<ClearMonthSummary | null>(null);
@@ -336,6 +340,10 @@ export default function ServicesPanel({
   const [setlistSaving, setSetlistSaving] = useState(false);
 
   const copyMode = copySource !== null;
+  // The question «Pegar aquí» asks; kept while its dialog leaves.
+  const [copyAsk, setCopyAsk] = useState<{ source: ServiceRole; target: ServiceRole; words: string } | null>(null);
+  const [copyAskOpen, setCopyAskOpen] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
 
   // The three A1 integrity summaries, kept beside the roles/members arrays. A
   // failed domain is `null` = unproven; it is NEVER an empty inventory.
@@ -449,7 +457,7 @@ export default function ServicesPanel({
     const control = editModalControl("delete");
     // Re-checked at handler entry, not only at render.
     const guard = guardControl(sources, control);
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     setEditError(null);
     openSnapshot("delete", control, [next.role]);
     setEditModal(next);
@@ -539,9 +547,7 @@ export default function ServicesPanel({
       });
       if (res.ok) {
         closeEditModal();
-        showToast(
-          mutationOutcomeMessage("Eliminado.", await loadSources(), "Eliminado, pero no se pudo actualizar"),
-        );
+        announce("Eliminado.", await loadSources(), "Eliminado, pero no se pudo actualizar");
       } else {
         setEditError(await describeMutationError(res, "Error al eliminar."));
         if (res.status === 409) void loadSources();
@@ -567,28 +573,23 @@ export default function ServicesPanel({
 
   function startCopyInstruments(roleId: string) {
     const guard = guardControl(sources, "copyInstruments");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     const source = roles.find(r => r._id === roleId);
-    if (!source) { showToast("Este servicio ya no existe. Recarga la lista."); return; }
+    if (!source) { showToast("Este servicio ya no existe. Recarga la lista.", "error"); return; }
     openSnapshot("copy", "copyInstruments", [source]);
     setCopySource(roleId);
   }
 
-  async function copyInstrumentsTo(targetId: string) {
+  /** «Pegar aquí»: asks, naming both days and who hears it. `confirmCopy` sends. */
+  function copyInstrumentsTo(targetId: string) {
     if (!copySource || copySource === targetId) return;
-    // The only direct mutation here that consulted no in-flight flag, while its
-    // button is gated on capability alone. On a slow network the admin clicked,
-    // confirmed, saw nothing, and clicked again — and the second POST carried
-    // the now-stale target `_rev`, so a 409 reported "Alguien más cambió este
-    // servicio" immediately after their OWN successful copy.
-    if (submitting) return;
     const stale = staleModes.copy;
-    if (stale) { showToast(stale.message); return; }
+    if (stale) { showToast(stale.message, "error"); return; }
     const guard = guardControl(sources, "copyInstruments");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     const source = roles.find(r => r._id === copySource);
     const target = roles.find(r => r._id === targetId);
-    if (!source || !target) { showToast("Este servicio ya no existe. Recarga la lista."); return; }
+    if (!source || !target) { showToast("Este servicio ya no existe. Recarga la lista.", "error"); return; }
     const count = (source.instruments ?? []).filter(s => s.person).length;
     const fmt = (r: ServiceRole) =>
       new Date(r.date.slice(0, 10) + "T12:00:00").toLocaleDateString("es-MX", { weekday: "short", day: "numeric", month: "short" });
@@ -603,7 +604,25 @@ export default function ServicesPanel({
       memberName,
       serviceTodayIso(),
     );
-    if (!confirm(`¿Copiar ${count} instrumento(s) de ${fmt(source)} a ${fmt(target)}? Reemplazará los instrumentos del destino.${notice ? ` ${notice}` : ""}`)) return;
+    setCopyError(null);
+    setCopyAsk({
+      source,
+      target,
+      words: `Se copian ${count === 1 ? "1 instrumento" : `${count} instrumentos`} del ${fmt(source)} al ${fmt(target)}, y reemplazan los que tenga.${notice ? ` ${notice}` : ""}`,
+    });
+    setCopyAskOpen(true);
+  }
+
+  async function confirmCopy() {
+    if (!copyAsk) return;
+    // The only direct mutation here that consulted no in-flight flag, while its
+    // button is gated on capability alone. On a slow network the admin clicked,
+    // confirmed, saw nothing, and clicked again — and the second POST carried
+    // the now-stale target `_rev`, so a 409 reported "Alguien más cambió este
+    // servicio" immediately after their OWN successful copy.
+    if (submitting) return;
+    const { source, target } = copyAsk;
+    setCopyError(null);
     const abort = mutationSignal();
     setSubmitting(true);
     try {
@@ -619,15 +638,16 @@ export default function ServicesPanel({
         }),
       });
       if (res.ok) {
+        setCopyAskOpen(false);
         exitCopyMode();
-        showToast(mutationOutcomeMessage("Instrumentos copiados.", await loadSources()));
+        announce("Instrumentos copiados.", await loadSources());
       } else {
-        // Copy mode stays open; a 409 refresh invalidates the stale selection.
-        showToast(await describeMutationError(res, "Error al copiar."));
+        // The question stays, with why; a 409 refresh invalidates the stale selection.
+        setCopyError(await describeMutationError(res, "Error al copiar."));
         if (res.status === 409) void loadSources();
       }
     } catch {
-      showToast("Error de conexión.");
+      setCopyError("Error de conexión.");
     } finally {
       abort.done();
       setSubmitting(false);
@@ -675,7 +695,7 @@ export default function ServicesPanel({
         void refreshAfterPublish();
       } else if (res.ok) {
         input.onDone();
-        showToast(mutationOutcomeMessage(input.success, await loadSources()));
+        announce(input.success, await loadSources());
       } else {
         // Never close as success. A 409 refreshes so the operator can reload.
         setPublishError(await describeMutationError(res, input.fallback));
@@ -699,7 +719,7 @@ export default function ServicesPanel({
   /** Reload the board after a confirmed publish; only a failed reload has something to say. */
   async function refreshAfterPublish() {
     const failed = await loadSources();
-    if (failed.length > 0) showToast(mutationOutcomeMessage("", failed));
+    if (failed.length > 0) announce("", failed);
   }
 
   /** Read-only outcome verification. An observed commit is recovered success. */
@@ -735,7 +755,7 @@ export default function ServicesPanel({
         setPublishPlanOpen(false);
         setOverrideOpen(false);
         setUnpublishOpen(false);
-        showToast(mutationOutcomeMessage("Cambio confirmado.", await loadSources()));
+        announce("Cambio confirmado.", await loadSources());
       } else {
         // Not in the requested state, or the refetch itself failed: stay unknown
         // and require an explicit retry over a wholly new observed bundle.
@@ -840,7 +860,7 @@ export default function ServicesPanel({
 
   function openPublishPlan(cards: readonly ServiceCardModel[]) {
     const guard = guardControl(sources, "publishReady");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     setPublishError(null);
     setPublishResult(null);
     setPublishPlan(buildPublishConfirmation(cards));
@@ -850,7 +870,7 @@ export default function ServicesPanel({
 
   function openOverride(card: ServiceCardModel) {
     const guard = guardControl(sources, "publishReady");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     setPublishError(null);
     setPublishResult(null);
     setOverrideCard(card);
@@ -861,7 +881,7 @@ export default function ServicesPanel({
   function openUnpublish(card: ServiceCardModel) {
     // Re-checked here AND at confirmation.
     const guard = guardControl(sources, "unpublish");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     setPublishError(null);
     setUnpublishCard(card);
     openDialog();
@@ -872,7 +892,7 @@ export default function ServicesPanel({
 
   function openSetlist(role: ServiceRole) {
     const guard = guardControl(sources, "editSetlist");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     setSetlistRole(role);
     openDialog();
     setSetlistOpen(true);
@@ -880,7 +900,7 @@ export default function ServicesPanel({
 
   function openGenerator(opener: "toolbar" | "menu" = "toolbar") {
     const guard = guardControl(sources, "generateMonth");
-    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+    if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     generatorOpenerRef.current = opener;
     setMonthEditor(null);
     setShowGenerator(true);
@@ -894,7 +914,7 @@ export default function ServicesPanel({
   ) {
     if (openComposerInitially) {
       const guard = guardControl(sources, "createService");
-      if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+      if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
     }
     monthEditorOpenerRef.current = opener;
     setShowGenerator(false);
@@ -1046,9 +1066,9 @@ export default function ServicesPanel({
         return;
       case "proposal_handoff": {
         const guard = guardControl(sources, "proposalHandoff");
-        if (!guard.ok) { showToast(guard.message ?? "Datos incompletos."); return; }
+        if (!guard.ok) { showToast(guard.message ?? "Datos incompletos.", "error"); return; }
         const target = buildProposalHandoff(proposalHandoffInput(card));
-        if (!target) { showToast("No hay una propuesta que abrir para este servicio."); return; }
+        if (!target) { showToast("No hay una propuesta que abrir para este servicio.", "error"); return; }
         openReviewTarget(target);
         return;
       }
@@ -1067,7 +1087,7 @@ export default function ServicesPanel({
   function openIntegrityDetails(card: ServiceCardModel) {
     const target = integrityTargetForCard(card);
     if (!target) {
-      showToast("No se pudo verificar este servicio. Reintenta la carga.");
+      showToast("No se pudo verificar este servicio. Reintenta la carga.", "error");
       retryLoad();
       return;
     }
@@ -1188,10 +1208,10 @@ export default function ServicesPanel({
               // the deleted services next to a message saying they are gone.
               const failed = await loadSources();
               if (summary.failures.length === 0) {
-                showToast(mutationOutcomeMessage(summary.message, failed, "Eliminados, pero no se pudo actualizar"));
+                announce(summary.message, failed, "Eliminados, pero no se pudo actualizar");
               } else {
                 setClearReport(summary);
-                if (failed.length > 0) showToast(mutationOutcomeMessage("", failed, "No se pudo actualizar la lista"));
+                if (failed.length > 0) announce("", failed, "No se pudo actualizar la lista");
               }
             }}
             storedSource={{
@@ -1249,7 +1269,7 @@ export default function ServicesPanel({
             }}
             onClose={() => setShowGenerator(false)}
             onCreated={async () => {
-              showToast(mutationOutcomeMessage("Servicios generados.", await loadSources()));
+              announce("Servicios generados.", await loadSources());
             }}
           />
         </PanelBoundary>
@@ -1388,7 +1408,7 @@ export default function ServicesPanel({
       {view !== "loading" && unreadySummary && (
         <div className="rounded-lg border border-warning-fg/40 bg-warning-fg/10 px-4 py-3 flex items-start justify-between gap-3 flex-wrap">
           <div>
-            <p className="font-label text-xs uppercase tracking-widest text-warning-strong">Datos incompletos</p>
+            <p className="font-body text-sm font-semibold text-warning-strong">Datos incompletos</p>
             <p className="font-body text-xs text-mono-300 mt-0.5">{unreadySummary}</p>
             {availabilityUnverified && (
               <p className="font-body text-xs text-mono-400 mt-0.5">
@@ -1406,7 +1426,7 @@ export default function ServicesPanel({
       {clearReport && (
         <div role="status" className="rounded-lg border border-negative-border/50 bg-negative-surface/20 px-4 py-3 flex items-start justify-between gap-3 flex-wrap">
           <div className="min-w-0">
-            <p className="font-label text-xs uppercase tracking-widest text-negative-fg">{clearReport.message}</p>
+            <p className="font-body text-sm font-semibold text-negative-fg">{clearReport.message}</p>
             <ul className="mt-1 space-y-0.5 font-body text-xs text-mono-300">
               {clearReport.failures.map((line) => <li key={line}>{line}</li>)}
             </ul>
@@ -1486,7 +1506,7 @@ export default function ServicesPanel({
       {/* Availability conflict summary */}
       {view !== "loading" && conflictNotices.length > 0 && (
         <div className="rounded-lg border border-negative-strong/50 bg-negative-strong/10 px-4 py-3">
-          <p className="font-label text-xs uppercase tracking-widest text-negative-fg flex items-center gap-1.5">
+          <p className="font-body text-sm font-semibold text-negative-fg flex items-center gap-1.5">
             ⚠ {conflictNotices.length} conflicto{conflictNotices.length !== 1 ? "s" : ""} de disponibilidad
           </p>
           <ul className="mt-1.5 space-y-0.5">
@@ -1547,13 +1567,9 @@ export default function ServicesPanel({
 
       {/* A roles failure prevents card rendering and shows retry instead */}
       {view === "error" && (
-        <div className="rounded-lg border border-negative-strong/50 bg-negative-strong/10 px-4 py-6 text-center space-y-3">
-          <p className="font-label text-xs uppercase tracking-widest text-negative-fg">No se pudieron cargar los servicios</p>
-          <p className="font-body text-sm text-mono-300">
-            No se pueden mostrar los servicios sin esa fuente. Reintenta la carga.
-          </p>
-          <Button variant="secondary" onClick={retryLoad}>Reintentar carga</Button>
-        </div>
+        <QuietState failed text="No se pudieron cargar los servicios.">
+          <Button variant="primary" onClick={retryLoad}>Intentar de nuevo</Button>
+        </QuietState>
       )}
 
       {/* Board */}
@@ -1612,12 +1628,10 @@ export default function ServicesPanel({
           */}
           <div className={BOARD_CARDS}>
           {counters.upcoming === 0 && selectedMonths.size === 0 && (
-            <p className="col-span-full font-body text-sm text-mono-500 text-center py-12">No hay servicios próximos.</p>
+            <QuietState className="col-span-full" text="No hay servicios próximos." icon={<CalendarIcon size={24} />} />
           )}
           {selectedMonths.size === 1 && visibleCards.length === 0 && (
-            <p className="col-span-full font-body text-sm text-mono-500 text-center py-12">
-              No hay servicios en {monthLabel}. «+ Nuevo» crea el primero en este mes.
-            </p>
+            <QuietState className="col-span-full" text={`No hay servicios en ${monthLabel}. «+ Nuevo» crea el primero.`} icon={<CalendarIcon size={24} />} />
           )}
           {visibleCards.map((card, i) => (
             <ServiceReadinessCard
@@ -1716,7 +1730,7 @@ export default function ServicesPanel({
               la verificación. Los demás se muestran abajo con su motivo.
             </p>
             <section>
-              <p className="font-label text-[11px] uppercase tracking-widest text-accent">
+              <p className="font-body text-sm font-semibold text-accent">
                 Se publicarán ({publishPlan.selected.length})
               </p>
               {publishPlan.selected.length === 0 ? (
@@ -1735,7 +1749,7 @@ export default function ServicesPanel({
             </section>
             {publishPlan.overrideAdds.length > 0 && (
               <section>
-                <p className="font-label text-[11px] uppercase tracking-widest text-warning-strong">
+                <p className="font-body text-sm font-semibold text-warning-strong">
                   Solo con «Publicar todos» ({publishPlan.overrideAdds.length})
                 </p>
                 <p className="mt-0.5 font-body text-xs text-mono-500">
@@ -1753,7 +1767,7 @@ export default function ServicesPanel({
             )}
             {publishPlan.overrideBlocked.length > 0 && (
               <section>
-                <p className="font-label text-[11px] uppercase tracking-widest text-warning-strong">
+                <p className="font-body text-sm font-semibold text-warning-strong">
                   Se omiten ({publishPlan.overrideBlocked.length})
                 </p>
                 <ul className="mt-1 space-y-0.5">
@@ -1821,7 +1835,7 @@ export default function ServicesPanel({
               </p>
               {acknowledgement ? (
                 <>
-                  <p className="font-label text-[11px] uppercase tracking-widest text-warning-strong">
+                  <p className="font-body text-sm font-semibold text-warning-strong">
                     Vas a publicar aunque:
                   </p>
                   <ul className="space-y-0.5">
@@ -1860,6 +1874,14 @@ export default function ServicesPanel({
           </Modal>
         );
       })()}
+
+      <Modal open={copyAskOpen} title="Copiar instrumentos" onClose={() => setCopyAskOpen(false)} status={copyError} busy={submitting}>
+        <p className="font-body text-[15px] leading-snug text-ink">{copyAsk?.words}</p>
+        <div className="flex gap-3">
+          <Button size="lg" className="flex-1" onClick={() => setCopyAskOpen(false)} disabled={submitting}>Cancelar</Button>
+          <Button size="lg" variant="primary" className="flex-1" onClick={confirmCopy} busy={submitting} busyLabel="Copiando…">Copiar</Button>
+        </div>
+      </Modal>
 
       {/* Safe unpublish — never routed through publish readiness or override */}
       <Modal
@@ -1915,7 +1937,7 @@ export default function ServicesPanel({
                 onClose={() => setSetlistOpen(false)}
                 onSaved={async () => {
                   setSetlistOpen(false);
-                  showToast(mutationOutcomeMessage("Setlist guardado.", await loadSources()));
+                  announce("Setlist guardado.", await loadSources());
                 }}
               />
             )}
@@ -1999,7 +2021,7 @@ function PublicationFooter({
           className={`min-h-[44px] flex-1 rounded-lg px-3 font-body font-semibold leading-tight text-sm transition-colors disabled:opacity-50 ${
             danger
               ? "bg-availability-deep/70 hover:bg-availability-deep"
-              : "bg-surface-accent-solid text-on-fill hover:bg-accent-deep/80 dark:hover:bg-accent/30"
+              : BRAND_FILL
           }`}
         >
           {loading && pressed === "confirm" ? progressLabel : confirmLabel}

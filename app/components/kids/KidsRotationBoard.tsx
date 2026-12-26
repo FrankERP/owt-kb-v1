@@ -183,7 +183,7 @@ export function KidsRotationBoard({
                     </p>
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <span
-                        className={`rounded-full px-2 py-0.5 font-label text-[11px] uppercase tracking-widest ${
+                        className={`rounded-full px-2 py-0.5 font-label text-[12px] ${
                           sunday.published
                             ? "bg-positive-deep/10 text-positive-strong"
                             : "bg-surface-sunken text-mono-500"

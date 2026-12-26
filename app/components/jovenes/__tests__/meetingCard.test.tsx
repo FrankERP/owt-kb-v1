@@ -183,7 +183,7 @@ describe("JovenesMeetingCard", () => {
     const cls = screen.getByRole("button").className;
     expect(cls).toContain("after:absolute");
     expect(cls).toContain("after:inset-0");
-    expect(cls).toContain("active:!transform-none");
+    expect(cls).toContain("press-none");
   });
 
   it("names every group of a shared meeting, monogram and name, and draws a rail segment each", () => {

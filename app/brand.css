@@ -18,7 +18,6 @@
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --motion-rise: 8px;       /* enter travel */
-  --motion-sink: 1px;       /* press travel */
   --reveal-i: 0;            /* stagger index; app/utils/reveal.ts's inline style overrides this per element */
 
   /* The two surviving --brand-duration-* vars (ADR-0016 lists the four non-colour
@@ -105,6 +104,16 @@
      where the day already owns the colour. Frank, 2026-10-24: «no quisiera
      desperdiciar el cyan, pero tampoco monocromático». */
   --key-fg-rgb: 227 155 198;
+
+  /* ---- The brand's cyan as a FILL (2026-12-26, «Una sola Backstage») ------
+     What a person presses or has chosen: the primary button, the thumb of a segmented
+     control, a switch that is on, a checked box, the picked day. The SAME cyan in both
+     themes and on the three apps, with a dark ink on it (9.5:1). `--accent` stays for
+     words, where light needs its navy; filled with that navy, light had no Backstage in
+     it. The edge is for light only: on that page the cyan alone is 2:1, the edge 5:1. */
+  --brand-rgb: 0 191 255;
+  --on-brand-rgb: 1 6 24;
+  --brand-edge-rgb: 0 191 255;
 
   /* ---- The chords of a chart (2026-12-26) --------------------------------
      A colour of their own, used by nothing else (`ChartLines`). In dark it is the
@@ -564,6 +573,9 @@
   --info-border-rgb: 124 58 237;          /* #7c3aed  <- dark 91 33 182 */
   --positive-fg-rgb: 15 107 52;           /* #0f6b34  <- dark 55 245 138 */
   --negative-fg-rgb: 161 27 27;           /* #a11b1b  <- dark 248 113 113 */
+  --brand-rgb: 0 191 255;                 /* the same, on purpose */
+  --on-brand-rgb: 1 6 24;                 /* the same */
+  --brand-edge-rgb: 0 110 170;            /* #006eaa  <- dark 0 191 255 */
   --key-fg-rgb: 163 63 117;               /* #a33f75  <- dark 227 155 198 (5.6:1 on the light page) */
   --chord-fg-rgb: 0 110 170;              /* #006eaa  <- dark 0 191 255 (see lightContrast.test.ts for every ground a chart sits on) */
   --warning-surface-deep-rgb: 252 231 191;/* #fce7bf  <- dark 28 8 0 */
@@ -869,10 +881,6 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
   transform: translateY(-2px);
 }
 
-.brand-surface-interactive:active {
-  transform: translateY(1px) scale(0.985);
-}
-
 .brand-library-module {
   position: relative;
   isolation: isolate;
@@ -1167,6 +1175,56 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
   }
 }
 
+/* ---- The press (2026-12-26, «Una sola Backstage») ----------------------------
+   Everything that is pressed sinks the same, on the three apps: 0.97, and 0.985 for a card or
+   a wide row, where 3 % is a lurch. In over --motion-fast, back over --motion-base, no change
+   of opacity. One rule here instead of a class at each of ~300 controls: a new button answers
+   the finger without being told to.
+   `scale`, never `transform`: it composes with a control's own translate, and with the inline
+   transforms `motion` writes. `!important` because a control's own `transition-colors
+   duration-fast` would otherwise drop the way back; the list holds everything those name.
+   A left-aligned control is a row; `.press-wide` says so of any other wide one. `.press-none` is for a
+   control whose `::after` covers its card: scaled, it would become that area's own box and the area
+   would shrink under the finger.
+   With reduced motion nothing sinks: a slight dim answers instead. */
+.press-wide,
+:is(button, a, [role="button"]).text-left {
+  --press: 0.985;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="off"]) :is(button, a, summary, [role="button"]) {
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, scale !important;
+    transition-duration: var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion-base) !important;
+    transition-timing-function: var(--ease-out) !important;
+  }
+  html:not([data-motion="off"]) :is(button, a, summary, [role="button"]):active:not(:disabled, [aria-disabled="true"], .press-none) {
+    scale: var(--press, 0.97);
+    transition-duration: var(--motion-fast) !important;
+  }
+}
+
+/* What stands between two rows (a medley's link) steps out while one is held (`useReorder`). */
+[data-reordering] [data-reorder-gap] {
+  visibility: hidden;
+}
+
+/* ---- The touch target (2026-12-26) -------------------------------------------
+   A control drawn smaller than 44 px still answers a finger over 44: the area grows around
+   it and nothing it draws moves. `Button`, `Switch` and the calendar's days carry it. Only
+   under a finger: a mouse needs no help, and two hover areas would overlap. `:where` so a
+   control placed by its own `absolute`/`fixed` keeps it; `.press-none` already covers its card. */
+@media (pointer: coarse) {
+  :where(.brand-hit:not(.press-none)) {
+    position: relative;
+  }
+  .brand-hit:not(.press-none)::before {
+    position: absolute;
+    inset: min(0px, (100% - 44px) / 2);
+    content: "";
+  }
+}
+
 /* ---- Primary button sheen (spec §2.1 #3) ------------------------------------
    Pointer devices only: a narrow highlight crosses the fill ONCE on hover, never on
    tap, never repeated while hovered (the animation runs on :hover entry and holds
@@ -1278,6 +1336,11 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
   .brand-stage-hero::before {
     opacity: 1;
     transform: none;
+  }
+
+  /* The press without movement. */
+  :is(button, a, summary, [role="button"]):active:not(:disabled, [aria-disabled="true"]) {
+    opacity: 0.8;
   }
 }
 

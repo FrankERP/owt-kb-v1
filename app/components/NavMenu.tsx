@@ -8,6 +8,7 @@ import Link from "next/link";
 import Image from "next/image";
 import Menu, { MenuHeader, MenuItem, MenuSeparator } from "@/app/components/ui/Menu";
 import Presence from "@/app/components/ui/Presence";
+import Skeleton from "@/app/components/ui/Skeleton";
 
 // Cache the badge count briefly so it isn't refetched on every navigation.
 const NOTIF_KEY = "owt_notif_count";
@@ -49,14 +50,14 @@ export default function NavMenu() {
   // While the session resolves on the client, reserve the avatar's space to
   // avoid layout shift and a flash of the sign-in link for logged-in users.
   if (status === "loading") {
-    return <div className="w-9 h-9 rounded-full bg-edge-accent-subtle animate-pulse" />;
+    return <Skeleton className="h-9 w-9" rounded="full" />;
   }
 
   if (!user) {
     return (
       <Link
         href="/auth/signin"
-        className="font-label text-xs uppercase tracking-widest text-mono-500 hover:text-accent transition-colors"
+        className="font-body text-[15px] font-medium text-mono-500 hover:text-accent transition-colors"
       >
         Iniciar sesión
       </Link>
@@ -92,10 +93,10 @@ export default function NavMenu() {
               // unoptimized: serve the original JPEG/PNG, not Next's WebP — the iOS
               // WKWebView (Capacitor wrap) fails to decode the optimized WebP avatar.
               unoptimized
-              className="rounded-full ring-2 ring-transparent group-hover:ring-accent/40 transition-[box-shadow,transform] duration-fast ease-out-brand active:scale-[0.97]"
+              className="rounded-full ring-2 ring-transparent group-hover:ring-accent/40 transition-[box-shadow,transform] duration-fast ease-out-brand"
             />
           ) : (
-            <div className="w-9 h-9 rounded-full bg-surface-accent-solid text-on-fill flex items-center justify-center ring-2 ring-transparent group-hover:ring-accent/40 transition-[box-shadow,transform] duration-fast ease-out-brand active:scale-[0.97]">
+            <div className="w-9 h-9 rounded-full bg-surface-accent-solid text-on-fill flex items-center justify-center ring-2 ring-transparent group-hover:ring-accent/40 transition-[box-shadow,transform] duration-fast ease-out-brand">
               <span className="font-label text-xs text-on-fill">{initials}</span>
             </div>
           )}
@@ -112,10 +113,10 @@ export default function NavMenu() {
         {avatar ? (
           <div className="flex items-center gap-2.5 mb-0">
             <Image src={avatar} onError={onAvatarError} alt={user.name ?? ""} width={28} height={28} unoptimized className="rounded-full shrink-0" />
-            <span className="font-label text-xs uppercase tracking-widest text-mono-400 min-w-0 truncate">{firstName}</span>
+            <span className="font-body text-[15px] font-medium text-mono-400 min-w-0 truncate">{firstName}</span>
           </div>
         ) : (
-          <span className="font-label text-xs uppercase tracking-widest text-mono-400">{firstName}</span>
+          <span className="font-body text-[15px] font-medium text-mono-400">{firstName}</span>
         )}
       </MenuHeader>
       {/* F3 split /me into Mi semana / Disponibilidad / Ajustes and the tab bars

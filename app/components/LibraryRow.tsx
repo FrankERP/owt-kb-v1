@@ -52,7 +52,7 @@ const LibraryRow = memo(function LibraryRow({
         openSheet(post._id);
       }}
       aria-label={`${post.title}${post.author ? `, ${post.author}` : ""}${post.key ? `, tonalidad ${formatKey(post.key)}` : ""}`}
-      className="group flex min-h-[72px] w-full items-center gap-3.5 px-2 py-2.5 text-left transition-colors duration-fast ease-out-brand hover:bg-accent/[0.055] active:bg-accent/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+      className="group flex min-h-[72px] w-full items-center gap-3.5 px-2 py-2.5 text-left transition-colors duration-fast ease-out-brand hover:bg-accent/[0.055] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
     >
       <SongCover src={songCoverUrl(post.cover)} size="md" />
       <span className="min-w-0 flex-1">

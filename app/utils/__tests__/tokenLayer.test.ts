@@ -54,6 +54,8 @@ const BASE_ROLES = [
   "key-fg",
   // The chords of a chart, and nothing else (`ChartLines`).
   "chord-fg",
+  // The cyan as a fill in both themes, its ink and its edge («Una sola Backstage»).
+  "brand", "on-brand", "brand-edge",
   // B3 additions — see brand.css for why each exists.
   "warning-surface-deep", "info-surface-deep",
   "surface-overlay", "surface-overlay-deep", "surface-overlay-deepest",

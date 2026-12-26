@@ -63,7 +63,6 @@ export interface AdminRailTab {
 const ITEM =
   "relative flex select-none items-center gap-3 rounded-lg px-4 min-h-[44px] font-body text-[15px] font-medium " +
   "transition-[color,background-color,transform] duration-fast ease-out-brand " +
-  "active:translate-y-px active:scale-[0.985] " +
   "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base";
 
 /**

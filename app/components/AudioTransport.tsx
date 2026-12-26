@@ -52,7 +52,7 @@ export default function AudioTransport({
       )}
       <button
         onClick={onToggle}
-        className="w-11 h-11 rounded-full bg-accent/15 border border-accent/40 flex items-center justify-center text-accent shrink-0 hover:bg-accent/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised-alt active:scale-95 transition-[background-color,transform] duration-fast ease-out-brand"
+        className="w-11 h-11 rounded-full bg-accent/15 border border-accent/40 flex items-center justify-center text-accent shrink-0 hover:bg-accent/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised-alt transition-[background-color,transform] duration-fast ease-out-brand"
         aria-label={isPlaying ? `Pausar ${track.songTitle} — ${track.title}` : `Reproducir ${track.songTitle} — ${track.title}`}
       >
         <PlayPauseGlyph playing={isPlaying} size={18} />
@@ -71,7 +71,7 @@ export default function AudioTransport({
       <div className="min-w-0 flex-1">
         <div className="mb-2 flex items-baseline gap-2">
           <span className="truncate font-body text-xs font-semibold">{track.songTitle}</span>
-          <span className="max-w-[8rem] shrink-0 truncate font-label text-[11px] uppercase tracking-widest text-mono-500">{track.title}</span>
+          <span className="max-w-[8rem] shrink-0 truncate font-body text-[15px] font-medium text-mono-500">{track.title}</span>
           {track.tone && (
             <span className="shrink-0 font-label text-[11px] text-accent/70">{formatKey(track.tone)}</span>
           )}

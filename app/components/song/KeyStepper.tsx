@@ -38,7 +38,7 @@ export default function KeyStepper({
         disabled={!moved}
         onClick={onReset}
         aria-label={moved ? `Tono ${formatKey(soundingKey)}. Volver al original, ${formatKey(writtenKey)}` : `Tono ${formatKey(soundingKey)}, el original`}
-        className="flex min-h-[44px] min-w-[5.5rem] select-none flex-col items-center justify-center rounded-xl px-2 text-key-fg transition-transform duration-fast ease-out-brand enabled:active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+        className="flex min-h-[44px] min-w-[5.5rem] select-none flex-col items-center justify-center rounded-xl px-2 text-key-fg transition-transform duration-fast ease-out-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
         <span className="relative font-display text-xl font-semibold leading-none">
           {/* Out of the flow, so the key does not step aside to make room for it. */}

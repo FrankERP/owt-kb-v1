@@ -39,6 +39,10 @@ const config: Config = {
 				"negative-fg": "rgb(var(--negative-fg-rgb) / <alpha-value>)",
 				// The second brand colour: the musical key, and nothing else (ADR-0071).
 				"key-fg": "rgb(var(--key-fg-rgb) / <alpha-value>)",
+				// The cyan as a fill, its ink and its edge: a primary button, a chosen value, a switch that is on.
+				"brand": "rgb(var(--brand-rgb) / <alpha-value>)",
+				"on-brand": "rgb(var(--on-brand-rgb) / <alpha-value>)",
+				"brand-edge": "rgb(var(--brand-edge-rgb) / <alpha-value>)",
 				"chord-fg": "rgb(var(--chord-fg-rgb) / <alpha-value>)",
 
 				// Added in B3 — five values that render with no role in the vocabulary.

@@ -27,6 +27,8 @@ import { UNDER_NAVBAR_SCROLL_MT } from "@/app/utils/navbarHeight";
 import { useServiceHandoff } from "./serviceHandoffContext";
 import { PROPOSAL_STATUS_WORD, dayBlock, proposalSublineMiddle } from "./adminRowCopy";
 import { formatKey } from "@/app/utils/formatKey";
+import QuietState from "@/app/components/ui/QuietState";
+import { MusicNoteIcon } from "@/app/components/ui/icons";
 
 /** The four stored statuses, from the shared handoff contract. */
 type ProposalStatus = ProposalReviewStatus;
@@ -313,7 +315,7 @@ function ProposalCard({
       {conflict && (
         <div>
           <div className="rounded-lg border border-recency-fg/40 bg-recency-fg/10 px-3 py-2">
-            <p className="font-label text-[11px] uppercase tracking-widest text-recency-strong">Propuesta actualizada</p>
+            <p className="font-body text-sm font-semibold text-recency-strong">Propuesta actualizada</p>
             <p className="font-body text-sm text-recency-faint/90">
               Cambió mientras la revisabas. Recarga las propuestas y vuelve a revisar.
             </p>
@@ -677,7 +679,7 @@ export default function ProposalsPanel({ target = null, onResolved, viewerId = n
           await res.json().catch(() => ({}));
         toast({
           message: data.idempotent ? "Sin cambios" : action === "approve" ? approvedToast(data) : ACTION_TOAST[action],
-          tone: data.pastorMessage !== "failed" ? "ok" : "error",
+          tone: data.pastorMessage === "failed" ? "error" : data.idempotent ? "info" : "ok",
           ...(action === "approve" && !data.idempotent && data.servicePublished === false
             ? { action: { label: "Ir a Servicios", onClick: openServices } }
             : {}),
@@ -778,7 +780,7 @@ export default function ProposalsPanel({ target = null, onResolved, viewerId = n
           role="status"
           className="min-w-0 rounded-xl border border-negative-strong/40 bg-negative-strong/10 px-4 py-3"
         >
-          <p className="font-label text-[11px] uppercase tracking-widest text-negative-fg">
+          <p className="font-body text-sm font-semibold text-negative-fg">
             Propuestas en conflicto
           </p>
           <p className="font-body text-sm text-negative-soft/90 [overflow-wrap:anywhere]">
@@ -801,27 +803,22 @@ export default function ProposalsPanel({ target = null, onResolved, viewerId = n
       )}
 
       {error && (
-        <p className="text-sm text-negative-fg bg-negative-surface-deep/20 border border-negative-surface rounded-xl px-4 py-3">{error}</p>
+        <QuietState failed role="alert" text={error}>
+          <Button variant="primary" onClick={() => { void load(); }}>Intentar de nuevo</Button>
+        </QuietState>
       )}
 
       {!loading && !error && visible.length === 0 && hiddenCount === 0 && (
-        <div className="py-12 space-y-1">
-          <p className="font-body text-[15px] text-ink-dim">
-            {filter === "all" ? "No hay propuestas todavía." : `Sin propuestas en esta categoría.`}
-          </p>
-          <p className="font-body text-sm text-ink-dim">
-            Los líderes proponen setlists desde su perfil; aparecerán aquí para revisión.
-          </p>
-          {/* An empty «Pendientes» (the tab's landing filter) is the common case
-              on a quiet week; a way to the history keeps it from being a dead end. */}
+        // An empty «Pendientes» (the tab's landing filter) is the common case on a quiet week; a way
+        // to the history keeps it from being a dead end.
+        <QuietState
+          text={filter === "all" ? "No hay propuestas todavía. Aparecen aquí cuando un líder manda la suya." : "No hay propuestas en esta categoría."}
+          icon={<MusicNoteIcon size={24} />}
+        >
           {filter === "pending" && approvedCount > 0 && (
-            <div className="pt-3">
-              <Button variant="ghost" size="lg" className="-ml-4" onClick={() => changeFilter("approved")}>
-                Ver aprobadas
-              </Button>
-            </div>
+            <Button variant="primary" onClick={() => changeFilter("approved")}>Ver aprobadas</Button>
           )}
-        </div>
+        </QuietState>
       )}
 
       {!loading && !error && visible.length > 0 && (

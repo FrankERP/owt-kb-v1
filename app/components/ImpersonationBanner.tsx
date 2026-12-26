@@ -165,7 +165,7 @@ export default function ImpersonationBanner() {
           <line x1="12" y1="9" x2="12" y2="13" />
           <line x1="12" y1="17" x2="12.01" y2="17" />
         </svg>
-        <span className="font-label text-xs uppercase tracking-widest">
+        <span className="font-body text-sm font-semibold">
           {error
             ? error
             : <>Viendo como <strong>{impersonatedName}</strong> — sesión de prueba de {adminName}</>}

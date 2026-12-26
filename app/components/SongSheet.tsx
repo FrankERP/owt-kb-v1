@@ -32,6 +32,7 @@ import SongCover from "./service/SongCover";
 import { formatHistoryDate, ledVerb } from "@/app/utils/historyDate";
 import Button from "./ui/Button";
 import PlayPauseGlyph from "./ui/PlayPauseGlyph";
+import Skeleton from "@/app/components/ui/Skeleton";
 
 // The sheet is the song page's system at sheet size (ADR-0070's Biblioteca pass):
 // the original name beside the artist, the key / BPM / compás as 48 px rings, the
@@ -236,7 +237,7 @@ export default function SongSheet() {
           {sheetLoading ? (
             <div className="space-y-3">
               {[...Array(5)].map((_, i) => (
-                <div key={i} className="h-4 rounded bg-accent-deep/20 animate-pulse" style={{ width: `${70 + (i % 3) * 10}%` }} />
+                <Skeleton key={i} className="h-4" style={{ width: `${70 + (i % 3) * 10}%` }} />
               ))}
             </div>
           ) : sheet ? seated(
@@ -298,7 +299,7 @@ export default function SongSheet() {
                       const isCurrent = player.track?.url === track.audioFileURL;
                       const playing = isCurrent && player.isPlaying;
                       return (
-                        <li key={i} className="flex min-h-[64px] items-center gap-3.5 py-2">
+                        <li key={i} className="press-wide flex min-h-[64px] items-center gap-3.5 py-2">
                           <Button
                             variant={isCurrent ? "roundCta" : "round"}
                             onClick={() => (isCurrent ? togglePlay() : playTrack(audioTrack))}
@@ -430,7 +431,7 @@ export default function SongSheet() {
               <Link
                 href={songPageHref(sheet.slug, sheetPlayKey, sheetPlace)}
                 onClick={closeSheet}
-                className="flex min-h-[60px] items-center justify-between gap-3.5 border-y border-ink/[0.10] font-body text-[17px] font-semibold text-ink transition-colors hover:text-accent"
+                className="press-wide flex min-h-[60px] items-center justify-between gap-3.5 border-y border-ink/[0.10] font-body text-[17px] font-semibold text-ink transition-colors hover:text-accent"
               >
                 Ver la página completa
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-ink-dim">

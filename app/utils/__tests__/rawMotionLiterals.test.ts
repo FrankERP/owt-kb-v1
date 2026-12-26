@@ -36,7 +36,8 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 // baseline is unchanged rather than raised.
 // 2026-10-23 diseño para admins, bloque 6: `SetlistEditor`'s hand-rolled medley
 // toggle (a `transition-all` pill) became the house `Button` pill (−1 transition-all).
-const BASELINE = { transitionAll: 4, rawDuration: 0 };
+// 2026-12-26 «Una sola Backstage»: the shared press and `Button` took three more (−3).
+const BASELINE = { transitionAll: 1, rawDuration: 0 };
 
 /** Every `.tsx` AND `.ts` under `app/**`, minus `__tests__` and the ui primitives. */
 function sourceFiles(): string[] {
