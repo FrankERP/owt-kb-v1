@@ -14,7 +14,8 @@
 // Esc goes back to the row. «Mes» there is ONE month with the services written in each day
 // (`CalendarMonth`), and a service opened from it is the dialog, since the month takes the whole width.
 // The column is CSS, so nothing jumps when `useMediaQuery` answers; only the wide window mounts the card,
-// or a phone would report services nobody opened (`recordServiceView`).
+// or a phone would report services nobody opened (`recordServiceView`), and a browsed month reports none
+// until a row is chosen (`paneSeen`).
 //
 // The «Lista» mode and its `getWeekends` weekend-grouping are GONE: the agenda
 // answers the same question (which days carry a service, who leads, how many songs)
@@ -57,11 +58,12 @@
 // props once: a month change is a route push that re-renders this component with new
 // props but does NOT remount it, and without the key the strip would keep showing
 // the week it was on.
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { DayCard } from "./DayCard";
 import { Setlist } from "../utils/interface";
-import { MONTH_NAMES_ES, monthRangeLabel, WINDOW_MONTHS, windowMonths } from "../utils/scheduleMonths";
+import { MONTH_NAMES_ES, monthRangeLabel, scheduleHref, WINDOW_MONTHS, windowMonths } from "../utils/scheduleMonths";
 import { agendaRows, calendarCountLine, calendarCounts, chosenRow, dayCellLabel, dayTitle, DOW_SHORT, monthStripDays, myNameFromSession, serviceClock, TONE_RAIL, type StripDay } from "../utils/agenda";
 import { daysUntil } from "../utils/daysUntil";
 import { useServiceCountdown } from "./service/ServiceCountdown";
@@ -223,15 +225,37 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
   // `false` only while the server's markup hydrates: a dialog opened there for a link (`?d=`) would flash
   // over the desktop's two columns before the media query answers.
   const settled = useSyncExternalStore(noSubscribe, () => true, () => false);
-  const [arrival] = useState<Chosen | null>(() => {
+  const linked = (): Chosen | null => {
     if (!openDay) return null;
     const named = openService ? agendaRows({ [openDay]: allDays[openDay] ?? [] }).find((r) => (r.entry.serviceId || r.entry.roleId) === openService) : null;
     return { date: openDay, key: named?.key ?? null };
-  });
+  };
+  const [arrival] = useState(linked);
   // The dialog's day, and the service beside the list. Two states: the pane keeps its service while the
   // big month opens another in the dialog.
   const [sheet, setSheet] = useState<Chosen | null>(arrival);
   const [chosen, setChosen] = useState<Chosen | null>(arrival);
+  // A link pressed with the calendar already open (the bar's next service) re-renders this component without
+  // remounting it: a new `?d=` opens its day as an arrival does. `forgetLink` takes it off the address once
+  // another service is chosen, so the same link pressed again is a new one.
+  const params = useSearchParams();
+  const link = params?.get("d") ? `${params.get("d")}|${params.get("s") ?? ""}` : null;
+  const [seenLink, setSeenLink] = useState(link);
+  if (link !== seenLink && (!link || link.startsWith(`${openDay}|`))) {
+    setSeenLink(link);
+    if (link) {
+      const target = linked();
+      setSheet(target);
+      setChosen(target);
+      setView("all");
+      setMode("agenda");
+    }
+  }
+  const forgetLink = useCallback(() => {
+    if (!new URLSearchParams(window.location.search).has("d")) return;
+    // `null`, not the entry's own state: that is what lets Next's router learn the address changed.
+    window.history.replaceState(null, "", viewMonth ? scheduleHref(viewMonth) : "/schedule");
+  }, [viewMonth]);
   const selected = sheet?.date ?? null;
   const panelRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLElement>(null);
@@ -242,7 +266,7 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
   const { data: session } = useSession();
   const myName = myNameFromSession(session?.user) || viewerName || "";
 
-  const dismiss = useCallback(() => setSheet(null), []);
+  const dismiss = useCallback(() => { forgetLink(); setSheet(null); }, [forgetLink]);
 
   const anchorMonth = viewMonth ?? todayStr.slice(0, 7);
   // Memoised: the count walks every service, and the view re-renders on each swipe,
@@ -274,15 +298,26 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
   const split = mode === "agenda" && !isEmpty;
   const rows = useMemo(() => agendaRows(activeDays), [activeDays]);
   const paneRow = wide && split ? chosenRow(rows, chosen, todayStr) : null;
+  // «Visto» means someone opened it: a service nobody chose counts only as the next one of today's window,
+  // never the one a browsed month happens to start on.
+  const paneSeen = !!paneRow && (paneRow.date === chosen?.date || (!viewMonth && paneRow.date >= todayStr));
   const paneClock = paneRow ? serviceClock(paneRow.entry) : undefined;
   const paneCountdown = useServiceCountdown(paneRow?.date ?? null, paneClock);
 
   /** Opens a service: beside the list where there is room, else in the sheet, which on a phone holds the whole day. */
   const open = (date: string, key: string | null, keyboard = false) => {
+    forgetLink();
     setChosen({ date, key });
-    if (!(wide && split)) return setSheet({ date, key: wide ? key : null });
-    if (keyboard) paneRef.current?.focus();
+    // Beside the list no dialog is drawn, but the choice is kept for a window made narrow, where one is:
+    // without it the day the page arrived on would come back.
+    setSheet({ date, key: wide ? key : null });
+    if (wide && split && keyboard) paneRef.current?.focus();
   };
+  // Another service starts at its top. The section itself stays, and with it the focus Enter put there.
+  const paneKey = paneRow?.key;
+  useLayoutEffect(() => {
+    if (paneRef.current) paneRef.current.scrollTop = 0;
+  }, [paneKey]);
   const rowNode = (key: string) => Array.from(panelRef.current?.querySelectorAll<HTMLElement>("[data-row]") ?? []).find((n) => n.dataset.row === key);
   // Esc on the service goes back to its row. A dialog or a menu it opened is portalled out of the pane and
   // answers its own Esc first.
@@ -328,7 +363,7 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
     <>
       <ScheduleHeader anchorMonth={anchorMonth} viewMonth={viewMonth} counts={counts} />
 
-      <div className={split ? "lg:grid lg:grid-cols-[minmax(20rem,25rem)_minmax(0,1fr)] lg:items-start lg:gap-8" : ""}>
+      <div className={split ? "lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-8 xl:grid-cols-[25rem_minmax(0,44rem)]" : ""}>
         <div className="min-w-0">
           {/* The big month already is the calendar: from `lg` the week strip would repeat a row of it. */}
           <div className={mode === "month" ? "lg:hidden" : ""}>
@@ -361,7 +396,7 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
               label="Vista"
               tone="filled"
               value={mode}
-              onChange={(v) => { setSwitched(true); setSheet(null); setMode(v); }}
+              onChange={(v) => { setSwitched(true); dismiss(); setMode(v); }}
               options={[
                 { value: "agenda", label: "Agenda" },
                 { value: "month", label: "Mes" },
@@ -382,7 +417,7 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
                   photos={photos}
                 />
               ) : wide ? (
-                <CalendarMonth ym={anchorMonth} activeDays={monthDays} todayStr={todayStr} myName={myName} onSelect={open} />
+                <CalendarMonth ym={anchorMonth} activeDays={monthDays} todayStr={todayStr} myName={myName} onSelect={open} ministries={!!ministryView} />
               ) : isEmpty ? (
                 <QuietState text={emptyMessage} icon={<CalendarIcon size={24} />} />
               ) : (
@@ -434,7 +469,7 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
                   {[paneClock, paneRow.date >= todayStr && daysUntil(paneRow.date) >= 0 ? paneCountdown : null].filter(Boolean).join(" · ")}
                 </p>
                 {paneRow.entry.kids ? (
-                  <KidsDayCard seats={paneRow.entry.kids.seats} day={paneRow.date} />
+                  <KidsDayCard seats={paneRow.entry.kids.seats} day={paneRow.date} past={paneRow.date < todayStr} />
                 ) : paneRow.entry.jovenes ? (
                   <JovenesDayCard title={paneRow.entry.day} entry={paneRow.entry.jovenes} />
                 ) : (
@@ -451,6 +486,7 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
                 viewerIsAdmin={viewerIsAdmin}
                 isNext={paneRow.date >= todayStr && daysUntil(paneRow.date) >= 0}
                 hero
+                seen={paneSeen}
               />
             ))}
           </section>
@@ -463,7 +499,7 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
           <div className="max-h-[78svh] space-y-10 overflow-y-auto px-5 pb-8 pt-1 scrollbar-hide">
             {selectedLine && <p className="font-body text-[17px] leading-snug text-ink-dim">{selectedLine}</p>}
             {selectedEntries.map((d, i) => d.kids ? (
-              <KidsDayCard key={i} seats={d.kids.seats} day={d.date} />
+              <KidsDayCard key={i} seats={d.kids.seats} day={d.date} past={d.date < todayStr} />
             ) : d.jovenes ? (
               <JovenesDayCard key={i} title={d.day} entry={d.jovenes} time={selectedEntries.length > 1 ? d.time : null} />
             ) : (
