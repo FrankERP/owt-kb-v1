@@ -109,6 +109,13 @@ data class PushChannel(val id: String, val name: String, val description: String
         const val JOVENES = "avisos_jovenes"
         val IDS = listOf(MAIN, KIDS, JOVENES)
 
+        /**
+         * How loud a channel starts, in Android's numbers. While [MAIN] was the only one, turning it down turned down Kids and
+         * Jóvenes too: theirs start where the person left it, and never louder than any other ([usual]). [main] null: no
+         * [MAIN] yet.
+         */
+        fun startsAt(main: Int?, usual: Int): Int = minOf(main ?: usual, usual)
+
         /** [MAIN] before anyone is known, and for someone outside Alabanza: there it holds only what no ministry sends. */
         val Plain = PushChannel(MAIN, "Avisos", "Lo que no es de un ministerio.")
 

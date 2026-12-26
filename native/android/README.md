@@ -173,7 +173,8 @@ One way for each, so a new screen reuses it:
 - **From 600 dp wide** the tabs stand on a rail at the left.
 - **From about 780 dp, and 480 tall** (a tablet both ways up, not a phone on its side) Calendario and Biblioteca keep their
   list and show what was chosen beside it (`ListAndDetail`), and Inicio has the next service on one side and the ones after
-  it on the other (`TwoColumns`). The Biblioteca also has its two sides on a phone lying down, as before.
+  it on the other (`TwoColumns`). The Biblioteca does it however low the window is, so on a phone lying down too, wherever
+  the song keeps 340 dp (`Panes.library`); on a shorter phone a song is a page of its own.
 - **What was chosen stays** when the window turns, when it stops fitting (it is then the page over the list) and after
   Android ends the app. The list and the columns are the same composables either way, so their scroll and what was opened
   in them stay too. Back closes the right side first.
@@ -250,7 +251,8 @@ Firebase Cloud Messaging, through the same Firebase project and server code as t
   tapped push (`data.path`, routed like a tapped notice, on the part `data.kind` and `data.title` name).
 - **Channels** (`PushChannel` in `core/Push.kt`): `avisos` «Alabanza» (the first one, renamed: what a person chose for it
   stays), `avisos_kids` «Kids» and `avisos_jovenes` «Jóvenes», made when someone signs in and only for the ministries they
-  have; someone outside Alabanza sees `avisos` as «Avisos». The server names the channel by the push's ministry, and a phone
+  have; someone outside Alabanza sees `avisos` as «Avisos». A new one starts no louder than `avisos` is
+  (`PushChannel.startsAt`): whoever had turned off the only channel there was does not start getting the others. The server names the channel by the push's ministry, and a phone
   without it falls back to `avisos`, the manifest's. «Abrir ajustes» opens the phone's page that lists them. Notifications
   count as off only with every one of them off.
 - **Screens** (`ui/PushViews.kt`): «Activa las notificaciones» on Inicio («Ahora no» hides it for 30 days)
@@ -260,8 +262,9 @@ Firebase Cloud Messaging, through the same Firebase project and server code as t
 
 ## The widget
 
-«Tu próximo servicio» (`NextServiceWidget.kt`; what it says is `core/NextUp.kt`): the day, «Mañana · 11:00» and the seat, and
-a tap opens that service, by the path a push for it carries. Android's own `RemoteViews`, no library.
+«Tu próximo servicio» (`NextServiceWidget.kt`; what it says is `core/NextUp.kt`): the day on its leaf, then «En 3 días»,
+«11:00» (a special says its name first) and «Tú · Teclado». A tap opens that service, by the path a push for it carries, with
+a `PendingIntent` number of its own (`GrammarTest`). Android's own `RemoteViews`, no library.
 
 - **What it reads** is the launch copy, so it keeps nothing of its own and asks the network nothing. It is redrawn when the
   app reads the services, when the session changes (signed out, it says so) and every half hour, the least Android allows:

@@ -217,6 +217,10 @@ class ScreenshotTest {
     /** Signed in with nothing kept on the phone yet: the first frame. */
     @Test fun launchSkeleton() = shot("145-abriendo") { BackstageApp(AppState(phase = Phase.Entering), SampleData.NOW, NoActions) }
 
+    /** A tablet's blocks stand where its two columns will. */
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun tabletLaunchSkeleton() = shot("156-tablet-abriendo") { BackstageApp(AppState(phase = Phase.Entering), SampleData.NOW, NoActions) }
+
     @Test fun home() = shot("03-inicio") { BackstageApp(signedIn, SampleData.NOW, NoActions) }
 
     @Test fun homeLight() = shot("04-inicio-claro", dark = false) { BackstageApp(signedIn, SampleData.NOW, NoActions) }

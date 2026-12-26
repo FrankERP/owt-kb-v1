@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 class NextServiceWidgetTest {
     @get:Rule val compose = createComposeRule()
 
-    private val service = NextUp.Service("sun-1", "2026-12-13", "Domingo", "Mañana · 11:00", "BGV", note = null)
+    private val service = NextUp.Service("sun-1", "2026-12-13", "Mañana", "11:00", "Tú · BGV", note = null)
 
     private fun drawn(next: NextUp): View {
         val app = RuntimeEnvironment.getApplication()
@@ -41,7 +41,7 @@ class NextServiceWidgetTest {
     @Test fun aServiceShowsItsDayItsTimeAndTheSeat() {
         val view = drawn(service)
         assertEquals(listOf("Dom", "13", "dic"), listOf(R.id.next_weekday, R.id.next_day, R.id.next_month).map { view.says(it) })
-        assertEquals(listOf("Domingo", "Mañana · 11:00", "BGV", null), listOf(R.id.next_title, R.id.next_time, R.id.next_seat, R.id.next_note).map { view.says(it) })
+        assertEquals(listOf("Mañana", "11:00", "Tú · BGV", null), listOf(R.id.next_countdown, R.id.next_time, R.id.next_seat, R.id.next_note).map { view.says(it) })
         assertEquals(View.GONE, view.findViewById<View>(R.id.next_words).visibility)
         assertEquals(service.spoken, view.contentDescription)
     }

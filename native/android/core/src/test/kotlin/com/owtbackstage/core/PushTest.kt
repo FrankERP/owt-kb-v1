@@ -317,6 +317,15 @@ class PushAskTest {
         assertEquals(PushChannel.IDS, PushChannel.of(Me("m", role = "super-admin", ministries = emptyList())).map { it.id })
     }
 
+    /** Android's numbers: 0 off, 2 silent, 3 the usual, 4 loud. */
+    @Test
+    fun aNewChannelStartsNoLouderThanTheOneItCameFrom() {
+        assertEquals("«Avisos» was off", 0, PushChannel.startsAt(main = 0, usual = 3))
+        assertEquals(2, PushChannel.startsAt(main = 2, usual = 3))
+        assertEquals("louder is only the first one's", 3, PushChannel.startsAt(main = 4, usual = 3))
+        assertEquals(3, PushChannel.startsAt(main = null, usual = 3))
+    }
+
     /** The manifest's channel is where a push lands on a phone without the one the server named: it has to be the one always made. */
     @Test
     fun theManifestFallsBackToTheChannelThatAlwaysExists() {

@@ -14,15 +14,21 @@ object Panes {
      */
     fun two(width: Float, height: Float): Boolean = width >= TWO && height >= SHORT
 
-    /** The Biblioteca has both sides on a phone lying down too, as it always did: there a row is a cover and a name. */
-    fun library(width: Float, height: Float): Boolean = two(width, height) || (height < SHORT && rail(width))
+    /**
+     * The Biblioteca has both sides on a phone lying down too, where the song keeps a phone's width: the same rule however
+     * the window stands, so a song is never read in less than what is refused to an unfolded phone.
+     */
+    fun library(width: Float): Boolean = rail(width) && width - RAIL - list(width) >= SIDE
 
     /** The list's width when something stands beside it: a phone's, where there is room for that. */
     fun list(width: Float): Float = (width * 0.4f).coerceIn(if (width >= TWO) LIST else 320f, 460f)
 
     /** Enough for the longest month of the Calendario's title. */
     private const val LIST = 360f
-    /** The rail, a list and a small phone. */
-    private const val TWO = 81f + LIST + 340f
+    /** The tabs on the left and the line beside them. */
+    private const val RAIL = 81f
+    /** A small phone: the least for what was chosen in the list. */
+    private const val SIDE = 340f
+    private const val TWO = RAIL + LIST + SIDE
     private const val SHORT = 480f
 }

@@ -60,7 +60,7 @@
         <item name="android:layout_marginStart">12dp</item>
         <item name="android:orientation">vertical</item>
     </style>
-    <style name="NextService.Title" parent="">
+    <style name="NextService.Countdown" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:textColor">@color/widget_ink</item>

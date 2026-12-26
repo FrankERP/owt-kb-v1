@@ -74,17 +74,22 @@ object PushPlatform {
 
     /**
      * The channels of whoever is signed in. Made again it only takes a new name and description: the sound, the silence and
-     * the importance a person chose are theirs and stay. One of a ministry they do not have goes from the phone's settings;
-     * should they join it later, Android brings it back as they left it.
+     * the importance a person chose are theirs and stay. A new one starts no louder than the first ([PushChannel.startsAt]).
+     * One of a ministry they do not have goes from the phone's settings; should they join it later, Android brings it back
+     * as they left it.
      */
     fun setChannels(context: Context, channels: List<PushChannel>) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        channels.forEach { manager.createNotificationChannel(made(it)) }
+        channels.forEach { channel ->
+            // Only a new one: Android also turns down a channel that is there, if the person never touched it.
+            val first = if (manager.getNotificationChannel(channel.id) == null) manager.getNotificationChannel(PushChannel.MAIN) else null
+            manager.createNotificationChannel(made(channel, PushChannel.startsAt(first?.importance, NotificationManager.IMPORTANCE_DEFAULT)))
+        }
         (PushChannel.IDS - channels.map { it.id }.toSet()).forEach { manager.deleteNotificationChannel(it) }
     }
 
-    private fun made(channel: PushChannel) =
-        NotificationChannel(channel.id, channel.name, NotificationManager.IMPORTANCE_DEFAULT).apply { description = channel.description }
+    private fun made(channel: PushChannel, importance: Int = NotificationManager.IMPORTANCE_DEFAULT) =
+        NotificationChannel(channel.id, channel.name, importance).apply { description = channel.description }
 
     /**
      * What the phone allows. Android 13+ has no «never asked» answer of its own, so the app remembers that it asked

@@ -25,16 +25,16 @@
         <LinearLayout style="@style/NextService.Words">
 
             <TextView
-                style="@style/NextService.Title"
-                android:text="Domingo" />
+                style="@style/NextService.Countdown"
+                android:text="En 3 días" />
 
             <TextView
                 style="@style/NextService.Time"
-                android:text="En 3 días · 11:00" />
+                android:text="11:00" />
 
             <TextView
                 style="@style/NextService.Seat"
-                android:text="Teclado" />
+                android:text="Tú · Teclado" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

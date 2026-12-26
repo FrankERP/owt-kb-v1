@@ -2,7 +2,6 @@
 
 package com.owtbackstage.app.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -413,7 +412,7 @@ private enum class PersonAsk { Disable, Delete, Revoke }
  * Toasts («Miembro agregado.», «Miembro eliminado.», «Esta persona ya no existe.») go out through [toast]. [pickPhoto]
  * opens the phone's photo picker and hands back the square JPEG (PhotoPrep.squareJpeg), as the profile's photo does;
  * nothing is called when the person cancels or the photo cannot be read. [reenter] is the profile's «Volver a entrar»
- * (`AppActions.reenter`), for a change the server asks a recent sign-in for. The system back runs [leave].
+ * (`AppActions.reenter`), for a change the server asks a recent sign-in for.
  */
 @Composable
 fun PeopleScreen(
@@ -421,7 +420,6 @@ fun PeopleScreen(
     runner: AdminRunner,
     toast: (AppToast) -> Unit,
     pickPhoto: ((ByteArray) -> Unit) -> Unit,
-    leave: () -> Unit,
     reenter: ((ReauthOutcome) -> Unit) -> Unit = { it(ReauthOutcome.NotCompleted) },
 ) {
     val state by controller.state.collectAsState()
@@ -433,7 +431,6 @@ fun PeopleScreen(
         toast(line)
         controller.consumeToast()
     }
-    BackHandler { leave() }
 
     AdminPullToRefresh(start = { done -> runner.perform({ controller.refresh() }) { done() } }) {
         ReadingColumn {
