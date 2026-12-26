@@ -345,6 +345,9 @@ struct LibraryView: View {
             path = LibraryNavigation.toStack(.init(chosen: chosen, detail: detailPath))
             chosen = nil
             detailPath = []
+            // `twoSides` leaves with this change and hears nothing: a song left alone would come back as no list at all.
+            songAlone = false
+            columns = .all
         }
     }
 }

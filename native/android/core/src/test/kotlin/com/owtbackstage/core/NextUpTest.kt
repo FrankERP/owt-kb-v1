@@ -29,7 +29,7 @@ class NextUpTest {
     @Test
     fun onlyASpecialSaysItsName() {
         fun line(service: AppService) = (NextUp.from(kept(service), noon) as NextUp.Service).time
-        assertEquals("Nochebuena · 20:00", line(service("a", "2026-12-24", time = "20:00", kind = ServiceKind.Special, title = "Nochebuena")))
+        assertEquals("20:00 · Nochebuena", line(service("a", "2026-12-24", time = "20:00", kind = ServiceKind.Special, title = "Nochebuena")))
         assertEquals("Nochebuena", line(service("a", "2026-12-24", time = null, kind = ServiceKind.Special, title = "Nochebuena")))
         assertEquals("19:00", line(service("a", "2026-12-19", time = "19:00", kind = ServiceKind.Saturday, title = "Sábado")))
         assertEquals("Sábado", line(service("a", "2026-12-19", time = null, kind = ServiceKind.Saturday, title = "Sábado")))

@@ -725,6 +725,7 @@ struct SongRowView: View {
 /// A section (Voces, Banda, Cabina): an icon tile, «Voces · 8», then each seat as a group of
 /// faces with names (`TeamSections`). Folds on a tap.
 private struct TeamSectionView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let section: AppSection
     /// `TeamOpening`'s answer, followed until the reader chooses: a list read again never folds what they opened.
     let startsOpen: Bool
@@ -763,7 +764,8 @@ private struct TeamSectionView: View {
                             .foregroundStyle(BS.inkDim)
                     }
                     Spacer()
-                    if !isOpen {
+                    // With the largest letters the faces broke the section's own name in two.
+                    if !isOpen, !typeSize.isAccessibilitySize {
                         FaceStack(people: section.people, max: 4, size: 24)
                     }
                     Image(systemName: "chevron.down")
