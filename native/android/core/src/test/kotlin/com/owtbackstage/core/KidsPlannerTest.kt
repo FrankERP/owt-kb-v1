@@ -337,8 +337,15 @@ class KidsPlannerTest {
         r.controller.loadIfNeeded()
         r.controller.publish("2026-12-13", false)
         assertEquals(false, seen?.published)
-        assertEquals(listOf(KidsCopy.published(false)), r.toasts)
+        assertEquals(listOf(KidsCopy.BACK_TO_DRAFT), r.toasts)
+        assertNull("going back to a draft has nothing to announce", r.controller.state.value.published)
         assertNull(r.controller.state.value.publishing)
+        // Published: the result says which Sunday, and no number the phone does not know.
+        r.controller.publish("2026-12-13", true)
+        assertEquals(PublishedResult("Publicado", "Domingo 13 de diciembre", KidsCopy.SEEN_BY), r.controller.state.value.published)
+        assertEquals(1, r.toasts.size)
+        r.controller.resultSeen()
+        assertNull(r.controller.state.value.published)
     }
 
     @Test fun aNoAccessAnswerClosesThePlanner() = runBlocking {

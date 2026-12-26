@@ -447,24 +447,30 @@ fun ClassSheetHost(sheet: ClassSheet, runner: AdminRunner, close: () -> Unit) {
     PlannerSheetFrame(
         title = if (sheet.stored == null) "Nueva clase · ${sheet.body.groupName}" else "Editar clase",
         onClose = tryClose,
-        canHide = !state.dirty && !state.status.saving && !state.status.frozen,
+        canHide = state.status.published != null || !state.dirty && !state.status.saving && !state.status.frozen,
+        cancel = if (state.status.published != null) "Cerrar" else "Cancelar",
         cancelEnabled = !state.status.saving,
     ) {
-        ClassSheetContent(
-            form = state.form,
-            status = state.status,
-            stored = sheet.stored != null,
-            suggestions = sheet.suggestions,
-            people = sheet.body.pickerPeople,
-            handlers = ClassSheetHandlers(
-                edit = sheet::edit,
-                pick = sheet::pick,
-                type = sheet::type,
-                save = { runner.act { sheet.save() } },
-                askDelete = sheet::askDelete,
-                remove = { runner.act { sheet.remove() } },
-            ),
-        )
+        val published = state.status.published
+        if (published != null) {
+            PublishedContent(published, close)
+        } else {
+            ClassSheetContent(
+                form = state.form,
+                status = state.status,
+                stored = sheet.stored != null,
+                suggestions = sheet.suggestions,
+                people = sheet.body.pickerPeople,
+                handlers = ClassSheetHandlers(
+                    edit = sheet::edit,
+                    pick = sheet::pick,
+                    type = sheet::type,
+                    save = { runner.act { sheet.save() } },
+                    askDelete = sheet::askDelete,
+                    remove = { runner.act { sheet.remove() } },
+                ),
+            )
+        }
     }
     if (confirmDiscard) PlannerDiscardDialog(onDiscard = close, onDismiss = { confirmDiscard = false })
 }
@@ -573,24 +579,29 @@ fun BookSheetHost(sheet: BookSheet, runner: AdminRunner, close: () -> Unit) {
     PlannerSheetFrame(
         title = "Nuevo libro · ${sheet.body.groupName}",
         onClose = tryClose,
-        canHide = !state.dirty && !state.sending && !state.frozen,
+        canHide = state.published != null || !state.dirty && !state.sending && !state.frozen,
         cancel = if (state.frozen) "Cerrar" else "Cancelar",
         cancelEnabled = !state.sending,
     ) {
-        BookFormContent(
-            state = state,
-            people = sheet.body.pickerPeople,
-            peopleNames = sheet.peopleNames,
-            handlers = BookHandlers(
-                edit = sheet::edit,
-                pick = sheet::pick,
-                type = sheet::type,
-                moveUp = sheet::moveUp,
-                remove = sheet::remove,
-                add = sheet::addResponsable,
-                create = { runner.act { sheet.create() } },
-            ),
-        )
+        val published = state.published
+        if (published != null) {
+            PublishedContent(published, close)
+        } else {
+            BookFormContent(
+                state = state,
+                people = sheet.body.pickerPeople,
+                peopleNames = sheet.peopleNames,
+                handlers = BookHandlers(
+                    edit = sheet::edit,
+                    pick = sheet::pick,
+                    type = sheet::type,
+                    moveUp = sheet::moveUp,
+                    remove = sheet::remove,
+                    add = sheet::addResponsable,
+                    create = { runner.act { sheet.create() } },
+                ),
+            )
+        }
     }
     if (confirmDiscard) PlannerDiscardDialog(onDiscard = close, onDismiss = { confirmDiscard = false })
 }

@@ -1327,24 +1327,30 @@ fun PlannerSaturdaySheetHost(sheet: PlannerSaturdaySheet, people: List<PlannerPe
     PlannerSheetFrame(
         title = if (sheet.stored == null) "Nueva reunión" else "Editar reunión",
         onClose = tryClose,
-        canHide = !state.dirty && !state.status.saving && !state.status.frozen,
+        canHide = state.status.published != null || !state.dirty && !state.status.saving && !state.status.frozen,
+        cancel = if (state.status.published != null) "Cerrar" else "Cancelar",
         cancelEnabled = !state.status.saving,
     ) {
-        SaturdayMeetingContent(
-            form = state.form,
-            status = state.status,
-            stored = sheet.stored,
-            people = people,
-            sameDay = sheet.sameDay,
-            handlers = MeetingSheetHandlers(
-                edit = sheet::edit,
-                save = { runner.act { sheet.save() } },
-                askDelete = sheet::askDelete,
-                remove = { runner.act { sheet.remove() } },
-                pick = sheet::pick,
-                type = sheet::type,
-            ),
-        )
+        val published = state.status.published
+        if (published != null) {
+            PublishedContent(published, close)
+        } else {
+            SaturdayMeetingContent(
+                form = state.form,
+                status = state.status,
+                stored = sheet.stored,
+                people = people,
+                sameDay = sheet.sameDay,
+                handlers = MeetingSheetHandlers(
+                    edit = sheet::edit,
+                    save = { runner.act { sheet.save() } },
+                    askDelete = sheet::askDelete,
+                    remove = { runner.act { sheet.remove() } },
+                    pick = sheet::pick,
+                    type = sheet::type,
+                ),
+            )
+        }
     }
     if (confirmDiscard) PlannerDiscardDialog(onDiscard = close, onDismiss = { confirmDiscard = false })
 }
@@ -1391,7 +1397,7 @@ fun ColumnScope.SaturdayMeetingContent(
         )
     }
     PlannerField("Notas", "", form.notes, { t -> handlers.edit { it.copy(notes = t) } }, 2000, oneLine = false, disabled = locked)
-    PlannerPublishedRow(form.published, { p -> handlers.edit { it.copy(published = p) } }, "La ven todos los pastores", disabled = locked)
+    PlannerPublishedRow(form.published, { p -> handlers.edit { it.copy(published = p) } }, PlannerCopy.SEEN_BY_ALL, disabled = locked)
     status.message?.let { PlannerMessage(it, BS.negative) }
     SheetActions(status, stored != null, "Borrar reunión", handlers)
 }
@@ -1427,23 +1433,29 @@ fun PlannerGroupSheetHost(sheet: PlannerGroupSheet, groups: List<PlannerGroupNam
     PlannerSheetFrame(
         title = if (sheet.stored == null) "Nueva reunión de grupo" else "Editar reunión de grupo",
         onClose = tryClose,
-        canHide = !state.dirty && !state.status.saving && !state.status.frozen,
+        canHide = state.status.published != null || !state.dirty && !state.status.saving && !state.status.frozen,
+        cancel = if (state.status.published != null) "Cerrar" else "Cancelar",
         cancelEnabled = !state.status.saving,
     ) {
-        GroupMeetingContent(
-            form = state.form,
-            status = state.status,
-            stored = sheet.stored,
-            groups = groups,
-            losing = sheet.losing,
-            handlers = MeetingSheetHandlers(
-                edit = sheet::edit,
-                save = { runner.act { sheet.save() } },
-                askDelete = sheet::askDelete,
-                remove = { runner.act { sheet.remove() } },
-                toggleGroup = sheet::toggleGroup,
-            ),
-        )
+        val published = state.status.published
+        if (published != null) {
+            PublishedContent(published, close)
+        } else {
+            GroupMeetingContent(
+                form = state.form,
+                status = state.status,
+                stored = sheet.stored,
+                groups = groups,
+                losing = sheet.losing,
+                handlers = MeetingSheetHandlers(
+                    edit = sheet::edit,
+                    save = { runner.act { sheet.save() } },
+                    askDelete = sheet::askDelete,
+                    remove = { runner.act { sheet.remove() } },
+                    toggleGroup = sheet::toggleGroup,
+                ),
+            )
+        }
     }
     if (confirmDiscard) PlannerDiscardDialog(onDiscard = close, onDismiss = { confirmDiscard = false })
 }
@@ -1477,7 +1489,7 @@ fun ColumnScope.GroupMeetingContent(
         if (form.groups.size > 1) Text(PlannerCopy.SHARED_NOTE, style = bsBody(13), color = BS.inkMuted)
     }
     PlannerField("Notas", "", form.notes, { t -> handlers.edit { it.copy(notes = t) } }, 2000, oneLine = false, disabled = locked)
-    PlannerPublishedRow(form.published, { p -> handlers.edit { it.copy(published = p) } }, "La ven sus grupos", disabled = locked)
+    PlannerPublishedRow(form.published, { p -> handlers.edit { it.copy(published = p) } }, PlannerCopy.SEEN_BY_GROUPS, disabled = locked)
     if (losing) PlannerMessage(PlannerCopy.LOSES_ACCESS, BS.warning)
     status.message?.let { PlannerMessage(it, BS.negative) }
     SheetActions(status, stored != null, "Borrar reunión", handlers)

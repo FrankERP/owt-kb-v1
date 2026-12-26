@@ -581,6 +581,9 @@ object PlannerCopy {
     const val SHARED_NOTE = "Una reunión compartida la ven completa los grupos que participan. Solo quien la creó y los admins pueden cambiarla."
     const val LOSES_ACCESS = "Al compartirla con otro grupo, ya no podrás editarla: solo quien la creó y los admins."
     const val DISCARD = "¿Descartar los cambios?"
+    /** Who sees a published meeting: under the switch, and once it is published. */
+    const val SEEN_BY_ALL = "La ven todos los pastores"
+    const val SEEN_BY_GROUPS = "La ven sus grupos"
 
     // The screen's own lines (JovenesPlannerViews.swift).
     const val LOST_PLANNING = "Ya no puedes planear Jóvenes."

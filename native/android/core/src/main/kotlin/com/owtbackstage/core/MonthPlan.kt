@@ -1191,6 +1191,25 @@ object MonthPlanScreen {
 
     fun detailLines(plan: MonthPlanAnswer): List<String> = (listOf(plan.runLine) + plan.stages + plan.notices).filter { it.isNotEmpty() }
 
+    /** «0:23», «1:05»: how long a solve has been running. Real time, never a percentage nobody knows. */
+    fun elapsed(since: Long, now: Long): String {
+        val seconds = maxOf(0, now - since) / 1000
+        return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+    }
+
+    /**
+     * How visible the seat row [index] of [count] is once a plan lands, from the sequence's [progress] (0 to 1): each
+     * row starts after the one before it, all within the same whole, however long the month.
+     */
+    fun fill(index: Int, count: Int, progress: Float): Float {
+        if (count <= 0) return 1f
+        val start = (1f - FILL_ROW) * index / count
+        return ((progress - start) / FILL_ROW).coerceIn(0f, 1f)
+    }
+
+    /** The part of the sequence one row takes to appear. */
+    private const val FILL_ROW = 0.35f
+
     /** One planned row, read aloud. */
     fun accessibility(row: PlannedRoles.Row): String {
         val parts = row.people.toMutableList()
@@ -1221,6 +1240,8 @@ object MonthPlanPhotos {
  */
 class MonthPlanController(
     private val calls: Calls,
+    /** The phone's clock, for how long a solve has been running. */
+    private val now: () -> Long = System::currentTimeMillis,
     /** The current CDMX month (`YYYY-MM`): the server's last `today`, else the phone's clock read in CDMX. */
     private val currentMonth: () -> String,
 ) {
@@ -1247,6 +1268,8 @@ class MonthPlanController(
     data class State(
         /** null until the screen first opens. */
         val plan: MonthPlanState? = null,
+        /** When the solve on its way started (kept here, so leaving the page and coming back does not restart the count). */
+        val solvingSince: Long? = null,
         /** «Cambio guardado en la propuesta» for a moment; the screen clears it. */
         val toast: String? = null,
         /** Bumped when every draft was created: the success haptic. */
@@ -1302,10 +1325,11 @@ class MonthPlanController(
     }
 
     private suspend fun solve(started: MonthPlanState.SolveTicket) {
-        publish()
+        val since = now()
+        publish { it.copy(solvingSince = since) }
         val outcome = calls.solve(started.request.encoded())
         plan?.solveLanded(outcome, started.ticket)
-        publish()
+        publish { if (plan?.solving == true) it else it.copy(solvingSince = null) }
     }
 
     /** «Cambiar fechas». */

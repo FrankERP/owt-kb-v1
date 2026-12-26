@@ -372,6 +372,40 @@ class PublicationState private constructor(private var s: Fields) {
     override fun hashCode(): Int = s.hashCode()
 }
 
+/**
+ * How publishing ends, the same in Alabanza, Kids and Jóvenes (package «Los momentos», G): what was published and who
+ * sees it. A number of people only when the app knows it; the screen's «Listo» closes it.
+ */
+data class PublishedResult(
+    val title: String,
+    /** «Domingo 6 de diciembre · 11:00», «Noche de oración · viernes 11 de diciembre». */
+    val what: String,
+    /** «Se avisa a 12 personas», «La ven sus grupos»; null when there is nothing sure to say. */
+    val told: String? = null,
+) {
+    companion object {
+        /** A service. [assignees]: the audience of the read this very write went out with; null when the landing was only read. */
+        fun service(service: Publication.Service, assignees: Int?): PublishedResult {
+            val day = PublicationCopy.dateLine(service)
+            val weekend = service.kind == ServiceKind.Sunday || service.kind == ServiceKind.Saturday
+            return PublishedResult(
+                PublicationCopy.TOAST_PUBLISHED,
+                if (weekend && day != null) day.capitalizedFirst() else listOfNotNull(service.title, day).joinToString(" · "),
+                when (assignees) {
+                    null -> null
+                    0 -> PublicationCopy.NOBODY
+                    1 -> "Se avisa a 1 persona"
+                    else -> "Se avisa a $assignees personas"
+                },
+            )
+        }
+
+        /** A Jóvenes meeting or class: «Estudio · sábado 2 de enero». [fallback] names one with no title. */
+        fun meeting(title: String, fallback: String, date: String, seenBy: String): PublishedResult =
+            PublishedResult("Publicada", "${JovenesText.trim(title).ifEmpty { fallback }} · ${ServiceDay.longLabel(date)}", seenBy)
+    }
+}
+
 /** The words of the publication screens (the iPhone's Views/PublicationViews.swift), exactly. */
 object PublicationCopy {
     const val CARD_TITLE = "PUBLICACIÓN"
@@ -386,6 +420,8 @@ object PublicationCopy {
     const val RECHECK = "Comprobar de nuevo"
     const val CLOSE = "Cerrar"
     const val CANCEL = "Cancelar"
+    /** Closes what a publish says once it landed. */
+    const val DONE = "Listo"
     const val RETRY = "Intentar de nuevo"
     const val NOBODY = "Nadie asignado todavía."
     const val NO_LEAD = "Sin líder"
@@ -427,13 +463,15 @@ object PublicationCopy {
         PublicationWrite.Unpublish -> UNPUBLISH
     }
 
-    fun toast(write: PublicationWrite): String = if (write == PublicationWrite.Unpublish) TOAST_UNPUBLISHED else TOAST_PUBLISHED
+    /** The line over the tabs once a write landed; a publish says it in its own sheet ([PublishedResult]). */
+    fun toast(write: PublicationWrite): String? = if (write == PublicationWrite.Unpublish) TOAST_UNPUBLISHED else null
 }
 
 /**
  * One service's publication screen (the iPhone's `DraftServiceDetail` or `UnpublishRow`, without the drawing). Every
  * confirmation shows only what its own read returned, a write is never resent by itself, and a lost answer is settled
- * by one read. When a write lands, [State.left] is set: the screen closes its sheet and leaves.
+ * by one read. When a write lands, [State.left] is set: the screen leaves, after its sheet has shown [State.result] when
+ * the write was a publish.
  */
 class PublicationController(
     private val roleId: String,
@@ -473,8 +511,10 @@ class PublicationController(
         val problem: AdminRead<Nothing>? = null,
         /** A read answered 404 after the page had a read: the service is gone. */
         val gone: Boolean = false,
-        /** A write landed: close the sheet and leave the screen. */
+        /** A write landed: nothing else may start here, and the screen leaves. */
         val left: PublicationWrite? = null,
+        /** What was published: the sheet shows it, and its «Listo» leaves the screen. */
+        val result: PublishedResult? = null,
         /** The row's read before a confirmation (UnpublishRow). */
         val reading: Boolean = false,
         /** The row's own line (UnpublishRow). */
@@ -577,6 +617,7 @@ class PublicationController(
     /** The confirmation's button. */
     suspend fun run() {
         val asked = pub.confirming?.write
+        val told = pub.confirming?.read?.assignees
         val request = pub.beginWrite() ?: return
         publish()
         val outcome = when (request) {
@@ -584,9 +625,11 @@ class PublicationController(
             is PublicationState.WriteRequest.Unpublish -> calls.unpublish(roleId, request.body)
         }
         val settled = pub.answered(outcome)
+        // The sheet goes from the write to its result in one step: nothing in between shows it closed.
+        if (settled is PublicationState.Settled.Landed) return leave(settled.write, told)
         publish()
         when (settled) {
-            is PublicationState.Settled.Landed -> leave(settled.write)
+            is PublicationState.Settled.Landed -> Unit
             PublicationState.Settled.Check -> check(again = false)
             // A refusal: the fresh verdict, under the refusal's line. If that read shows the state asked for (a late
             // landing, or another admin), it is a landing.
@@ -622,12 +665,15 @@ class PublicationController(
             return
         }
         val settled = pub.settleCheck((answer as? AdminRead.Loaded)?.value)
+        if (settled is PublicationState.Settled.Landed) return leave(settled.write)
         publish()
-        if (settled is PublicationState.Settled.Landed) leave(settled.write)
     }
 
-    private suspend fun leave(write: PublicationWrite) {
-        publish { it.copy(left = write) }
+    /** [told]: how many people this write tells; null when the landing was only read (another admin's may be the one). */
+    private suspend fun leave(write: PublicationWrite, told: Int? = null) {
+        val service = pub.shown?.service
+        val result = if (write == PublicationWrite.Unpublish || service == null) null else PublishedResult.service(service, told)
+        publish { it.copy(left = write, result = result) }
         calls.landed(write)
     }
 }

@@ -226,6 +226,8 @@ fun KidsPlannerScreen(
         }
     }
 
+    state.published?.let { PublishedSheet(it) { controller.resultSeen() } }
+
     val pick = picking
     if (pick != null && board != null && view != null) {
         view.seat(pick.date, pick.seat)?.let { seatView ->

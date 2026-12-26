@@ -27,6 +27,7 @@ import com.owtbackstage.app.ui.DraftServicesEntry
 import com.owtbackstage.app.ui.DraftServicesList
 import com.owtbackstage.app.ui.NextServicePendingProposal
 import com.owtbackstage.app.ui.PublicationConfirmContent
+import com.owtbackstage.app.ui.PublishedContent
 import com.owtbackstage.app.ui.ServiceAdminActions
 import com.owtbackstage.app.ui.ServiceAdminTools
 import com.owtbackstage.app.ui.ServiceFullCard
@@ -51,9 +52,11 @@ import com.owtbackstage.core.ProposalMessageOutcome
 import com.owtbackstage.core.ProposalReviewState
 import com.owtbackstage.core.Publication
 import com.owtbackstage.core.PublicationController
+import com.owtbackstage.core.PublicationCopy
 import com.owtbackstage.core.PublicationState
 import com.owtbackstage.core.PublicationWrite
 import com.owtbackstage.core.PublicationWriteOutcome
+import com.owtbackstage.core.PublishedResult
 import com.owtbackstage.core.ServiceKind
 import com.owtbackstage.core.ServiceMessages
 import com.owtbackstage.core.ServiceMessagesController
@@ -416,6 +419,12 @@ class AdminScreenshotTest {
                 cancel = {},
                 recheck = {},
             )
+        }
+    }
+
+    @Test fun published() = shot("146-publicado") {
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(20.dp)) {
+            PublishedContent(PublishedResult(PublicationCopy.TOAST_PUBLISHED, "Domingo 13 de diciembre · 11:00", "Se avisa a 12 personas")) {}
         }
     }
 
