@@ -1,0 +1,171 @@
+import SwiftUI
+import WidgetKit
+
+// Your next service on the Home Screen and the Lock Screen (native/ios/WIDGET.md). It draws what the app left in their
+// App Group (`NextServicePlan`): no network, no session, no rule of its own.
+
+@main
+struct BackstageWidgets: WidgetBundle {
+    var body: some Widget {
+        NextServiceWidget()
+    }
+}
+
+struct NextServiceWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: NextServiceStore.kind, provider: NextServiceProvider()) { entry in
+            NextServiceView(entry: entry)
+                .widgetURL(entry.service.flatMap { NextServiceLink.url($0.id) })
+                .containerBackground(WidgetInk.base, for: .widget)
+        }
+        .configurationDisplayName("Tu próximo servicio")
+        .description("El día, cuánto falta y tu lugar.")
+        .supportedFamilies([.systemSmall, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+struct NextServiceEntry: TimelineEntry {
+    let date: Date
+    /// Nil: signed out, no service of theirs, or too long without opening the app.
+    let service: NextServicePlan.Service?
+    let words: String
+
+    static let nothing = NextServiceEntry(date: Date(), service: nil, words: "")
+
+    /// The gallery's, where there may be nothing of theirs yet: an invented one.
+    static let sample = NextServiceEntry(
+        date: Date(),
+        service: .init(id: "", weekday: "Dom", day: "10", month: "ene", spokenDay: "domingo 10 de enero", title: "Domingo", time: "11:00", seat: "Keys"),
+        words: "En 3 días"
+    )
+}
+
+struct NextServiceProvider: TimelineProvider {
+    func placeholder(in context: Context) -> NextServiceEntry { .sample }
+
+    func getSnapshot(in context: Context, completion: @escaping (NextServiceEntry) -> Void) {
+        completion(context.isPreview ? .sample : entries().first ?? .nothing)
+    }
+
+    /// Everything it will say until the app is opened again: the app asks for a new timeline each time it reads.
+    func getTimeline(in context: Context, completion: @escaping (Timeline<NextServiceEntry>) -> Void) {
+        let ahead = entries()
+        completion(Timeline(entries: ahead.isEmpty ? [.nothing] : ahead, policy: .never))
+    }
+
+    private func entries() -> [NextServiceEntry] {
+        let now = Date()
+        guard let plan = NextServiceStore.read() else { return [] }
+        return plan.ahead(of: now).map { moment in
+            NextServiceEntry(
+                date: max(moment.from, now),
+                service: moment.service.flatMap { plan.services.indices.contains($0) ? plan.services[$0] : nil },
+                words: moment.words
+            )
+        }
+    }
+}
+
+/// The few colours it needs, `BS`'s own (`Theme.swift`, which draws the whole app and is not compiled here).
+private enum WidgetInk {
+    static let base = role(dark: (1, 11, 23), light: (245, 247, 250))
+    static let ink = role(dark: (215, 231, 246), light: (10, 25, 41))
+    static let dim = role(dark: (127, 148, 168), light: (74, 92, 114))
+    static let accent = role(dark: (0, 191, 255), light: (0, 53, 114))
+    static let mine = role(dark: (55, 245, 138), light: (15, 107, 52))
+
+    private static func role(dark: (Double, Double, Double), light: (Double, Double, Double)) -> Color {
+        Color(uiColor: UIColor { traits in
+            let c = traits.userInterfaceStyle == .light ? light : dark
+            return UIColor(red: c.0 / 255, green: c.1 / 255, blue: c.2 / 255, alpha: 1)
+        })
+    }
+}
+
+private struct NextServiceView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: NextServiceEntry
+
+    var body: some View {
+        if let service = entry.service {
+            switch family {
+            case .accessoryInline:
+                Text([entry.words, service.time].compactMap { $0 }.joined(separator: " · "))
+            case .accessoryRectangular:
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.words).font(.headline).widgetAccentable()
+                    Text(when(service)).font(.subheadline)
+                    Text(place(service)).font(.subheadline).foregroundStyle(.secondary).privacySensitive()
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken(service))
+            default:
+                home(service)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(spoken(service))
+            }
+        } else {
+            nothing
+        }
+    }
+
+    private func home(_ service: NextServicePlan.Service) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(entry.words)
+                .font(.custom("Urbanist-SemiBold", size: 14, relativeTo: .subheadline))
+                .foregroundStyle(WidgetInk.accent)
+            Spacer(minLength: 4)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(service.day)
+                    .font(.custom("AdventPro-SemiBold", size: 44, relativeTo: .largeTitle))
+                    .foregroundStyle(WidgetInk.ink)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(service.weekday)
+                    Text(service.month)
+                }
+                .font(.custom("Urbanist-SemiBold", size: 13, relativeTo: .footnote))
+                .foregroundStyle(WidgetInk.dim)
+            }
+            Text([service.title, service.time].compactMap { $0 }.joined(separator: " · "))
+                .font(.custom("Urbanist-SemiBold", size: 15, relativeTo: .subheadline))
+                .foregroundStyle(WidgetInk.ink)
+            Text(seat(service))
+                .font(.custom("Urbanist-SemiBold", size: 13, relativeTo: .footnote))
+                .foregroundStyle(WidgetInk.mine)
+                .privacySensitive()
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var nothing: some View {
+        if family == .accessoryInline {
+            Text("Abre Backstage")
+        } else {
+            Text("Abre Backstage para ver tu próximo servicio.")
+                .font(.custom("Urbanist-SemiBold", size: 14, relativeTo: .subheadline))
+                .foregroundStyle(family == .systemSmall ? WidgetInk.dim : .primary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+    }
+
+    private func when(_ service: NextServicePlan.Service) -> String {
+        ["\(service.weekday) \(service.day) \(service.month)", service.time].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func seat(_ service: NextServicePlan.Service) -> String { service.seat.isEmpty ? "Te toca" : "Tú · \(service.seat)" }
+
+    /// The title says something only when it is not the day over again.
+    private func place(_ service: NextServicePlan.Service) -> String {
+        service.spokenDay.lowercased().hasPrefix(service.title.lowercased()) ? seat(service) : "\(service.title) · \(seat(service))"
+    }
+
+    private func spoken(_ service: NextServicePlan.Service) -> String {
+        [entry.words, service.title, service.spokenDay, service.time, seat(service)].compactMap { $0 }.joined(separator: ", ")
+    }
+}

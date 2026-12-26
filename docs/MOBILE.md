@@ -229,6 +229,13 @@ running on the Mac.
 - **Not checked yet:** sign-in, push, the keychain, the camera, «Agregar al calendario» and the app icon on
   a real Mac (waiting on Frank's first look at build 3.1).
 
+## Native apps — the iOS widget (written, switched off, 2026-12-26)
+
+«Tu próximo servicio» on the Home Screen and the Lock Screen: how long until it, its day, title and hour, and your seat; a
+tap opens it. It needs an App Group, a second App ID and its own provisioning profile, which only the Apple account's owner
+can make, so its target stays out of the generated project behind one commented line in `project.yml`. What it shares, the
+steps in order and the workflow's changes: [`native/ios/WIDGET.md`](../native/ios/WIDGET.md).
+
 ## Native apps — App Store (2026-12-15)
 
 Readiness check against App Review for the iPhone/iPad app (Frank asked 2026-12-15). The Mac build shares the

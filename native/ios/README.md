@@ -19,6 +19,7 @@ are the committed `Support/Backstage-macOS.entitlements`.
 | `Backstage/API` | `APIClient` (bearer, one refresh on `401 invalid_token`) and the models. |
 | `Backstage/Audio` | `MixPlayer`: the one audio player, app-wide. A rehearsal mix keeps sounding with the screen locked (`UIBackgroundModes: audio` in `project.yml`), with the lock screen's controls; it asks the server where a mix lives every time it plays one. It also slows a mix down in its own key and repeats a part of it. `Metronome`: the click, one for the whole app, worked out sample by sample inside the audio engine (`ClickTrack`). Both share `SoundSession`, which closes the audio session only when neither sounds. |
 | `Backstage/Views` | The screens. |
+| `Widget`, `widget.yml` | The Home and Lock Screen widget, **switched off** until the Apple account has what it needs: [`WIDGET.md`](WIDGET.md). |
 | `BackstageTests` | Unit tests of everything above that is logic. |
 
 ## Build
