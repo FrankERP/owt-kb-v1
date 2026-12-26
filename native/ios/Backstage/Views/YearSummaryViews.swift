@@ -59,18 +59,13 @@ struct YearSummaryScreen: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             case .forbidden:
                 header(nil)
-                quiet(YearSummaryCopy.forbidden)
+                QuietState(YearSummaryCopy.forbidden, .closed)
             case .notOpen:
                 header(nil)
-                quiet(YearSummaryCopy.notOpen)
+                QuietState(YearSummaryCopy.notOpen, .closed)
             case .failed:
                 header(nil)
-                VStack(spacing: 12) {
-                    quiet(YearSummaryCopy.failed)
-                    Button(YearSummaryCopy.retry) { Task { _ = await reload() } }
-                        .buttonStyle(BrandButtonStyle())
-                        .padding(.horizontal, 40)
-                }
+                QuietState(YearSummaryCopy.failed, .failed, action: YearSummaryCopy.retry) { Task { _ = await reload() } }
             case .loaded(let year):
                 header(year)
                 YearStats(year: year)
@@ -111,15 +106,6 @@ struct YearSummaryScreen: View {
         }
         load = answer
         return false
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
     }
 }
 

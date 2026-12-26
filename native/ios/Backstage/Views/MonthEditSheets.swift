@@ -639,8 +639,7 @@ struct MonthTargetsSheet: View {
             if let targets = controller.targets {
                 let list = targets.filter { !($0.service == open.service.service && $0.row == open.seat.row) && !$0.occupants.contains(member.token) }
                 if list.isEmpty {
-                    Text("No hay otro servicio con ese lugar este mes.")
-                        .font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+                    QuietState("No hay otro servicio con ese lugar este mes.", .icon("calendar"))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
@@ -1239,7 +1238,7 @@ struct MonthSwapSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 MonthSheetHeading(eyebrow: controller.monthLabel(controller.month), title: "Intercambiar")
                 BrandSegments<MonthSwapKind>(segments: MonthSwapKind.allCases.map { .init(value: $0, label: $0.title) }, selection: $kind)
-                .disabled(settled)
+                    .disabled(settled)
                 SheetTitle(text: "Dos servicios", hairline: true)
                 ForEach(services) { service in
                     let chosen = service.service == a || service.service == b
@@ -1519,10 +1518,9 @@ struct MonthFairnessSheet: View {
                 case .loaded(let fairness):
                     content(fairness)
                 case .forbidden:
-                    Text(MonthEditCopy.forbidden).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+                    QuietState(MonthEditCopy.forbidden, .closed)
                 case .failed:
-                    TeamStrip(text: "No se pudo leer la equidad.", tone: BS.warning)
-                    Button("Intentar de nuevo") { Task { await read() } }.buttonStyle(BrandButtonStyle())
+                    QuietState("No se pudo leer la equidad.", .failed) { Task { await read() } }
                 case nil:
                     ForEach(0..<6, id: \.self) { _ in SkeletonBlock(height: 52, radius: 12) }
                 }

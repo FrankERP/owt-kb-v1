@@ -555,13 +555,10 @@ struct JovenesPlannerContent: View {
                     .padding(.top, 8)
                 ServicesSkeleton(title: "Rol del sábado", whole: false).accessibilityLabel("Cargando el mes")
             case .unavailable:
-                quiet(JovenesCopy.unavailable)
+                QuietState(JovenesCopy.unavailable, .closed)
             case .failed:
-                VStack(alignment: .leading, spacing: 16) {
-                    quiet(PlannerCopy.failed)
-                    Button("Intentar de nuevo") { act(.retry) }.buttonStyle(BrandButtonStyle())
-                }
-                .padding(.top, 24)
+                QuietState(PlannerCopy.failed, .failed) { act(.retry) }
+                    .padding(.top, 24)
             case .loaded(let body):
                 loaded(body)
             }
@@ -691,17 +688,7 @@ struct JovenesPlannerContent: View {
                 .padding(.top, 14)
         }
         if body.groupMeetings.isEmpty {
-            VStack(spacing: 12) {
-                Image(systemName: "calendar.badge.exclamationmark").font(.system(size: 24)).foregroundStyle(BS.inkDim)
-                Text(PlannerCopy.noGroupMeetings).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
-            }
-            .padding(.vertical, 40)
-            .frame(maxWidth: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                    .strokeBorder(BS.ink.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-            )
-            .padding(.top, 16)
+            QuietState(PlannerCopy.noGroupMeetings, .icon("calendar"))
         } else {
             VStack(spacing: 12) {
                 ForEach(body.groupMeetings) { card in
@@ -711,14 +698,6 @@ struct JovenesPlannerContent: View {
             .padding(.top, 16)
         }
         PlannerMonthMap(body).padding(.top, 24)
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -1562,8 +1541,7 @@ struct ProgramEditorSheet: View {
                     case .loading:
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
                     case .failed(let text):
-                        plannerLine(text, tone: BS.negative)
-                        Button("Intentar de nuevo") { Task { await load() } }.buttonStyle(BrandButtonStyle())
+                        QuietState(text, .failed) { Task { await load() } }
                     case .loaded:
                         if let program { editor(program) }
                     }

@@ -252,23 +252,19 @@ struct JovenesClassesContent: View {
             case .loading:
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(0..<3, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                            .fill(BS.ink.opacity(0.05))
-                            .frame(height: 132)
+                        SkeletonBlock(height: 132, radius: BS.panelRadius)
                     }
                 }
                 .padding(.top, 16)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Cargando las clases")
             case .failed:
-                VStack(alignment: .leading, spacing: 16) {
-                    quiet(ClassesCopy.failed)
-                    Button("Intentar de nuevo") { act(.retry) }.buttonStyle(BrandButtonStyle())
-                }
-                .padding(.top, 12)
+                QuietState(ClassesCopy.failed, .failed) { act(.retry) }
+                    .padding(.top, 12)
             case .notAllowed(let words):
-                quiet(words)
+                QuietState(words, .closed)
             case .unavailable:
-                quiet(JovenesCopy.unavailable)
+                QuietState(JovenesCopy.unavailable, .closed)
             case .loaded(let body):
                 loaded(body)
             }
@@ -312,22 +308,7 @@ struct JovenesClassesContent: View {
         if let roster = body.roster(picked) {
             rosterView(roster, body: body)
         } else {
-            VStack(spacing: 12) {
-                Image(systemName: "calendar.badge.exclamationmark").font(.system(size: 24)).foregroundStyle(BS.inkDim)
-                Text(ClassesCopy.empty(body.groupName))
-                    .font(.bsBody(15))
-                    .foregroundStyle(BS.inkMuted)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.vertical, 40)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                    .strokeBorder(BS.ink.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-            )
-            .padding(.top, 16)
+            QuietState(ClassesCopy.empty(body.groupName), .icon("calendar"))
         }
     }
 
@@ -384,7 +365,7 @@ struct JovenesClassesContent: View {
             }
         }
         if roster.months.isEmpty {
-            Text(ClassesCopy.nothingAhead).font(.bsBody(15)).foregroundStyle(BS.inkMuted).padding(.top, 16)
+            QuietState(ClassesCopy.nothingAhead, .icon("calendar"))
         } else {
             ForEach(roster.months) { m in
                 Text(m.label.uppercased())
@@ -411,14 +392,6 @@ struct JovenesClassesContent: View {
                 )
             }
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

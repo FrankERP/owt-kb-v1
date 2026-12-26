@@ -334,7 +334,6 @@ enum AvailabilityCopy {
     static let title = "Disponibilidad del equipo"
     static let entrySubtitle = "Quién no puede y quién lo cubre"
     static let loading = "Cargando disponibilidad"
-    static let noData = "SIN DATOS"
     static let loadFailed = "No se pudo cargar la disponibilidad. No podemos confirmar si hay conflictos."
     static let retry = "Reintentar"
     static let forbidden = "Ya no tienes acceso de administrador."

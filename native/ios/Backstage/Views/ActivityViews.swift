@@ -64,14 +64,9 @@ struct ActivityScreen: View {
             case .none:
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             case .forbidden:
-                quiet(ActivityCopy.forbidden)
+                QuietState(ActivityCopy.forbidden, .closed)
             case .failed:
-                VStack(spacing: 12) {
-                    quiet(ActivityCopy.failed)
-                    Button(ActivityCopy.retry) { Task { _ = await reload() } }
-                        .buttonStyle(BrandButtonStyle())
-                        .padding(.horizontal, 40)
-                }
+                QuietState(ActivityCopy.failed, .failed, action: ActivityCopy.retry) { Task { _ = await reload() } }
             case .loaded(let read):
                 let summary = ActivitySummary(read.people, clock: clock)
                 BrandSegments(
@@ -82,7 +77,7 @@ struct ActivityScreen: View {
                 )
                 let shown = ActivitySummary.filter(read.people, scope: scope, clock: clock)
                 if shown.isEmpty {
-                    quiet(ActivityCopy.empty)
+                    QuietState(ActivityCopy.empty, .noMatch)
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(shown.enumerated()), id: \.element.id) { index, person in
@@ -141,15 +136,6 @@ struct ActivityScreen: View {
         }
         load = answer
         return false
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
     }
 }
 

@@ -128,17 +128,14 @@ struct SetlistEditSheet: View {
         case .loading:
             ProgressView().tint(BS.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .forbidden:
-            quiet(SetlistEditCopy.line(for: .forbidden))
+            QuietState(SetlistEditCopy.line(for: .forbidden), .closed)
+                .frame(maxHeight: .infinity)
         case .missing:
-            quiet(SetlistEditCopy.line(for: .notFound))
+            QuietState(SetlistEditCopy.line(for: .notFound))
+                .frame(maxHeight: .infinity)
         case .failed(let text):
-            VStack(spacing: 16) {
-                quiet(text)
-                Button("Intentar de nuevo") { Task { phase = .loading; await load() } }
-                    .buttonStyle(BrandButtonStyle())
-                    .padding(.horizontal, 40)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            QuietState(text, .failed) { Task { phase = .loading; await load() } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .ready:
             if let bound = Binding($state) {
                 ScrollView {
@@ -157,15 +154,6 @@ struct SetlistEditSheet: View {
                 }
             }
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(16))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .padding(32)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// Song id → its album cover, from the Biblioteca (empty until it loads: the rows show notes).

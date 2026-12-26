@@ -410,12 +410,9 @@ struct AdminProposalList<Accessory: View>: View {
             case .idle, .loading:
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             case .forbidden:
-                quiet("Revisar propuestas es para los admins.")
+                QuietState("Revisar propuestas es para los admins.", .closed)
             case .failed(let message):
-                VStack(spacing: 12) {
-                    quiet(message)
-                    Button("Intentar de nuevo", action: retry).buttonStyle(BrandButtonStyle()).padding(.horizontal, 40)
-                }
+                QuietState(message, .failed, run: retry)
             case .loaded(let list):
                 BrandSegments(
                     segments: AdminFilter.allCases.map { f in
@@ -425,7 +422,7 @@ struct AdminProposalList<Accessory: View>: View {
                 )
                 let shown = list.filter { $0.status == filter.status.rawValue }
                 if shown.isEmpty {
-                    quiet(filter.empty)
+                    QuietState(filter.empty)
                 } else {
                     VStack(spacing: 12) {
                         ForEach(shown) { proposal in
@@ -448,15 +445,6 @@ struct AdminProposalList<Accessory: View>: View {
     private func queueCount(_ f: AdminFilter, _ list: [AdminProposal]) -> Int? {
         guard f == .pending || f == .changesRequested else { return nil }
         return list.filter { $0.status == f.status.rawValue }.count
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
     }
 }
 

@@ -262,17 +262,13 @@ struct CalendarScreen: View {
         case .loading:
             ServicesSkeleton(title: "Agenda", whole: false)
         case .unavailable:
-            quiet("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
+            QuietState("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.", .closed)
         case .failed:
-            VStack(alignment: .leading, spacing: 16) {
-                quiet("No pudimos cargar el calendario. Revisa tu conexión.")
-                Button("Intentar de nuevo") { Task { await controller.retry() } }
-                    .buttonStyle(BrandButtonStyle())
-            }
+            QuietState("No pudimos cargar el calendario. Revisa tu conexión.", .failed) { Task { await controller.retry() } }
         case .loaded(let window):
             VStack(alignment: .leading, spacing: 0) {
                 if controller.reloadFailed {
-                    quiet("No se pudo actualizar. Lo que ves puede no estar al día.")
+                    note("No se pudo actualizar. Lo que ves puede no estar al día.")
                 }
                 let entries = window.entries(filter)
                 switch lens {
@@ -280,10 +276,10 @@ struct CalendarScreen: View {
                 case .month: months(entries, window: window)
                 }
                 if window.kidsFailed, filter == .all || filter == .kids {
-                    quiet("No pudimos leer los domingos de Kids en este momento.")
+                    note("No pudimos leer los domingos de Kids en este momento.")
                 }
                 if window.jovenesFailed, filter == .all || filter == .jovenes {
-                    quiet("No pudimos leer las reuniones de Jóvenes en este momento.")
+                    note("No pudimos leer las reuniones de Jóvenes en este momento.")
                 }
             }
             .opacity(controller.switching != nil ? 0.55 : 1)
@@ -323,7 +319,7 @@ struct CalendarScreen: View {
             .padding(.top, 12)
         }
         if months.isEmpty {
-            quiet(emptyLine(window))
+            QuietState(emptyLine(window), .icon("calendar"))
         }
         ForEach(months) { month in
             SheetTitle(text: month.title, hairline: true, count: month.entries.count)
@@ -359,7 +355,7 @@ struct CalendarScreen: View {
     @ViewBuilder
     private func months(_ entries: [CalendarEntry], window: CalendarWindow) -> some View {
         if entries.isEmpty {
-            quiet(emptyLine(window))
+            QuietState(emptyLine(window), .icon("calendar"))
         } else {
             let marks = CalendarMath.dayMarks(entries)
             VStack(alignment: .leading, spacing: 28) {
@@ -372,7 +368,8 @@ struct CalendarScreen: View {
         }
     }
 
-    private func quiet(_ text: String) -> some View {
+    /// A line inside a screen that does show something.
+    private func note(_ text: String) -> some View {
         Text(text)
             .font(.bsBody(15))
             .foregroundStyle(BS.inkMuted)

@@ -136,14 +136,9 @@ struct PeopleScreen: View {
             case .none:
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             case .forbidden:
-                quiet(PeopleCopy.forbidden)
+                QuietState(PeopleCopy.forbidden, .closed)
             case .failed:
-                VStack(spacing: 12) {
-                    quiet(PeopleCopy.failed)
-                    Button(PeopleCopy.retry) { Task { await controller.reload(model) } }
-                        .buttonStyle(BrandButtonStyle())
-                        .padding(.horizontal, 40)
-                }
+                QuietState(PeopleCopy.failed, .failed, action: PeopleCopy.retry) { Task { await controller.reload(model) } }
             case .loaded(let read):
                 list(read)
             }
@@ -185,7 +180,7 @@ struct PeopleScreen: View {
         let shown = PeopleList.shown(read.people, scope: scope, filters: filters, query: query)
         let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if shown.isEmpty {
-            quiet(searching ? PeopleCopy.emptyFor(query.trimmingCharacters(in: .whitespacesAndNewlines)) : PeopleCopy.empty)
+            QuietState(searching ? PeopleCopy.emptyFor(query.trimmingCharacters(in: .whitespacesAndNewlines)) : PeopleCopy.empty, .noMatch)
         } else if searching {
             rows(shown, options: read.options)
         } else {
@@ -223,15 +218,6 @@ struct PeopleScreen: View {
         .padding(.top, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Punto verde: con contraseña. Punto gris: solo SSO.")
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
     }
 }
 

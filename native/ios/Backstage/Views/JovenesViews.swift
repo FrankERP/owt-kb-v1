@@ -772,14 +772,11 @@ struct JovenesHomeScreen: View {
             case .loading:
                 ServicesSkeleton(title: "Próxima reunión", whole: false).accessibilityLabel("Cargando reuniones")
             case .unavailable:
-                quiet(JovenesCopy.unavailable)
+                QuietState(JovenesCopy.unavailable, .closed)
             case .gone:
-                quiet(JovenesCopy.gone)
+                QuietState(JovenesCopy.gone)
             case .failed:
-                VStack(alignment: .leading, spacing: 16) {
-                    quiet(JovenesCopy.failed)
-                    Button("Intentar de nuevo", action: retry).buttonStyle(BrandButtonStyle())
-                }
+                QuietState(JovenesCopy.failed, .failed, run: retry)
             case .loaded(let answer):
                 loaded(answer)
             }
@@ -815,20 +812,7 @@ struct JovenesHomeScreen: View {
                 addPhoto: addPhoto
             )
         } else {
-            VStack(spacing: 12) {
-                Image(systemName: "calendar.badge.exclamationmark").font(.system(size: 26)).foregroundStyle(BS.inkDim)
-                Text(home.previous != nil ? "No hay próximas reuniones publicadas." : "Aún no hay reuniones publicadas.")
-                    .font(.bsBody(16))
-                    .foregroundStyle(BS.inkMuted)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.vertical, 44)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                    .strokeBorder(BS.ink.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-            )
+            QuietState(home.previous != nil ? "No hay próximas reuniones publicadas." : "Aún no hay reuniones publicadas.", .icon("calendar"))
         }
         let turns = home.turns.compactMap { body.meeting($0) }
         if !turns.isEmpty {
@@ -865,14 +849,6 @@ struct JovenesHomeScreen: View {
                 .buttonStyle(CardPressStyle())
                 .zoomSource(id: origin, in: zoom)
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -1105,15 +1081,11 @@ struct JovenesMeetingScreen: View {
                 switch controller.phase {
                 case .failed:
                     // The planner's by-token read (J2a D3b) could not be read: say so, never a skeleton forever.
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(JovenesCopy.failed).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
-                        Button("Intentar de nuevo") { Task { await controller.retry() } }.buttonStyle(BrandButtonStyle())
-                    }
-                    .padding(20)
+                    QuietState(JovenesCopy.failed, .failed) { Task { await controller.retry() } }
                 case .unavailable:
-                    Text(JovenesCopy.unavailable).font(.bsBody(15)).foregroundStyle(BS.inkMuted).padding(20)
+                    QuietState(JovenesCopy.unavailable, .closed)
                 case .gone:
-                    Text(JovenesCopy.gone).font(.bsBody(15)).foregroundStyle(BS.inkMuted).padding(20)
+                    QuietState(JovenesCopy.gone)
                 default:
                     ServicesSkeleton(title: "Próxima reunión", whole: false).padding(.horizontal, 20)
                 }

@@ -322,7 +322,7 @@ struct KidsPlannerContent: View {
                     .padding(.top, 8)
                 ServicesSkeleton(title: "Domingos", whole: false).accessibilityLabel("Cargando el mes")
             case .noAccess:
-                quiet(KidsCopy.lostAccess)
+                QuietState(KidsCopy.lostAccess, .closed)
             case .failed:
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Planear Kids")
@@ -330,8 +330,7 @@ struct KidsPlannerContent: View {
                         .bigTitle()
                         .foregroundStyle(BS.ink)
                         .padding(.top, 8)
-                    quiet(KidsCopy.monthFailed)
-                    Button("Reintentar") { act(.retry) }.buttonStyle(BrandButtonStyle())
+                    QuietState(KidsCopy.monthFailed, .failed) { act(.retry) }
                 }
             case .loaded:
                 if let board { loaded(board) }
@@ -411,7 +410,7 @@ struct KidsPlannerContent: View {
     @ViewBuilder
     private func sundays(_ board: KidsBoard, _ view: KidsPlannerView) -> some View {
         if board.sundays.isEmpty {
-            quiet(KidsCopy.noMonthSundays).padding(.top, 12)
+            QuietState(KidsCopy.noMonthSundays, .icon("calendar"))
         } else {
             HStack(spacing: 8) {
                 Button { act(.generate(fresh: true)) } label: {
@@ -499,14 +498,6 @@ struct KidsPlannerContent: View {
             }
         }
         .padding(.top, 12)
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -32,7 +32,7 @@ struct DraftServiceDetail: View {
         ScrollView {
             VStack(spacing: 14) {
                 if gone {
-                    quiet(PublicationRules.missingCopy)
+                    QuietState(PublicationRules.missingCopy)
                 } else if let read = state.shown {
                     DraftServiceContent(
                         read: read, phase: state.phase, notice: state.notice,
@@ -46,16 +46,11 @@ struct DraftServiceDetail: View {
                     case .none:
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 60)
                     case .missing:
-                        quiet(PublicationRules.missingCopy)
+                        QuietState(PublicationRules.missingCopy)
                     case .forbidden:
-                        quiet(PublicationRules.forbiddenCopy)
+                        QuietState(PublicationRules.forbiddenCopy, .closed)
                     case .failed(let message):
-                        VStack(spacing: 12) {
-                            quiet(message.isEmpty ? PublicationRules.readFailedCopy : message)
-                            Button("Intentar de nuevo") { Task { await read() } }
-                                .buttonStyle(BrandButtonStyle())
-                                .padding(.horizontal, 40)
-                        }
+                        QuietState(message.isEmpty ? PublicationRules.readFailedCopy : message, .failed) { Task { await read() } }
                     case .loaded:
                         EmptyView()
                     }
@@ -197,15 +192,6 @@ struct DraftServiceDetail: View {
             dismiss()
         }
         await model.publicationLanded(write, toasts: !endShown)
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
     }
 }
 
@@ -474,7 +460,12 @@ struct PublicationConfirmContent: View {
             // The press goes on inside the button; «Cancelar» keeps its place so nothing moves under the finger.
             let waits = phase != .idle
             Button(action: confirm) {
-                SaveButtonLabel(title: actionLabel, working: workingLabel, stage: waits ? .working : .idle)
+                SaveButtonLabel(
+                    title: actionLabel,
+                    working: workingLabel,
+                    tint: confirmation.write == .unpublish ? BS.base : BS.onBrand,
+                    stage: waits ? .working : .idle
+                )
             }
             .buttonStyle(PublicationActionStyle(destructive: confirmation.write == .unpublish))
             .allowsHitTesting(!waits)

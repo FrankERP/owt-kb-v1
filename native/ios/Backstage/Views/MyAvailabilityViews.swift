@@ -267,19 +267,8 @@ struct MyAvailabilityScreen: View {
     }
 
     private var failedView: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("SIN DATOS")
-                .font(.bsDisplay(30))
-                .foregroundStyle(BS.negative)
-            Text(MyAvailabilityCopy.readFailed)
-                .font(.bsBody(16))
-                .foregroundStyle(BS.inkMuted)
-                .fixedSize(horizontal: false, vertical: true)
-            Button("Reintentar") { Task { await store.reread() } }
-                .buttonStyle(BrandButtonStyle())
-        }
-        .padding(24)
-        .frame(maxHeight: .infinity, alignment: .top)
+        QuietState(MyAvailabilityCopy.readFailed, .failed) { Task { await store.reread() } }
+            .frame(maxHeight: .infinity)
     }
 
     // MARK: Header (lede, segments, strips)
@@ -1414,12 +1403,8 @@ struct MyAvailabilityListLens: View {
 
     var body: some View {
         if store.upcomingMarked.isEmpty {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("No tienes días marcados.").font(.bsBody(16)).foregroundStyle(BS.inkMuted)
-                Button("Ir al calendario", action: toCalendar).buttonStyle(BrandButtonStyle())
-            }
-            .padding(20)
-            .frame(maxHeight: .infinity, alignment: .top)
+            QuietState("No tienes días marcados.", .icon("calendar"), action: "Ir al calendario", run: toCalendar)
+                .frame(maxHeight: .infinity, alignment: .top)
         } else {
             List {
                 ForEach(groups) { group in

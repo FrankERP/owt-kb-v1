@@ -132,17 +132,7 @@ struct NoticesScreen: View {
     }
 
     private var empty: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "bell")
-                .font(.system(size: 28))
-                .foregroundStyle(BS.inkDim)
-                .accessibilityHidden(true)
-            Text(NoticesCopy.empty)
-                .font(.bsBody(16))
-                .foregroundStyle(BS.inkMuted)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 48)
+        QuietState(NoticesCopy.empty, .icon("bell"))
     }
 
     private var skeleton: some View {
