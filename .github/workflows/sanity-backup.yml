@@ -1,0 +1,39 @@
+# Runs the nightly Sanity backup by hand (ADR-0098, docs/BACKUPS.md): the first copy after a release, or
+# one before a risky change. The nightly one is Vercel's own cron (vercel.json), not this.
+#
+# MANUAL ONLY: no `schedule:`. The copy goes to the private store, never here: this repository is
+# public, and so are its Actions logs and artifacts. The route answers counts only; this prints them.
+#
+# Repository secrets required: CRON_SECRET and APP_BASE_URL (docs/SECRETS.md).
+name: Sanity backup
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: sanity-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Call the backup route
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_BASE_URL: ${{ secrets.APP_BASE_URL }}
+        run: |
+          set -euo pipefail
+          OUT=$(mktemp)
+          CODE=$(curl --silent --show-error --max-time 320 -o "$OUT" -w '%{http_code}' \
+            -H "Authorization: Bearer $CRON_SECRET" "$APP_BASE_URL/api/cron/sanity-backup")
+          echo "HTTP $CODE"
+          cat "$OUT"
+          echo
+          if [ "$CODE" != "200" ]; then
+            echo "::error::The backup failed with HTTP $CODE; docs/BACKUPS.md explains each reason"
+            exit 1
+          fi

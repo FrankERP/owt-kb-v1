@@ -9,7 +9,7 @@
   ],
   "summary": {
     "literalRows": 342,
-    "filesScanned": 954,
+    "filesScanned": 965,
     "filesWithColour": 74,
     "byCategory": {
       "2": 2,
@@ -3644,7 +3644,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 62,
+      "line": 67,
       "disposition": "B",
       "reason": null
     },

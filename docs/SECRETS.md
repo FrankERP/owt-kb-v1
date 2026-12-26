@@ -60,6 +60,20 @@ then the generate-and-write block for that secret, then redeploy. A rotation lea
 
 ---
 
+## `BLOB_STORE_ID` (Vercel, the nightly backup's private store)
+
+**Needed in: Vercel Production only.** Not a secret: an id. Vercel adds it (with
+`BLOB_WEBHOOK_PUBLIC_KEY`, unused here) when the private Blob store is connected to the project, and the
+SDK pairs it with the deployment's own short-lived identity (OIDC), so there is **no key to rotate**. If
+Vercel also adds a `BLOB_READ_WRITE_TOKEN`, that one IS a secret (it reads every backup, member data
+included): remove it, nothing here needs it.
+
+- **Where it comes from:** Vercel → Storage → the store → Projects → Connect (`owt-backstage`, Production).
+- **What breaks without it:** the nightly backup answers `no_store` and mails, and `/api/health/backup`
+  goes 503. The app itself does not use it.
+
+---
+
 ## `CRON_SECRET`
 
 **Needed in: Vercel, GitHub Actions *and* Google Cloud Scheduler.** Three stores, one handshake — Vercel holds the verifier, the other two are presenters. All three values must match byte-for-byte.
@@ -67,7 +81,7 @@ then the generate-and-write block for that secret, then redeploy. A rotation lea
 | Platform | Role |
 |---|---|
 | Vercel (Production only) | The routes read `process.env.CRON_SECRET` and compare the presented bearer token against it |
-| GitHub Actions | `.github/workflows/flush-notifications.yml` sends it as `Authorization: Bearer …`; so do the manual `smtp-probe.yml` and `member-private-migration.yml` |
+| GitHub Actions | `.github/workflows/flush-notifications.yml` sends it as `Authorization: Bearer …`; so do the manual `smtp-probe.yml`, `member-private-migration.yml`, `mix-audio-migration.yml` and `sanity-backup.yml` |
 | Google Cloud Scheduler | Job `flush-notification-outbox` (project `eloquent-figure-421401`, `us-central1`) sends the same header every five minutes — layer 1's primary caller ([ADR-0032](adr/0032-layer-1-runs-on-cloud-scheduler.md)), live since 2026-09-10 |
 | `.env.local` | Not needed. Only required to exercise the cron routes locally |
 
