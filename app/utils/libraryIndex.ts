@@ -5,6 +5,7 @@
 // Both branches read the ARTIST (legacy `author` + `authors[]` names) — see artistOf.
 import Fuse, { IFuseOptions } from "fuse.js";
 import type { Post, Tag } from "./interface";
+import { formatKey } from "./formatKey";
 import { normalizeText } from "./normalizeText";
 
 export const TIPO_SLUGS = ["up-beat", "down-beat", "transition"] as const;
@@ -117,7 +118,8 @@ export function applyLibraryFilters(posts: Post[], f: LibraryFilters, fuse?: Fus
     const a = normalizeText(f.author);
     out = out.filter((p) => (p.authors ?? []).some((x) => x.slug?.current === f.author) || normalizeText(p.author ?? "") === a);
   }
-  if (f.key) out = out.filter((p) => (p.key ?? "").trim() === f.key);
+  // By the name it is shown under: «C#» and «Db» are one option of the filter, and one key.
+  if (f.key) out = out.filter((p) => formatKey(p.key) === formatKey(f.key));
   return f.q ? out : [...out].sort(byTitle);
 }
 
@@ -165,5 +167,9 @@ export function recentSongs(posts: readonly Post[], n = 8): Post[] {
 }
 
 export function libraryKeys(posts: Post[]): string[] {
-  return [...new Set(posts.map((p) => (p.key ?? "").trim()).filter(Boolean))].sort();
+  const byName = new Map<string, string>();
+  for (const key of posts.map((p) => (p.key ?? "").trim()).filter(Boolean).sort()) {
+    if (!byName.has(formatKey(key))) byName.set(formatKey(key), key);
+  }
+  return [...byName.values()];
 }

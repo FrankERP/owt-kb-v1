@@ -39,6 +39,11 @@ const config: Config = {
 				"negative-fg": "rgb(var(--negative-fg-rgb) / <alpha-value>)",
 				// The second brand colour: the musical key, and nothing else (ADR-0071).
 				"key-fg": "rgb(var(--key-fg-rgb) / <alpha-value>)",
+				// The cyan as a fill, its ink and its edge: a primary button, a chosen value, a switch that is on.
+				"brand": "rgb(var(--brand-rgb) / <alpha-value>)",
+				"on-brand": "rgb(var(--on-brand-rgb) / <alpha-value>)",
+				"brand-edge": "rgb(var(--brand-edge-rgb) / <alpha-value>)",
+				"chord-fg": "rgb(var(--chord-fg-rgb) / <alpha-value>)",
 
 				// Added in B3 — five values that render with no role in the vocabulary.
 				// The two "deep" surfaces are the DARK halves of pairs whose light halves
@@ -234,6 +239,21 @@ const config: Config = {
 					from: { transform: "scaleY(0)" },
 					to: { transform: "none" },
 				},
+				// A chord taking its new name when the key moves (`ChartLines`): from below for a
+				// higher key, from above for a lower one. The words under it never move.
+				"chord-up": {
+					from: { opacity: "0", transform: "translate3d(0, 0.4em, 0)" },
+					to: { opacity: "1", transform: "none" },
+				},
+				"chord-down": {
+					from: { opacity: "0", transform: "translate3d(0, -0.4em, 0)" },
+					to: { opacity: "1", transform: "none" },
+				},
+				// «Aprobada»'s light: a band 60 % of the stamp wide, so it leaves by 100 / 0.6 of its own width.
+				"stamp-shine": {
+					from: { transform: "translate3d(-100%, 0, 0)" },
+					to: { transform: "translate3d(167%, 0, 0)" },
+				},
 				pop: {
 					"0%": { opacity: "0", transform: "scale(0.92)" },
 					"60%": { opacity: "1", transform: "scale(1.04)" },
@@ -246,6 +266,10 @@ const config: Config = {
 				"scale-in": "scale-in var(--motion-slow) var(--ease-out) both",
 				shimmer: "shimmer var(--motion-shimmer) linear infinite",
 				pop: "pop var(--motion-slow) var(--ease-out) both",
+				// Once per proposal and device (`ApprovedStamp`); 600 ms on the three apps.
+				"stamp-shine": "stamp-shine 600ms var(--ease-in-out) both",
+				"chord-up": "chord-up var(--motion-base) var(--ease-out) both",
+				"chord-down": "chord-down var(--motion-base) var(--ease-out) both",
 				"rail-draw": "rail-draw var(--motion-reveal) var(--ease-out) both",
 			},
 			scrollSnapType: {

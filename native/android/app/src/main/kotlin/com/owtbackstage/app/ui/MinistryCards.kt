@@ -85,9 +85,9 @@ fun KidsSundayCard(sunday: KidsMemberSunday, today: String) {
  */
 @Composable
 fun JovenesMeetingCard(meeting: JovenesMeeting, today: String, countdown: Boolean = false, onClick: (() -> Unit)? = null) {
-    val base = Modifier.railSurface(if (meeting.isMine) BS.positive else BS.inkMuted)
     Column(
-        (if (onClick != null) base.clickable(role = Role.Button, onClickLabel = "Abrir la reunión", onClick = onClick) else base)
+        (if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Abrir la reunión", onClick = onClick) else Modifier)
+            .railSurface(if (meeting.isMine) BS.positive else BS.inkMuted)
             .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -109,8 +109,9 @@ fun JovenesMeetingCard(meeting: JovenesMeeting, today: String, countdown: Boolea
                     }
                 }
                 MeetingMeta(meeting)
+                val soon = if (countdown) rememberMeetingCountdown(meeting, today) else null
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (countdown) jovenesCountdown(today, meeting.date)?.let { CountdownChip(it) }
+                    soon?.let { CountdownChip(it) }
                     if (meeting.isMine) MineChip(meeting.mine)
                 }
             }
@@ -137,6 +138,11 @@ fun JovenesMeetingCard(meeting: JovenesMeeting, today: String, countdown: Boolea
         }
     }
 }
+
+/** How far away a Jóvenes meeting is; its own day by the hour, as a service's. */
+@Composable
+internal fun rememberMeetingCountdown(meeting: JovenesMeeting, today: String): ServiceDay.Countdown? =
+    rememberCountdown(today, meeting.date, meeting.time) { jovenesCountdown(today, meeting.date, meeting.time, it) }
 
 @Composable
 private fun MeetingMeta(meeting: JovenesMeeting) {

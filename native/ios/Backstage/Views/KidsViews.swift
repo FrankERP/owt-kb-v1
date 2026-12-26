@@ -19,7 +19,6 @@ struct KidsTab: View {
     let opensAvailability: Bool
     let profile: () -> Void
     @State private var path: [KidsRoute] = []
-    @State private var refreshes = 0
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -46,9 +45,7 @@ struct KidsTab: View {
                     .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
                     .refreshable {
                         await controller.reload()
-                        refreshes += 1
                     }
-                    .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
                     .toolbar(.hidden, for: .navigationBar)
                     .task {
                         controller.attach(.live(model))
@@ -73,7 +70,6 @@ struct KidsTab: View {
                 }
             }
         }
-        .sensoryFeedback(trigger: path) { old, new in new.count > old.count ? .impact(weight: .light) : nil }
         .task { await model.myAvailability.loadIfNeeded() }
         // On first appearance too: a request made before this tab existed is still taken.
         .task(id: model.myAvailabilityRequests) {
@@ -113,8 +109,9 @@ struct KidsHomeScreen: View {
                 .font(.bsDisplay(52, relativeTo: .largeTitle))
                 .bigTitle()
                 .foregroundStyle(BS.ink)
-                .padding(.top, 28)
                 .accessibilityAddTraits(.isHeader)
+                .besidePageTools()
+                .padding(.top, 28)
             if case .loaded(let body) = phase, let lede = Self.lede(body) {
                 lede.font(.bsBody(17)).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
             }
@@ -129,14 +126,11 @@ struct KidsHomeScreen: View {
             .padding(.top, 18)
             switch phase {
             case .loading:
-                ServicesSkeleton(title: "Próximos domingos").accessibilityLabel("Cargando domingos")
+                ServicesSkeleton(title: "Próximos domingos", whole: false).accessibilityLabel("Cargando domingos")
             case .unavailable:
-                quiet(KidsCopy.unavailable)
+                QuietState(KidsCopy.unavailable, .closed)
             case .failed:
-                VStack(alignment: .leading, spacing: 16) {
-                    quiet(KidsCopy.failed)
-                    Button("Intentar de nuevo", action: retry).buttonStyle(BrandButtonStyle())
-                }
+                QuietState(KidsCopy.failed, .failed, run: retry)
             case .loaded(let body):
                 loaded(body)
             }
@@ -163,20 +157,7 @@ struct KidsHomeScreen: View {
             .padding(.top, 28)
             .padding(.bottom, 12)
         if body.sundays.isEmpty {
-            VStack(spacing: 12) {
-                Image(systemName: "calendar.badge.exclamationmark").font(.system(size: 26)).foregroundStyle(BS.inkDim)
-                Text(KidsCopy.noSundays)
-                    .font(.bsBody(16))
-                    .foregroundStyle(BS.inkMuted)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.vertical, 44)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                    .strokeBorder(BS.ink.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-            )
+            QuietState(KidsCopy.noSundays, .icon("calendar"))
         } else {
             VStack(spacing: 12) {
                 ForEach(body.sundays) { sunday in
@@ -184,14 +165,6 @@ struct KidsHomeScreen: View {
                 }
             }
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

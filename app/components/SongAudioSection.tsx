@@ -5,6 +5,7 @@ import { DownloadIcon } from "./ui/icons";
 import Button, { buttonClass } from "@/app/components/ui/Button";
 import Equalizer from "@/app/components/ui/Equalizer";
 import PlayPauseGlyph from "@/app/components/ui/PlayPauseGlyph";
+import { formatKey } from "@/app/utils/formatKey";
 
 interface Track {
   title: string;
@@ -60,7 +61,7 @@ export default function SongAudioSection({ tracks, songTitle, songSlug }: Props)
               <p className="truncate font-body text-[17px] font-semibold leading-tight text-ink">{track.title}</p>
               {(track.tone || (isCurrent && player.loading)) && (
                 <p className="font-body text-sm text-ink-muted">
-                  {[track.tone, isCurrent && player.loading ? "Cargando…" : null].filter(Boolean).join(" · ")}
+                  {[formatKey(track.tone), isCurrent && player.loading ? "Cargando…" : null].filter(Boolean).join(" · ")}
                 </p>
               )}
             </div>

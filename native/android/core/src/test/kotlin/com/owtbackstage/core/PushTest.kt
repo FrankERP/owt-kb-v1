@@ -16,6 +16,8 @@ private class Rig(
     var token: String = "tok-1",
     var deleteFails: Boolean = false,
     var postAnswer: Boolean = true,
+    var testAnswer: PushTestOutcome = PushTestOutcome.Sent(1),
+    var testSilenced: String? = null,
 ) {
     var now = 1_797_530_400_000L
     val posts = mutableListOf<String>()
@@ -43,8 +45,9 @@ private class Rig(
                 postAnswer
             },
             delete = { t -> deletes += t },
-            test = { PushTestOutcome.Sent(1) },
+            test = { testAnswer },
             now = { now },
+            testSilenced = { testSilenced },
         ),
         memory,
         available = true,
@@ -187,6 +190,28 @@ class PushRegistrarTest {
         assertFalse(registrar.state.value.showsInvite(0))
     }
 
+    /** With only «Alabanza» off the phone still allows notifications, and the test would say «Enviada» with nothing on screen. */
+    @Test fun aTestOnASilencedChannelSaysSo() = runBlocking {
+        val rig = Rig(testSilenced = "Alabanza")
+        rig.registrar.sessionStarted("m1")
+        rig.registrar.test()
+        val outcome = rig.registrar.state.value.testOutcome
+        assertEquals(PushTestOutcome.Silenced("Alabanza"), outcome)
+        assertFalse(outcome!!.delivered)
+        assertEquals("Se envió, pero «Alabanza» está apagado en los ajustes del teléfono", outcome.line)
+        // Back from the settings: still off, still said; turned on, the line goes.
+        rig.registrar.becameActive()
+        assertEquals(outcome, rig.registrar.state.value.testOutcome)
+        rig.testSilenced = null
+        rig.registrar.becameActive()
+        assertNull(rig.registrar.state.value.testOutcome)
+        // What the server could not send is said as it is.
+        rig.testSilenced = "Alabanza"
+        rig.testAnswer = PushTestOutcome.Failed
+        rig.registrar.test()
+        assertEquals(PushTestOutcome.Failed, rig.registrar.state.value.testOutcome)
+    }
+
     @Test fun theTestShowsItsAnswer() = runBlocking {
         val rig = Rig()
         rig.registrar.sessionStarted("m1")
@@ -272,5 +297,40 @@ class PushAskTest {
         assertTrue(me("member", "kids").asksForNotifications)
         assertTrue(me("super-admin").asksForNotifications)
         assertFalse(me("member").asksForNotifications)
+    }
+
+    // Channels
+
+    @Test
+    fun aPersonGetsTheChannelsOfTheirMinistriesAndAlwaysTheFirstOne() {
+        fun of(role: String, vararg ministries: String, manages: List<String> = emptyList()) =
+            PushChannel.of(Me("m", role = role, ministries = ministries.toList(), managesMinistries = manages)).map { it.id to it.name }
+
+        // The id every push has used so far keeps its place, so nobody loses what they chose for it.
+        assertEquals(listOf("avisos" to "Alabanza"), of("member", "worship"))
+        assertEquals(listOf("avisos" to "Alabanza", "avisos_jovenes" to "Jóvenes"), of("member", "worship", "jovenes"))
+        assertEquals(listOf("avisos" to "Alabanza", "avisos_kids" to "Kids", "avisos_jovenes" to "Jóvenes"), of("super-admin"))
+        // Outside Alabanza the first one is there for whatever names no channel, and does not claim a ministry they lack.
+        assertEquals(listOf("avisos" to "Avisos", "avisos_kids" to "Kids"), of("member", "kids"))
+        assertEquals(listOf("avisos" to "Avisos", "avisos_kids" to "Kids"), of("member", manages = listOf("kids")))
+        assertEquals(listOf("avisos" to "Avisos"), of("member"))
+        assertEquals(PushChannel.IDS, PushChannel.of(Me("m", role = "super-admin", ministries = emptyList())).map { it.id })
+    }
+
+    /** Android's numbers: 0 off, 2 silent, 3 the usual, 4 loud. */
+    @Test
+    fun aNewChannelStartsNoLouderThanTheOneItCameFrom() {
+        assertEquals("«Avisos» was off", 0, PushChannel.startsAt(main = 0, usual = 3))
+        assertEquals(2, PushChannel.startsAt(main = 2, usual = 3))
+        assertEquals("louder is only the first one's", 3, PushChannel.startsAt(main = 4, usual = 3))
+        assertEquals(3, PushChannel.startsAt(main = null, usual = 3))
+    }
+
+    /** The manifest's channel is where a push lands on a phone without the one the server named: it has to be the one always made. */
+    @Test
+    fun theManifestFallsBackToTheChannelThatAlwaysExists() {
+        val manifest = java.io.File("../app/src/main/AndroidManifest.xml").readText()
+        val fallback = manifest.substringAfter("default_notification_channel_id\"").substringAfter("android:value=\"").substringBefore("\"")
+        assertEquals(PushChannel.MAIN, fallback)
     }
 }

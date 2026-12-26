@@ -66,7 +66,6 @@ struct DraftServicesScreen: View {
     /// True when a read landed (the pull's "done" tap); a kept-stale failure shows the banner.
     let reload: () async -> Bool
     @State private var opened: DraftService?
-    @State private var refreshes = 0
 
     var body: some View {
         ScrollView {
@@ -77,9 +76,8 @@ struct DraftServicesScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .refreshable {
-            if await reload() { refreshes += 1 }
+            _ = await reload()
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: refreshes)
         // A-W3 D1: a draft opens its own page (publish, team, messages), not the messages sheet.
         .navigationDestination(item: $opened) { service in
             DraftServiceDetail(row: service)
@@ -114,14 +112,11 @@ struct DraftServicesList: View {
             case .none:
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             case .forbidden:
-                quiet("Los servicios sin publicar son para los admins.")
+                QuietState("Los servicios sin publicar son para los admins.", .closed)
             case .failed(let message):
-                VStack(spacing: 12) {
-                    quiet(message.isEmpty ? "No se pudo cargar." : message)
-                    Button("Intentar de nuevo", action: retry).buttonStyle(BrandButtonStyle()).padding(.horizontal, 40)
-                }
+                QuietState(message.isEmpty ? "No se pudo cargar." : message, .failed, run: retry)
             case .loaded(let list) where list.isEmpty:
-                quiet("Todos los servicios de los próximos meses ya están publicados.")
+                QuietState("Todos los servicios de los próximos meses ya están publicados.", .icon("calendar"))
             case .loaded(let list):
                 VStack(spacing: 12) {
                     ForEach(list) { service in
@@ -133,15 +128,6 @@ struct DraftServicesList: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 32)
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
     }
 }
 

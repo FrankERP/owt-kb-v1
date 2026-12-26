@@ -174,7 +174,7 @@ describe("buildServiceEveEmail", () => {
     expect(subject).toBe("Sirves mañana — Sábado 21 nov");
     expect(html).toContain("Hola, &lt;b&gt;Ana&lt;/b&gt;.");
     expect(html).toContain("Dios &lt;3");
-    expect(html).toContain("· Bb");
+    expect(html).toContain("· B♭");
     expect(html).toContain("Sábado 21 nov · 18:00");
     expect(html).toContain("Ensayar el setlist");
     expect(html).toContain("https://app.test/me/ajustes");

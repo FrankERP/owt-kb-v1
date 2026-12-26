@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The home screen's «Tu próximo servicio». Only views a widget may use, filled by NextServiceWidget; empty until then. Its
+  looks are in values/next_service_widget.xml, shared with the preview.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    style="@style/NextService">
+
+    <LinearLayout
+        android:id="@+id/next_service"
+        style="@style/NextService.Row"
+        android:visibility="gone">
+
+        <LinearLayout style="@style/NextService.Leaf">
+
+            <TextView
+                android:id="@+id/next_weekday"
+                style="@style/NextService.Leaf.Weekday" />
+
+            <TextView
+                android:id="@+id/next_day"
+                style="@style/NextService.Leaf.Day" />
+
+            <TextView
+                android:id="@+id/next_month"
+                style="@style/NextService.Leaf.Month" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/NextService.Words">
+
+            <TextView
+                android:id="@+id/next_countdown"
+                style="@style/NextService.Countdown" />
+
+            <TextView
+                android:id="@+id/next_time"
+                style="@style/NextService.Time" />
+
+            <TextView
+                android:id="@+id/next_seat"
+                style="@style/NextService.Seat" />
+
+            <TextView
+                android:id="@+id/next_note"
+                style="@style/NextService.Note"
+                android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/next_words"
+        style="@style/NextService.Sentence" />
+</LinearLayout>

@@ -19,31 +19,35 @@ import {
   serializeLibraryParams,
   type LibraryFilters as LibraryFiltersState,
 } from "@/app/utils/libraryIndex";
+import { LIBRARY_SEARCH_ID } from "@/app/utils/shortcuts";
 import { plural } from "@/app/utils/plural";
 import AnimatedList from "./ui/AnimatedList";
 import Button from "./ui/Button";
+import Keycap from "./ui/Keycap";
 import LibraryFilters from "./LibraryFilters";
 import LibraryLetterRail from "./LibraryLetterRail";
 import LibraryRow from "./LibraryRow";
 import LibraryShelf from "./LibraryShelf";
 import QuickActions, { type QuickAction } from "./ui/QuickActions";
 import { useToast } from "./ui/Toast";
+import QuietState from "@/app/components/ui/QuietState";
+import { MusicNoteIcon } from "@/app/components/ui/icons";
 
 export type LibraryIndexProps = { posts: Post[]; tags: Tag[]; authors: Author[]; initial: LibraryFiltersState };
 
-// The navbar is `sticky top-0` with a fixed h-20/lg:h-24 body under the safe-area
+// The navbar is `sticky top-0` with a fixed h-20/lg:h-16 body under the safe-area
 // inset, and publishes no `--navbar-h`; this is the same offset SectionNav uses,
 // plus `--impersonation-offset` (0 unless the banner pushes the navbar down).
 const UNDER_NAVBAR =
-  "top-[calc(5rem+env(safe-area-inset-top)+var(--impersonation-offset))] lg:top-[calc(6rem+env(safe-area-inset-top)+var(--impersonation-offset))] " +
+  "top-[calc(5rem+env(safe-area-inset-top)+var(--impersonation-offset))] lg:top-[calc(4rem+env(safe-area-inset-top)+var(--impersonation-offset))] " +
   UNDER_NAVBAR_SCROLL_MT;
 
 // Where the "which letter is in view" band starts, in px from the top of the
-// viewport. Deliberately ABOVE the sticky offset above (80 px on a phone, 96 on
+// viewport. Deliberately ABOVE the sticky offset above (80 px on a phone, 64 on
 // a desktop, plus the inset, plus the banner while impersonating — which only
 // ever widens the gap) — `rootMargin` takes no `env()`, and a band that
 // began exactly at the offset would leave the pinned heading on its edge.
-const BAND_TOP_PX = 64;
+const BAND_TOP_PX = 48;
 
 export default function LibraryIndex(props: LibraryIndexProps) {
   const { posts, tags, authors, initial } = props;
@@ -64,6 +68,13 @@ export default function LibraryIndex(props: LibraryIndexProps) {
   // typing pushes a bare /biblioteca while this list keeps its query (R1 ruling:
   // a reload resyncs; not worth a server round-trip per keystroke).
   const first = useRef(true);
+  // «/» or ⌘K on another page lands here with the field ready to type in (`KeyboardShortcuts`). The hash goes, so
+  // coming Back later does not jump to the field again.
+  useEffect(() => {
+    if (window.location.hash !== `#${LIBRARY_SEARCH_ID}`) return;
+    document.getElementById(LIBRARY_SEARCH_ID)?.focus();
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  }, []);
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -167,7 +178,7 @@ export default function LibraryIndex(props: LibraryIndexProps) {
                 onSelect: async () => {
                   try {
                     await navigator.clipboard.writeText(`${window.location.origin}/posts/${slug}`);
-                    toast({ message: "Enlace copiado", tone: "ok", duration: 2000 });
+                    toast({ message: "Enlace copiado", tone: "ok" });
                   } catch {
                     // Denied permission, an insecure origin, or no clipboard at all —
                     // never close as success (the client-handler invariant).
@@ -232,6 +243,7 @@ export default function LibraryIndex(props: LibraryIndexProps) {
             <line x1="20" y1="20" x2="16.5" y2="16.5" />
           </svg>
           <input
+            id={LIBRARY_SEARCH_ID}
             type="search"
             size={1}
             value={filters.q}
@@ -243,6 +255,8 @@ export default function LibraryIndex(props: LibraryIndexProps) {
             aria-label="Buscar canciones por título, artista o tonalidad"
             className="w-full min-w-0 bg-transparent py-3.5 font-body text-[16px] text-ink placeholder:text-ink-dim focus:outline-none sm:text-[17px]"
           />
+          {/* The key that lands here (`shortcuts.ts`), where there is a keyboard. It gives its place to what is typed. */}
+          {!filters.q && <Keycap aria-hidden="true" className="pointer-events-none hidden shrink-0 text-ink-dim [@media(pointer:fine)]:inline-block">/</Keycap>}
         </label>
         <LibraryFilters filters={filters} onChange={set} tags={tags} authors={authors} keys={keys} resultCount={filtered.length} />
       </div>
@@ -269,21 +283,18 @@ export default function LibraryIndex(props: LibraryIndexProps) {
         {filtered.length === 0 ? (
           // The way out sits under the message, not up by the search box: a reader
           // who just typed something that found nothing is looking HERE.
-          <div className="flex flex-col items-center gap-3 py-20 text-center text-mono-400">
-            <p className="font-label text-sm uppercase tracking-widest">
-              {filters.q ? `Nada para «${filters.q}»` : "No se encontraron canciones"}
-            </p>
-            {filterCount > 0 && (
-              <p className="font-body text-sm text-ink-dim">
-                {filterCount === 1 ? "con 1 filtro activo" : `con ${filterCount} filtros activos`}
-              </p>
-            )}
+          <QuietState
+            text={`${filters.q ? `Nada para «${filters.q}»` : "No se encontraron canciones"}${
+              filterCount === 0 ? "" : filterCount === 1 ? " con 1 filtro activo" : ` con ${filterCount} filtros activos`
+            }.`}
+            icon={<MusicNoteIcon size={24} />}
+          >
             {active && (
-              <Button variant="secondary" size="sm" onClick={clear}>
+              <Button size="lg" onClick={clear}>
                 {filterCount > 0 ? "Quitar filtros" : "Limpiar búsqueda"}
               </Button>
             )}
-          </div>
+          </QuietState>
         ) : (
           <div className={letters.length > 1 ? "pr-7" : ""}>
             {groups.map((g) => (

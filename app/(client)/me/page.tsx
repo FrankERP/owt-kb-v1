@@ -8,10 +8,11 @@ import Navbar from "@/app/components/Navbar";
 import { DayCard, type DayCardProps } from "@/app/components/DayCard";
 import DayCardDisclosure from "@/app/components/DayCardDisclosure";
 import MeHeader from "@/app/components/MeHeader";
+import ApprovedStamp from "@/app/components/ApprovedStamp";
 import Button from "@/app/components/ui/Button";
 import AccountList, { AccountLinkRow } from "@/app/components/account/AccountList";
 import DownloadCalendarRow from "@/app/components/account/DownloadCalendarRow";
-import { ArrowRightIcon, CalendarIcon, CalendarOffIcon, CheckIcon, ClockIcon, GearIcon, MessageIcon, MusicNoteIcon, PlusIcon } from "@/app/components/ui/icons";
+import { ArrowRightIcon, CalendarIcon, CalendarOffIcon, ClockIcon, GearIcon, MusicNoteIcon, NoteIcon, PlusIcon, UndoIcon } from "@/app/components/ui/icons";
 import { rolloutAllows } from "@/app/utils/rollout";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { SONG_COVER_GROQ } from "@/app/utils/songCover";
@@ -32,6 +33,8 @@ import { MEMBER_PHOTO_VALUE, memberFields, priv } from "@/app/utils/memberPrivat
 import { resolveMemberPhotos } from "@/app/utils/memberPhotoUrl";
 import { horizon } from "./queries";
 import { KIDS_SEATS, KIDS_SEAT_LABELS, type KidsSeat } from "@/app/utils/kidsTypes";
+import QuietState from "@/app/components/ui/QuietState";
+import RetryRead from "@/app/components/RetryRead";
 
 export const metadata: Metadata = {
   title: "Mi perfil — Backstage",
@@ -40,21 +43,13 @@ export const metadata: Metadata = {
 
 export const revalidate = 60;
 
-const STATUS_LABEL: Record<ProposalStatus, string> = {
-  draft: "Continuar propuesta",
-  pending: "Propuesta pendiente",
-  approved: "Setlist aprobada",
-  changes_requested: "Ver comentarios",
-};
-
-// One glyph per state, after the label (design pass C, 2026-10-22): the CTA is
-// the house `Button` now, so the state is said by its icon and its words, not by
-// a border colour of its own — the four hand-coloured borders this replaced were
-// the only buttons on the member pages that did not look like the rest.
-const STATUS_ICON: Record<Exclude<ProposalStatus, "approved">, React.ReactNode> = {
-  draft: <ArrowRightIcon size={12} />,
-  pending: <ClockIcon size={12} />,
-  changes_requested: <MessageIcon size={12} />,
+// What a proposal's state says over the way in, and in which colour, the same on the three apps («Los momentos»
+// E): the accent waits on the admins, amber waits on this member, and approved is a stamp. The button is the house
+// one and says only what it does.
+const PROPOSAL_STATE: Record<Exclude<ProposalStatus, "approved">, { label: string; tone: string; icon: React.ReactNode; action: string }> = {
+  draft: { label: "Borrador", tone: "text-ink-muted", icon: <NoteIcon size={12} />, action: "Editar propuesta" },
+  pending: { label: "En revisión", tone: "text-accent", icon: <ClockIcon size={12} />, action: "Editar propuesta" },
+  changes_requested: { label: "Cambios solicitados", tone: "text-warning-strong", icon: <UndoIcon size={12} />, action: "Ver qué cambiar" },
 };
 
 /**
@@ -463,24 +458,29 @@ export default async function MePage() {
       );
     }
 
-    // Approved is not an action — nothing to open — so it is a line, not a button.
+    // Approved is not an action — nothing to open — so it is a stamp, not a button.
     if (proposal.status === "approved") {
       return (
         <>
-          <p className="mt-3 flex items-center justify-center gap-1.5 py-1 font-label text-xs uppercase tracking-widest text-positive-strong">
-            <CheckIcon size={12} />
-            {STATUS_LABEL[proposal.status]}
+          <p className="mt-4 text-center">
+            <ApprovedStamp proposalId={proposal._id} label="Aprobada" />
           </p>
           {contributorHint(proposal.hint)}
         </>
       );
     }
 
+    // One that asks for changes opens on what the reviewer wrote.
+    const state = PROPOSAL_STATE[proposal.status];
     return (
       <>
-        <Button href={`/me/propose/${doc._id}`} variant="secondary" size="sm" className="mt-4 w-full md:max-w-md">
-          {STATUS_LABEL[proposal.status]}
-          {STATUS_ICON[proposal.status]}
+        <p className={`mt-4 flex items-center gap-1.5 font-label text-[12px] ${state.tone}`}>
+          {state.icon}
+          {state.label}
+        </p>
+        <Button href={`/me/propose/${doc._id}`} variant="secondary" size="sm" className="mt-2 w-full md:max-w-md">
+          {state.action}
+          <ArrowRightIcon size={12} />
         </Button>
         {contributorHint(proposal.hint)}
       </>
@@ -616,14 +616,8 @@ export default async function MePage() {
             /* No live-region role: this is server-rendered and present at first
                paint, so nothing is being INSERTED for a live region to announce,
                and screen readers treat already-present live content
-               inconsistently. The heading carries the message. */
-            <div className="rounded-xl border border-negative-strong/30 bg-negative-surface-deepest/35 px-5 py-6 text-center">
-              <h3 className="font-display text-lg uppercase text-negative-fg">No pudimos cargar tu perfil</h3>
-              <p className="font-body text-sm text-mono-500 mt-1">
-                Tu disponibilidad no está disponible ahora mismo.
-                Recarga la página; si sigue igual, avísale a un administrador.
-              </p>
-            </div>
+               inconsistently. */
+            <QuietState failed text="No pudimos cargar tu perfil."><RetryRead /></QuietState>
           )}
           <AccountList labelledBy="tu-cuenta-title">
             {showYear && (

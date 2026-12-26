@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ActivityPanel from "../ActivityPanel";
 
-const ERROR_COPY = /Error al cargar actividad/i;
+const ERROR_COPY = /No se pudo cargar la actividad/i;
 
 beforeEach(() => vi.unstubAllGlobals());
 afterEach(cleanup);

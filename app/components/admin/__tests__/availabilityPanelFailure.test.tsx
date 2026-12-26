@@ -70,7 +70,7 @@ describe("AvailabilityPanel — a failed load never reads as 'no conflicts'", ()
     render(<AvailabilityPanel />);
 
     await waitFor(() => expect(screen.getByRole("alert")).not.toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Intentar de nuevo" }));
 
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     // The proposals' own read settles a tick later.

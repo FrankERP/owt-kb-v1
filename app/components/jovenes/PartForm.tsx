@@ -171,7 +171,7 @@ export default function PartForm({
           aria-controls={bodyId}
           aria-label={open ? `Ocultar ${spec.label}` : `Llenar ${spec.label}`}
           onClick={() => setOpen((o) => !o)}
-          className="!h-9 !w-9 after:absolute after:inset-0 after:content-[''] active:!transform-none"
+          className="!h-9 !w-9 after:absolute after:inset-0 after:content-[''] press-none"
         >
           <ChevronDownIcon size={16} className={`transition-transform duration-base ease-out-brand ${open ? "rotate-180" : ""}`} />
         </Button>

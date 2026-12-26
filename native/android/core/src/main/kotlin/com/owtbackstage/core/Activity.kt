@@ -383,7 +383,6 @@ class ActivityController(private val calls: Calls, private val clock: () -> Acti
         val detail: Detail? = null,
         /** A refresh that failed over a list already shown: the list stays, with this line. */
         val banner: String? = null,
-        val refreshes: Int = 0,
     ) {
         val read: ActivityRead? get() = (load as? ActivityLoad.Loaded)?.read
         val summary: ActivitySummary? get() = read?.let { ActivitySummary.of(it.people, clock) }
@@ -421,7 +420,7 @@ class ActivityController(private val calls: Calls, private val clock: () -> Acti
     }
 
     suspend fun refresh() {
-        if (reload()) _state.update { it.copy(refreshes = it.refreshes + 1) }
+        reload()
     }
 
     fun setScope(scope: ActivityScope) = _state.update { it.copy(scope = scope) }

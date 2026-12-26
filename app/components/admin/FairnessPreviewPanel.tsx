@@ -278,7 +278,7 @@ export default function FairnessPreviewPanel(props: FairnessPreviewPanelProps) {
       </Button>
       <Collapse id={bodyId} open={open} className="space-y-3 pb-4 pt-1">
         {engine === "v2" && (
-          <p className="font-label text-[10px] uppercase tracking-widest text-warning-strong">{COPY.banner}</p>
+          <p className="font-body text-sm font-semibold text-warning-strong">{COPY.banner}</p>
         )}
         {engine === "v3" && data && ledgerDiagnosticsLines(data.diagnostics).map((line) => (
           <p key={line} className="font-body text-xs text-warning-strong">{line}</p>
@@ -306,7 +306,7 @@ export default function FairnessPreviewPanel(props: FairnessPreviewPanelProps) {
               {data.window.map((w) => (
                 <li
                   key={w.month}
-                  className="font-label text-[10px] uppercase tracking-widest px-2 py-0.5 rounded-full border border-accent/25 text-mono-500"
+                  className="font-label text-[12px] px-2 py-0.5 rounded-full border border-accent/25 text-mono-500"
                 >
                   {chipText(w, data.balanceStart)}
                 </li>

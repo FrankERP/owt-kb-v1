@@ -49,7 +49,8 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     }
 
     /// A tap: the notice's `path` (the web's) and, since N-N2, its `ministry`, held by the model until it can
-    /// open. A push without a ministry (an older server) is Alabanza's.
+    /// open. A push without a ministry (an older server) is Alabanza's. `kind` (the aviso's category) and
+    /// `title` say which part changed (`ArrivalPart`); an older server sends neither, and the notice's own title stands in.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse,
@@ -57,11 +58,13 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     ) {
         let info = response.notification.request.content.userInfo
         let path = info["path"] as? String
+        let kind = info["kind"] as? String
+        let title = info["title"] as? String ?? response.notification.request.content.title
         let ministry = (info["ministry"] as? String).flatMap(AppMinistry.init(rawValue:)) ?? .worship
         completionHandler()
         Task { @MainActor in
             self.model.pushArrived()
-            self.model.pushTapped(path: path, ministry: ministry)
+            self.model.pushTapped(path: path, ministry: ministry, kind: kind, title: title)
         }
     }
 }

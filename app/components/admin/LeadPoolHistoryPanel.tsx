@@ -45,7 +45,7 @@ function LeadColumn({ info, derived, priorMonthEmpty }: {
           {info.names.map((name) => (
             <li
               key={name}
-              className="font-label text-[10px] uppercase tracking-widest px-2 py-0.5 rounded-full border border-accent/25 bg-accent/10 text-accent"
+              className="font-label text-[12px] px-2 py-0.5 rounded-full border border-accent/25 bg-accent/10 text-accent"
             >
               {name}
             </li>

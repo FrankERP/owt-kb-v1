@@ -33,10 +33,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -53,8 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -70,6 +65,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.RuleBalance
 import com.owtbackstage.core.RuleKey
 import com.owtbackstage.core.RulePattern
@@ -136,9 +132,8 @@ internal sealed interface RulesAction {
  * the stale line) go out through [toast].
  */
 @Composable
-fun RulesScreen(controller: RulesController, runner: AdminRunner, toast: (String) -> Unit, leave: () -> Unit, leaveRequests: Int = 0) {
+fun RulesScreen(controller: RulesController, runner: AdminRunner, toast: (AppToast) -> Unit, leave: () -> Unit, leaveRequests: Int = 0) {
     val state by controller.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     var query by rememberSaveable(controller) { mutableStateOf("") }
     var onlyChanged by rememberSaveable(controller) { mutableStateOf(false) }
     var listOpen by rememberSaveable(controller) { mutableStateOf<String?>(null) }
@@ -156,9 +151,9 @@ fun RulesScreen(controller: RulesController, runner: AdminRunner, toast: (String
         controller.clearToast()
     }
     LaunchedEffect(state.draft.isEmpty) { if (state.draft.isEmpty) onlyChanged = false }
-    AdminHapticOn(state.refusals) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
-    AdminHapticOn(state.saves) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
-    AdminHapticOn(state.taps) { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
+    HapticOn(state.refusals, Haptic.Warn)
+    HapticOn(state.saves, Haptic.Done)
+    HapticOn(state.taps, Haptic.Toggle)
 
     /** Leaving R2: its ticks go to the draft when they can (the iPhone's `onDisappear`). */
     fun closeList() {
@@ -217,8 +212,8 @@ fun RulesScreen(controller: RulesController, runner: AdminRunner, toast: (String
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (state.phase) {
                 RulesController.Phase.Loading -> RulesLoading(RulesCopy.LOADING)
-                RulesController.Phase.Failed -> RulesMessage(state.readOnly ?: RulesCopy.LOAD_FAILED, null, RulesCopy.RETRY) { act(RulesAction.Load) }
-                RulesController.Phase.Absent -> RulesMessage(RulesCopy.ABSENT, RulesCopy.ABSENT_HINT, null) {}
+                RulesController.Phase.Failed -> QuietState(state.readOnly ?: RulesCopy.LOAD_FAILED, QuietIcon.Failed, Modifier.fillMaxSize()) { act(RulesAction.Load) }
+                RulesController.Phase.Absent -> QuietState(RulesCopy.ABSENT, modifier = Modifier.fillMaxSize())
                 RulesController.Phase.Ready -> if (base != null) {
                     if (list != null) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -263,18 +258,20 @@ fun RulesScreen(controller: RulesController, runner: AdminRunner, toast: (String
             }
         }
         if (list != null && !listEdit.isEmpty) {
-            RulesSheetFoot(
-                note = listEdit.footNote(state),
-                noteTone = BS.warning,
-                done = "Listo",
-                enabled = listEdit.canCommit(state),
-                commit = {
-                    val changes = listEdit.changes
-                    listEdit = RulesListsEdit()
-                    runner.act { controller.commit(changes, null) }
-                },
-                cancel = { listEdit = RulesListsEdit() },
-            )
+            Box(Modifier.footBar()) {
+                RulesSheetFoot(
+                    note = listEdit.footNote(state),
+                    noteTone = BS.warning,
+                    done = "Listo",
+                    enabled = listEdit.canCommit(state),
+                    commit = {
+                        val changes = listEdit.changes
+                        listEdit = RulesListsEdit()
+                        runner.act { controller.commit(changes, null) }
+                    },
+                    cancel = { listEdit = RulesListsEdit() },
+                )
+            }
         } else if (state.phase == RulesController.Phase.Ready && !state.draft.isEmpty) {
             RulesBarContent(state, notesOpen, { notesOpen = !notesOpen }, ::act)
         }
@@ -366,20 +363,6 @@ private fun RulesLoading(text: String) {
     }
 }
 
-/** A centred message: the failed read («Intentar de nuevo»), no rules yet. */
-@Composable
-internal fun RulesMessage(title: String, detail: String?, action: String?, run: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(title, style = bsBody(17, BodyWeight.Semibold), color = BS.ink, textAlign = TextAlign.Center)
-        detail?.let { Text(it, style = bsBody(15), color = BS.inkDim, textAlign = TextAlign.Center) }
-        action?.let { RulesQuiet(it, run) }
-    }
-}
-
 /**
  * R1's sections over the rules as read (cards drawn from the last check's `after` while it stands). [query] and
  * [onlyChanged] are the screen's search and «Con cambios».
@@ -425,17 +408,16 @@ private fun RulesRebased(canSave: Boolean, review: () -> Unit, discard: () -> Un
     }
 }
 
-/** «Con cambios»: an accent capsule, filled while on. */
+/** «Con cambios», filled while on. */
 @Composable
 private fun RulesToggleChip(text: String, on: Boolean, toggle: () -> Unit) {
     Text(
         text,
         style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular),
-        color = if (on) BS.base else BS.accent,
+        color = chosenInk(on),
         modifier = Modifier
-            .clip(CircleShape)
-            .background(if (on) BS.accent else BS.accent.copy(alpha = 0.12f))
-            .clickable(role = Role.Button, onClick = toggle)
+            .clickable(role = Role.Button, onClick = felt(Haptic.Pick, toggle))
+            .chosen(on)
             .semantics { selected = on }
             .defaultMinSize(minHeight = 36.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -552,8 +534,8 @@ private fun RulesCardRowView(row: RulesLogic.CardRow, notation: Boolean, open: (
     val rail = if (row.changed) (if (row.removed) BS.negative else BS.accent) else null
     Column(
         Modifier
-            .railSurface(rail)
             .clickable(role = Role.Button, onClickLabel = "Cambiar sus reglas", onClick = open)
+            .railSurface(rail)
             .alpha(if (row.removed) 0.6f else 1f)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -702,8 +684,8 @@ private fun RulesRuleCard(
     Box {
         Column(
             Modifier
-                .railSurface(rail)
                 .combinedClickable(onClickLabel = "Editar", onLongClickLabel = "Opciones de la regla", onLongClick = { menu = true }, onClick = open)
+                .railSurface(rail)
                 .alpha(if (rowState == RulesLogic.RuleRowState.Removed) 0.6f else 1f)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -793,10 +775,10 @@ internal fun RulesQuiet(
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = 44.dp)
-            .alpha(if (enabled || busy) 1f else 0.4f)
+            .enabledLook(enabled || busy)
+            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .border(1.dp, tone.copy(alpha = 0.35f), CircleShape)
-            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -877,17 +859,16 @@ internal fun RulesCheckRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.6f)
-            .clickable(enabled = enabled, role = Role.Checkbox, onClick = toggle)
+            .clickable(enabled = enabled, role = Role.Checkbox, onClick = felt(Haptic.Toggle, toggle))
             .semantics(mergeDescendants = true) { selected = on }
             .defaultMinSize(minHeight = 56.dp)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TeamFace(name, photo, 40.dp, entering = mark != null && on)
+        Box(Modifier.enabledLook(enabled)) { TeamFace(name, photo, 40.dp, entering = mark != null && on) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(name, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
+            Text(name, style = bsBody(16, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.enabledLook(enabled))
             if (!disabledWhy.isNullOrEmpty()) {
                 Text(disabledWhy, style = bsBody(13), color = BS.warning)
             } else if (detail != null) {
@@ -895,7 +876,7 @@ internal fun RulesCheckRow(
             }
             mark?.let { Text(it, style = bsBody(12, BodyWeight.Semibold), color = markTone) }
         }
-        RulesCheckBox(on)
+        Box(Modifier.enabledLook(enabled)) { RulesCheckBox(on) }
     }
 }
 
@@ -905,37 +886,24 @@ private fun RulesCheckBox(on: Boolean) {
     Box(
         Modifier
             .size(24.dp)
-            .clip(shape)
-            .background(if (on) BS.accent else Color.Transparent)
-            .border(1.5.dp, if (on) BS.accent else BS.inkDim, shape),
+            .then(if (on) Modifier.brandFill(shape) else Modifier.border(1.5.dp, BS.inkDim, shape)),
         contentAlignment = Alignment.Center,
-    ) { if (on) LineIcon(LineIcons.check, 16.dp, BS.base) }
+    ) { if (on) LineIcon(LineIcons.check, 16.dp, BS.onBrand) }
 }
 
 /** A switch row with a title and a line under it. */
 @Composable
 private fun RulesSwitchRow(title: String, detail: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f).defaultMinSize(minHeight = 52.dp),
+        Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f).enabledLook(enabled), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
             Text(detail, style = bsBody(13), color = BS.inkDim)
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = BS.base,
-                checkedTrackColor = BS.accent,
-                uncheckedThumbColor = BS.inkMuted,
-                uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
-                uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
-            ),
-        )
+        BrandSwitch(checked, onChange, enabled)
     }
 }
 
@@ -955,24 +923,21 @@ private fun <T> RulesGrid(items: List<T>, min: Dp, spacing: Dp = 8.dp, cell: @Co
     }
 }
 
-/** A place tile: filled in the tone while chosen. */
+/** A place tile: the brand's fill while chosen, or a [wash] of a tone for one that is taken off («Nunca le toca»). */
 @Composable
-private fun RulesPlaceTile(label: String, code: String?, on: Boolean, enabled: Boolean, onTone: Color, filled: Boolean, size: Int, onClick: () -> Unit) {
+private fun RulesPlaceTile(label: String, code: String?, on: Boolean, enabled: Boolean, wash: Color?, size: Int, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
-    val ink = when {
-        on && filled -> BS.base
-        on -> onTone
-        else -> BS.ink
-    }
+    val ink = if (wash == null) chosenInk(on) else if (on) wash else BS.ink
     Column(
         Modifier
             .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.5f)
+            .enabledLook(enabled)
             .defaultMinSize(minHeight = 46.dp)
-            .clip(shape)
-            .background(if (on) (if (filled) onTone else onTone.copy(alpha = 0.16f)) else BS.ink.copy(alpha = 0.05f))
-            .border(1.dp, if (on) (if (filled) Color.Transparent else onTone.copy(alpha = 0.5f)) else BS.ink.copy(alpha = 0.10f), shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = felt(if (wash == null) Haptic.Pick else Haptic.Toggle, onClick))
+            .then(
+                if (wash != null && on) Modifier.clip(shape).background(wash.copy(alpha = 0.16f)).border(1.dp, wash.copy(alpha = 0.5f), shape)
+                else Modifier.chosen(on, shape),
+            )
             .semantics { selected = on }
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
@@ -1004,8 +969,7 @@ private fun RulesPlaceChoice(
                         code = if (notation) pattern.code else null,
                         on = pattern.wire == selection,
                         enabled = enabled,
-                        onTone = BS.accent,
-                        filled = true,
+                        wash = null,
                         size = 14,
                     ) { onSelect(pattern.wire) }
                 }
@@ -1021,7 +985,7 @@ private fun RulesPlaceChoice(
 internal fun RulesBarContent(state: RulesController.State, notesOpen: Boolean, toggleNotes: () -> Unit, act: (RulesAction) -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val summary = RulesLogic.summary(state)
-    Column(Modifier.fillMaxWidth().background(BS.base).navigationBarsPadding()) {
+    Column(Modifier.footBar().fillMaxWidth().background(BS.base).navigationBarsPadding()) {
         RulesDivider()
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             RulesBarStrip(state, act)
@@ -1057,20 +1021,20 @@ internal fun RulesBarContent(state: RulesController.State, notesOpen: Boolean, t
                     Box(
                         Modifier
                             .size(48.dp)
-                            .clip(CircleShape)
-                            .background(BS.ink.copy(alpha = 0.06f))
                             .combinedClickable(
                                 onClickLabel = RulesCopy.UNDO_LAST,
                                 onLongClickLabel = "Más opciones",
                                 onLongClick = { menu = true },
                                 onClick = { act(RulesAction.Undo) },
                             )
+                            .clip(CircleShape)
+                            .background(BS.ink.copy(alpha = 0.06f))
                             .semantics { contentDescription = RulesCopy.UNDO_LAST },
                         contentAlignment = Alignment.Center,
                     ) { LineIcon(LineIcons.undo, 18.dp, BS.ink) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = BS.raised) {
                         DropdownMenuItem(
-                            text = { Text(RulesCopy.UNDO_LAST, style = bsBody(16), color = if (state.draft.canUndo) BS.ink else BS.inkDim) },
+                            text = { Text(RulesCopy.UNDO_LAST, style = bsBody(16), color = BS.ink, modifier = Modifier.enabledLook(state.draft.canUndo)) },
                             enabled = state.draft.canUndo,
                             onClick = {
                                 menu = false
@@ -1087,14 +1051,12 @@ internal fun RulesBarContent(state: RulesController.State, notesOpen: Boolean, t
                     }
                 }
             }
-            Box(Modifier.alpha(if (RulesLogic.reviewLit(state)) 1f else 0.4f)) {
-                BrandButton(
-                    text = if (state.checking) RulesCopy.CHECKING else RulesCopy.REVIEW,
-                    onClick = { act(RulesAction.Review) },
-                    busy = state.checking,
-                    enabled = state.canSave,
-                )
-            }
+            BrandButton(
+                text = if (state.checking) RulesCopy.CHECKING else RulesCopy.REVIEW,
+                onClick = { act(RulesAction.Review) },
+                busy = state.checking,
+                enabled = state.canSave,
+            )
         }
     }
 }
@@ -1261,7 +1223,7 @@ internal fun RulesSheetFrame(
 ) {
     val hide by rememberUpdatedState(canHide)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || hide })
-    ModalBottomSheet(onDismissRequest = { if (hide) onDismiss() }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (hide) onDismiss() }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             header()
             Column(
@@ -1499,8 +1461,7 @@ internal fun ColumnScope.RulesPersonContent(
                         code = if (state.showNotation) pattern.code else null,
                         on = on,
                         enabled = model.canToggleNever(state, base, pattern.wire),
-                        onTone = BS.negative,
-                        filled = false,
+                        wash = BS.negative,
                         size = 13,
                     ) { onEdit(edit.toggleNever(pattern.wire)) }
                 }
@@ -1564,8 +1525,8 @@ internal fun ColumnScope.RulesPersonContent(
 private fun RulesClauseRow(title: String, detail: String, changed: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
-            .cardSurface()
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .cardSurface()
             .semantics(mergeDescendants = true) {}
             .defaultMinSize(minHeight = 56.dp)
             .padding(14.dp),
@@ -1598,9 +1559,7 @@ internal fun ColumnScope.RulesCountContent(
     SheetTitle("Dónde")
     RulesPlaceChoice(base.vocabulary, editor.pattern, { onEditor(editor.copy(pattern = it)) }, whole = "Días completos", enabled = canAdd)
     SheetTitle("Límite")
-    Box(Modifier.alpha(if (canAdd) 1f else 0.5f)) {
-        Segments(RulesCountEditor.limitLabels(base).map { (value, label) -> Segment(value, label) }, editor.limit, { if (canAdd) onEditor(editor.copy(limit = it)) })
-    }
+    Segments(RulesCountEditor.limitLabels(base).map { (value, label) -> Segment(value, label) }, editor.limit, { onEditor(editor.copy(limit = it)) }, enabled = canAdd)
     SheetTitle("Cuántas")
     RulesSwitchRow(RulesCountEditor.BY_SUNDAYS, RulesCountEditor.BY_SUNDAYS_DETAIL, editor.bySundays, canAdd) { onEditor(editor.copy(bySundays = it)) }
     if (editor.bySundays) {
@@ -1640,16 +1599,15 @@ internal fun ColumnScope.RulesWeekContent(base: RulesView, editor: RulesWeekEdit
             Box(
                 Modifier
                     .size(48.dp)
-                    .alpha(if (canAdd) 1f else 0.5f)
-                    .clip(CircleShape)
-                    .background(if (on) BS.accent else BS.ink.copy(alpha = 0.06f))
-                    .clickable(enabled = canAdd, role = Role.Button) { onEditor(editor.copy(week = n)) }
+                    .enabledLook(canAdd)
+                    .clickable(enabled = canAdd, role = Role.Button, onClick = felt(Haptic.Pick) { onEditor(editor.copy(week = n)) })
+                    .chosen(on)
                     .semantics {
                         contentDescription = "Semana $n"
                         selected = on
                     },
                 contentAlignment = Alignment.Center,
-            ) { Text("$n", style = bsBody(18, BodyWeight.Semibold), color = if (on) BS.base else BS.ink) }
+            ) { Text("$n", style = bsBody(18, BodyWeight.Semibold), color = chosenInk(on)) }
         }
     }
     SheetTitle("Qué no le toca esa semana")
@@ -1684,7 +1642,6 @@ internal fun ColumnScope.RulesPickerContent(base: RulesView, query: String, onQu
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .alpha(if (why != null) 0.6f else 1f)
                         .clickable(enabled = why == null, role = Role.Button) { pick(voice.pkey) }
                         .semantics(mergeDescendants = true) {}
                         .defaultMinSize(minHeight = 56.dp)
@@ -1692,9 +1649,9 @@ internal fun ColumnScope.RulesPickerContent(base: RulesView, query: String, onQu
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Face(voice.name, voice.photo, 44.dp)
+                    Box(Modifier.enabledLook(why == null)) { Face(voice.name, voice.photo, 44.dp) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(voice.name, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
+                        Text(voice.name, style = bsBody(16, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.enabledLook(why == null))
                         why?.let { Text(it, style = bsBody(13), color = if (taken) BS.inkDim else BS.warning) }
                     }
                 }

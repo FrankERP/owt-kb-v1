@@ -7,7 +7,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 
 /**
- * What each page of the signed-in area held (its scroll, «Agenda» or «Mes», a song's transposition) while another page
+ * What each page of the signed-in area held (its scroll, «Agenda» or «Mes») while another page
  * is on top or another tab shows. The page animation drops a page once it is out of sight, and all of that with it.
  * A page that was closed is forgotten: opened again, it starts fresh.
  */

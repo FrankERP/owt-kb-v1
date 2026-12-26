@@ -449,3 +449,7 @@ fun jovenesCountdown(today: String, date: String): String? {
         else -> "En $days días"
     }
 }
+
+/** [jovenesCountdown] with the day itself by the hour, in a service's own words ([ServiceDay.countdown]). */
+fun jovenesCountdown(today: String, date: String, time: String?, nowMillis: Long): ServiceDay.Countdown? =
+    if (ServiceDay.daysBetween(today, date) == 0) ServiceDay.countdown(today, date, time, nowMillis) else jovenesCountdown(today, date)?.let { ServiceDay.Countdown(it) }

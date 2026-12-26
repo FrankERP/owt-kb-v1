@@ -76,8 +76,8 @@ struct ConversationThread: View {
             }
             if canCompose { composerView }
         }
-        .animation(.snappy(duration: 0.28), value: outbox)
-        .sensoryFeedback(.success, trigger: sent)
+        .animation(Motion.slide, value: outbox)
+        .haptic(.done, trigger: sent)
         .onChange(of: sent) { _, _ in AccessibilityNotification.Announcement("Mensaje enviado").post() }
         .onChange(of: messages) { _, thread in outbox.reconcile(thread) }
         // A message still waiting when the conversation closes never goes, even if it opens again.
@@ -119,10 +119,13 @@ struct ConversationThread: View {
                 Button(action: send) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(BS.base)
+                        .foregroundStyle(BS.onBrand)
                         .frame(width: 38, height: 38)
-                        .background(Circle().fill(canSend ? BS.accent : BS.ink.opacity(0.15)))
+                        .brandFill(Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
                 }
+                .buttonStyle(PressStyle())
                 .disabled(!canSend)
                 .accessibilityLabel("Enviar mensaje")
             }
@@ -332,6 +335,7 @@ private struct OutgoingBubble: View {
 
     private func action(_ title: String, _ run: @escaping () -> Void, strong: Bool = false) -> some View {
         Button(title, action: run)
+            .buttonStyle(WordButtonStyle())
             .font(.bsBody(13, strong ? .semibold : .regular))
             .foregroundStyle(strong ? BS.accent : BS.inkMuted)
             .frame(minWidth: 44, minHeight: 44)

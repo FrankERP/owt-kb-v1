@@ -15,6 +15,8 @@ import ConnectedAppsPanel from "@/app/components/ConnectedAppsPanel";
 import { loadConnectedApps } from "@/app/appAuth/connectedApps";
 import { getMemberAccess } from "@/app/utils/memberAccess";
 import { isMinistryMember } from "@/app/utils/ministryAccess";
+import QuietState from "@/app/components/ui/QuietState";
+import RetryRead from "@/app/components/RetryRead";
 
 // Ajustes, alone (R3 F3). Tema, Tamaño de texto and Perfil used to sit at the
 // bottom of `/me`, below the services, the availability calendar and the Kids
@@ -106,17 +108,8 @@ export default async function AjustesPage() {
           <>
             {/* No live-region role: this is server-rendered and present at first
                 paint, so nothing is being INSERTED for a live region to
-                announce. The heading carries the message. */}
-            <section
-              className="mt-8 rounded-xl border border-negative-strong/30 bg-negative-surface-deepest/35 px-5 py-8 text-center"
-              {...revealProps(1)}
-            >
-              <h2 className="font-display text-lg uppercase text-negative-fg">No pudimos cargar tu perfil</h2>
-              <p className="font-body text-sm text-mono-500 mt-1">
-                Tus datos de perfil no están disponibles ahora mismo.
-                Recarga la página; si sigue igual, avísale a un administrador.
-              </p>
-            </section>
+                announce. */}
+            <QuietState failed text="No pudimos cargar tu perfil." className="mt-8" {...revealProps(1)}><RetryRead /></QuietState>
             <SettingsCard member={null} calendarFeed={calendarFeed} className="mt-11" {...revealProps(2)} />
           </>
         )}

@@ -101,7 +101,8 @@ const FOREGROUND_ON_PAGE = [
  * row here; that is the cost of the guard being able to see it at all.
  */
 const FOREGROUND_ON_FILL: ReadonlyArray<readonly [string, string, string]> = [
-  ["surface-base", "accent", "SongSheet.tsx:223 — current-song chip; DayDots.tsx DAY_CELL_SELECTED — the grid's selected day"],
+  ["surface-base", "accent", "SongSheet.tsx:223 — current-song chip"],
+  ["on-brand", "brand", "every brand fill: Button primary/roundCta, SegmentedControl's thumb, Checkbox, DAY_CELL_SELECTED"],
   ["surface-sunken", "accent", "ChordChart.tsx:183 — selected key"],
   ["surface-base", "warning-fg", "ImpersonationBanner.tsx:160"],
   ["scrim", "recency-fg", "ProposalsPanel.tsx:573 — pending count"],
@@ -154,6 +155,35 @@ describe("light theme — WCAG AA contrast", () => {
         const ratio = contrast(roles.get(role)!, roles.get(ground!)!);
         expect(ratio, `${role} on surface-card (${ground}) is ${ratio.toFixed(2)}:1 in ${theme}`).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  });
+
+  it("a brand fill's edge clears 3:1 against the page and a card, and the fill is one colour in both themes", () => {
+    const dark = darkRoles();
+    for (const [theme, roles, card] of [["light", LIGHT, "surface-raised"], ["dark", dark, "surface-raised-alt"]] as const) {
+      for (const ground of ["surface-base", card]) {
+        const ratio = contrast(roles.get("brand-edge")!, roles.get(ground)!);
+        expect(ratio, `brand-edge on ${ground} is ${ratio.toFixed(2)}:1 in ${theme}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+    expect(LIGHT.get("brand")).toEqual(dark.get("brand"));
+    expect(LIGHT.get("on-brand")).toEqual(dark.get("on-brand"));
+  });
+
+  it("a chart's chords clear 4.5:1 on every ground a chart sits on, in both themes", () => {
+    // The page (and Atril), the sheet's card, and the accent wash `ChordChart` lays over either.
+    const mix = (top: number[], under: number[], a: number) => top.map((c, i) => c * a + under[i] * (1 - a));
+    const wash = Number(readFileSync(path.join(REPO_ROOT, "app/components/ChordChart.tsx"), "utf8").match(/data-chart=""\s+className="[^"]*bg-accent\/(\d+)/)![1]) / 100;
+    for (const [theme, roles, card] of [["light", LIGHT, "surface-raised"], ["dark", darkRoles(), "surface-raised-alt"]] as const) {
+      const chord = roles.get("chord-fg")!;
+      for (const ground of ["surface-base", card]) {
+        for (const under of [roles.get(ground)!, mix(roles.get("accent")!, roles.get(ground)!, wash)]) {
+          const ratio = contrast(chord, under);
+          expect(ratio, `chord-fg on ${ground} is ${ratio.toFixed(2)}:1 in ${theme}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+      // The reason it exists: in light the accent is a shade from the words' own ink.
+      expect(contrast(chord, roles.get("ink")!), theme).toBeGreaterThan(1.5);
     }
   });
 

@@ -199,7 +199,7 @@ class MonthCreateSheet(private val controller: MonthEditController) {
             is MonthCreateOutcome.Created -> {
                 _state.value = _state.value.copy(unsettled = null)
                 controller.close {
-                    controller.written(if (outcome.already) "Ese servicio ya estaba creado" else "Servicio creado", outcome.service)
+                    controller.written(if (outcome.already) AppToast.info("Ese servicio ya estaba creado") else AppToast.good("Servicio creado"), outcome.service)
                 }
             }
             MonthCreateOutcome.Unknown -> _state.value = _state.value.copy(unsettled = body, line = MonthEditCopy.CREATE_UNKNOWN)
@@ -335,7 +335,7 @@ class MonthSwapSheet(private val controller: MonthEditController, first: String?
         val outcome = controller.calls.swap(body)
         _state.value = _state.value.copy(sending = false)
         when (outcome) {
-            MonthSwapOutcome.Done -> controller.close { controller.written("Intercambiado") }
+            MonthSwapOutcome.Done -> controller.close { controller.written(AppToast.good("Intercambiado")) }
             MonthSwapOutcome.Unknown -> _state.value = _state.value.copy(settled = true, line = MonthEditCopy.SWAP_UNKNOWN)
             is MonthSwapOutcome.Refused -> {
                 val label = outcome.service?.let { id -> listOf(sa, sb).firstOrNull { it.service == id }?.label?.capitalizedFirst() }
@@ -388,7 +388,8 @@ class MonthDeletesSheet(private val controller: MonthEditController) {
         data object Sending : Action
         data object DeleteAgain : Action
         data object CheckAgain : Action
-        data class Hold(val label: String, val body: String) : Action
+        /** [label] is for a finger, which holds. TalkBack, a switch or a keyboard cannot: for them it is [plain], and it asks. */
+        data class Hold(val label: String, val plain: String, val body: String) : Action
     }
 
     private val _state = MutableStateFlow(State())
@@ -403,7 +404,7 @@ class MonthDeletesSheet(private val controller: MonthEditController) {
                 st.sending -> Action.Sending
                 st.unsettled != null && st.repeats == 0 -> Action.DeleteAgain
                 st.unsettled != null -> Action.CheckAgain
-                n > 0 -> MonthEditBodies.delete(controller.month, st.raw ?: return null)?.let { Action.Hold(holdLabel(n), it) }
+                n > 0 -> MonthEditBodies.delete(controller.month, st.raw ?: return null)?.let { Action.Hold(holdLabel(n), deleteLabel(n), it) }
                 else -> null
             }
         }
@@ -451,7 +452,7 @@ class MonthDeletesSheet(private val controller: MonthEditController) {
         _state.value = _state.value.copy(sending = false, touched = _state.value.touched || outcome !is MonthDeleteOutcome.Done)
         when (outcome) {
             is MonthDeleteOutcome.Done ->
-                controller.close { controller.written(if (outcome.count == 1) "Se borró 1 servicio" else "Se borraron ${outcome.count} servicios") }
+                controller.close { controller.written(AppToast.good(if (outcome.count == 1) "Se borró 1 servicio" else "Se borraron ${outcome.count} servicios")) }
             MonthDeleteOutcome.RepeatSame -> _state.value = _state.value.copy(unsettled = body, line = MonthEditCopy.DELETE_UNKNOWN)
             is MonthDeleteOutcome.Recheck -> {
                 runCheck()
@@ -483,7 +484,11 @@ class MonthDeletesSheet(private val controller: MonthEditController) {
         fun overflow(n: Int): String = "Y $n más. Borra estos primero y vuelve a abrir «Limpiar mes»."
         fun publishedSkipped(n: Int): String = "$n ${if (n == 1) "publicado se queda" else "publicados se quedan"}."
         fun kept(kept: MonthDeletesCheck.Kept): String = "${kept.label}: ${kept.reason}"
-        fun holdLabel(n: Int): String = "Mantén para borrar $n ${if (n == 1) "servicio" else "servicios"}"
+        fun holdLabel(n: Int): String = "Mantén para borrar ${services(n)}"
+        fun deleteLabel(n: Int): String = "Borrar ${services(n)}"
+        private fun services(n: Int) = "$n ${if (n == 1) "servicio" else "servicios"}"
+        const val ASK_HINT = "Pide confirmar"
+        const val FOR_GOOD = "No se puede deshacer."
     }
 }
 
@@ -588,7 +593,6 @@ class MonthFairnessSheet(private val controller: MonthEditController) {
     companion object {
         const val EYEBROW = "Según lo guardado"
         const val READ_FAILED = "No se pudo leer la equidad."
-        const val TRY_AGAIN = "Intentar de nuevo"
         const val REGISTERING = "Registrando…"
         const val REGISTER = "Registrar"
         const val CANCEL = "Cancelar"
@@ -693,12 +697,12 @@ class MonthMoveSheet(private val controller: MonthEditController, val service: S
         publish()
         if (d.saveResult is MonthEditState.SaveResult.Done) {
             val month = MonthCalendar.label(date.take(7), controller.today.take(7))
-            finish("${label.capitalizedFirst()} pasó al ${ServiceDay.longLabel(date)}. Míralo en ${month.lowercase()}.")
+            finish(AppToast.good("${label.capitalizedFirst()} pasó al ${ServiceDay.longLabel(date)}. Míralo en ${month.lowercase()}."))
         }
     }
 
     /** The source month re-opens from stored: it shows whether the service left. */
-    suspend fun finish(toast: String? = null) {
+    suspend fun finish(toast: AppToast? = null) {
         controller.close { controller.written(toast) }
     }
 
@@ -766,7 +770,6 @@ object MonthEditViews {
     fun empty(monthLabel: String): String = "$monthLabel no tiene servicios guardados."
     const val EMPTY_HINT = "Para planear el mes completo, usa «Generar mes» en Admin."
     const val NEW_SERVICE = "Nuevo servicio"
-    const val TRY_AGAIN = "Intentar de nuevo"
     const val DISCARD = "Descartar"
     const val KEEP_EDITING = "Seguir editando"
     const val BACK = "Admin"

@@ -22,6 +22,11 @@ function peopleOf(seats: Seats, membersOf: MembersOf): Map<string, string> {
 const joined = (names: readonly string[]) =>
   names.length > 1 ? `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}` : names.join("");
 
+/** How many people publishing one Sunday tells: whoever is assigned, and nobody once the day has gone. */
+export function kidsPublishTold(input: { date: string; seats: Seats; membersOf: MembersOf; today: string }): number {
+  return input.date < input.today ? 0 : peopleOf(input.seats, input.membersOf).size;
+}
+
 /** «Publicar» one Sunday. */
 export function kidsPublishNotice(input: { date: string; seats: Seats; membersOf: MembersOf; today: string }): string {
   if (input.date < input.today) return "Ese domingo ya pasó: no se avisa a nadie.";

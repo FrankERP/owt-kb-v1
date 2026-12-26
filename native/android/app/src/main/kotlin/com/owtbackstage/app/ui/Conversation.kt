@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,8 +43,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -127,7 +124,7 @@ fun ConversationThread(
     val draining = remember { mutableStateOf(false) }
     var sent by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
 
     val latestPost by rememberUpdatedState(post)
     val latestVerify by rememberUpdatedState(verify)
@@ -227,10 +224,10 @@ fun ConversationThread(
         if (canPostNow && canCompose) drain()
     }
     LaunchedEffect(sent) {
-        if (sent > 0) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (sent > 0) haptics(Haptic.Done)
     }
 
-    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().animateContentSize(Motion.enter()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SheetTitle(title, count = messages.size)
         messages.forEach { message ->
             MessageBubble(message, sent = message.key in shown.sentKeys, actions = actions(message))
@@ -308,12 +305,11 @@ private fun Composer(
             Box(
                 Modifier
                     .size(38.dp)
-                    .clip(CircleShape)
-                    .background(if (canSend) BS.accent else BS.ink.copy(alpha = 0.15f))
                     .clickable(enabled = canSend, role = Role.Button, onClick = send)
+                    .chosen(canSend)
                     .semantics { contentDescription = "Enviar mensaje" },
                 contentAlignment = Alignment.Center,
-            ) { LineIcon(AdminIcons.arrowUp, 17.dp, BS.base) }
+            ) { LineIcon(AdminIcons.arrowUp, 17.dp, if (canSend) BS.onBrand else BS.inkDim) }
         }
         Text(
             ConversationCopy.composerHint(text, hint),
@@ -371,6 +367,7 @@ fun MessageBubble(message: ThreadMessage, sent: Boolean = false, actions: List<M
                     style = bsBody(15),
                     color = BS.inkMuted,
                     textAlign = if (mine) TextAlign.End else TextAlign.Start,
+                    modifier = Modifier.readable(),
                 )
                 if (sent && mine) SentMark()
             }
@@ -440,6 +437,7 @@ private fun OutgoingBubble(item: MessageOutbox.Item, canWrite: Boolean, act: (Co
                 style = bsBody(15),
                 color = BS.inkMuted.copy(alpha = if (ConversationCopy.onItsWay(item.state)) 0.75f else 1f),
                 textAlign = TextAlign.End,
+                modifier = Modifier.readable(),
             )
             OutgoingStatus(item.state)
             val offered = ConversationCopy.actions(item.state, canWrite)

@@ -43,9 +43,9 @@ function handlerBody(name: string): string {
   return next === -1 ? SOURCE.slice(start) : SOURCE.slice(start, start + 1 + next);
 }
 
-describe("copyInstrumentsTo guards itself, because its button does not", () => {
+describe("the copy guards itself, because «Pegar aquí» does not", () => {
   it("returns early on the in-flight flag, before it can send", () => {
-    const body = handlerBody("copyInstrumentsTo");
+    const body = handlerBody("confirmCopy");
     expect(body).toMatch(/if \(submitting\) return;/);
     expect(body.indexOf("if (submitting) return;")).toBeLessThan(body.indexOf("fetch("));
   });
@@ -110,7 +110,7 @@ describe("a mutating dialog cannot be abandoned mid-flight", () => {
     // `<Modal`. A new dialog added without one breaks the equality rather than
     // slipping in unguarded.
     const modals = (SOURCE.match(/<Modal\b/g) ?? []).length;
-    const guarded = (SOURCE.match(/\bbusy=\{/g) ?? []).length;
+    const guarded = (SOURCE.match(/(?<!aria-)\bbusy=\{[^}]*\}(?! busyLabel)/g) ?? []).length;
     expect(modals).toBeGreaterThan(0);
     expect(guarded).toBe(modals);
   });

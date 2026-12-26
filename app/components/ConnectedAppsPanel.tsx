@@ -61,9 +61,9 @@ export default function ConnectedAppsPanel({
       const res = await fetch(`/api/me/app-sessions/${encodeURIComponent(id)}/revoke`, { method: "POST" });
       if (!res.ok) throw new Error(String(res.status));
       setRows((current) => current.filter((r) => r.id !== id));
-      toast({ message: "Sesión cerrada en ese dispositivo.", tone: "ok", duration: 3000 });
+      toast({ message: "Sesión cerrada en ese dispositivo.", tone: "ok" });
     } catch {
-      toast({ message: "No se pudo cerrar la sesión. Intenta de nuevo.", tone: "error", duration: 3500 });
+      toast({ message: "No se pudo cerrar la sesión. Intenta de nuevo.", tone: "error" });
     } finally {
       setBusy(null);
     }

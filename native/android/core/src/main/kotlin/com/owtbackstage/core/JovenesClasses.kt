@@ -461,6 +461,9 @@ object ClassesCopy {
 
     fun booked(n: Int): String = if (n == 1) "1 clase creada" else "$n clases creadas"
 
+    fun bookPublished(n: Int): PublishedResult =
+        PublishedResult(if (n == 1) "Clase publicada" else "$n clases publicadas")
+
     fun stoppedAt(created: Int, of: Int, words: String): String = "Se crearon $created de $of. $words"
 
     fun willCreate(n: Int): String = "Se crearán $n ${if (n == 1) "clase" else "clases"} (máximo ${ClassesChecks.MAX_NEW_CLASSES})"
@@ -488,10 +491,10 @@ object ClassesCopy {
 object ClassesEnd {
     /** The class sheet's save or delete: J2a's table in a class's words. */
     fun sheet(write: PlannerWrite, created: Boolean, deleting: Boolean): PlannerSheetEnd = when (write) {
-        is PlannerWrite.Saved -> PlannerSheetEnd.Close(if (deleting) ClassesCopy.DELETED else if (created) ClassesCopy.CREATED else ClassesCopy.SAVED, null)
-        PlannerWrite.AlreadyCreated -> PlannerSheetEnd.Close(ClassesCopy.ALREADY_CREATED, null)
-        PlannerWrite.Stale -> PlannerSheetEnd.Close(ClassesCopy.STALE, null)
-        PlannerWrite.Gone -> PlannerSheetEnd.Close(ClassesCopy.GONE, null)
+        is PlannerWrite.Saved -> PlannerSheetEnd.Close(AppToast.good(if (deleting) ClassesCopy.DELETED else if (created) ClassesCopy.CREATED else ClassesCopy.SAVED), null)
+        PlannerWrite.AlreadyCreated -> PlannerSheetEnd.Close(AppToast.info(ClassesCopy.ALREADY_CREATED), null)
+        PlannerWrite.Stale -> PlannerSheetEnd.Close(AppToast.bad(ClassesCopy.STALE), null)
+        PlannerWrite.Gone -> PlannerSheetEnd.Close(AppToast.bad(ClassesCopy.GONE), null)
         is PlannerWrite.NotAllowed -> PlannerSheetEnd.Stay(write.line)
         is PlannerWrite.Refused -> PlannerSheetEnd.Stay(write.line)
         PlannerWrite.NotRun -> PlannerSheetEnd.Stay(PlannerCopy.NOT_RUN)
@@ -505,13 +508,13 @@ object ClassesEnd {
      * 409, a repeated swap would trade back): it closes and reads.
      */
     fun action(write: PlannerWrite, success: String): PlannerSheetEnd = when (write) {
-        is PlannerWrite.Saved -> PlannerSheetEnd.Close(success, null)
-        PlannerWrite.AlreadyCreated, PlannerWrite.Stale -> PlannerSheetEnd.Close(ClassesCopy.SHIFT_CHANGED, null)
-        PlannerWrite.Gone -> PlannerSheetEnd.Close(ClassesCopy.GONE, null)
+        is PlannerWrite.Saved -> PlannerSheetEnd.Close(AppToast.good(success), null)
+        PlannerWrite.AlreadyCreated, PlannerWrite.Stale -> PlannerSheetEnd.Close(AppToast.bad(ClassesCopy.SHIFT_CHANGED), null)
+        PlannerWrite.Gone -> PlannerSheetEnd.Close(AppToast.bad(ClassesCopy.GONE), null)
         is PlannerWrite.NotAllowed -> PlannerSheetEnd.Stay(write.line)
         is PlannerWrite.Refused -> PlannerSheetEnd.Stay(write.line)
         PlannerWrite.NotRun -> PlannerSheetEnd.Stay(PlannerCopy.NOT_RUN)
         PlannerWrite.NoAccess -> PlannerSheetEnd.Lost
-        PlannerWrite.Unknown -> PlannerSheetEnd.Close(ClassesCopy.UNKNOWN_WRITE, null)
+        PlannerWrite.Unknown -> PlannerSheetEnd.Close(AppToast.bad(ClassesCopy.UNKNOWN_WRITE), null)
     }
 }

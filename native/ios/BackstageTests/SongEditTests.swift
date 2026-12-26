@@ -214,7 +214,7 @@ final class SongEditTests: XCTestCase {
 
     func testKeys() {
         for key in ["G", "Bb", "F#m", "Dbm", "Dm7", "E-A", "C#"] { XCTAssertTrue(SongKeys.accepts(key), key) }
-        for key in ["Do", "Sol", "Fa", "am", "H", "", "Re"] { XCTAssertFalse(SongKeys.accepts(key), key) }
+        for key in ["Do", "Sol", "Fa", "am", "H", "", "Re", "B♭"] { XCTAssertFalse(SongKeys.accepts(key), key) }
         XCTAssertEqual(SongKeys.menu.count, 34)
         XCTAssertTrue(SongKeys.menu.contains("Gb"))
     }
@@ -267,6 +267,11 @@ final class SongEditTests: XCTestCase {
         XCTAssertEqual(LibraryFilters.artists(songs).first?.name, "Elevation")
         XCTAssertEqual(LibraryFilters.themes(songs).map(\.tag.slug), ["fe", "gozo"])
         XCTAssertEqual(LibraryFilters.keys(songs), ["D", "G"])
+        let twin = { (key: String) in self.song(key, key: key, tags: [], artists: nil) }
+        XCTAssertEqual(LibraryFilters.keys(songs + [twin("C#"), twin("Db")]), ["C#", "D", "G"], "one key under two names is one row")
+        filters = LibraryFilters()
+        filters.key = "C#"
+        XCTAssertEqual(filters.apply([twin("C#"), twin("Db"), twin("C#m")]).map(\.key), ["C#", "Db"])
     }
 
     func testArtistsDecodeWithAFallback() throws {

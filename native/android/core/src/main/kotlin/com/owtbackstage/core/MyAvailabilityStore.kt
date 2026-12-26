@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import java.time.Instant
 
 // «Mi disponibilidad»'s state (ADR-0091 M-D1, spec D5), the iPhone's store line by line: ONE store for the app,
@@ -15,6 +16,11 @@ import java.time.Instant
 // may still commit, up to 60 s after the phone gave up. So from the first unknown outcome until a read that
 // STARTED at or after `expiry` lands, the store is LOCKED: only the same body may be sent again (it is
 // idempotent), nothing is pruned, and the reference the edits are compared with is `base ⊕ sent`.
+//
+// A tap on an unmarked day does not wait for «Guardar» (package «Los momentos», C), and neither does «Quitar» on one
+// saved day: `markNow` and `removeNow` leave the day in `pending` like any edit and in `quick` until it lands, and the
+// store sends those days by themselves, never the rest of the draft. `taps` is what one «Deshacer» takes back. One save is ever in flight: days tapped meanwhile wait in `quick` and go together, in one body, as soon as
+// it ends, so fast taps are neither lost nor sent out of order. A refused one goes back to how it was and says so.
 //
 // Runs on the app's one worker: every change happens between two suspensions, as on the iPhone's main actor.
 // The screens read [state], an immutable snapshot with the same derived rules.
@@ -62,6 +68,13 @@ class MyAvailabilityCalls(
 /** The pending values an edit replaced, so «Deshacer» puts each back (A4): a null value = the day had none. */
 data class MyAvailabilityUndo(val before: Map<String, DayEnd?>, val count: Int)
 
+/** A day a tap saved by itself, for the one «Deshacer» of every tap still on offer. */
+data class QuickTap(
+    val date: String,
+    /** The reason it had before (`""` = none); null: it was not marked. */
+    val was: String?,
+)
+
 /** The save bar's line after a save that did not land. */
 enum class SaveLine {
     /** 409 busy, 503, the guard's 403/404, or never sent: «No se pudo guardar.» · «Reintentar». */
@@ -93,12 +106,18 @@ data class MyAvailabilityState(
     /** The last answer's days: date → reason (`""` = marked with no reason). Past days included. */
     val base: Map<String, String> = emptyMap(),
     val pending: Map<String, DayEnd> = emptyMap(),
+    /** The days of [pending] a tap (or its «Deshacer») is saving by itself: waiting their turn, or on their way. */
+    val quick: Set<String> = emptySet(),
+    /** What «Deshacer» would take back, in the order tapped. The screen lets it go six seconds after the answer. */
+    val taps: List<QuickTap> = emptyList(),
     /** The changes of the save in flight, or of an unconfirmed one. */
     val sent: Map<String, DayEnd> = emptyMap(),
     val lastBody: MyAvailabilityBody? = null,
     /** Set by an unknown outcome (epoch millis); cleared only by a read that started at or after it. */
     val expiry: Long? = null,
     val saving: Boolean = false,
+    /** The save in flight (or unconfirmed) carries only [quick] days: the bar and its button have no part in it. */
+    val auto: Boolean = false,
     val saveLine: SaveLine? = null,
     /** «Guardado. Además cambiaron…» or, after a read, «Cambiaron…». */
     val mergeNotice: String? = null,
@@ -115,11 +134,13 @@ data class MyAvailabilityState(
     val services: Map<String, List<String>> = emptyMap(),
     val rehearsal: Boolean = false,
     val jovenesNotice: Boolean = false,
-    /** Bumped by each save that landed, each failure: the screen's haptics. */
+    /** Bumped by each «Guardar» that landed (its button says so), and by each failure: the screen's haptics. */
     val savedCount: Int = 0,
+    /** Bumped by each tap's save that landed: its success tap, with no word on the bar. */
+    val tapsSaved: Int = 0,
     val failedCount: Int = 0,
-    /** «Guardado», shown once by the screen. */
-    val toast: String? = null,
+    /** «Guardado», or that a tapped day could not be saved: shown once by the screen. */
+    val toast: AppToast? = null,
     /** CDMX today by the phone's clock when this snapshot was made. */
     val phoneToday: String = "",
 ) {
@@ -139,14 +160,20 @@ data class MyAvailabilityState(
 
     fun isMarked(date: String): Boolean = shown(date) != null
 
-    /** A pending change that differs from the reference: drawn dashed, counted. */
+    /** A pending change that differs from the reference, or a tapped day that has not landed: drawn dashed. */
     fun isUnsaved(date: String): Boolean {
         val end = pending[date] ?: return false
-        return drawn(end) != reference(date)
+        return date in quick || drawn(end) != reference(date)
     }
 
-    /** The web's rule: a day marked and unmarked again counts zero. */
-    val pendingCount: Int get() = pending.keys.count { isUnsaved(it) }
+    /** An offered tap still waits for its answer: its six seconds have not begun. */
+    val tapsWait: Boolean get() = taps.any { it.date in quick }
+
+    /** «Quitar» can take the day off the server by itself: it is saved, or on its way. */
+    fun removesNow(date: String): Boolean = date in base || date in quick
+
+    /** What «Guardar» would save. The web's rule: a day marked and unmarked again counts zero. */
+    val pendingCount: Int get() = pending.keys.count { it !in quick && isUnsaved(it) }
 
     /** Every day shown marked, sorted. */
     val markedDays: List<String> get() = (base.keys + pending.keys).filter { isMarked(it) }.sorted()
@@ -165,9 +192,10 @@ data class MyAvailabilityState(
     fun canEdit(date: String): Boolean =
         phase == AvailabilityPhase.Ready && date >= today && (until.isEmpty() || date <= until) && DayMath.isRealDay(date)
 
-    /** A different body may be sent only when nothing is unconfirmed. */
+    /** A different body may be sent only when nothing is unconfirmed. «Guardar» may be pressed over a tapped day's save: it waits. */
     val canSave: Boolean
         get() {
+            if (saving && auto) return pendingCount > 0
             if (saving || !(pendingCount > 0 || (pending.isNotEmpty() && locked))) return false
             if (locked) return MyAvailabilityBody.of(pending) == lastBody
             return true
@@ -234,7 +262,8 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
             if (!st.canEdit(date) || before.containsKey(date)) continue
             val end = rule(st, date) ?: continue
             before[date] = st.pending[date]
-            st = put(st, date, end)
+            // Edited by hand after its tap: it is the draft's again, saved with «Guardar».
+            st = put(st, date, end).let { it.copy(quick = it.quick - date, taps = it.taps.filter { tap -> tap.date != date }) }
         }
         if (before.isNotEmpty()) st = clearLineAfterEdit(st)
         change { st }
@@ -263,6 +292,62 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
         }
     }
 
+    /** A tap on an unmarked day: marked and saved by itself. False when there was nothing to mark. */
+    fun markNow(date: String): Boolean {
+        if (mark(listOf(date)).count == 0) return false
+        tapped(date, was = null)
+        return true
+    }
+
+    /**
+     * «Quitar» on one day the server holds ([MyAvailabilityState.removesNow]): off, and saved by itself. [offersUndo] false
+     * on a day that asks ([MyAvailabilityTapRule]): «Deshacer» would mark it again and tell the admins a second time.
+     */
+    fun removeNow(date: String, offersUndo: Boolean = true): Boolean {
+        val was = s.shown(date)
+        if (was == null || unmark(listOf(date)).count == 0) return false
+        tapped(date, was, offersUndo)
+        return true
+    }
+
+    /** Over a change not saved yet a tap may only take that change back: nothing to send, and nothing to undo. */
+    private fun tapped(date: String, was: String?, offersUndo: Boolean = true) {
+        if (date !in s.pending) return
+        if (offersUndo) change { it.copy(taps = it.taps + QuickTap(date, was)) }
+        sendNow(setOf(date))
+    }
+
+    /** «Deshacer»: every day on offer back to how it was before its tap, on the server too. */
+    fun undoTaps() {
+        val taps = s.taps
+        taps.forEach { (date, was) ->
+            if (was == null) {
+                unmark(listOf(date))
+            } else {
+                edit(listOf(date)) { st, d -> if (st.isMarked(d)) null else DayEnd.Marked(if (was.isEmpty()) NoteValue.Keep else NoteValue.Set(was)) }
+            }
+        }
+        dropTaps()
+        sendNow(taps.map { it.date }.filter { it in s.pending }.toSet())
+    }
+
+    /** Its six seconds passed, or another «Deshacer» took its place. */
+    fun dropTaps() = change { it.copy(taps = emptyList()) }
+
+    /**
+     * «Deshacer» stays only while the day is as its tap left it: one marked that came back with a reason got it from
+     * somewhere else, and taking it off would erase that.
+     */
+    private fun settleTaps(st: MyAvailabilityState): MyAvailabilityState =
+        st.copy(taps = st.taps.filter { (date, was) -> date in st.quick || st.base[date] == (if (was == null) "" else null) })
+
+    private fun sendNow(dates: Set<String>) {
+        if (dates.isEmpty()) return
+        change { it.copy(quick = it.quick + dates) }
+        // On the store's own scope: the save must outlive the screen that asked for it.
+        calls.after(0) { sendQuick() }
+    }
+
     /** «Deshacer»: every day back to the pending value it had (A4). */
     fun restore(undo: MyAvailabilityUndo) = change { st ->
         var pending = st.pending
@@ -270,8 +355,8 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
         clearLineAfterEdit(st.copy(pending = pending))
     }
 
-    /** «Descartar cambios» (A3): the pending edits only, never `sent`, never the lock. */
-    fun discard() = change { clearLineAfterEdit(it.copy(pending = emptyMap())) }
+    /** «Descartar cambios» (A3): the pending edits only, never `sent`, never the lock, never a day a tap is saving. */
+    fun discard() = change { st -> clearLineAfterEdit(st.copy(pending = st.pending.filterKeys { it in st.quick })) }
 
     fun dismissMerge() = change { it.copy(mergeNotice = null, mergePulse = emptySet()) }
 
@@ -313,7 +398,11 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
         if (mine != generation || owner != me) return
         lastReadStart = started
         when (outcome) {
-            is MyAvailabilityReadOutcome.Loaded -> land(outcome.read, started)
+            is MyAvailabilityReadOutcome.Loaded -> {
+                land(outcome.read, started)
+                // Days tapped while an unconfirmed save held everything: their turn, if this read settled it.
+                sendQuick()
+            }
             MyAvailabilityReadOutcome.Failed -> {
                 change { if (it.phase == AvailabilityPhase.Ready) it.copy(stale = true) else it.copy(phase = AvailabilityPhase.Failed) }
                 val expiry = s.expiry
@@ -349,16 +438,19 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
         if (expiry != null && started >= expiry) {
             // The confirming read: whatever the lost request did, it has done (D5 «The lock»).
             own += st.sent.keys
-            st = st.copy(expiry = null, sent = emptyMap(), lastBody = null, saveLine = if (st.saveLine == SaveLine.Unconfirmed) null else st.saveLine)
+            // A tapped day whose lost save never got there goes back to how it was, as any refused one.
+            if (st.auto) st = backAsItWas(st).let { if (it === st) it else it.copy(failedCount = it.failedCount + 1) }
+            st = st.copy(expiry = null, auto = false, sent = emptyMap(), lastBody = null, saveLine = if (st.saveLine == SaveLine.Unconfirmed) null else st.saveLine)
         }
         if (!st.locked && !st.saving) {
             val base = st.base
             val kept = st.pending.filterNot { (date, end) ->
                 MyAvailabilityState.drawn(end) == base[date] || (end == DayEnd.Marked(NoteValue.Keep) && base[date] != null)
             }
-            st = st.copy(pending = kept)
+            st = st.copy(pending = kept, quick = st.quick.intersect(kept.keys))
             // A failed repeat of a request that had landed: nothing is left unsaved, so no failure line.
             if (kept.isEmpty() && st.saveLine == SaveLine.NotSaved) st = st.copy(saveLine = null)
+            st = settleTaps(st)
         }
         if (wasReady) {
             val t = st.today
@@ -375,6 +467,8 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
 
     /** «Guardar»: the pending changes from today on. While locked, only the unconfirmed body (D5). */
     suspend fun save() {
+        // A tapped day's save is on its way: this one follows it, never beside it.
+        if (s.saving && s.auto) _state.first { !(it.saving && it.auto) }
         val me = calls.memberId()
         if (s.saving || me == null || me != owner) return
         change { it }
@@ -397,7 +491,10 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
         if (s.locked && last != null) {
             val me = calls.memberId()
             if (s.saving || me == null || me != owner) return
-            send(last, s.sent)
+            val auto = s.auto
+            send(last, s.sent, auto)
+            // Asked for by hand, so its button says «Guardado» though the days were a tap's.
+            if (auto && s.saveLine == null) change { it.copy(savedCount = it.savedCount + 1) }
         } else {
             save()
         }
@@ -406,9 +503,26 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
     /** «Reintentar» on the stale strip, or the confirming read by hand. */
     suspend fun reread() = read()
 
-    private suspend fun send(body: MyAvailabilityBody, ends: Map<String, DayEnd>) {
+    /** The tapped days waiting their turn, in one body. True when a save went (and ended). */
+    private suspend fun sendQuick(): Boolean {
+        val me = calls.memberId()
+        if (s.saving || s.locked || s.quick.isEmpty() || me == null || me != owner) return false
+        // Tapped and undone before its turn, or past midnight meanwhile: nothing to send.
+        change { it }
+        change { st ->
+            val idle = st.quick.filter { it < st.today || st.pending[it]?.let { end -> MyAvailabilityState.drawn(end) } == st.base[it] }.toSet()
+            st.copy(pending = st.pending - idle, quick = st.quick - idle)
+        }
+        val ends = s.pending.filterKeys { it in s.quick }
+        if (ends.isEmpty()) return false
+        send(MyAvailabilityBody.of(ends), ends, auto = true)
+        return true
+    }
+
+    private suspend fun send(body: MyAvailabilityBody, ends: Map<String, DayEnd>, auto: Boolean = false) {
         val me = owner
-        change { it.copy(saving = true, saveLine = null, sent = ends, lastBody = body) }
+        // A tapped day's save says nothing about a «Guardar» that failed before it.
+        change { it.copy(saving = true, auto = auto, saveLine = if (auto && !it.locked) it.saveLine else null, sent = ends, lastBody = body) }
         generation += 1
         val mine = generation
         var outcome = calls.save(body)
@@ -423,7 +537,8 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
             is MyAvailabilitySaveOutcome.Saved -> landSave(outcome.saved)
             MyAvailabilitySaveOutcome.Unknown -> {
                 lockAfterUnknown()
-                change { it.copy(saving = false, saveLine = SaveLine.Unconfirmed, failedCount = it.failedCount + 1) }
+                // The line over the bar speaks for these days now, so they are no longer offered back.
+                change { it.copy(saving = false, saveLine = SaveLine.Unconfirmed, failedCount = it.failedCount + 1, taps = it.taps.filter { tap -> tap.date !in it.sent }) }
             }
             MyAvailabilitySaveOutcome.Invalid -> failed(SaveLine.Invalid)
             MyAvailabilitySaveOutcome.Busy, MyAvailabilitySaveOutcome.Unavailable,
@@ -433,7 +548,27 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
     }
 
     private fun failed(line: SaveLine) = change {
-        it.copy(saving = false, saveLine = line, sent = if (it.locked) it.sent else emptyMap(), failedCount = it.failedCount + 1)
+        val ended = it.copy(saving = false, failedCount = it.failedCount + 1)
+        when {
+            it.locked -> ended.copy(saveLine = line, taps = it.taps.filter { tap -> tap.date !in it.sent })
+            // A tapped day has no «Guardar» to try again with: it goes back, and the line says why.
+            it.auto -> backAsItWas(ended).let { st ->
+                st.copy(sent = emptyMap(), auto = false, toast = if (line == SaveLine.Invalid) AppToast.bad(MyAvailabilityCopy.INVALID) else st.toast)
+            }
+            else -> ended.copy(saveLine = line, sent = emptyMap())
+        }
+    }
+
+    /** The tapped days of [st]'s save that did not land, back to what the server has, with the words for it. */
+    private fun backAsItWas(st: MyAvailabilityState): MyAvailabilityState {
+        val lost = st.sent.filter { (date, end) -> st.pending[date] == end && MyAvailabilityState.drawn(end) != st.base[date] }
+        if (lost.isEmpty()) return st
+        return st.copy(
+            pending = st.pending - lost.keys,
+            quick = st.quick - lost.keys,
+            taps = st.taps.filter { it.date !in lost },
+            toast = AppToast.bad(MyAvailabilityCopy.wentBack(marks = lost.keys.filter { lost[it] != DayEnd.Cleared }, removals = lost.keys.filter { lost[it] == DayEnd.Cleared })),
+        )
     }
 
     private fun lockAfterUnknown() {
@@ -445,11 +580,13 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
         val oldBase = s.base
         var st = s.copy(base = dictionary(answer.days), phoneToday = DayMath.cdmxToday(calls.now()))
         val dropped = (answer.droppedPast + answer.droppedOutside).toSet()
+        // Landed as sent: no tap is waiting on it any more.
+        st = st.copy(quick = st.quick.filter { st.pending[it] != st.sent[it] }.toSet())
         if (!st.locked) {
             // Not edited during the flight: compared by REPRESENTATION (A9), so `Keep` ≠ `Set("")`.
             var pending = st.pending.filterNot { (date, end) -> st.sent[date] == end }
             pending = pending.filterNot { (date, end) -> MyAvailabilityState.drawn(end) == st.base[date] }
-            st = st.copy(pending = pending)
+            st = st.copy(pending = pending, quick = st.quick.intersect(pending.keys))
         }
         // What the phone expected: its last read plus what it sent, minus what the server dropped.
         val t = st.today
@@ -457,7 +594,8 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
         for ((date, end) in st.sent) if (date !in dropped) expected[date] = MyAvailabilityState.drawn(end)
         val differing = (expected.keys + st.base.keys).filter { it >= t && expected[it] != st.base[it] }.sorted()
         st = if (differing.isEmpty()) {
-            st.copy(mergeNotice = null, toast = MyAvailabilityCopy.SAVED)
+            // A tapped day's own line already says it.
+            st.copy(mergeNotice = null, toast = if (st.auto) st.toast else AppToast.good(MyAvailabilityCopy.SAVED))
         } else {
             st.copy(mergeNotice = MyAvailabilityCopy.merged(differing, afterSave = true), mergePulse = differing.toSet())
         }
@@ -467,11 +605,19 @@ class MyAvailabilityStore(private val calls: MyAvailabilityCalls) {
         }
         st = st.copy(notes = lines)
         if (!st.locked) st = st.copy(sent = emptyMap(), lastBody = null)
-        st = st.copy(saving = false, saveLine = null, savedCount = st.savedCount + 1)
-        change { st }
+        st = st.copy(
+            saving = false,
+            auto = st.auto && st.locked,
+            saveLine = if (st.auto && !st.locked) st.saveLine else null,
+            savedCount = if (st.auto) st.savedCount else st.savedCount + 1,
+            tapsSaved = if (st.auto) st.tapsSaved + 1 else st.tapsSaved,
+        )
+        change { settleTaps(st) }
     }
 
-    private fun afterSave() {
+    private suspend fun afterSave() {
+        // The days tapped meanwhile go first; their own end comes back here.
+        if (sendQuick()) return
         val expiry = s.expiry
         if (wantsRead) {
             wantsRead = false

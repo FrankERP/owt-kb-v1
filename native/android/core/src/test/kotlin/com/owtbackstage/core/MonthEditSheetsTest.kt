@@ -33,7 +33,7 @@ class MonthEditSheetsTest {
         val fairnessReplies = ArrayDeque<MonthFairnessOutcome>()
         val registers = mutableListOf<String>()
         val registerReplies = ArrayDeque<MonthRegisterOutcome>()
-        val changed = mutableListOf<String?>()
+        val changed = mutableListOf<AppToast?>()
         val controller = MonthEditController(
             "2026-11-01",
             MonthEditController.Calls(
@@ -87,7 +87,7 @@ class MonthEditSheetsTest {
         sheet.createAgain()
         assertEquals("the SAME body", r.creates[0], r.creates[1])
         assertNull(r.s.sheet)
-        assertEquals(listOf<String?>("Ese servicio ya estaba creado"), r.changed)
+        assertEquals(listOf<AppToast?>(AppToast.info("Ese servicio ya estaba creado")), r.changed)
     }
 
     @Test fun aRefusedCreateSaysWhy() = runBlocking {
@@ -136,7 +136,7 @@ class MonthEditSheetsTest {
         sheet.toggle("sun8")
         r.swapReplies.add(MonthSwapOutcome.Done)
         sheet.swap()
-        assertEquals(listOf<String?>("Intercambiado"), r.changed)
+        assertEquals(listOf<AppToast?>(AppToast.good("Intercambiado")), r.changed)
     }
 
     // MARK: «Limpiar mes»
@@ -150,6 +150,8 @@ class MonthEditSheetsTest {
         assertEquals(json("{\"month\":\"2026-11\",\"include\":\"drafts\"}"), json(r.deleteChecks.single()))
         val hold = sheet.action as MonthDeletesSheet.Action.Hold
         assertEquals("Mantén para borrar 1 servicio", hold.label)
+        assertEquals("Borrar 1 servicio", hold.plain)
+        assertEquals("Borrar 4 servicios", MonthDeletesSheet.deleteLabel(4))
         assertEquals(MonthEditJson.obj("deleteBody"), json(hold.body))
         assertEquals("Se borra 1 servicio:", MonthDeletesSheet.headline(1))
         assertEquals("4 publicados se quedan.", MonthDeletesSheet.publishedSkipped(4))
@@ -164,7 +166,7 @@ class MonthEditSheetsTest {
         sheet.runCheck()
         r.deleteReplies.add(MonthDeleteOutcome.Done(1))
         sheet.delete()
-        assertEquals(listOf<String?>("Se borró 1 servicio"), r.changed)
+        assertEquals(listOf<AppToast?>(AppToast.good("Se borró 1 servicio")), r.changed)
     }
 
     @Test fun includingPublishedChecksAgain() = runBlocking {
@@ -222,7 +224,7 @@ class MonthEditSheetsTest {
         sheet.save()
         assertEquals(1, r.saves.size)
         assertEquals("the source month read again", 3, r.checks.size)
-        assertTrue(r.changed.single()!!.contains("Míralo en diciembre."))
+        assertTrue(r.changed.single()!!.text.contains("Míralo en diciembre."))
     }
 
     // MARK: The words and lists

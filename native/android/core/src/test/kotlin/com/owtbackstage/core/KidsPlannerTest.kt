@@ -48,6 +48,17 @@ class KidsPlannerTest {
         assertTrue(member.canPlan)
     }
 
+    @Test fun aPublishedSundayTellsEachPersonOnce() {
+        val body = KidsPlannerBody(
+            "2026-12", today = "2026-12-10",
+            pairs = listOf(KidsWirePair("p1", "Uno", members = listOf("a", "b")), KidsWirePair("p2", "Dos", members = listOf("b", null))),
+        )
+        val seats = mapOf("grandes" to "p1", "chiquitos" to "p2", "ensenanza" to "p1")
+        assertEquals("b is in two pairs, and somebody left Kids", 2, body.told("2026-12-13", seats))
+        assertEquals("a day that has gone", 0, body.told("2026-12-06", seats))
+        assertEquals(0, body.told("2026-12-13", emptyMap()))
+    }
+
     @Test fun theAnswers() {
         assertEquals(KidsWrite.Done(KidsSavedState(mapOf("chiquitos" to "aB2"), true)), KidsAnswers.sunday(200, kidsRaw("saved")))
         assertEquals(KidsWrite.Changed(KidsSavedState(mapOf("grandes" to "c5"), true)), KidsAnswers.sunday(409, kidsRaw("changed")))
@@ -275,7 +286,7 @@ class KidsPlannerTest {
 
     private class Rig(planner: (String) -> CalendarRead<KidsPlannerBody>, save: (String, KidsSundayBody) -> KidsWrite<KidsSavedState>) {
         val sent = mutableListOf<String>()
-        val toasts = mutableListOf<String>()
+        val toasts = mutableListOf<AppToast>()
         var refreshed = 0
         val controller = KidsPlannerController(
             KidsPlannerController.Calls(
@@ -316,7 +327,7 @@ class KidsPlannerTest {
         r.controller.loadIfNeeded()
         r.controller.choose("2026-12-20", KidsSeat.Chiquitos, "aB2")
         r.controller.save()
-        assertEquals(listOf("Borradores guardados (1 domingo(s))."), r.toasts)
+        assertEquals(listOf(AppToast.good("Borradores guardados (1 domingo(s)).")), r.toasts)
         assertFalse(r.controller.state.value.board!!.isDirty)
     }
 
@@ -337,8 +348,18 @@ class KidsPlannerTest {
         r.controller.loadIfNeeded()
         r.controller.publish("2026-12-13", false)
         assertEquals(false, seen?.published)
-        assertEquals(listOf(KidsCopy.published(false)), r.toasts)
+        assertEquals(listOf(AppToast.good(KidsCopy.BACK_TO_DRAFT)), r.toasts)
+        assertNull("going back to a draft has nothing to announce", r.controller.state.value.published)
         assertNull(r.controller.state.value.publishing)
+        // Published: the result says which Sunday, and how many people its pairs are.
+        r.controller.publish("2026-12-13", true)
+        val published = r.controller.state.value.published!!
+        assertEquals("Domingo publicado", published.title)
+        assertEquals("Domingo 13 de diciembre", published.what)
+        assertEquals(kidsPlanner().told("2026-12-13", r.controller.state.value.board!!.seats("2026-12-13")), published.told)
+        assertEquals(1, r.toasts.size)
+        r.controller.resultSeen()
+        assertNull(r.controller.state.value.published)
     }
 
     @Test fun aNoAccessAnswerClosesThePlanner() = runBlocking {
@@ -365,7 +386,7 @@ class KidsPlannerTest {
     }
 
     @Test fun theGeneratorAdoptsAndToasts() = runBlocking {
-        val toasts = mutableListOf<String>()
+        val toasts = mutableListOf<AppToast>()
         var asked: KidsGenerateBody? = null
         val controller = KidsPlannerController(
             KidsPlannerController.Calls(
@@ -383,17 +404,17 @@ class KidsPlannerTest {
         controller.loadIfNeeded()
         controller.generate(fresh = true)
         assertEquals(0, asked?.seed)
-        assertEquals(listOf(KidsCopy.PROPOSED), toasts)
+        assertEquals(listOf(AppToast.good(KidsCopy.PROPOSED)), toasts)
         assertEquals(1, controller.state.value.board?.option)
         controller.generate(fresh = false)
         assertEquals(4, asked?.seed)
-        assertEquals(KidsCopy.ANOTHER, toasts.last())
+        assertEquals(AppToast.good(KidsCopy.ANOTHER), toasts.last())
     }
 
     // Parejas (D4b, D4c)
 
-    private fun pairController(create: KidsWrite<String> = KidsWrite.Unknown, edit: KidsWrite<Boolean> = KidsWrite.Unknown): Pair<KidsPlannerController, MutableList<String>> {
-        val toasts = mutableListOf<String>()
+    private fun pairController(create: KidsWrite<String> = KidsWrite.Unknown, edit: KidsWrite<Boolean> = KidsWrite.Unknown): Pair<KidsPlannerController, MutableList<AppToast>> {
+        val toasts = mutableListOf<AppToast>()
         val controller = KidsPlannerController(
             KidsPlannerController.Calls(
                 planner = { CalendarRead.Loaded(kidsPlanner()) },
@@ -426,7 +447,7 @@ class KidsPlannerTest {
         sheet.setSecond("b")
         sheet.save()
         assertTrue("a lost create closes so the re-read list shows", sheet.state.value.closed)
-        assertEquals(listOf(KidsCopy.UNKNOWN_CREATE), toasts)
+        assertEquals(listOf(AppToast.bad(KidsCopy.UNKNOWN_CREATE)), toasts)
     }
 
     @Test fun anEditSendsOnlyWhatChanged() {
@@ -479,7 +500,7 @@ class KidsPlannerTest {
         section.save(body)
         assertEquals(listOf("2026-12-13"), section.state.value.edit?.screen?.toList())
         assertFalse(section.state.value.edit!!.isDirty)
-        assertEquals(KidsCopy.awaySaved(people[0].name), toasts.last())
+        assertEquals(AppToast.good(KidsCopy.awaySaved(people[0].name)), toasts.last())
         section.shiftMonth(1)
         assertEquals("2027-01", section.state.value.month)
     }

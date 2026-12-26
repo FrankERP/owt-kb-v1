@@ -31,7 +31,7 @@ let mockUser: { name?: string; alias?: string; role?: string } = { name: "Ana", 
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: { user: mockUser } }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock("../ui/SwipeStrip", () => ({
   default: ({
     onSwipe,
@@ -84,8 +84,8 @@ const ACTIVE: Record<string, ActiveDay[]> = {
   "2026-10-04": [sunday("2026-10-04")],
 };
 
-/** The agenda's rows — the only buttons that carry a date. */
-const rows = () => screen.queryAllByRole("button").filter((b) => b.hasAttribute("data-date"));
+/** The agenda's rows — the only links that carry a date. */
+const rows = () => screen.queryAllByRole("link").filter((b) => b.hasAttribute("data-date"));
 
 function mountAgenda(activeDays: Record<string, ActiveDay[]> = ACTIVE, onSelect = vi.fn()) {
   render(
@@ -105,6 +105,17 @@ describe("AgendaView", () => {
     expect(titles.map((h) => h.firstChild?.textContent)).toEqual(["Septiembre 2026", "Octubre 2026"]);
     expect(titles.map((h) => h.lastElementChild?.textContent)).toEqual(["2", "1"]);
     expect(titles.every((h) => h.lastElementChild?.getAttribute("aria-hidden") === "true")).toBe(true);
+  });
+
+  it("each row is the service's own link: a plain press stays here, a new-tab press is the browser's", () => {
+    const onSelect = mountAgenda({ "2026-09-13": [sunday("2026-09-13", { serviceId: "role-1" })], "2026-09-20": [special("2026-09-20")] });
+    expect(rows().map((r) => r.getAttribute("href"))).toEqual(["/?service=role-1", "/?service=sp1"]);
+    // jsdom does not navigate, so what is asserted is who took the press.
+    expect(fireEvent.click(rows()[0], { ctrlKey: true })).toBe(true);
+    expect(fireEvent.click(rows()[0], { metaKey: true })).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(fireEvent.click(rows()[0])).toBe(false);
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
   it("is a card (ADR-0088): the date as a leaf, the day as the title, the clock, and the facts as faces and pictures", () => {
@@ -304,7 +315,7 @@ describe("AgendaView", () => {
   it("reports the ISO date of the picked row", () => {
     const onSelect = mountAgenda();
     fireEvent.click(rows()[1]);
-    expect(onSelect).toHaveBeenCalledWith("2026-09-20");
+    expect(onSelect).toHaveBeenCalledWith("2026-09-20", "2026-09-20:Sábado", true);
   });
 
   it("says so when the window carries no service", () => {
@@ -316,12 +327,12 @@ describe("AgendaView", () => {
 
 // `DayCard` raises a toast from its quick-actions sheet (F3), so it needs the stack
 // its real host mounts app-wide in `app/utils/Provider.tsx`.
-function mountHost(activeDays: Record<string, ActiveDay[]> = ACTIVE) {
+function mountHost(activeDays: Record<string, ActiveDay[]> = ACTIVE, openDay?: string) {
   render(
     <MotionProvider>
       <ToastProvider>
         <CueDialogProvider>
-          <CalendarView activeDays={activeDays} viewMonth={null} todayStr="2026-09-10" />
+          <CalendarView activeDays={activeDays} viewMonth={null} openDay={openDay} todayStr="2026-09-10" />
         </CueDialogProvider>
       </ToastProvider>
     </MotionProvider>,
@@ -329,6 +340,14 @@ function mountHost(activeDays: Record<string, ActiveDay[]> = ACTIVE) {
 }
 
 describe("CalendarView host", () => {
+  it("opens on the day it was sent to, and on none when that day has nothing", () => {
+    mountHost(ACTIVE, "2026-09-13");
+    expect(screen.getByRole("dialog", { name: /domingo.*13.*septiembre/i })).toBeTruthy();
+    cleanup();
+    mountHost(ACTIVE, "2026-09-14");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("opens in Agenda — rows, no grid, no legend", () => {
     mountHost();
     expect(screen.getByRole("radio", { name: "Agenda" }).getAttribute("aria-checked")).toBe("true");
@@ -355,7 +374,7 @@ describe("CalendarView host", () => {
     expect(rows()).toHaveLength(0);
   });
 
-  it("ADR-0067 — the grid's selected cell keeps today's ring visible by turning it base on the accent fill", () => {
+  it("ADR-0067 — the grid's selected cell keeps today's ring visible by turning it dark on the brand fill", () => {
     // 2026-09-10 is `todayStr`; give it a service so it can be selected.
     mountHost({ ...ACTIVE, "2026-09-10": [{ day: "Domingo", date: "2026-09-10", leads: ["Ana"] }] });
     fireEvent.click(screen.getByRole("radio", { name: "Mes" }));
@@ -368,8 +387,8 @@ describe("CalendarView host", () => {
     fireEvent.click(gridToday());
     // The sheet is titled by the date now, not «Detalle del día».
     expect(screen.getByRole("dialog", { name: /jueves.*10.*septiembre/i })).toBeTruthy();
-    expect(gridToday().className).toContain("bg-accent");
-    expect(gridToday().className).toContain("ring-surface-base/70");
+    expect(gridToday().className).toContain("bg-brand");
+    expect(gridToday().className).toContain("ring-on-brand/70");
     expect(gridToday().className).not.toContain("ring-ink/70");
   });
 
@@ -437,12 +456,12 @@ describe("CalendarView — ministry filter", () => {
     "2026-09-27": [kidsSunday("2026-09-27")],
   };
 
-  function mountFiltered(view: "all" | "worship" | "kids" | undefined, activeDays = BOTH) {
+  function mountFiltered(view: "all" | "worship" | "kids" | undefined, activeDays = BOTH, openDay?: string) {
     render(
       <MotionProvider>
         <ToastProvider>
           <CueDialogProvider>
-            <CalendarView activeDays={activeDays} viewMonth={null} todayStr="2026-09-10" ministryView={view} />
+            <CalendarView activeDays={activeDays} viewMonth={null} openDay={openDay} todayStr="2026-09-10" ministryView={view} />
           </CueDialogProvider>
         </ToastProvider>
       </MotionProvider>,
@@ -479,6 +498,13 @@ describe("CalendarView — ministry filter", () => {
     mountFiltered("kids");
     expect(screen.getByRole("radio", { name: "Oasis Kids" }).getAttribute("aria-checked")).toBe("true");
     expect(rows()).toHaveLength(2);
+  });
+
+  it("a link to one day opens it whatever the remembered view, and forgets nothing", () => {
+    document.cookie = "owt_calendar_view=kids; path=/";
+    mountFiltered("kids", BOTH, "2026-09-20");
+    expect(screen.getByRole("dialog", { name: /20.*septiembre/i })).toBeTruthy();
+    expect(document.cookie).toContain("owt_calendar_view=kids");
   });
 
   it("remembers the choice on this device", () => {
@@ -521,7 +547,7 @@ describe("CalendarView — ministry filter", () => {
       "RG MedianosSin asignar",
       "RG GrandesMau y Caro",
     ]);
-    expect(within(kids).getByRole("link", { name: "Ver Oasis Kids" }).getAttribute("href")).toBe("/kids");
+    expect(within(kids).getByRole("link", { name: "Ver Oasis Kids" }).getAttribute("href")).toBe("/kids?d=2026-09-13");
   });
 
   it("names Oasis Kids in the Mes legend only while a Kids Sunday is shown", () => {

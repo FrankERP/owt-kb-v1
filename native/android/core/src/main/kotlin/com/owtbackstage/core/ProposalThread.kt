@@ -20,11 +20,11 @@ enum class ProposalStatus(val wire: String) {
     ChangesRequested("changes_requested"),
     ;
 
-    /** The web's `STATUS_LABEL`. */
+    /** The same words on the three apps (the web's `STATUS_LABEL`). */
     val label: String
         get() = when (this) {
             Draft -> "Borrador"
-            Pending -> "Pendiente de revisión"
+            Pending -> "En revisión"
             Approved -> "Aprobada"
             ChangesRequested -> "Cambios solicitados"
         }

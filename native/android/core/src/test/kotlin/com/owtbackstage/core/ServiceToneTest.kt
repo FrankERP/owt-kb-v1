@@ -64,4 +64,31 @@ class ServiceToneTest {
         assertEquals("A", ServiceTone.mixKey(mixes, null, "A"))
         assertEquals("A", ServiceTone.mixKey(listOf(mix("x", null)), "G", "A"))
     }
+
+    /** What Atril's head says: the key of the chart on screen, not the service's when that chart cannot be moved to it. */
+    @Test fun theKeyThatSoundsIsTheCharts() {
+        fun sounding(charts: List<SongChart>, serviceKey: String?) =
+            ServiceTone.sounding(charts, "A", ServiceTone.opening(charts, "A", serviceKey))
+        assertEquals("G", sounding(listOf(chords("A")), "G"))
+        assertEquals("A", sounding(listOf(plain("A")), "G"))
+        assertEquals("G", sounding(listOf(plain("A"), plain("G")), "G"))
+        assertEquals("a chart with no key of its own is in the song's", "A", sounding(listOf(plain(null)), "G"))
+        assertNull(sounding(emptyList(), "G"))
+    }
+
+    @Test fun aPickIsKeptBySongAndServiceKey() {
+        val charts = listOf(chords("A"), chords("D"))
+        val moved = ServiceTone.Opening(1, 3)
+        val picks = SongPicks().with("rio-claro", "Db", charts, "A", moved)
+        assertEquals(moved, picks.shown("rio-claro", "C#", charts, "A"))
+        // Another key, the Biblioteca or another song open as they always did.
+        assertEquals(ServiceTone.Opening(0, 10), picks.shown("rio-claro", "G", charts, "A"))
+        assertEquals(ServiceTone.Opening(0, 0), picks.shown("rio-claro", null, charts, "A"))
+        assertEquals(ServiceTone.Opening(0, 4), picks.shown("casa-de-luz", "Db", charts, "A"))
+        // The chart was edited to another key, or is gone: the same half steps would be another key.
+        assertEquals(ServiceTone.Opening(0, 4), picks.shown("rio-claro", "Db", listOf(chords("A"), chords("E")), "A"))
+        assertEquals(ServiceTone.Opening(0, 4), picks.shown("rio-claro", "Db", listOf(chords("A")), "A"))
+        val saved = BackstageJson.encodeToString(SongPicks.serializer(), picks)
+        assertEquals(picks, BackstageJson.decodeFromString(SongPicks.serializer(), saved))
+    }
 }

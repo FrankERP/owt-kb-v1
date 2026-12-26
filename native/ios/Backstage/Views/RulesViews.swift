@@ -105,7 +105,7 @@ struct RulesScreen: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !controller.draft.isEmpty {
-                    RulesBar(controller: controller)
+                    RulesBar(controller: controller).liftsToast()
                 }
             }
             .navigationDestination(item: $listOpen) { list in
@@ -134,9 +134,9 @@ struct RulesScreen: View {
                     controller.toast = nil
                 }
             }
-            .sensoryFeedback(.warning, trigger: controller.refusals)
-            .sensoryFeedback(.success, trigger: controller.saves)
-            .sensoryFeedback(.impact(weight: .light), trigger: controller.taps)
+            .haptic(.warn, trigger: controller.refusals)
+            .haptic(.done, trigger: controller.saves)
+            .haptic(.toggle, trigger: controller.taps)
     }
 
     @ViewBuilder
@@ -149,11 +149,11 @@ struct RulesScreen: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed:
-            RulesMessage(title: controller.readOnly ?? RulesCopy.loadFailed, detail: nil, action: RulesCopy.retry) {
-                Task { await controller.load() }
-            }
+            QuietState(controller.readOnly ?? RulesCopy.loadFailed, .failed) { Task { await controller.load() } }
+                .frame(maxHeight: .infinity)
         case .absent:
-            RulesMessage(title: RulesCopy.absent, detail: RulesCopy.absentHint, action: nil) {}
+            QuietState(RulesCopy.absent)
+                .frame(maxHeight: .infinity)
         case .ready:
             if let base = controller.base {
                 ScrollView {
@@ -214,12 +214,13 @@ struct RulesScreen: View {
                 } label: {
                     Text("Con cambios")
                         .font(.bsBody(14, onlyChanged ? .semibold : .regular))
-                        .foregroundStyle(onlyChanged ? BS.base : BS.accent)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 36)
-                        .background(Capsule().fill(onlyChanged ? BS.accent : BS.accent.opacity(0.12)))
+                        .chosen(onlyChanged, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .accessibilityAddTraits(onlyChanged ? .isSelected : [])
             }
         }
@@ -265,8 +266,9 @@ struct RulesScreen: View {
                             .padding(.vertical, 12)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                         .disabled(warning.target == nil)
+                        .staysBright()
                         if index < base.warnings.count - 1 {
                             Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1).padding(.leading, 14)
                         }
@@ -305,7 +307,7 @@ struct RulesScreen: View {
                         } label: {
                             RulesListRow(list: list, changed: list.candidates.contains { controller.listChanged(list.list, $0.pkey) })
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressStyle())
                         if list.id != shown.last?.id {
                             Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1).padding(.leading, 14)
                         }
@@ -651,7 +653,7 @@ struct RulesCardRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint("Toca dos veces para cambiar sus reglas.")
-        .animation(.snappy(duration: 0.25), value: model.changed)
+        .animation(Motion.slide, value: model.changed)
     }
 }
 
@@ -855,30 +857,6 @@ private struct RulesEmpty: View {
     }
 }
 
-private struct RulesMessage: View {
-    let title: String
-    let detail: String?
-    let action: String?
-    let run: () -> Void
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Text(title)
-                .font(.bsBody(17, .semibold))
-                .foregroundStyle(BS.ink)
-                .multilineTextAlignment(.center)
-            if let detail {
-                Text(detail).font(.bsBody(15)).foregroundStyle(BS.inkDim).multilineTextAlignment(.center)
-            }
-            if let action {
-                Button(action, action: run).buttonStyle(RulesQuietStyle())
-            }
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-}
-
 struct RulesQuietStyle: ButtonStyle {
     var tone: Color = BS.accent
 
@@ -891,7 +869,7 @@ struct RulesQuietStyle: ButtonStyle {
             .frame(minHeight: 44)
             .background(Capsule().strokeBorder(tone.opacity(0.35), lineWidth: 1))
             .contentShape(Capsule())
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .pressFeel(configuration.isPressed)
     }
 }
 
@@ -929,9 +907,8 @@ struct RulesCheckRow: View {
             .frame(minHeight: 56)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(disabledWhy != nil)
-        .opacity(disabledWhy != nil ? 0.6 : 1)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
@@ -980,7 +957,7 @@ struct RulesBar: View {
             } label: {
                 if controller.checking {
                     HStack(spacing: 8) {
-                        ProgressView().tint(BS.base)
+                        ProgressView().tint(BS.onBrand)
                         Text(RulesCopy.checking)
                     }
                 } else {
@@ -989,14 +966,14 @@ struct RulesBar: View {
             }
             .buttonStyle(BrandButtonStyle())
             .disabled(!controller.canSave)
-            .opacity(controller.canSave || controller.checking ? 1 : 0.4)
+            .staysBright(controller.checking)
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)
         .padding(.bottom, 10)
         .background(.ultraThinMaterial)
         .overlay(alignment: .top) { Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1) }
-        .animation(.snappy(duration: 0.25), value: controller.strip)
+        .animation(Motion.slide, value: controller.strip)
     }
 
     @ViewBuilder
@@ -1024,7 +1001,7 @@ struct RulesBar: View {
                             .font(.bsBody(13, .semibold))
                             .foregroundStyle(BS.warning)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     if notesOpen {
                         ForEach(result.notes, id: \.self) { note in
                             Text(note).font(.bsBody(13)).foregroundStyle(BS.warning)

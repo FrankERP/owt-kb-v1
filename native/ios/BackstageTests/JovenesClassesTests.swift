@@ -155,24 +155,24 @@ final class JovenesClassesTests: XCTestCase {
     }
 
     func testSheetEnds() {
-        XCTAssertEqual(ClassesEnd.sheet(.saved(rev: "r"), created: true, deleting: false), .close(toast: "Clase creada", month: nil))
-        XCTAssertEqual(ClassesEnd.sheet(.saved(rev: "r"), created: false, deleting: false), .close(toast: "Clase guardada", month: nil))
-        XCTAssertEqual(ClassesEnd.sheet(.saved(rev: nil), created: false, deleting: true), .close(toast: "Clase borrada", month: nil))
+        XCTAssertEqual(ClassesEnd.sheet(.saved(rev: "r"), created: true, deleting: false), .close(toast: .good("Clase creada"), month: nil))
+        XCTAssertEqual(ClassesEnd.sheet(.saved(rev: "r"), created: false, deleting: false), .close(toast: .good("Clase guardada"), month: nil))
+        XCTAssertEqual(ClassesEnd.sheet(.saved(rev: nil), created: false, deleting: true), .close(toast: .good("Clase borrada"), month: nil))
         XCTAssertEqual(
             ClassesEnd.sheet(.saved(rev: "r"), created: true, deleting: false, published: false),
-            .close(toast: "Clase guardada como borrador: todavía no la ve nadie", month: nil)
+            .close(toast: .good("Clase guardada como borrador: todavía no la ve nadie"), month: nil)
         )
-        XCTAssertEqual(ClassesEnd.sheet(.stale, created: false, deleting: false), .close(toast: ClassesCopy.stale, month: nil))
+        XCTAssertEqual(ClassesEnd.sheet(.stale, created: false, deleting: false), .close(toast: .bad(ClassesCopy.stale), month: nil))
         XCTAssertEqual(ClassesEnd.sheet(.refused("x"), created: true, deleting: false), .stay("x"))
         XCTAssertEqual(ClassesEnd.sheet(.unknown, created: true, deleting: false), .frozen(PlannerCopy.unknownCreate))
         XCTAssertEqual(ClassesEnd.sheet(.unknown, created: false, deleting: false), .settled(PlannerCopy.unknownEdit))
         XCTAssertEqual(ClassesEnd.sheet(.unknown, created: false, deleting: true), .settled(PlannerCopy.unknownEdit))
         XCTAssertEqual(ClassesEnd.sheet(.noAccess, created: true, deleting: false), .lost)
         // «Recorrer» / «Cambiar con…»: words stay; a changed roster or a lost answer closes and reads, never repeats.
-        XCTAssertEqual(ClassesEnd.action(.saved(rev: nil), success: ClassesCopy.shifted), .close(toast: "Rol recorrido una semana", month: nil))
+        XCTAssertEqual(ClassesEnd.action(.saved(rev: nil), success: ClassesCopy.shifted), .close(toast: .good("Rol recorrido una semana"), month: nil))
         XCTAssertEqual(ClassesEnd.action(.refused(ClassesCopy.shiftDone), success: ""), .stay(ClassesCopy.shiftDone))
-        XCTAssertEqual(ClassesEnd.action(.stale, success: ""), .close(toast: ClassesCopy.shiftChanged, month: nil))
-        XCTAssertEqual(ClassesEnd.action(.unknown, success: ""), .close(toast: ClassesCopy.unknownWrite, month: nil))
+        XCTAssertEqual(ClassesEnd.action(.stale, success: ""), .close(toast: .bad(ClassesCopy.shiftChanged), month: nil))
+        XCTAssertEqual(ClassesEnd.action(.unknown, success: ""), .close(toast: .bad(ClassesCopy.unknownWrite), month: nil))
         XCTAssertEqual(ClassesEnd.action(.notRun, success: ""), .stay(PlannerCopy.notRun))
         XCTAssertEqual(ClassesEnd.action(.noAccess, success: ""), .lost)
     }

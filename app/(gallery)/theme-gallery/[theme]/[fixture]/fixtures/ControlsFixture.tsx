@@ -112,7 +112,7 @@ function Controls() {
       <Row title="Número">
         <span className="font-display text-3xl text-accent"><NumberRoll value={n} /></span>
         <Button variant="secondary" size="sm" onClick={() => setN((v) => v + 1)}>+1</Button>
-        <span className="rounded-full border border-positive-fg/25 px-3 py-1.5 font-label text-[10px] uppercase tracking-widest text-positive-fg"><NumberRoll value={`En ${n} días`} /></span>
+        <span className="rounded-full border border-positive-fg/25 px-3 py-1.5 font-label text-[12px] text-positive-fg"><NumberRoll value={`En ${n} días`} /></span>
       </Row>
       <Row title="Desplegable">
         <Button variant="secondary" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>Alternar</Button>

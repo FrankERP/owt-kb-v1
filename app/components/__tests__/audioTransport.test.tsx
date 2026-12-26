@@ -44,6 +44,18 @@ describe("AudioTransport", () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
+  it("says the speed only while it is not the song's own", () => {
+    const props = {
+      track: { url: "/api/audio/a/k", title: "Banda completa", songTitle: "Nadie", songSlug: "nadie" },
+      isPlaying: true, currentTime: 0, duration: 60, progress: 0,
+      onToggle: vi.fn(), onSeek: vi.fn(), onClose: vi.fn(),
+    };
+    const { getByText, queryByText, rerender } = render(<AudioTransport {...props} rate={1} />);
+    expect(queryByText(/×/)).toBeNull();
+    rerender(<AudioTransport {...props} rate={0.75} />);
+    expect(getByText(/×/).textContent).toBe("Velocidad 0.75×");
+  });
+
   it("shows the run's position and skip buttons only inside a run", () => {
     const onSkip = vi.fn();
     const props = {

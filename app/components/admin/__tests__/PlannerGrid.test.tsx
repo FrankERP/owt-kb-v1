@@ -778,8 +778,8 @@ describe("PlannerGrid — Auto contract (D15)", () => {
 
   it("shows the pending state while in flight and disables Auto", () => {
     render(<PlannerGrid {...baseProps({ autoState: { pending: true, error: null, disabledReason: null } })} />);
-    expect(screen.getByText(/calculando/i)).toBeTruthy();
-    const btn = screen.getByRole("button", { name: /calculando/i }) as HTMLButtonElement;
+    expect(screen.getByText(/generando/i)).toBeTruthy();
+    const btn = screen.getByRole("button", { name: /generando/i }) as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
   });
 
@@ -857,6 +857,12 @@ describe("PlannerGrid — «Editar mes» keeps row chrome to what is actionable"
     expect(screen.queryByText(/asignación manual/i)).toBeNull();
     // 5 instrument rows + 1 FOH row, each with its own named delete beside its label.
     expect(screen.getAllByRole("button", { name: /^Eliminar fila / })).toHaveLength(6);
+  });
+
+  it.each(["create", "stored"] as const)("a clean month shows no red (%s): the ✕ is quiet, and red means a conflict", (mode) => {
+    const { container } = render(<PlannerGrid {...baseProps({ mode })} />);
+    expect(screen.getAllByRole("button", { name: /^Eliminar fila / })).toHaveLength(6);
+    expect(container.querySelectorAll('[class*="negative"]')).toHaveLength(0);
   });
 
   it("folds both add-row forms under «+ Agregar fila»", () => {

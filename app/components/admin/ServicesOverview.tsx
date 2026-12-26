@@ -21,6 +21,8 @@ import { useFocusTrap } from "@/app/utils/useFocusTrap";
 import Button from "@/app/components/ui/Button";
 import { buildServicesOverview } from "./servicesOverviewModel";
 import { CARD_STYLE, type ServiceRole } from "./serviceCardModel";
+import QuietState from "@/app/components/ui/QuietState";
+import { CalendarIcon } from "@/app/components/ui/icons";
 
 /** The opener (`ServicesPanel`'s button) carries this attribute; focus returns to it on the way out. */
 const OPENER_SELECTOR = "[data-services-overview-opener]";
@@ -121,7 +123,7 @@ export default function ServicesOverview({
       </div>
 
       {model.columns.length === 0 ? (
-        <p className="font-body text-sm text-mono-500 text-center py-12">No hay servicios en este filtro.</p>
+        <QuietState text="No hay servicios en este filtro." icon={<CalendarIcon size={24} />} />
       ) : (
         <div data-services-overview-scroller="" className="min-h-0 flex-1 overflow-auto">
           <div
@@ -167,7 +169,7 @@ export default function ServicesOverview({
                   {column.draft && (
                     <span
                       data-overview-draft=""
-                      className="inline-block rounded-full border border-warning-fg/40 px-1.5 py-0.5 font-label text-[10px] uppercase tracking-widest text-warning-strong"
+                      className="inline-block rounded-full border border-warning-fg/40 px-1.5 py-0.5 font-label text-[12px] text-warning-strong"
                     >
                       Borrador
                     </span>

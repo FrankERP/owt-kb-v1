@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -44,14 +43,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -65,6 +61,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
+import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.AvailabilityAnswer
 import com.owtbackstage.core.AvailabilityApplyBody
 import com.owtbackstage.core.AvailabilityConfirm
@@ -135,12 +132,11 @@ internal sealed interface TeamAvailabilityAction {
 fun TeamAvailabilityScreen(
     controller: AvailabilityController,
     runner: AdminRunner,
-    toast: (String) -> Unit,
+    toast: (AppToast) -> Unit,
     teamEditFor: (roleId: String, date: String) -> TeamEditController,
     @Suppress("UNUSED_PARAMETER") leave: () -> Unit,
 ) {
     val state by controller.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     var allApplied by rememberSaveable(controller) { mutableStateOf(false) }
     var datesFilter by rememberSaveable(controller) { mutableStateOf(TeamLogic.DatesFilter.All) }
     var peopleFilter by rememberSaveable(controller) { mutableStateOf(TeamLogic.PeopleFilter.All) }
@@ -158,9 +154,9 @@ fun TeamAvailabilityScreen(
         toast(line)
         controller.clearToast()
     }
-    AdminHapticOn(state.successes) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
-    AdminHapticOn(state.refusals) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
-    AdminHapticOn(state.failures) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
+    HapticOn(state.successes, Haptic.Done)
+    HapticOn(state.refusals, Haptic.Warn)
+    HapticOn(state.failures, Haptic.Warn)
 
     fun act(action: TeamAvailabilityAction) {
         when (action) {
@@ -203,7 +199,8 @@ fun TeamAvailabilityScreen(
                 CircularProgressIndicator(Modifier.size(28.dp), color = BS.accent, strokeWidth = 2.dp)
                 Text(AvailabilityCopy.LOADING, style = bsBody(15), color = BS.inkDim, modifier = Modifier.padding(top = 12.dp))
             }
-            is AvailabilityController.Phase.Failed -> TeamAvailabilityNoData(TeamLogic.failedDetail(phase.line)) { act(TeamAvailabilityAction.Load) }
+            // Level 1 of UX §9: nothing below the header, never «sin conflictos».
+            is AvailabilityController.Phase.Failed -> QuietState(TeamLogic.failedDetail(phase.line) ?: AvailabilityCopy.LOAD_FAILED, QuietIcon.Failed) { act(TeamAvailabilityAction.Load) }
             AvailabilityController.Phase.Ready -> if (answer != null) {
                 TeamAvailabilityHeader(state, answer, ::act)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -284,21 +281,6 @@ fun TeamAvailabilityScreen(
             TeamAvailabilityLegend()
         }
         null -> Unit
-    }
-}
-
-/** Level 1 of UX §9: nothing below the header, never «sin conflictos». */
-@Composable
-internal fun TeamAvailabilityNoData(detail: String?, retry: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        Modifier.fillMaxWidth().padding(16.dp).clip(shape).background(BS.card).border(1.dp, BS.negative.copy(alpha = 0.5f), shape).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(AvailabilityCopy.NO_DATA, style = bsDisplay(26), color = BS.negative)
-        Text(AvailabilityCopy.LOAD_FAILED, style = bsBody(16), color = BS.ink)
-        detail?.let { Text(it, style = bsBody(14), color = BS.inkDim) }
-        BrandButton(AvailabilityCopy.RETRY, retry, Modifier.padding(top = 4.dp))
     }
 }
 
@@ -412,7 +394,7 @@ internal fun ColumnScope.TeamAvailabilityConflicts(
                     Text(AvailabilityCopy.EMPTY_CONFLICTS, style = bsBody(15), color = BS.inkMuted)
                 }
             } else {
-                Text(AvailabilityCopy.LEDE, style = bsBody(14), color = BS.inkDim)
+                Text(AvailabilityCopy.LEDE, style = bsBody(14), color = BS.inkDim, modifier = Modifier.readable())
                 answer.open.forEach { conflict -> TeamAvailabilityConflictCard(state, answer, conflict, act) }
                 if (state.anyUnchecked) Text(AvailabilityCopy.UNCHECKED_FOOT, style = bsBody(13), color = BS.inkDim)
             }
@@ -460,10 +442,10 @@ internal fun ColumnScope.TeamAvailabilityConflicts(
         Row(
             Modifier
                 .fillMaxWidth()
-                .alpha(if (state.canSweep || sweeping) 1f else 0.4f)
+                .enabledLook(state.canSweep || sweeping)
+                .clickable(enabled = state.canSweep, role = Role.Button) { act(TeamAvailabilityAction.Sweep) }
                 .clip(shape)
                 .border(1.dp, BS.accent.copy(alpha = 0.3f), shape)
-                .clickable(enabled = state.canSweep, role = Role.Button) { act(TeamAvailabilityAction.Sweep) }
                 .defaultMinSize(minHeight = 50.dp)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -653,25 +635,8 @@ private fun TeamAvailabilityStatePill(published: Boolean) {
 /** A write button: its own spinner and «Guardando…» while it runs; every other write dims meanwhile. */
 @Composable
 private fun TeamAvailabilityWriteButton(title: String, primary: Boolean = false, busy: Boolean, enabled: Boolean, modifier: Modifier = Modifier, action: () -> Unit) {
-    val text = if (busy) AvailabilityCopy.SAVING else title
-    if (primary) {
-        Row(
-            modifier
-                .defaultMinSize(minHeight = 46.dp)
-                .alpha(if (enabled || busy) 1f else 0.4f)
-                .clip(CircleShape)
-                .background(BS.accent)
-                .clickable(enabled = enabled && !busy, role = Role.Button, onClick = action)
-                .padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        ) {
-            if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = BS.base, strokeWidth = 2.dp)
-            Text(text, style = bsBody(16, BodyWeight.Semibold), color = BS.base, maxLines = 1)
-        }
-    } else {
-        RulesQuiet(text, action, modifier, enabled = enabled && !busy, busy = busy)
-    }
+    if (primary) BrandButton(title, action, modifier, busy = busy, enabled = enabled, busyText = AvailabilityCopy.SAVING)
+    else RulesQuiet(if (busy) AvailabilityCopy.SAVING else title, action, modifier, enabled = enabled && !busy, busy = busy)
 }
 
 /** A mark of the matrix (UX §6): a shape and a tone per state, so colour is never the only signal. */
@@ -735,7 +700,7 @@ internal fun ColumnScope.TeamAvailabilityDates(
     act: (TeamAvailabilityAction) -> Unit,
 ) {
     if (answer.overview.services.isEmpty()) {
-        Text(AvailabilityCopy.NO_SERVICES, style = bsBody(15), color = BS.inkMuted)
+        QuietState(AvailabilityCopy.NO_SERVICES, LineIcons.calendar)
         return
     }
     Segments(TeamLogic.datesFilters(answer).map { (value, label, count) -> Segment(value, label, count) }, filter, onFilter)
@@ -753,8 +718,8 @@ internal fun ColumnScope.TeamAvailabilityDates(
 private fun TeamAvailabilityServiceCard(answer: AvailabilityAnswer, service: AvailabilityOverview.Service, open: () -> Unit) {
     Column(
         Modifier
-            .railSurface(if (TeamLogic.cardFlagged(service)) BS.negative else null)
             .clickable(role = Role.Button, onClick = open)
+            .railSurface(if (TeamLogic.cardFlagged(service)) BS.negative else null)
             .semantics(mergeDescendants = true) {}
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -895,7 +860,7 @@ private fun TeamAvailabilitySheetFrame(
 ) {
     val hide by rememberUpdatedState(canHide)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || hide })
-    ModalBottomSheet(onDismissRequest = { if (hide) onDismiss() }, sheetState = sheetState, containerColor = BS.base) {
+    BrandSheet(onDismissRequest = { if (hide) onDismiss() }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp),
@@ -966,7 +931,7 @@ internal fun ColumnScope.TeamAvailabilityOptionsContent(state: AvailabilityContr
 /** A row with an icon, a title and a line («Mantener así», «Revisar ahora», the legend, «Volver a cargar»). */
 @Composable
 private fun TeamAvailabilityActionRow(icon: ImageVector, title: String, detail: String?, enabled: Boolean = true, onClick: () -> Unit) {
-    AdminTintRow(icon = icon, tint = BS.accent, title = title, subtitle = detail, onClick = onClick, enabled = enabled, modifier = Modifier.alpha(if (enabled) 1f else 0.45f))
+    AdminTintRow(icon = icon, tint = BS.accent, title = title, subtitle = detail, onClick = onClick, enabled = enabled, modifier = Modifier.enabledLook(enabled))
 }
 
 /** S2 «Aplicar de todos modos», with the option captured when it opened; after a press that left a line, only «Cerrar». */

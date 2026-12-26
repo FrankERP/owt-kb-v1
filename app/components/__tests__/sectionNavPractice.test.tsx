@@ -72,7 +72,8 @@ const track = {
   songSlug: "solo-en-jesus",
 };
 
-const practice = { title: "Sólo en Jesús", bpm: 120, track };
+const audio = { songId: "s1", songTitle: "Sólo en Jesús", songSlug: "solo-en-jesus", mixes: [], preselect: [], track };
+const practice = { title: "Sólo en Jesús", bpm: 120, audio };
 
 function mount(ui: React.ReactNode) {
   const hero = document.createElement("div");
@@ -167,7 +168,7 @@ describe("SectionNav practice cluster", () => {
     cleanup();
     document.body.innerHTML = "";
     observers = [];
-    player = { track: { url: track.url }, isPlaying: true };
+    player = { track, isPlaying: true };
 
     const second = mount(<SectionNav sections={sections} practice={practice} />);
     report(second.hero, false);

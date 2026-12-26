@@ -17,7 +17,7 @@ import FiltersPill from "../ui/FiltersPill";
 import Menu, { MenuItem } from "../ui/Menu";
 import SearchLine from "../ui/SearchLine";
 import Skeleton, { SkeletonGroup } from "../ui/Skeleton";
-import { useToast } from "../ui/Toast";
+import { useToast, type ToastTone } from "../ui/Toast";
 import { writeErrorMessage } from "@/app/utils/writeError";
 import { formatKey } from "@/app/utils/formatKey";
 import { normalizeText } from "@/app/utils/normalizeText";
@@ -26,6 +26,8 @@ import { compareByTitle, groupRowsByLetter } from "@/app/utils/libraryIndex";
 import { hasSongLyrics } from "@/app/utils/songSections";
 import { uploadSongCover } from "@/app/utils/songCoverUpload";
 import { confirmLeaveIfUnsaved } from "@/app/utils/useUnsavedGuard";
+import QuietState from "@/app/components/ui/QuietState";
+import { MusicNoteIcon } from "@/app/components/ui/icons";
 
 /** Tags a row names before folding the rest into «+N»: two on a phone, four from `md`. */
 const PHONE_TAGS = 2;
@@ -93,7 +95,7 @@ export default function ContentPanel({ canDelete = false }: { canDelete?: boolea
   const [modalError, setModalError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const { toast } = useToast();
-  const showToast = useCallback((msg: string) => toast({ message: msg }), [toast]);
+  const showToast = useCallback((message: string, tone: ToastTone = "ok") => toast({ message, tone }), [toast]);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -110,7 +112,7 @@ export default function ContentPanel({ canDelete = false }: { canDelete?: boolea
       setTags(tagsData);
       setAuthors(authorsData);
     } catch {
-      setError("Error al cargar canciones.");
+      setError("No se pudieron cargar las canciones.");
     } finally {
       setLoading(false);
     }
@@ -190,6 +192,7 @@ export default function ContentPanel({ canDelete = false }: { canDelete?: boolea
         coverProblem
           ? `Canción creada, pero no se guardó la portada que elegiste: ${coverProblem}`
           : form.coverFile || !form.authorIds.length ? "Canción creada." : "Canción creada. Buscando su portada.",
+        coverProblem ? "error" : "ok",
       );
     } catch {
       setModalError("Error de conexión.");
@@ -337,7 +340,7 @@ export default function ContentPanel({ canDelete = false }: { canDelete?: boolea
           </section>
           <div className="flex items-center justify-between gap-3 border-t border-ink/[0.10] pt-5">
             <Button variant="ghost" onClick={() => { setTagFilter([]); setArtistFilter(""); }}>Limpiar filtros</Button>
-            <Button variant="cta" onClick={() => setFiltersOpen(false)}>
+            <Button variant="primary" onClick={() => setFiltersOpen(false)}>
               {`Ver ${plural(categoryFiltered.length, "canción", "canciones")}`}
             </Button>
           </div>
@@ -354,16 +357,19 @@ export default function ContentPanel({ canDelete = false }: { canDelete?: boolea
       )}
 
       {error && (
-        <p className="text-sm text-negative-fg bg-negative-surface-deep/20 border border-negative-surface rounded-xl px-4 py-3">{error}</p>
+        <QuietState failed role="alert" text={error}>
+          <Button size="lg" onClick={() => { void fetchAll(); }}>Intentar de nuevo</Button>
+        </QuietState>
       )}
 
       {/* Song list: hairline rows under a display-face letter (ADR-0070). */}
       {!loading && !error && (
         <div>
           {filtered.length === 0 && (
-            <p className="py-12 text-center font-body text-base text-ink-muted">
-              {search || activeFilters > 0 ? "Sin resultados." : "No hay canciones todavía."}
-            </p>
+            <QuietState
+              text={search || activeFilters > 0 ? "No se encontraron canciones." : "No hay canciones todavía."}
+              icon={<MusicNoteIcon size={24} />}
+            />
           )}
           {groups.map((g) => (
             <section key={g.letter || "search"}>

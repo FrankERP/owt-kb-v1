@@ -54,20 +54,18 @@ private struct RulesPlaceChoice: View {
                                         Text(pattern.code).font(.system(size: 10, design: .monospaced))
                                     }
                                 }
-                                .foregroundStyle(on ? BS.base : BS.ink)
                                 .frame(maxWidth: .infinity, minHeight: 46)
                                 .padding(.horizontal, 6)
-                                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? BS.accent : BS.ink.opacity(0.05)))
-                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(on ? 0 : 0.10), lineWidth: 1))
+                                .chosen(on, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressStyle())
                             .accessibilityAddTraits(on ? .isSelected : [])
                         }
                     }
                 }
             }
         }
-        .sensoryFeedback(.selection, trigger: selection)
+        .haptic(.pick, trigger: selection)
     }
 }
 
@@ -117,8 +115,8 @@ private struct RulesSheetFoot: View {
             Button(done, action: commit)
                 .buttonStyle(BrandButtonStyle())
                 .disabled(!enabled)
-                .opacity(enabled ? 1 : 0.4)
             Button("Cancelar", action: cancel)
+                .buttonStyle(WordButtonStyle())
                 .font(.bsBody(15, .semibold))
                 .foregroundStyle(BS.inkMuted)
                 .frame(minHeight: 40)
@@ -357,7 +355,7 @@ struct RulesListsScreen: View {
         if !others.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 Button {
-                    withAnimation(.snappy(duration: 0.25)) { hiddenOpen.toggle() }
+                    withAnimation(Motion.slide) { hiddenOpen.toggle() }
                 } label: {
                     HStack {
                         SheetTitle(text: "No aparecen aquí", count: others.count)
@@ -365,7 +363,7 @@ struct RulesListsScreen: View {
                         Image(systemName: hiddenOpen ? "chevron.up" : "chevron.down").foregroundStyle(BS.inkDim)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 if hiddenOpen {
                     Text("Su Tipo no incluye «\(current.title)». Se cambia en Personas, en la web.")
                         .font(.bsBody(13))
@@ -533,10 +531,9 @@ struct RulesPersonSheet: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? BS.negative.opacity(0.16) : BS.ink.opacity(0.05)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(on ? BS.negative.opacity(0.5) : BS.ink.opacity(0.10), lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(!can)
-        .opacity(can ? 1 : 0.5)
-        .sensoryFeedback(.selection, trigger: on)
+        .haptic(.toggle, trigger: on)
         .accessibilityLabel("\(pattern.label), nunca le toca")
         .accessibilityValue(on ? "activado" : "desactivado")
     }
@@ -551,7 +548,7 @@ struct RulesPersonSheet: View {
                 } label: {
                     RulesClauseRow(title: base.label(id.pattern), detail: countDetail(id, edit.counts[id]), changed: initial.counts[id] != edit.counts[id])
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(!editable)
             }
             if editable, canAdd, card?.countsLocked == nil {
@@ -582,7 +579,7 @@ struct RulesPersonSheet: View {
                         changed: !initial.weeks.contains(week)
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressStyle())
                 .disabled(!editable)
             }
             if editable, canAdd {
@@ -602,7 +599,7 @@ struct RulesPersonSheet: View {
                     Text("Dirige domingo un mes sí y uno no.").font(.bsBody(13)).foregroundStyle(BS.inkDim)
                 }
             }
-            .tint(BS.accent)
+            .toggleStyle(BrandToggleStyle())
             .disabled(!editable || (!edit.cadence && !canAdd))
             if edit.cadence {
                 Text("Solo cambia cuántas veces dirige domingo; en BGV y Coro participa igual que todos. Le toca el mes siguiente a uno en que no dirigió domingo, si puede al menos un domingo. En el mes que no le toca, de preferencia dirige un sábado. Solo aplica si está en Líder Domingo.")
@@ -635,7 +632,7 @@ struct RulesPersonSheet: View {
                     Text("Su carga total del mes no se compara con la del resto.").font(.bsBody(13)).foregroundStyle(BS.inkDim)
                 }
             }
-            .tint(BS.accent)
+            .toggleStyle(BrandToggleStyle())
             .disabled(!editable || (edit.balance != .exempt && !canAdd))
             if edit.balance == .exempt {
                 Text("Sigue contando para la equidad de cada lugar que puede cubrir (por ejemplo, Lead de domingo).")
@@ -765,7 +762,7 @@ private struct RulesCountEditor: View {
                             Text("En vez de un número fijo: «los domingos del mes menos…»").font(.bsBody(13)).foregroundStyle(BS.inkDim)
                         }
                     }
-                    .tint(BS.accent)
+                    .toggleStyle(BrandToggleStyle())
                     .disabled(!canAdd)
                     if bySundays {
                         Stepper(value: $minus, in: 0...5) {
@@ -860,17 +857,16 @@ private struct RulesWeekEditor: View {
                             } label: {
                                 Text("\(n)")
                                     .font(.bsBody(18, .semibold))
-                                    .foregroundStyle(week == n ? BS.base : BS.ink)
                                     .frame(width: 48, height: 48)
-                                    .background(Circle().fill(week == n ? BS.accent : BS.ink.opacity(0.06)))
+                                    .chosen(week == n, in: Circle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(PressStyle())
                             .disabled(!canAdd)
                             .accessibilityLabel("Semana \(n)")
                             .accessibilityAddTraits(week == n ? .isSelected : [])
                         }
                     }
-                    .sensoryFeedback(.selection, trigger: week)
+                    .haptic(.pick, trigger: week)
                     SheetTitle(text: "Qué no le toca esa semana")
                     RulesPlaceChoice(vocabulary: base.vocabulary, selection: $pattern, whole: "Días completos", relabel: [Self.whole: "Nada (semana libre)"])
                         .disabled(!canAdd)
@@ -967,9 +963,8 @@ struct RulesPickerSheet: View {
                         .frame(minHeight: 56)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressStyle())
                     .disabled(why != nil)
-                    .opacity(why != nil ? 0.6 : 1)
                 }
             }
         }
@@ -1105,7 +1100,7 @@ struct RulesPairSheet: View {
             .frame(maxWidth: .infinity, minHeight: 110)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
         .disabled(onlyRemove || !controller.editable)
     }
 
@@ -1316,7 +1311,7 @@ struct RulesReviewSheet: View {
                     } label: {
                         if controller.saving {
                             HStack(spacing: 8) {
-                                ProgressView().tint(BS.base)
+                                ProgressView().tint(BS.onBrand)
                                 Text(RulesCopy.saving)
                             }
                         } else {
@@ -1325,7 +1320,9 @@ struct RulesReviewSheet: View {
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(controller.saving || controller.unknownSave || !controller.canSave)
+                    .staysBright(controller.saving)
                     Button(RulesCopy.keepEditing) { controller.sheet = nil }
+                        .buttonStyle(WordButtonStyle())
                         .font(.bsBody(15, .semibold))
                         .foregroundStyle(BS.inkMuted)
                         .frame(minHeight: 40)

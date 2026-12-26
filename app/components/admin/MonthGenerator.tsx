@@ -472,7 +472,7 @@ function appendLocalHistoryEntry(entry: SolverHistoryEntry): void {
 /**
  * Auto's ceiling on the solve-time history read (derived mode). A timeout is a
  * failed read and takes the same pre-flight refusal, so a hung route can never
- * leave Auto on «Calculando...».
+ * leave Auto on «Generando…».
  */
 const DERIVED_HISTORY_AUTO_TIMEOUT_MS = 20_000;
 const DERIVED_HISTORY_AUTO_REFUSAL = "No se pudo leer el historial de equidad. Auto no corrió; reintenta.";
@@ -1090,7 +1090,7 @@ function PersonRestrictionForm({ members, onAdd, onCancel, initialValues, siblin
         <button type="button" onClick={onCancel} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs border border-accent/20 text-mono-500 hover:text-accent hover:border-accent transition-colors">
           Cancelar
         </button>
-        <button type="button" onClick={handleAdd} disabled={!canAdd} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs bg-negative-strong/20 hover:bg-negative-strong/30 text-negative-fg transition-colors disabled:opacity-40">
+        <button type="button" onClick={handleAdd} disabled={!canAdd} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs bg-negative-strong/20 hover:bg-negative-strong/30 text-negative-fg transition-colors disabled:opacity-50">
           {initialValues ? "Guardar cambios" : "Agregar restricción"}
         </button>
       </div>
@@ -1141,7 +1141,7 @@ function ConflictForm({ members, onAdd, onCancel, initialValues }: {
         <button type="button" onClick={onCancel} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs border border-accent/20 text-mono-500 hover:text-accent hover:border-accent transition-colors">
           Cancelar
         </button>
-        <button type="button" disabled={!canAdd} onClick={() => onAdd({ id: initialValues?.id ?? uid(), personA, personB, pattern })} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs bg-badge-violet-deep/20 hover:bg-badge-violet-deep/30 text-badge-violet-fg transition-colors disabled:opacity-40">
+        <button type="button" disabled={!canAdd} onClick={() => onAdd({ id: initialValues?.id ?? uid(), personA, personB, pattern })} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs bg-badge-violet-deep/20 hover:bg-badge-violet-deep/30 text-badge-violet-fg transition-colors disabled:opacity-50">
           {initialValues ? "Guardar cambios" : "Agregar conflicto"}
         </button>
       </div>
@@ -1199,7 +1199,7 @@ function PresenceForm({ members, onAdd, onCancel, initialValues }: {
         <button type="button" onClick={onCancel} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs border border-accent/20 text-mono-500 hover:text-accent hover:border-accent transition-colors">
           Cancelar
         </button>
-        <button type="button" disabled={!canAdd} onClick={() => onAdd({ id: initialValues?.id ?? uid(), persons: selected, pattern })} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs bg-positive-deep/20 hover:bg-positive-deep/30 text-positive-strong transition-colors disabled:opacity-40">
+        <button type="button" disabled={!canAdd} onClick={() => onAdd({ id: initialValues?.id ?? uid(), persons: selected, pattern })} className="flex-1 py-1 rounded font-body font-semibold leading-tight text-xs bg-positive-deep/20 hover:bg-positive-deep/30 text-positive-strong transition-colors disabled:opacity-50">
           {initialValues ? "Guardar cambios" : "Agregar presencia"}
         </button>
       </div>
@@ -1487,7 +1487,7 @@ function AddRuleButton({ label, title, tone, disabled, onClick }: {
       onClick={onClick}
       disabled={disabled}
       title={disabled ? "Termina la regla que estás editando primero" : title}
-      className={`font-body font-semibold leading-tight text-sm min-h-[40px] px-4 rounded-full border transition-colors disabled:opacity-30 disabled:hover:bg-transparent ${tone}`}
+      className={`font-body font-semibold leading-tight text-sm min-h-[40px] px-4 rounded-full border transition-colors disabled:opacity-50 disabled:hover:bg-transparent ${tone}`}
     >
       {label}
     </button>
@@ -1835,7 +1835,7 @@ function DerivedHistoryBlock({ history }: { history: DerivedHistoryHandle }) {
         <>
           <ul className="flex flex-wrap gap-1.5">
             {history.data.months.map(m => (
-              <li key={m.key} className="font-label text-[10px] uppercase tracking-widest px-2 py-0.5 rounded-full border border-accent/20 bg-accent/5 text-accent/70">
+              <li key={m.key} className="font-label text-[12px] px-2 py-0.5 rounded-full border border-accent/20 bg-accent/5 text-accent/70">
                 {MONTHS[m.month - 1].slice(0, 3)} {m.year}{m.services === 0 ? " · sin servicios" : ""}
               </li>
             ))}
@@ -2074,7 +2074,7 @@ function SolverConfigPanel({ members, config, onChange, rules, history, onRemove
           </p>
           <div className="flex flex-wrap gap-1.5">
             {[...history].reverse().map(h => (
-              <span key={h.key} className="flex items-center gap-1 font-label text-[10px] uppercase tracking-widest px-2 py-0.5 rounded-full border border-accent/20 bg-accent/5 text-accent/70">
+              <span key={h.key} className="flex items-center gap-1 font-label text-[12px] px-2 py-0.5 rounded-full border border-accent/20 bg-accent/5 text-accent/70">
                 {MONTHS[h.month - 1].slice(0, 3)} {h.year}
                 <button
                   type="button"
@@ -3444,7 +3444,6 @@ export default function MonthGenerator({
     const id = toast({
       message: undoMessage,
       tone: "info",
-      duration: 10_000,
       action: {
         label: "Deshacer",
         onClick: () => {
@@ -4511,7 +4510,7 @@ export default function MonthGenerator({
    * The pending flag goes up BEFORE the read (the per-browser path raises it
    * only after its synchronous pre-flight, because it has nothing to wait for),
    * and this `try/finally` covers the read AND the solve, so no exit — a
-   * failure, a throw, the 20 s ceiling — can leave Auto on «Calculando...».
+   * failure, a throw, the 20 s ceiling — can leave Auto on «Generando…».
    * The ceiling is an abort: `fetchDerivedHistory` then answers `{ ok: false }`
    * at once, whatever the transport is doing, and a timeout takes the same
    * refusal as any other failed read.
@@ -5356,7 +5355,6 @@ export default function MonthGenerator({
                   <>
                     <MenuSeparator />
                     <MenuItem
-                      danger
                       onSelect={() => {
                         if (clearPending) { clearCancelRef.current?.focus(); return; }
                         setClearIncludePublished(false);
@@ -5662,7 +5660,7 @@ export default function MonthGenerator({
                 {fmtDate(col.date)}
               </Button>
             ))}
-            {swapSel && <span className="font-body text-sm text-accent animate-pulse">Selecciona otra columna ⇄</span>}
+            {swapSel && <span className="font-body text-sm text-accent">Selecciona otra columna ⇄</span>}
           </Collapse>
         </div>
       )}
@@ -6009,6 +6007,7 @@ export default function MonthGenerator({
         */
         <div
           data-stored-save-bar=""
+          data-screen-foot=""
           className="sticky bottom-[var(--bottom-nav-h,0px)] z-20 -mx-1 flex flex-wrap items-center gap-3 border-t border-ink/[0.10] bg-surface-base px-1 py-3 pr-[calc(var(--assistant-fab-w,0px)+0.25rem)]"
         >
           {storedSaveNoticeLine && (
@@ -6130,7 +6129,7 @@ function MenuItemLabel({ label, reason }: { label: string; reason?: string | nul
   return (
     <span className="flex flex-col items-start gap-0.5">
       <span>{label}</span>
-      {reason && <span className="font-body text-[11px] normal-case tracking-normal text-ink-dim">{reason}</span>}
+      {reason && <span className="font-body text-[11px] text-ink-dim">{reason}</span>}
     </span>
   );
 }

@@ -151,7 +151,7 @@ final class JovenesClassesController {
 
     /// The card's «Hecho» (D4c): one door, no optimistic flip; the card greys until the roster is read again. A lost
     /// answer is never repeated (a repeat could undo it): the roster is read instead.
-    func toggleDone(_ card: ClassCard, toast: (String) -> Void) async {
+    func toggleDone(_ card: ClassCard, toast: (AppToast) -> Void) async {
         guard ticking == nil, !moving, !card.isGap, let rev = card.rev else { return }
         ticking = card.token
         defer { ticking = nil }
@@ -160,17 +160,17 @@ final class JovenesClassesController {
         case .saved, .alreadyCreated:
             await reload()
         case .stale:
-            toast(ClassesCopy.stale)
+            toast(.bad(ClassesCopy.stale))
             await reload()
         case .gone:
-            toast(ClassesCopy.gone)
+            toast(.bad(ClassesCopy.gone))
             await reload()
         case .notAllowed(let words), .refused(let words):
-            toast(words)
+            toast(.bad(words))
         case .notRun:
-            toast(PlannerCopy.notRun)
+            toast(.bad(PlannerCopy.notRun))
         case .unknown:
-            toast(ClassesCopy.unknownWrite)
+            toast(.bad(ClassesCopy.unknownWrite))
             await reload()
         case .noAccess:
             await lostAccess()

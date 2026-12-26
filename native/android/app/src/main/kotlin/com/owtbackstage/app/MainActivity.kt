@@ -6,14 +6,17 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
-import android.widget.Toast
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsClient
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -24,6 +27,8 @@ import com.owtbackstage.app.ui.OpenPartForm
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import com.owtbackstage.core.AppToast
+import com.owtbackstage.core.PushOpen
 import com.owtbackstage.core.ThemePref
 import com.owtbackstage.core.ReauthOutcome
 import com.owtbackstage.core.JovenesForm
@@ -62,6 +67,7 @@ import com.owtbackstage.core.PushAuthorization
 import com.owtbackstage.core.SignInRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -95,9 +101,10 @@ class MainActivity : ComponentActivity() {
      * A «Volver a entrar» was under way when this activity was recreated (Fable review 2026-12-23): Chrome rotated, the
      * theme changed or Android ended the activity while the Auth Tab was open. The card's callback cannot be saved, so
      * this flag is (the activity's own rememberSaveable), and the answer that arrives with no card waiting is still
-     * shown, as a toast, instead of vanishing. The profile store already knows a renewed sign-in either way.
+     * shown, as the app's toast, instead of vanishing. The profile store already knows a renewed sign-in either way.
      */
     private var reentryWasPending = false
+    private val lateReentry = MutableStateFlow<ReauthOutcome?>(null)
 
     // A second Auth Tab for «Volver a entrar»: its answer never touches the sign-in under way, nor the screen.
     private val reentryTab = AuthTabIntent.registerActivityResultLauncher(this) { result ->
@@ -109,7 +116,7 @@ class MainActivity : ComponentActivity() {
                 if (done != null) {
                     done(outcome)
                 } else if (reentryWasPending) {
-                    Toast.makeText(this@MainActivity, outcome.line, Toast.LENGTH_LONG).show()
+                    lateReentry.value = outcome
                 }
                 reentryDone = null
                 reentryWasPending = false
@@ -187,6 +194,11 @@ class MainActivity : ComponentActivity() {
         override val profile get() = app.profile
         override val origin get() = BuildConfig.BACKSTAGE_ORIGIN
         override fun reenter(done: (ReauthOutcome) -> Unit) = openReentry(done)
+        override val lateReentry get() = this@MainActivity.lateReentry
+        override fun reentrySaid() { this@MainActivity.lateReentry.value = null }
+        override fun refreshIfStale() {
+            app.scope.launch { controller.refreshIfStale() }
+        }
         override val adminProposals get() = app.adminProposals
         override val draftServices get() = app.draftServices
         override val serviceAdminTools: ServiceAdminTools by lazy {
@@ -209,11 +221,11 @@ class MainActivity : ComponentActivity() {
         override val proposes get() = true
         override fun proposalComposer(roleId: String) = ProposalComposer(roleId, ProposalComposer.Calls.live(app.api, app.controller))
         override val planners get() = true
-        override fun kidsPlanner(toast: (String) -> Unit) = KidsPlannerController(KidsPlannerController.Calls.live(app.api, app.controller, toast))
+        override fun kidsPlanner(toast: (AppToast) -> Unit) = KidsPlannerController(KidsPlannerController.Calls.live(app.api, app.controller, toast))
         override fun jovenesPlanner() = JovenesPlannerController(JovenesPlannerController.Calls.live(app.api, app.controller))
         override fun jovenesClasses() = JovenesClassesController(JovenesClassesController.Calls.live(app.api, app.controller))
         override fun plannedMeeting(token: String, date: String) = PlannedMeeting.live(app.api, app.controller, token, date)
-        override fun programEditor(token: String, date: String, toast: (String) -> Unit, launch: (suspend () -> Unit) -> Unit) =
+        override fun programEditor(token: String, date: String, toast: (AppToast) -> Unit, launch: (suspend () -> Unit) -> Unit) =
             ProgramEditor(ProgramEditor.Calls.meeting(app.api, app.controller, app.jovenes), token, date, toast, launch)
         override fun partFormOver(store: MinistryStore<JovenesBody>, token: String, form: JovenesForm, words: JovenesPartWords, rev: String?) =
             PartForm(token, form, words, rev, store, app::saveJovenesPart)
@@ -282,6 +294,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val state by controller.state.collectAsStateWithLifecycle()
+            SideEffect { if (state.phase != Phase.Starting) firstPageReady = true }
             // The offline strip's «hace 5 min» moves on by itself.
             val now by produceState(System.currentTimeMillis()) {
                 while (true) {
@@ -304,6 +317,29 @@ class MainActivity : ComponentActivity() {
             }
             BackstageTheme(dark) { BackstageApp(state, now, actions) }
         }
+        holdLaunchScreen()
+    }
+
+    /** The screens have something to draw: the kept copy, the skeleton, or «Entrar». Main thread only. */
+    private var firstPageReady = false
+
+    /**
+     * The phone's launch screen (the brand's navy and the mark, `themes.xml`) stays until the app's first page is
+     * composed, so the two follow each other with no empty frame between them. That is a read of the phone's own
+     * storage; if it ever hangs, the app shows itself after [LAUNCH_HOLD_MILLIS] anyway.
+     */
+    private fun holdLaunchScreen() {
+        val content = findViewById<View>(android.R.id.content)
+        val until = SystemClock.uptimeMillis() + LAUNCH_HOLD_MILLIS
+        content.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    val ready = firstPageReady || SystemClock.uptimeMillis() > until
+                    if (ready) content.viewTreeObserver.removeOnPreDrawListener(this)
+                    return ready
+                }
+            },
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -353,8 +389,9 @@ class MainActivity : ComponentActivity() {
      */
     private fun handlePushTap(intent: Intent?) {
         val path = intent?.getStringExtra(PushPlatform.PATH_EXTRA) ?: return
+        val open = PushOpen(path, intent.getStringExtra(PushPlatform.KIND_EXTRA), intent.getStringExtra(PushPlatform.TITLE_EXTRA))
         intent.removeExtra(PushPlatform.PATH_EXTRA)
-        app.pushOpens.value = path
+        app.pushOpens.value = open
         app.scope.launch {
             if (controller.state.value.phase is Phase.SignedIn) app.notices.pushArrived()
         }
@@ -438,6 +475,7 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val CHROME = "com.android.chrome"
+        const val LAUNCH_HOLD_MILLIS = 2_000L
         const val KEPT_VERIFIER = "backstage.signIn.verifier"
         const val KEPT_STATE = "backstage.signIn.state"
         const val KEPT_REENTRY = "backstage.reentry.pending"

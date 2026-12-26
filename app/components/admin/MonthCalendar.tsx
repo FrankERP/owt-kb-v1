@@ -389,7 +389,7 @@ export default function MonthCalendar({
                     {s.countsForFairness !== undefined && (s.countsForFairness ? " · cuenta para equidad" : " · no cuenta para equidad")}
                   </span>
                 </span>
-                <Button variant="icon" tone="danger" size="lg"
+                <Button variant="icon" size="lg"
                   onClick={() => {
                     setNotice(null);
                     onRemoveSpecial(s.date);

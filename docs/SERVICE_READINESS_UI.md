@@ -57,6 +57,7 @@ Mounting hierarchy:
 AdminPanel.tsx  (services tab)
 └─ ServiceHandoffProvider
    └─ ServicesPanel
+      ├─ the next step          ← one sentence, one button (`app/utils/adminNextStep.ts`), from the board's own reads; gone when they pass 10 min, until the board is read again
       ├─ IntegrityQueuePanel     ← `integritySlot` under the board heading (board only); `useIntegrityQueue` (in AdminPanel) does the fetching
       └─ ServiceReadinessCard    ← one per visible card
          ├─ ServiceIssueList
@@ -271,6 +272,14 @@ month editor's save bar and «Crear y publicar» (which now asks first) carry on
 `noticeForecast.ts`: how many people are SEATED (never how many get it: each one's switches still
 apply), whether a setlist also reaches all of Alabanza (ADR-0054), and, for a save, who enters,
 leaves or changes seat. Words only, over data the screen holds; it changes nothing about who is told.
+
+**And after it (2026-12-26).** Publishing no longer closes into a toast. The pressed button says «Publicando…»
+(the other keeps its word), and on the server's 200 the same dialog shows `PublishResult`: «Servicio publicado»,
+its day, and «Se avisa a 12 personas» (`publishTold`). The response carries no count, so the number is still the
+people seated at the revision that was sent, with its caveat under it; with a setlist, or when the screen cannot
+tell, all of Alabanza hears it too and no number is said. A lost answer stays «No se pudo confirmar el resultado»
+with «Verificar resultado»; verified, the result says it was published and nothing about who was told. Hiding a service still closes with a toast. «Crear y publicar» in «Generar mes» keeps its
+own ending.
 
 The client's selection is a **hint, never an authorization**: `publishReadyBundle.ts`
 reloads all five domains server-side and re-derives readiness with the same predicates

@@ -17,6 +17,10 @@ import Button from "@/app/components/ui/Button";
 import DateField from "@/app/components/ui/DateField";
 import Skeleton, { SkeletonGroup } from "@/app/components/ui/Skeleton";
 import { useToast } from "@/app/components/ui/Toast";
+import CueDialogStatus from "@/app/components/ui/CueDialogStatus";
+import { dayTitle } from "@/app/utils/agenda";
+import { mutationSignal } from "@/app/components/admin/serviceMutationErrors";
+import PublishResult, { PUBLISH_LOST, type PublishOutcome } from "@/app/components/ui/PublishResult";
 import { KidsRotationBoard, type DragSource } from "./KidsRotationBoard";
 import { KidsSundayCards } from "./KidsSundayCards";
 import { SeatPicker } from "./SeatPicker";
@@ -24,8 +28,8 @@ import { canPlace, HISTORY_MONTHS } from "./kidsPlannerLabels";
 import type { KidsSundayState } from "./kidsBoardProps";
 import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 import CueDialog from "@/app/components/ui/CueDialog";
-import { kidsErrorText, refusalWords, requireOk } from "./kidsWrite";
-import { kidsPublishNotice, kidsSaveNotice } from "./kidsNotice";
+import { KidsRequestError, kidsErrorText, refusalWords, requireOk } from "./kidsWrite";
+import { kidsPublishNotice, kidsPublishTold, kidsSaveNotice } from "./kidsNotice";
 
 // ─── Shapes the page hands down (mirrors what /api/kids/* answers) ────────────
 
@@ -125,7 +129,7 @@ const cdmxToday = () => new Date().toLocaleDateString("sv", { timeZone: "America
 
 /** What waits for a yes, and the words it shows. Kept through the close, so the dialog never empties while it leaves. */
 type KidsAsk =
-  | { kind: "publish"; date: string; notice: string }
+  | { kind: "publish"; date: string; notice: string; told: number }
   | { kind: "unpublish"; date: string }
   | { kind: "save"; lines: string[] };
 
@@ -202,6 +206,9 @@ export default function KidsPlanner({
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busyDate, setBusyDate] = useState<string | null>(null);
+  // How the publish of the open dialog ended.
+  const [publishResult, setPublishResult] = useState<PublishOutcome | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
   // The picker is MOUNTED ALWAYS and `pickerOpen` drives it, so the seat it is
   // drawing has to OUTLIVE the close — same shape as the admin panels' dialogs
   // (R5): `picking` is payload state that is never cleared on dismiss, so the
@@ -568,25 +575,42 @@ export default function KidsPlanner({
       return notice ? [`${formatSunday(date)}: ${notice}.`] : [];
     });
     if (lines.length === 0) { void saveDrafts(); return; }
+    setPublishError(null);
+    setPublishResult(null);
     setAsk({ kind: "save", lines });
     setAskOpen(true);
   }
 
   /** «Publicar» / «Despublicar»: both ask first, and say who hears it. */
   function requestPublish(date: string, next: boolean) {
+    const who = { date, seats: schedules[date]?.seats ?? {}, membersOf, today: cdmxToday() };
+    setPublishError(null);
+    setPublishResult(null);
     setAsk(
       next
-        ? { kind: "publish", date, notice: kidsPublishNotice({ date, seats: schedules[date]?.seats ?? {}, membersOf, today: cdmxToday() }) }
+        ? { kind: "publish", date, notice: kidsPublishNotice(who), told: kidsPublishTold(who) }
         : { kind: "unpublish", date },
     );
     setAskOpen(true);
   }
 
-  function confirmAsk() {
-    setAskOpen(false);
+  async function confirmAsk() {
     if (!ask) return;
+    if (ask.kind === "publish") {
+      // The dialog stays: the press advances in its button and ends in the result, or in the
+      // reason it did not go.
+      setPublishError(null);
+      const error = await setPublished(ask.date, true);
+      if (error) setPublishError(error);
+      else setPublishResult({ title: "Domingo publicado", what: dayTitle(ask.date), told: ask.told });
+      return;
+    }
+    setAskOpen(false);
     if (ask.kind === "save") void saveDrafts();
-    else void setPublished(ask.date, ask.kind === "publish");
+    else {
+      const error = await setPublished(ask.date, false);
+      showToast(error ? { kind: "error", text: error } : { kind: "ok", text: "Domingo vuelto a borrador." });
+    }
   }
 
   async function saveDrafts() {
@@ -639,15 +663,21 @@ export default function KidsPlanner({
     }
   }
 
-  async function setPublished(date: string, next: boolean) {
+  /** Null once the server has it, else what to tell the person. */
+  async function setPublished(date: string, next: boolean): Promise<string | null> {
     setBusyDate(date);
+    // The dialog is held while it waits, so the wait has an end.
+    const abort = mutationSignal();
     try {
       const seats = schedules[date]?.seats ?? {};
       const res = await fetch("/api/kids/schedules", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ date, seats, published: next, seen: loadedSeats[date] ?? {} }),
+        signal: abort.signal,
       });
+      // The platform's own time limit: the write may have landed under it.
+      if (res.status === 504) throw new Error("no answer");
       await requireOk(res);
       setLoadedSeats((prev) => ({ ...prev, [date]: seats }));
       setSchedules((prev) => ({
@@ -655,16 +685,15 @@ export default function KidsPlanner({
         [date]: { date, seats, published: next },
       }));
       setStored((prev) => new Set([...prev, date]));
-      showToast({
-        kind: "ok",
-        text: next ? "Domingo publicado. El equipo de Kids ya lo ve." : "Domingo vuelto a borrador.",
-      });
+      return null;
     } catch (err) {
-      showToast({
-        kind: "error",
-        text: `No se pudo ${next ? "publicar" : "despublicar"}. ${kidsErrorText(err)}`,
-      });
+      // Only the server's own refusal says it did not happen; with no answer it may have.
+      if (!(err instanceof KidsRequestError)) {
+        return next ? PUBLISH_LOST : "No se pudo confirmar si volvió a borrador. Recarga y revisa.";
+      }
+      return `${next ? "No se publicó" : "No se despublicó"}. ${err.message}`;
     } finally {
+      abort.done();
       setBusyDate(null);
     }
   }
@@ -753,7 +782,7 @@ export default function KidsPlanner({
       </p>
 
       {dirty && !saving && (
-        <p className="font-label text-[11px] uppercase tracking-widest text-warning-strong">
+        <p className="font-body text-sm font-semibold text-warning-strong">
           Cambios sin guardar
         </p>
       )}
@@ -800,11 +829,15 @@ export default function KidsPlanner({
 
       <CueDialog
         open={askOpen && ask !== null}
-        title={ask?.kind === "publish" ? "Publicar domingo" : ask?.kind === "unpublish" ? "Despublicar domingo" : "Guardar cambios"}
+        title={publishResult ? "Publicado" : ask?.kind === "publish" ? "Publicar domingo" : ask?.kind === "unpublish" ? "Despublicar domingo" : "Guardar cambios"}
         label={ask?.kind === "publish" ? "Publicar domingo" : ask?.kind === "unpublish" ? "Despublicar domingo" : "Guardar cambios"}
         size="sm"
-        onDismiss={() => setAskOpen(false)}
+        // A publish in flight keeps the dialog, which is where it says how it ended.
+        onDismiss={() => { if (busyDate === null) setAskOpen(false); }}
       >
+        {publishResult ? (
+          <div className="p-6"><PublishResult {...publishResult} onClose={() => setAskOpen(false)} /></div>
+        ) : (
         <div className="space-y-3 p-6">
           {ask?.kind === "publish" && (
             <>
@@ -828,13 +861,15 @@ export default function KidsPlanner({
               </ul>
             </>
           )}
+          {publishError && <CueDialogStatus tone="error">{publishError}</CueDialogStatus>}
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" onClick={confirmAsk} disabled={busy}>
+            <Button variant="primary" onClick={confirmAsk} disabled={busy} busy={busyDate !== null} busyLabel="Publicando…">
               {ask?.kind === "publish" ? "Publicar" : ask?.kind === "unpublish" ? "Sí, despublicar" : "Guardar y avisar"}
             </Button>
-            <Button variant="secondary" onClick={() => setAskOpen(false)}>Cancelar</Button>
+            <Button variant="secondary" onClick={() => setAskOpen(false)} disabled={busyDate !== null}>Cancelar</Button>
           </div>
         </div>
+        )}
       </CueDialog>
     </div>
   );

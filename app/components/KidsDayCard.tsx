@@ -9,9 +9,14 @@
 // NEUTRAL — no hooks — so either side of the boundary can render it.
 import Button from "./ui/Button";
 import { SHEET_TITLE } from "../utils/homeHero";
+import { kidsSundayPath } from "../utils/serviceLink";
+import CopyLinkButton from "./service/CopyLinkButton";
 import type { KidsDaySeat } from "./CalendarView";
 
-export default function KidsDayCard({ seats }: { seats: KidsDaySeat[] }) {
+/** `/kids` lists the Sundays from today on, so one that has gone by has no address there: no link to copy, and
+ *  «Ver Oasis Kids» opens the page as it is. `day`: which Sunday it is, so «Ver Oasis Kids» opens on it and the link copied names it. */
+export default function KidsDayCard({ seats, day, past = false }: { seats: KidsDaySeat[]; day?: string; past?: boolean }) {
+  const path = day && !past ? kidsSundayPath(day) : null;
   return (
     <section aria-label="Oasis Kids">
       <h3 className={`${SHEET_TITLE} pb-2.5`}>Oasis Kids</h3>
@@ -29,9 +34,12 @@ export default function KidsDayCard({ seats }: { seats: KidsDaySeat[] }) {
           </li>
         ))}
       </ul>
-      <Button href="/kids" variant="secondary" size="sm" className="mt-5">
-        Ver Oasis Kids
-      </Button>
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <Button href={path ?? "/kids"} variant="secondary" size="sm">
+          Ver Oasis Kids
+        </Button>
+        {path && <CopyLinkButton path={path} />}
+      </div>
     </section>
   );
 }

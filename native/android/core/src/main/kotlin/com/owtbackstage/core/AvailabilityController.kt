@@ -141,7 +141,7 @@ class AvailabilityController(private val calls: Calls, private val now: () -> Lo
         val lens: AvailabilityLens = AvailabilityLens.Conflicts,
         val sheet: AvailabilitySheet? = null,
         /** A toast the screen hands to the app once ([clearToast]). */
-        val toast: String? = null,
+        val toast: AppToast? = null,
         // Haptics: each bump is one.
         val successes: Int = 0,
         val refusals: Int = 0,
@@ -268,7 +268,7 @@ class AvailabilityController(private val calls: Calls, private val now: () -> Lo
         val outcome = call()
         set { copy(busy = null) }
         when (outcome) {
-            AvailabilityWriteOutcome.Done -> set { copy(successes = successes + 1, toast = success) }
+            AvailabilityWriteOutcome.Done -> set { copy(successes = successes + 1, toast = AppToast.good(success)) }
             is AvailabilityWriteOutcome.Changed -> set { copy(refusals = refusals + 1, strips = strips + (id to Strip.Refused(outcome.message))) }
             is AvailabilityWriteOutcome.Refused -> set { copy(refusals = refusals + 1, strips = strips + (id to Strip.Refused(outcome.message))) }
             AvailabilityWriteOutcome.Forbidden -> set { copy(failures = failures + 1, strips = strips + (id to Strip.Refused(AvailabilityCopy.FORBIDDEN))) }
@@ -305,11 +305,11 @@ class AvailabilityController(private val calls: Calls, private val now: () -> Lo
         when (what) {
             is Pending.Apply -> if (!inOpen) set { copy(strips = strips + (TOP to Strip.Settled(AvailabilityCopy.SETTLED))) }
             is Pending.Keep -> when {
-                inKept -> set { copy(toast = AvailabilityCopy.KEPT_TOAST) }
+                inKept -> set { copy(toast = AppToast.good(AvailabilityCopy.KEPT_TOAST)) }
                 !inOpen -> set { copy(strips = strips + (TOP to Strip.Settled(AvailabilityCopy.SETTLED))) }
             }
             is Pending.Undo -> when {
-                inOpen && !inKept -> set { copy(toast = AvailabilityCopy.UNDONE_TOAST) }
+                inOpen && !inKept -> set { copy(toast = AppToast.good(AvailabilityCopy.UNDONE_TOAST)) }
                 !inOpen && !inKept -> set { copy(strips = strips + (TOP to Strip.Settled(AvailabilityCopy.SETTLED))) }
             }
         }
@@ -323,7 +323,7 @@ class AvailabilityController(private val calls: Calls, private val now: () -> Lo
         val outcome = calls.sweep()
         set { copy(busy = null) }
         when (outcome) {
-            is AvailabilitySweepOutcome.Done -> set { copy(successes = successes + 1, toast = outcome.message) }
+            is AvailabilitySweepOutcome.Done -> set { copy(successes = successes + 1, toast = AppToast.good(outcome.message)) }
             is AvailabilitySweepOutcome.Failed -> set { copy(failures = failures + 1, sweepLine = outcome.message) }
             AvailabilitySweepOutcome.Forbidden -> set { copy(failures = failures + 1, sweepLine = AvailabilityCopy.FORBIDDEN) }
         }

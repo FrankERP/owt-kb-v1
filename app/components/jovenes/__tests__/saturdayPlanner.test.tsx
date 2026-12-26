@@ -419,9 +419,9 @@ describe("SaturdayPlanner: unsaved work and drafts (Fable review 2026-12-23)", (
     expect(calls).toEqual([]);
     expect(screen.getByText("La van a ver todos los pastores de Jóvenes, y se le avisa a cada quien que tenga algo asignado.")).toBeTruthy();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Publicar" }));
-    await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(calls).toEqual([{ url: `/api/ministries/jovenes/events/${TOKEN}`, method: "PATCH", body: { _rev: "rev-1", published: true } }]);
     expect(await screen.findByText("Reunión publicada")).toBeTruthy();
+    expect(calls).toEqual([{ url: `/api/ministries/jovenes/events/${TOKEN}`, method: "PATCH", body: { _rev: "rev-1", published: true } }]);
+    expect(screen.getByRole("button", { name: "Listo" }).getAttribute("aria-describedby")).toBeTruthy();
   });
 
   it("offers «Publicar» only on a draft, and never to someone who cannot edit", () => {

@@ -141,6 +141,30 @@ class NoticesClock(private val now: () -> Instant = Instant::now, private val zo
         return short(date)
     }
 
+    /** The hour as a row shows it under its day's header, where [label]'s «Ayer» would say the header again: «Hace 2 h», «9:14». */
+    fun time(iso: String): String {
+        val date = parseInstant(iso) ?: return ""
+        if (ChronoUnit.SECONDS.between(date, now()) < RELATIVE_HOURS * 3600L) return label(iso)
+        return date.atZone(zone()).format(DateTimeFormatter.ofPattern("H:mm", SPANISH))
+    }
+
+    /** The list by calendar day, newest first as the server sends it: «Hoy», «Ayer», «Viernes 12 de diciembre». */
+    fun days(items: List<MemberNotice>): List<NoticeDay> {
+        val z = zone()
+        val today = now().atZone(z).toLocalDate()
+        return items.groupBy { notice ->
+            val day = parseInstant(notice.createdAt)?.atZone(z)?.toLocalDate()
+            when {
+                day == null -> NoticesCopy.NO_DATE
+                // A server clock a little ahead of the phone's is still today.
+                !day.isBefore(today) -> NoticesCopy.TODAY
+                day == today.minusDays(1) -> NoticesCopy.YESTERDAY
+                // They are kept sixty days, so the weekday says more than a year would.
+                else -> DayMath.dayLabel(day.toString())
+            }
+        }.map { (title, notices) -> NoticeDay(title, notices) }
+    }
+
     private fun short(date: Instant): String {
         val z = zone()
         val then = date.atZone(z)
@@ -159,6 +183,45 @@ class NoticesClock(private val now: () -> Instant = Instant::now, private val zo
     }
 }
 
+/** One day of the sheet's list. */
+data class NoticeDay(val title: String, val items: List<MemberNotice>)
+
+/** What an aviso is about, for its icon. */
+enum class NoticeGlyph { Person, Setlist, Proposal, Clock, Calendar, Lesson, Kids, Bell }
+
+/** What it means for the reader: [Attention] is something lost, moved or asked for, and never wears a check. */
+enum class NoticeTone { Plain, Good, Attention }
+
+/**
+ * An aviso's icon and colour (package «Los momentos», I). The icon follows the kind the server files it under
+ * (`app/utils/pushPrefs.ts`); the colour follows what it says, since one kind carries good and bad news.
+ */
+data class NoticeLook(val glyph: NoticeGlyph, val tone: NoticeTone) {
+    companion object {
+        fun of(notice: MemberNotice): NoticeLook {
+            val tone = when {
+                notice.title in ATTENTION || notice.title.startsWith("Cambió") || "Ya no " in notice.title || "Ya no " in notice.body -> NoticeTone.Attention
+                notice.title == "Propuesta aprobada" -> NoticeTone.Good
+                else -> NoticeTone.Plain
+            }
+            val glyph = when (notice.kind) {
+                "assignments", "jovenesAssigned" -> NoticeGlyph.Person
+                "setlist", "jovenesMusic" -> NoticeGlyph.Setlist
+                "proposals" -> NoticeGlyph.Proposal
+                "reminders", "jovenesReminders" -> NoticeGlyph.Clock
+                "jovenesDates" -> NoticeGlyph.Calendar
+                "jovenesClasses" -> NoticeGlyph.Lesson
+                "kidsAssigned" -> NoticeGlyph.Kids
+                else -> NoticeGlyph.Bell
+            }
+            return NoticeLook(glyph, tone)
+        }
+
+        /** The titles the server writes for something that waits on the reader. */
+        private val ATTENTION = setOf("Cambios solicitados", "Propuesta reabierta", "Conflicto de disponibilidad", "Un lugar quedó libre")
+    }
+}
+
 /** Every word of the bell and the sheet. */
 object NoticesCopy {
     const val TITLE = "Avisos"
@@ -169,6 +232,9 @@ object NoticesCopy {
     const val MARK_FAILED = "No se pudo marcar como leído. Intenta de nuevo."
     const val RETRY = "Intentar de nuevo"
     const val UNREAD_PREFIX = "Sin leer"
+    const val TODAY = "Hoy"
+    const val YESTERDAY = "Ayer"
+    const val NO_DATE = "Sin fecha"
 
     /** The bell's badge: none at 0, «9+» past 9. */
     fun badge(total: Int): String? = when {
@@ -254,6 +320,38 @@ sealed interface NoticeRoute {
                 segments.firstOrNull() == "kids" -> Kids
                 else -> Home
             }
+        }
+    }
+}
+
+/**
+ * What a tapped push carries to the app: where it opens, and what it is about: its category and its title, both in the
+ * push's `data`, which is all the system's own notification hands over.
+ */
+data class PushOpen(val path: String, val kind: String? = null, val title: String? = null)
+
+/** The part of a service's page a push or an aviso is about: the page opens there and outlines it once. */
+enum class ServicePart {
+    /** The date, the time or the name. */
+    Head,
+    /** The pastor's message and the team's. */
+    Messages,
+    Setlist,
+    /** What the reviewer asked for, on the proposal's own page. */
+    Review,
+    ;
+
+    companion object {
+        /**
+         * Null when it does not say: the page then opens from its top. The kind (`pushPrefs.ts`) is enough for the setlist.
+         * «assignments» holds the day's changes and the messages alike, so there the title decides (`serviceMutationSideEffects.ts`, `serviceThreadNotify.ts`).
+         */
+        fun of(kind: String?, title: String?): ServicePart? = when {
+            kind == "setlist" -> Setlist
+            title == "Cambios solicitados" || title == "Propuesta reabierta" -> Review
+            title == "Cambió tu servicio" -> Head
+            title == "Mensaje del pastor" || title == "Mensaje para el equipo" -> Messages
+            else -> null
         }
     }
 }

@@ -140,21 +140,11 @@ struct ServiceMessagesSheet: View {
         case .loading:
             ProgressView().padding(48).frame(maxWidth: .infinity)
         case .missing:
-            notice("Este servicio ya no existe.")
+            QuietState("Este servicio ya no existe.")
         case .forbidden:
-            notice("Ya no puedes ver los mensajes de este servicio.")
+            QuietState("Ya no puedes ver los mensajes de este servicio.", .closed)
         case .failed(let why):
-            VStack(spacing: 14) {
-                Text("No se pudo cargar la conversación.")
-                    .font(.bsBody(16))
-                    .foregroundStyle(BS.inkMuted)
-                if !why.isEmpty {
-                    Text(why).font(.bsBody(13)).foregroundStyle(BS.inkDim).multilineTextAlignment(.center)
-                }
-                Button("Reintentar") { Task { await reload(explicit: true) } }
-                    .buttonStyle(BrandButtonStyle())
-            }
-            .padding(32)
+            QuietState(why.isEmpty ? "No se pudo cargar la conversación." : why, .failed) { Task { await reload(explicit: true) } }
         case .ready:
             if let state {
                 VStack(alignment: .leading, spacing: 8) {
@@ -183,15 +173,6 @@ struct ServiceMessagesSheet: View {
                 }
             }
         }
-    }
-
-    private func notice(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(16))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .padding(32)
-            .frame(maxWidth: .infinity)
     }
 
     // MARK: Reads
@@ -581,8 +562,7 @@ private struct PastorMessageSection: View {
             } else if let message {
                 NoteBox(title: "Mensaje del pastor", text: message.body, symbol: "megaphone", pastor: true)
                 Text(byline(message))
-                    .font(.bsLabel(11))
-                    .tracking(0.8)
+                    .font(.bsLabel(12))
                     .foregroundStyle(BS.inkDim)
                 HStack(spacing: 16) {
                     Spacer()
@@ -684,8 +664,8 @@ private struct PastorMessageSection: View {
     }
 
     private func byline(_ message: ServiceMessages.PastorMessage) -> String {
-        let who = message.authorName.map { "LO GUARDÓ \($0.uppercased())" } ?? "GUARDADO"
-        return message.editedAt == nil ? who : "\(who) · EDITADO"
+        let who = message.authorName.map { "Lo guardó \($0)" } ?? "Guardado"
+        return message.editedAt == nil ? who : "\(who) · Editado"
     }
 
     private func run(_ body: String, observed: String?) {
@@ -855,7 +835,6 @@ private struct SectionAction: View {
     var strong = false
     let busy: Bool
     let run: () -> Void
-    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: run) {
@@ -865,11 +844,11 @@ private struct SectionAction: View {
             }
             .font(.bsBody(14, strong ? .semibold : .regular))
             .foregroundStyle(strong ? BS.accent : BS.inkMuted)
-            .opacity(enabled ? 1 : 0.45)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
+        .staysBright(busy)
     }
 }
 
@@ -881,6 +860,7 @@ private struct StaleBanner: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(text).font(.bsBody(14)).foregroundStyle(BS.ink)
             Button("Recargar", action: reload)
+                .buttonStyle(WordButtonStyle())
                 .font(.bsBody(14, .semibold))
                 .foregroundStyle(BS.accent)
                 .frame(minHeight: 44)
@@ -964,10 +944,11 @@ struct EditServiceMessageSheet: View {
                             }
                         }
                     } label: {
-                        if saving { ProgressView().tint(BS.base) } else { Text("Guardar") }
+                        if saving { ProgressView().tint(BS.onBrand) } else { Text("Guardar") }
                     }
                     .buttonStyle(BrandButtonStyle())
                     .disabled(!canSave)
+                    .staysBright(saving)
                 }
                 .padding(20)
             }

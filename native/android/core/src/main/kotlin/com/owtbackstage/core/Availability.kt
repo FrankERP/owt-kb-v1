@@ -342,7 +342,6 @@ object AvailabilityCopy {
     const val TITLE = "Disponibilidad del equipo"
     const val ENTRY_SUBTITLE = "Quién no puede y quién lo cubre"
     const val LOADING = "Cargando disponibilidad"
-    const val NO_DATA = "SIN DATOS"
     const val LOAD_FAILED = "No se pudo cargar la disponibilidad. No podemos confirmar si hay conflictos."
     const val RETRY = "Reintentar"
     const val FORBIDDEN = "Ya no tienes acceso de administrador."

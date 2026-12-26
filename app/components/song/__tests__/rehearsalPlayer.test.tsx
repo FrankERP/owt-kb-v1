@@ -100,10 +100,10 @@ describe("RehearsalPlayer", () => {
     expect((bar.parentElement as HTMLElement).className).toContain("pl-14");
     fireEvent.keyDown(bar, { key: "ArrowRight" });
     expect(seek).toHaveBeenCalledWith(0.42);
-    // The loaded row's control is the filled (cta) pause, and it pauses.
+    // The loaded row's control is the filled pause, and it pauses.
     const pause = getByRole("button", { name: "Pausar Banda completa" });
-    expect(pause.className).toContain("bg-accent");
-    expect(getByRole("button", { name: "Reproducir EG 1" }).className).not.toContain("bg-accent");
+    expect(pause.className).toContain("bg-brand");
+    expect(getByRole("button", { name: "Reproducir EG 1" }).className).not.toContain("bg-brand");
     // An idle row shows no clock.
     expect(getByRole("listitem", { name: "EG 1" }).textContent).not.toMatch(/\d:\d\d \//);
   });

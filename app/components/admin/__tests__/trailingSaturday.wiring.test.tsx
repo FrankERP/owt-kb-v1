@@ -134,7 +134,7 @@ describe("the trailing Saturday — «Solo llenar vacíos» (Q1)", () => {
     expect(bodies[0].weekends_with_saturday).toEqual([]);
     // Her seat was the board's only one, and it is on a column Auto does not write: no pins.
     expect(bodies[0].pinned).toBeUndefined();
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
     // The 31st stays exactly as the admin left it.
     expect(cellAt(container, "bgv", OCT_31).textContent).toContain("Lucía");
     expect(noticeLines(container).some((l) => TRAILING_LINE.test(l))).toBe(true);
@@ -332,7 +332,7 @@ describe("Q19: a month the solver refuses with the 31st is solved again without 
     expect(screen.queryByText(/El solver no encontró solución/)).toBeNull();
     // Nothing came back for the 31st, so it is the admin's to fill.
     expect(cellAt(container, "lead", OCT_31).textContent).not.toContain("Ana");
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
   });
 
   for (const [name, answer, message] of [
@@ -347,7 +347,7 @@ describe("Q19: a month the solver refuses with the 31st is solved again without 
       const { bodies, fetchMock } = setup(() => answer);
       runAuto();
       await waitFor(() => expect(screen.getByText(message)).toBeTruthy());
-      await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+      await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
       expect(solveCount(fetchMock)).toBe(1);
       expect(bodies[0].weekends_with_saturday).toEqual([5]);
     });
@@ -357,7 +357,7 @@ describe("Q19: a month the solver refuses with the 31st is solved again without 
     const { bodies, container, fetchMock } = setup(() => refused("x"), [ANA_AWAY, LUCIA, BETO]);
     runAuto();
     await waitFor(() => expect(screen.getByText("El solver no encontró solución. Motivo del solver: x")).toBeTruthy());
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
     expect(solveCount(fetchMock)).toBe(1);
     expect(bodies[0].weekends_with_saturday).toEqual([]);
     expect(noticeLines(container)).toEqual([
@@ -371,7 +371,7 @@ describe("Q19: a month the solver refuses with the 31st is solved again without 
     );
     runAuto();
     await waitFor(() => expect(screen.getByText("El solver no encontró solución. Motivo del solver: y")).toBeTruthy());
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
     expect(solveCount(fetchMock)).toBe(2);
     expect(screen.queryByText("El solver no encontró solución. Motivo del solver: x")).toBeNull();
     expect(noticeLines(container)).toEqual([INFEASIBLE]);
@@ -410,12 +410,12 @@ describe("Q19: a month the solver refuses with the 31st is solved again without 
     expect(bodies[1].pinned).toEqual([{ week: 1, role: "Sun.BGV", person: "Alberto Ruiz Cano" }]);
     // The first answer has landed and the second has not: still locked, for the WHOLE of both.
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.getByText("Calculando...")).toBeTruthy();
+    expect(screen.getByText("Generando…")).toBeTruthy();
     expect((fillEmptySwitch() as HTMLButtonElement).disabled).toBe(true);
     expect((cellAt(container, "bgv", OCT_SUNDAYS[1]).querySelector("[data-cell-action]") as HTMLButtonElement).disabled).toBe(true);
 
     release();
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
     expect((fillEmptySwitch() as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByText(REFUSED)).toBeNull();
     // The 31st stays exactly as the admin left it, and the pinned Sunday seat holds.
@@ -428,7 +428,7 @@ describe("Q19: a month the solver refuses with the 31st is solved again without 
     const { fetchMock } = setup(() => { throw new Error("offline"); });
     runAuto();
     await waitFor(() => expect(screen.getByText("Error de red al llamar al solver.")).toBeTruthy());
-    await waitFor(() => expect(screen.queryByText("Calculando...")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Generando…")).toBeNull());
     expect(solveCount(fetchMock)).toBe(1);
   });
 });

@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import SongTextSize from "../SongTextSize";
+import SongReadingHeader from "../SongReadingHeader";
 import ChordChart from "../../ChordChart";
 import { MotionProvider } from "../../ui/MotionProvider";
 import { installMotionTestEnv } from "../../ui/__tests__/motionTestSetup";
@@ -31,13 +32,22 @@ describe("SongTextSize", () => {
 
 describe("«Acordes» is remembered", () => {
   it("a chart opened later starts with the chords as they were left", () => {
-    const chart = () => render(<MotionProvider><ChordChart charts={[{ key: "G", content: "[G]Santo" }]} /></MotionProvider>);
+    const chart = () => render(
+      <MotionProvider>
+        <SongReadingHeader title={<h2>Letra</h2>} chords />
+        <ChordChart charts={[{ key: "G", content: "[G]Santo" }]} />
+      </MotionProvider>,
+    );
     const first = chart();
     expect(first.container.querySelector("[data-chord]")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tamaño de letra y acordes" }));
     fireEvent.click(screen.getByRole("switch", { name: "Mostrar acordes" }));
     cleanup();
     const next = chart();
     expect(next.container.querySelector("[data-chord]")).toBeNull();
+    // With no chords on screen there is no key to step either.
+    expect(screen.queryByRole("button", { name: "Subir medio tono" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tamaño de letra y acordes" }));
     expect(screen.getByRole("switch", { name: "Mostrar acordes" }).getAttribute("aria-checked")).toBe("false");
   });
 });

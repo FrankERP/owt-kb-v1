@@ -30,6 +30,7 @@ import { operationalClient } from "@/sanity/lib/operationalClient";
 import { WORSHIP_AUDIENCE_GROQ_FILTER } from "@/app/ministries";
 import { priv } from "@/app/utils/memberPrivateGroq";
 import { formatServiceDate } from "./emailServiceLabel";
+import { servicePath } from "./serviceLink";
 import type { Line, LineKind } from "./outboxClassify";
 import { sendPush, type NotifCategory, type PushPayload } from "./push";
 
@@ -107,7 +108,7 @@ export function keyChangePushPayload(serviceDate: string, roleId: string): PushP
   return {
     title: "Cambió el setlist",
     body: `Hubo ajustes en el setlist del servicio del ${pushDay(serviceDate)}: tono, quién dirige u orden de un medley.`,
-    path: `/?service=${encodeURIComponent(roleId)}`,
+    path: servicePath(roleId),
   };
 }
 

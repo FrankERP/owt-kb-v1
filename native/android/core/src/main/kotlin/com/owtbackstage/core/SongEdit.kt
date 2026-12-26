@@ -479,7 +479,8 @@ object SongKeys {
      */
     fun accepts(raw: String): Boolean {
         val key = raw.trim()
-        if (Transpose.rootIndex(key) == null) return false
+        // Stored with plain letters, as every key is; the screen puts the symbols.
+        if (Transpose.rootIndex(key) == null || '♭' in key || '♯' in key) return false
         var rest = key.drop(1)
         // «Db» and «Do»: the second letter is an accidental only when it is «b» or «#».
         if (rest.firstOrNull() == 'b' || rest.firstOrNull() == '#') rest = rest.drop(1)
@@ -653,7 +654,6 @@ object SongEditCopy {
 
     // The sheet's own words (Views/SongEditViews.swift)
     const val FORBIDDEN = "Solo quienes administran canciones pueden editarlas."
-    const val RETRY = "Intentar de nuevo"
     const val OPEN_FAILED = "No se pudo abrir la canción."
     const val TAG_FAILED = "No se pudo crear la etiqueta. Intenta de nuevo."
     const val CREATE_AGAIN = " Toca «Crear» otra vez: no se duplica."
@@ -909,7 +909,7 @@ class SongEditorController(
         /** How the editor ended: the screen closes and tells whoever opened it. */
         val finish: SongEditFinish? = null,
         /** A toast the screen hands to the app once ([consumeToast]). */
-        val toast: String? = null,
+        val toast: AppToast? = null,
         /** Bumped by each write that landed (the success haptic). */
         val saves: Int = 0,
     ) {
@@ -977,7 +977,7 @@ class SongEditorController(
         }
     }
 
-    private suspend fun landed(oldSlug: String?, toast: String, finish: SongEditFinish, success: Boolean) {
+    private suspend fun landed(oldSlug: String?, toast: AppToast, finish: SongEditFinish, success: Boolean) {
         calls.changed(oldSlug)
         _state.update { it.copy(toast = toast, finish = finish, saves = if (success) it.saves + 1 else it.saves) }
     }
@@ -998,8 +998,8 @@ class SongEditorController(
     private suspend fun landedCreate(outcome: SongWriteOutcome) {
         val title = _state.value.editor.form.title
         when (outcome) {
-            is SongWriteOutcome.Created -> landed(null, SongEditCopy.CREATED, SongEditFinish.Created(outcome.slug, title), success = true)
-            is SongWriteOutcome.Already -> landed(null, SongEditCopy.ALREADY, SongEditFinish.Created(outcome.slug, title), success = true)
+            is SongWriteOutcome.Created -> landed(null, AppToast.good(SongEditCopy.CREATED), SongEditFinish.Created(outcome.slug, title), success = true)
+            is SongWriteOutcome.Already -> landed(null, AppToast.info(SongEditCopy.ALREADY), SongEditFinish.Created(outcome.slug, title), success = true)
             is SongWriteOutcome.CatalogChanged -> {
                 calls.catalog()?.let { fresh ->
                     _state.update { it.copy(catalog = fresh, editor = it.editor.repairCreate(fresh)) }
@@ -1018,12 +1018,12 @@ class SongEditorController(
     private suspend fun landedEdit(outcome: SongWriteOutcome, songId: String) {
         val slug = _state.value.editor.slug
         when (outcome) {
-            is SongWriteOutcome.Saved -> landed(slug, SongEditCopy.SAVED, SongEditFinish.Saved(outcome.slug.ifEmpty { slug }), success = true)
-            is SongWriteOutcome.Unchanged -> landed(slug, SongEditCopy.NOTHING_TO_SAVE, SongEditFinish.Saved(outcome.slug.ifEmpty { slug }), success = false)
+            is SongWriteOutcome.Saved -> landed(slug, AppToast.good(SongEditCopy.SAVED), SongEditFinish.Saved(outcome.slug.ifEmpty { slug }), success = true)
+            is SongWriteOutcome.Unchanged -> landed(slug, AppToast.info(SongEditCopy.NOTHING_TO_SAVE), SongEditFinish.Saved(outcome.slug.ifEmpty { slug }), success = false)
             SongWriteOutcome.Stale -> rebase(songId, SongEditCopy.STALE, unknown = false)
             is SongWriteOutcome.CatalogChanged -> rebase(songId, outcome.message, unknown = false)
             SongWriteOutcome.Unknown -> rebase(songId, SongEditCopy.UNKNOWN, unknown = true)
-            SongWriteOutcome.Missing -> landed(slug, SongEditCopy.MISSING, SongEditFinish.Missing, success = false)
+            SongWriteOutcome.Missing -> landed(slug, AppToast.bad(SongEditCopy.MISSING), SongEditFinish.Missing, success = false)
             is SongWriteOutcome.Refused -> editor { it.copy(error = outcome.message) }
             is SongWriteOutcome.InUse -> editor { it.copy(error = outcome.message) }
             SongWriteOutcome.Forbidden -> editor { it.copy(error = SongEditCopy.NO_EDIT_PERMISSION) }
@@ -1040,9 +1040,9 @@ class SongEditorController(
             is SongEditorLoad.Loaded -> {
                 val (next, settled) = _state.value.editor.rebase(read.read, fresh, lead)
                 _state.update { it.copy(editor = next) }
-                if (settled && unknown) landed(next.slug, SongEditCopy.ALREADY_SAVED, SongEditFinish.Saved(read.read.song.slug), success = false)
+                if (settled && unknown) landed(next.slug, AppToast.good(SongEditCopy.ALREADY_SAVED), SongEditFinish.Saved(read.read.song.slug), success = false)
             }
-            SongEditorLoad.Missing -> landed(_state.value.editor.slug, SongEditCopy.MISSING, SongEditFinish.Missing, success = false)
+            SongEditorLoad.Missing -> landed(_state.value.editor.slug, AppToast.bad(SongEditCopy.MISSING), SongEditFinish.Missing, success = false)
             SongEditorLoad.Forbidden -> editor { it.copy(error = SongEditCopy.NO_EDIT_PERMISSION) }
             is SongEditorLoad.Failed -> editor { it.copy(error = read.message.ifEmpty { lead } + SongEditCopy.REOPEN) }
         }
@@ -1056,7 +1056,7 @@ class SongEditorController(
         _state.update { it.copy(deleting = true, confirmDelete = false, editor = it.editor.copy(error = null)) }
         val slug = s.editor.slug
         when (val outcome = calls.delete(songId, s.editor.rev)) {
-            SongWriteOutcome.Deleted -> landed(slug, SongEditCopy.DELETED, SongEditFinish.Deleted, success = true)
+            SongWriteOutcome.Deleted -> landed(slug, AppToast.good(SongEditCopy.DELETED), SongEditFinish.Deleted, success = true)
             is SongWriteOutcome.InUse -> editor { it.copy(error = outcome.message) }
             is SongWriteOutcome.Refused -> editor { it.copy(error = outcome.message) }
             SongWriteOutcome.Stale -> {
@@ -1067,11 +1067,11 @@ class SongEditorController(
                     _state.update { it.copy(editor = next, confirmDelete = true) }
                 }
             }
-            SongWriteOutcome.Missing -> landed(slug, SongEditCopy.DELETED, SongEditFinish.Deleted, success = false)
+            SongWriteOutcome.Missing -> landed(slug, AppToast.good(SongEditCopy.DELETED), SongEditFinish.Deleted, success = false)
             SongWriteOutcome.Unknown -> {
                 // Only a read settles it: gone means it was deleted.
                 if (calls.editor(songId) == SongEditorLoad.Missing) {
-                    landed(slug, SongEditCopy.DELETED, SongEditFinish.Deleted, success = false)
+                    landed(slug, AppToast.good(SongEditCopy.DELETED), SongEditFinish.Deleted, success = false)
                 } else {
                     editor { it.copy(error = SongEditCopy.DELETE_UNKNOWN) }
                 }

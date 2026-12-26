@@ -126,12 +126,12 @@ const BOARD_BASE = "self-start";
  * scrolls, so a phone never gets a scroller inside a scroller.
  */
 const DEFAULT_PLACEMENT =
-  "xl:flex xl:flex-col xl:max-h-[calc(100dvh-6rem-env(safe-area-inset-top)-var(--impersonation-offset)-5.5rem)] xl:overflow-y-auto";
+  "xl:flex xl:flex-col xl:max-h-[calc(100dvh-4rem-env(safe-area-inset-top)-var(--impersonation-offset)-5.5rem)] xl:overflow-y-auto";
 
 /**
  * The Servicios board's placement (ADR-0044): the chart stays in view while the
  * cards scroll the PAGE. The top is the admin rail's own sticky top — the navbar
- * is `lg:h-24`, so `top-4` would park the chart UNDER it — and
+ * is `lg:h-16`, so `top-4` would park the chart UNDER it — and
  * `servicesBoard.test.tsx` reads `AdminRail.tsx` to keep the two identical. The
  * height cap is that same offset — `--impersonation-offset` included, subtracted
  * in the same term order the test derives — plus a 1.5rem breath, so a month
@@ -151,8 +151,8 @@ const DEFAULT_PLACEMENT =
  * shrinks to nothing and its rows are out of reach. Accepted — no real window is
  * 1024px wide and that short.
  */
-export const BOARD_STICKY = "lg:sticky lg:top-[calc(6rem+env(safe-area-inset-top)+var(--impersonation-offset))]";
-const BOARD_PLACEMENT = `${BOARD_STICKY} lg:flex lg:flex-col lg:max-h-[calc(100dvh-6rem-env(safe-area-inset-top)-var(--impersonation-offset)-1.5rem)] lg:overflow-y-auto`;
+export const BOARD_STICKY = "lg:sticky lg:top-[calc(4rem+env(safe-area-inset-top)+var(--impersonation-offset))]";
+const BOARD_PLACEMENT = `${BOARD_STICKY} lg:flex lg:flex-col lg:max-h-[calc(100dvh-4rem-env(safe-area-inset-top)-var(--impersonation-offset)-1.5rem)] lg:overflow-y-auto`;
 
 // The board's rows scroller: below `lg` its own 60vh cap, from `lg` it fills the
 // capped aside instead (`min-h-0` so a flex item may shrink below its rows).
@@ -436,7 +436,7 @@ function Row({ r, max, average, view, includeSpecials, saturdays, selected, onSe
     ? <span style={{ display: "inline-block", height: 8, width: Math.round(n * u), background: c }} /> : null;
   const nameClass = board
     ? "block max-w-full truncate text-left font-body text-[15px] font-semibold text-ink"
-    : "block max-w-full truncate text-left text-[13px] font-medium text-ink-muted";
+    : "block max-w-full truncate text-left text-[13px] font-normal text-ink-muted";
 
   return (
     <div
@@ -477,7 +477,7 @@ function Row({ r, max, average, view, includeSpecials, saturdays, selected, onSe
           )}
         </div>
       </div>
-      <div className={`${board ? "font-display text-[22px] font-semibold" : "text-xl font-medium"} text-ink-muted min-w-[24px] text-right`}>
+      <div className={`${board ? "font-display text-[22px] font-semibold" : "text-xl font-normal"} text-ink-muted min-w-[24px] text-right`}>
         <NumberRoll value={value} />
       </div>
     </div>

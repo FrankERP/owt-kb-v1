@@ -119,6 +119,7 @@ final class MyAvailabilityTests: XCTestCase {
         var member: String? = "m1"
         var now = Date(timeIntervalSince1970: 1_796_752_800) // 2026-12-08 12:00 CDMX
         var scheduled: [(TimeInterval, @MainActor () -> Void)] = []
+        var said: [AppToast] = []
         /// Runs inside the next save, before it answers: an edit made during the flight.
         var during: (@MainActor () -> Void)?
         var duringRead: (@MainActor () -> Void)?
@@ -142,7 +143,8 @@ final class MyAvailabilityTests: XCTestCase {
                 },
                 memberId: { [self] in member },
                 now: { [self] in now },
-                after: { [self] delay, work in scheduled.append((delay, work)) }
+                after: { [self] delay, work in scheduled.append((delay, work)) },
+                say: { [self] in said.append($0) }
             )
         }
     }
@@ -340,12 +342,11 @@ final class MyAvailabilityTests: XCTestCase {
         fake.saves = [saved([day("2026-12-10"), day("2026-12-13", "Viaje"), day("2026-12-21")])]
         await store.save()
         XCTAssertEqual(store.mergeNotice, "Guardado. Además cambió 1 día desde otro lugar: 21 de diciembre.")
-        XCTAssertNil(store.toast)
         XCTAssertTrue(store.pending.isEmpty)
     }
 
     @MainActor
-    func testACleanSaveToastsAndPrunes() async throws {
+    func testACleanSaveIsSaidByTheButtonAndPrunes() async throws {
         let fake = Fake()
         let store = try await loaded(fake, [day("2026-12-20", "Cita")])
         store.setReason(["2026-12-20"], "")
@@ -353,10 +354,378 @@ final class MyAvailabilityTests: XCTestCase {
         XCTAssertEqual(MyAvailabilityBody.of(store.pending).changes.first?.note, "")
         fake.saves = [saved([day("2026-12-20")])]
         await store.save()
-        XCTAssertEqual(store.toast, MyAvailabilityCopy.saved)
+        XCTAssertEqual(store.savedDrafts, 1)
+        XCTAssertTrue(fake.said.isEmpty, "the button says it, not the line over the tabs")
         XCTAssertNil(store.mergeNotice)
         XCTAssertTrue(store.pending.isEmpty)
         XCTAssertEqual(store.savedCount, 1)
+    }
+
+    // MARK: Taps, saved by themselves
+
+    @MainActor
+    func testATapSavesOnlyItsDayAndUndoingUnmarksItOnTheServer() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [day("2026-12-20", "Cita")])
+        store.setReason(["2026-12-20"], "Doctor")
+        fake.saves = [saved([day("2026-12-13"), day("2026-12-20", "Cita")])]
+        XCTAssertTrue(store.tapMark("2026-12-13"))
+        XCTAssertTrue(store.isMarked("2026-12-13"))
+        XCTAssertFalse(store.isUnsaved("2026-12-13"), "on its way, not waiting for «Guardar»")
+        XCTAssertEqual(store.pendingCount, 1, "only the reason waits for «Guardar»")
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies, [MyAvailabilityBody.of(["2026-12-13": .marked(.keep)])])
+        XCTAssertEqual(store.savedCount, 1)
+        XCTAssertEqual(store.savedDrafts, 0)
+        XCTAssertTrue(store.taps.isEmpty)
+        XCTAssertEqual(store.pending, ["2026-12-20": .marked(.set("Doctor"))])
+
+        fake.saves = [saved([day("2026-12-20", "Cita")])]
+        XCTAssertTrue(store.undoTap("2026-12-13"))
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.last, MyAvailabilityBody.of(["2026-12-13": .cleared]))
+        XCTAssertFalse(store.isMarked("2026-12-13"))
+        // A marked day's tap opens its sheet: it never marks again.
+        XCTAssertFalse(store.tapMark("2026-12-20"))
+        XCTAssertFalse(store.tapMark("2026-12-07"), "a day that passed")
+    }
+
+    @MainActor
+    func testFastTapsWaitTheirTurnAndNoneIsLost() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        fake.during = {
+            store.tapMark("2026-12-14")
+            store.tapMark("2026-12-15")
+            store.undoTap("2026-12-13")
+        }
+        fake.saves = [
+            saved([day("2026-12-13")]),
+            saved([day("2026-12-14"), day("2026-12-15")]),
+        ]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies, [
+            MyAvailabilityBody.of(["2026-12-13": .marked(.keep)]),
+            MyAvailabilityBody.of(["2026-12-13": .cleared, "2026-12-14": .marked(.keep), "2026-12-15": .marked(.keep)]),
+        ])
+        XCTAssertEqual(store.markedDays, ["2026-12-14", "2026-12-15"])
+        XCTAssertTrue(store.pending.isEmpty)
+        XCTAssertTrue(store.taps.isEmpty)
+        XCTAssertNil(store.tapFlight)
+    }
+
+    @MainActor
+    func testATapUndoneBeforeItLeavesSendsNothing() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        store.tapMark("2026-12-13")
+        XCTAssertFalse(store.undoTap("2026-12-13"))
+        await store.tapFlight?.value
+        XCTAssertTrue(fake.bodies.isEmpty)
+        XCTAssertTrue(store.pending.isEmpty)
+    }
+
+    @MainActor
+    func testATapRefusedGoesBackAndSaysSo() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [day("2026-12-20", "Cita")])
+        store.setReason(["2026-12-20"], "Doctor")
+        fake.saves = [.busy]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertFalse(store.isMarked("2026-12-13"))
+        XCTAssertTrue(store.taps.isEmpty)
+        XCTAssertNil(store.saveLine)
+        XCTAssertEqual(store.failedCount, 1)
+        XCTAssertEqual(fake.said, [.bad(MyAvailabilityCopy.tapFailed(1))])
+        XCTAssertEqual(store.pending, ["2026-12-20": .marked(.set("Doctor"))], "the other edits are kept")
+        // Refused while being taken off: still marked, as the server has it.
+        fake.saves = [saved([day("2026-12-13"), day("2026-12-20", "Cita")]), .unavailable]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        store.undoTap("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertTrue(store.isMarked("2026-12-13"))
+    }
+
+    @MainActor
+    func testAnUnconfirmedTapHoldsTheNextOnesUntilTheConfirmingRead() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        fake.saves = [.unknown, .unknown]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.count, 2, "one repeat of the same body")
+        XCTAssertEqual(store.saveLine, .unconfirmed)
+        XCTAssertTrue(store.isMarked("2026-12-13"), "it may have landed: it does not go back")
+        store.tapMark("2026-12-14")
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.count, 2, "a different body waits")
+        // The first one had landed; the second goes on its own.
+        fake.now = fake.now.addingTimeInterval(MyAvailabilityStore.lockSeconds + 1)
+        fake.reads = [read([day("2026-12-13")])]
+        fake.saves = [saved([day("2026-12-13"), day("2026-12-14")])]
+        await store.confirmIfDue()
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.last, MyAvailabilityBody.of(["2026-12-14": .marked(.keep)]))
+        XCTAssertEqual(store.markedDays, ["2026-12-13", "2026-12-14"])
+        XCTAssertNil(store.saveLine)
+        XCTAssertTrue(store.pending.isEmpty)
+    }
+
+    @MainActor
+    func testAReasonTypedOnATappedDayWaitsForSave() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        fake.during = { store.setReason(["2026-12-13"], "Viaje") }
+        fake.saves = [saved([day("2026-12-13")])]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.count, 1)
+        XCTAssertEqual(store.pending, ["2026-12-13": .marked(.set("Viaje"))])
+        XCTAssertEqual(store.pendingCount, 1)
+    }
+
+    @MainActor
+    func testSaveWaitsForATapOnItsWayAndDiscardKeepsIt() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        store.mark(["2026-12-20"])
+        store.tapMark("2026-12-13")
+        fake.saves = [saved([day("2026-12-13")]), saved([day("2026-12-13"), day("2026-12-20")])]
+        await store.save()
+        XCTAssertEqual(fake.bodies, [
+            MyAvailabilityBody.of(["2026-12-13": .marked(.keep)]),
+            MyAvailabilityBody.of(["2026-12-20": .marked(.keep)]),
+        ])
+        XCTAssertEqual(store.savedDrafts, 1)
+
+        store.mark(["2026-12-27"])
+        store.tapMark("2026-12-14")
+        store.discard()
+        XCTAssertFalse(store.isMarked("2026-12-27"))
+        XCTAssertTrue(store.isMarked("2026-12-14"))
+    }
+
+    /// «Guardar» waits for the tap on its way; it never does nothing.
+    @MainActor
+    func testGuardarIsOpenWhileATapSaves() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        store.mark(["2026-12-20"])
+        var open: Bool?
+        fake.during = { open = store.canSave }
+        fake.saves = [saved([day("2026-12-13")])]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(open, true)
+        // Its own save still closes it.
+        fake.during = { open = store.canSave }
+        fake.saves = [saved([day("2026-12-13"), day("2026-12-20")])]
+        await store.save()
+        XCTAssertEqual(open, false)
+    }
+
+    /// Unknown, refused, not there at the confirming read, sent again: once it is saved nothing says it is not.
+    @MainActor
+    func testATapSavedAtLastLeavesNoFailureLine() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        fake.saves = [.unknown, .busy]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(store.saveLine, .notSaved)
+        XCTAssertTrue(store.tapUndo.isEmpty, "the bar speaks for it now")
+        fake.now = fake.now.addingTimeInterval(MyAvailabilityStore.lockSeconds + 1)
+        fake.reads = [read([])]
+        fake.saves = [saved([day("2026-12-13")])]
+        await store.confirmIfDue()
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.count, 3)
+        XCTAssertTrue(store.isMarked("2026-12-13"))
+        XCTAssertTrue(store.pending.isEmpty)
+        XCTAssertNil(store.saveLine)
+    }
+
+    @MainActor
+    func testTapsCollapseIntoOneUndoThatTakesThemAllBack() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        fake.during = {
+            store.tapMark("2026-12-14")
+            store.tapMark("2026-12-15")
+            XCTAssertTrue(store.tapUndoWaits)
+            XCTAssertEqual(MyAvailabilityCopy.taps(store.tapUndo, saving: true), "Guardando 3 días…")
+        }
+        fake.saves = [saved([day("2026-12-13")]), saved([day("2026-12-13"), day("2026-12-14"), day("2026-12-15")])]
+        store.tapMark("2026-12-13")
+        XCTAssertEqual(MyAvailabilityCopy.taps(store.tapUndo, saving: true), "Guardando el 13 de diciembre…")
+        await store.tapFlight?.value
+        XCTAssertFalse(store.tapUndoWaits, "the six seconds start here")
+        XCTAssertEqual(MyAvailabilityCopy.taps(store.tapUndo, saving: false), "3 días marcados")
+        fake.saves = [saved([])]
+        store.undoTaps()
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.last, MyAvailabilityBody.of(["2026-12-13": .cleared, "2026-12-14": .cleared, "2026-12-15": .cleared]))
+        XCTAssertTrue(store.markedDays.isEmpty)
+        XCTAssertTrue(store.tapUndo.isEmpty)
+    }
+
+    @MainActor
+    func testQuitarOnASavedDaySavesAndUndoingBringsItsReasonBack() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [day("2026-12-13", "Viaje")])
+        store.mark(["2026-12-20"])
+        XCTAssertFalse(store.tapRemove("2026-12-20"), "never saved: nothing to take off the server")
+        fake.saves = [saved([])]
+        XCTAssertTrue(store.tapRemove("2026-12-13"))
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies, [MyAvailabilityBody.of(["2026-12-13": .cleared])])
+        XCTAssertEqual(MyAvailabilityCopy.taps(store.tapUndo, saving: false), "Quitaste el 13 de diciembre")
+        fake.saves = [saved([day("2026-12-13", "Viaje")])]
+        store.undoTaps()
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.last, MyAvailabilityBody.of(["2026-12-13": .marked(.set("Viaje"))]))
+        XCTAssertEqual(store.shown("2026-12-13"), "Viaje")
+    }
+
+    /// «Quitar», a tap on the same day and «Deshacer»: the day as it was before the first of them.
+    @MainActor
+    func testADayTappedTwiceGoesBackToBeforeTheFirst() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [day("2026-12-13", "Viaje")])
+        fake.saves = [saved([])]
+        store.tapRemove("2026-12-13")
+        await store.tapFlight?.value
+        fake.saves = [saved([day("2026-12-13")])]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(store.shown("2026-12-13"), "")
+        XCTAssertEqual(store.tapUndo, [MyAvailabilityTap(date: "2026-12-13", was: "Viaje", marked: true)])
+        XCTAssertEqual(MyAvailabilityCopy.taps(store.tapUndo, saving: false), "Marcaste el 13 de diciembre")
+        fake.saves = [saved([day("2026-12-13", "Viaje")])]
+        store.undoTaps()
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.last, MyAvailabilityBody.of(["2026-12-13": .marked(.set("Viaje"))]))
+        XCTAssertEqual(store.shown("2026-12-13"), "Viaje")
+        XCTAssertTrue(store.pending.isEmpty)
+    }
+
+    /// The second tap made before the first one's answer.
+    @MainActor
+    func testADayTappedTwiceInOneFlightKeepsItsReasonToo() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [day("2026-12-13", "Viaje")])
+        fake.during = { store.tapMark("2026-12-13") }
+        fake.saves = [saved([]), saved([day("2026-12-13")])]
+        store.tapRemove("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(store.tapUndo.map(\.was), ["Viaje"])
+        fake.saves = [saved([day("2026-12-13", "Viaje")])]
+        store.undoTaps()
+        await store.tapFlight?.value
+        XCTAssertEqual(store.shown("2026-12-13"), "Viaje")
+    }
+
+    @MainActor
+    func testADayPutBackByHandHasNothingToUndo() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        fake.saves = [saved([day("2026-12-13")])]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(store.tapUndo.count, 1)
+        fake.saves = [saved([])]
+        store.tapRemove("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertFalse(store.isMarked("2026-12-13"))
+        XCTAssertTrue(store.tapUndo.isEmpty)
+    }
+
+    /// A day the person serves: taking the mark off saves, and putting it back would tell the admins again.
+    @MainActor
+    func testQuitarOnADayThatAsksSavesAndOffersNoUndo() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [day("2026-12-13", "Viaje"), day("2026-12-20")])
+        fake.saves = [saved([day("2026-12-13", "Viaje")]), saved([])]
+        store.tapRemove("2026-12-20")
+        await store.tapFlight?.value
+        XCTAssertTrue(store.tapRemove("2026-12-13", offersUndo: false))
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.last, MyAvailabilityBody.of(["2026-12-13": .cleared]))
+        XCTAssertEqual(store.tapUndo.map(\.date), ["2026-12-20"], "only the day that does not ask")
+        store.undoTaps()
+        XCTAssertFalse(store.isMarked("2026-12-13"))
+        await store.tapFlight?.value
+    }
+
+    /// The day was already marked elsewhere, with a reason: taking the mark back would erase it.
+    @MainActor
+    func testAnUndoNeverErasesAReasonWrittenElsewhere() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        fake.saves = [saved([day("2026-12-13", "Boda")])]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertTrue(store.tapUndo.isEmpty)
+        // Undone before the answer that brings the reason: the day stays, and nothing else is sent.
+        fake.during = { store.undoTaps() }
+        fake.saves = [saved([day("2026-12-13", "Boda"), day("2026-12-14", "Cita")])]
+        store.tapMark("2026-12-14")
+        await store.tapFlight?.value
+        XCTAssertEqual(fake.bodies.count, 2)
+        XCTAssertEqual(store.shown("2026-12-14"), "Cita")
+        XCTAssertTrue(store.pending.isEmpty)
+    }
+
+    @MainActor
+    func testAFailedTapLeavesTheNextOnesUndo() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        fake.during = { store.tapMark("2026-12-14") }
+        fake.saves = [.busy, saved([day("2026-12-14")])]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(store.failedCount, 1)
+        XCTAssertEqual(store.tapUndo, [MyAvailabilityTap(date: "2026-12-14", was: nil)])
+        XCTAssertEqual(store.markedDays, ["2026-12-14"])
+    }
+
+    @MainActor
+    func testATapLeavesAnEarlierNoticeUntilItHasSomethingNew() async throws {
+        let fake = Fake()
+        let store = try await loaded(fake, [])
+        fake.reads = [read([day("2026-12-21")])]
+        await store.read()
+        let notice = try XCTUnwrap(store.mergeNotice)
+        fake.saves = [saved([day("2026-12-13"), day("2026-12-21")])]
+        store.tapMark("2026-12-13")
+        await store.tapFlight?.value
+        XCTAssertEqual(store.mergeNotice, notice)
+        fake.saves = [saved([day("2026-12-13"), day("2026-12-14"), day("2026-12-21"), day("2026-12-22")])]
+        store.tapMark("2026-12-14")
+        await store.tapFlight?.value
+        XCTAssertEqual(store.mergeNotice, MyAvailabilityCopy.merged(["2026-12-22"], afterSave: true))
+    }
+
+    /// Marking a day one serves on writes to the admins at once, so that day asks first.
+    func testOnlyADayWithoutTheirServiceIsMarkedByATap() {
+        func service(_ date: String, seated: Bool) -> AppService {
+            AppService(
+                id: "\(date)-\(seated)", kind: .sunday, date: date, time: nil, title: "Domingo", worshipNight: false,
+                seated: seated, mySeats: [], sections: [], songs: [], teamNotes: nil, pastorMessage: nil
+            )
+        }
+        func asks(_ tones: [String], _ services: [AppService] = []) -> Bool {
+            MyAvailabilityTapRule.asks("2026-12-13", tones: tones, services: services)
+        }
+        XCTAssertFalse(asks([]))
+        XCTAssertFalse(asks(["jovenes"]))
+        XCTAssertTrue(asks(["sun"]), "a service this phone knows nothing about")
+        XCTAssertTrue(asks(["sun"], [service("2026-12-20", seated: false)]))
+        XCTAssertFalse(asks(["sun"], [service("2026-12-13", seated: false)]), "they do not serve that day")
+        XCTAssertTrue(asks(["sun", "jovenes"], [service("2026-12-13", seated: false), service("2026-12-13", seated: true)]))
     }
 
     @MainActor

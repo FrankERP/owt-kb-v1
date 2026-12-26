@@ -24,7 +24,7 @@ describe("kidsSundayPushes", () => {
       ["Te toca en Kids", ["caro", "dani"], expect.stringMatching(/^Te toca Enseñanza el domingo /)],
       ["Te toca en Kids", ["ana", "beto"], expect.stringMatching(/^Te toca RG Chiquitos el domingo /)],
     ]);
-    expect(out[0].payload.path).toBe("/kids");
+    expect(out[0].payload.path).toBe("/kids?d=2027-01-03");
   });
 
   it("a published Sunday changed: who is added and who is removed; nobody who stays", () => {
@@ -39,9 +39,9 @@ describe("kidsSundayPushes", () => {
     const pairs = new Map([...members, ["p4", ["ana", "gus"]]]);
     const out = kidsSundayPushes({ ...base, members: pairs, before: { published: true, seats: { chiquitos: "p1" } }, after: { published: true, seats: { grandes: "p4" } } });
     expect(out).toEqual([
-      { memberIds: ["gus"], payload: { title: "Te toca en Kids", body: "Te toca RG Grandes el domingo 3 ene.", path: "/kids" } },
-      { memberIds: ["ana"], payload: { title: "Cambió tu lugar en Kids", body: "Ahora te toca RG Grandes el domingo 3 ene.", path: "/kids" } },
-      { memberIds: ["beto"], payload: { title: "Ya no te toca en Kids", body: "Ya no tienes lugar el domingo 3 ene.", path: "/kids" } },
+      { memberIds: ["gus"], payload: { title: "Te toca en Kids", body: "Te toca RG Grandes el domingo 3 ene.", path: "/kids?d=2027-01-03" } },
+      { memberIds: ["ana"], payload: { title: "Cambió tu lugar en Kids", body: "Ahora te toca RG Grandes el domingo 3 ene.", path: "/kids?d=2027-01-03" } },
+      { memberIds: ["beto"], payload: { title: "Ya no te toca en Kids", body: "Ya no tienes lugar el domingo 3 ene.", path: "/kids?d=2027-01-03" } },
     ]);
   });
 
