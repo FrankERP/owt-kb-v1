@@ -89,7 +89,7 @@ final class SnapshotTests: XCTestCase {
             )
             // The full player the bar opens: the waveform to drag, and fifteen seconds either way.
             try render(
-                MixPlayerSheet(player: playing).frame(height: 300).background(BS.card),
+                MixPlayerSheet(player: playing).frame(height: 360).background(BS.card),
                 scheme: scheme, to: "\(dir)/9-reproductor-\(suffix).png"
             )
             // A Lead's proposal: covers with their places, keys in rose, a medley, the notes and
@@ -574,6 +574,33 @@ final class SnapshotTests: XCTestCase {
             try render(
                 SongPage(seed: inG, load: .loaded(Fixture.played), retry: {}),
                 scheme: scheme, to: "\(dir)/64-cancion-del-setlist-\(suffix).png"
+            )
+            // Opened from its set: «Sigue» after the words. Then Atril over the same set, and on a song that did not load.
+            let set = SetRun(Fixture.playedSet)
+            let inSet = try XCTUnwrap(set.song(at: 3))
+            try render(
+                SongPage(seed: inSet, load: .loaded(Fixture.played), openNext: { _ in }, retry: {}),
+                scheme: scheme, to: "\(dir)/71-cancion-sigue-\(suffix).png"
+            )
+            for (index, name) in [(3, "72-atril"), (4, "73-atril-sin-cargar")] {
+                try render(
+                    StageScreen(
+                        place: SetPlace(run: set, index: index),
+                        loads: [inSet.slug: .loaded(Fixture.played), set.songs[4].slug: .failed("No hay conexión. Intenta de nuevo.")],
+                        keys: SongKeyMemory(),
+                        retry: { _ in }
+                    )
+                    .frame(height: 852),
+                    scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
+                )
+            }
+            // A mix slowed down, with a part marked to repeat.
+            let practising = MixPlayer.fixture(
+                track: Fixture.playingTrack, status: .playing, elapsed: 42, duration: 251, speed: 0.75, loop: MixLoop(start: 36, end: 58)
+            )
+            try render(
+                MixPlayerSheet(player: practising).frame(height: 360).background(BS.card),
+                scheme: scheme, to: "\(dir)/74-reproductor-repetir-\(suffix).png"
             )
             // The same song on an iPad's whole width: the chart in two columns.
             try render(

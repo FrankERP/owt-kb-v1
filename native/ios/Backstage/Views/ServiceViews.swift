@@ -493,9 +493,11 @@ struct SongRun: Identifiable {
 }
 
 struct SetlistSection: View {
+    @Environment(\.openSong) private var openSong
     let songs: [AppSong]
 
     var body: some View {
+        let set = SetRun(songs)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 0) {
                 Text("SETLIST")
@@ -506,6 +508,12 @@ struct SetlistSection: View {
                     Text(" · \(songs.count)")
                         .font(.bsLabel(12))
                         .foregroundStyle(BS.inkDim)
+                }
+                // The whole set on a stand, from its first song. Not where the set is only looked at (a preview, the
+                // Calendario's day).
+                if openSong != nil, !set.songs.isEmpty {
+                    Spacer(minLength: 8)
+                    StageButton(place: SetPlace(run: set, index: 0), quiet: true)
                 }
             }
             if songs.isEmpty {
@@ -541,7 +549,7 @@ struct SetlistSection: View {
                                 .padding(.leading, 6)
                                 .padding(.bottom, 2)
                                 ForEach(run.songs, id: \.number) { entry in
-                                    SongRowView(number: entry.number, song: entry.song)
+                                    SongRowView(number: entry.number, song: entry.song, set: set)
                                 }
                             }
                             .padding(.horizontal, 8)
@@ -550,7 +558,7 @@ struct SetlistSection: View {
                             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.ink.opacity(0.03)))
                             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
                         } else if let entry = run.songs.first {
-                            SongRowView(number: entry.number, song: entry.song)
+                            SongRowView(number: entry.number, song: entry.song, set: set)
                         }
                     }
                 }
@@ -567,6 +575,8 @@ struct SongRowView: View {
     @Environment(\.currentSongSlug) private var currentSlug
     let number: Int
     let song: AppSong
+    /// The set it is in, which its page keeps for «Sigue» and Atril.
+    let set: SetRun
 
     /// The song whose page this set was opened from: marked, and not a way to itself.
     private var isCurrent: Bool { currentSlug != nil && song.slug == currentSlug }
@@ -574,7 +584,7 @@ struct SongRowView: View {
     /// A row opens its song where something navigates and the setlist still points at one.
     var body: some View {
         let origin = "setlist-\(number)-\(song.slug ?? "")"
-        if !isCurrent, let openSong, let seed = SongSeed(song, origin: zoom == nil ? nil : origin) {
+        if !isCurrent, let openSong, let seed = SongSeed(song, origin: zoom == nil ? nil : origin, set: set) {
             Button { openSong(seed) } label: { row.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
                 .zoomSource(id: origin, in: zoom)
