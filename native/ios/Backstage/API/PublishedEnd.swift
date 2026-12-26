@@ -18,8 +18,8 @@ struct PublishedEnd: Equatable, Sendable {
         }
     }
 
-    /// Under a number: the server tells them all, and each one's switches decide how it reaches them.
-    var toldNote: String? { told == nil ? nil : "Según los avisos que tenga prendidos cada quien." }
+    /// Under a number of people: the server tells them all, and each one's switches decide how it reaches them.
+    var toldNote: String? { (told ?? 0) < 1 ? nil : "Según los avisos que tenga prendidos cada quien." }
 
     /// An Alabanza service. `assignees` is the confirmation's own count, and only a write the server answered itself
     /// tells them all: one found published by a later read may be another admin's. A day already past stays silent

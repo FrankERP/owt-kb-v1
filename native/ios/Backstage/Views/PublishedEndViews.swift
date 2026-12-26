@@ -10,8 +10,7 @@ struct PublishedEndView: View {
 
     var body: some View {
         ScrollView {
-            PublishedEndContent(end: end)
-                .scaleEffect(shown || reduceMotion ? 1 : 0.94)
+            PublishedEndContent(end: end, checked: shown || reduceMotion)
                 .opacity(shown || reduceMotion ? 1 : 0)
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -25,7 +24,7 @@ struct PublishedEndView: View {
         .presentationDragIndicator(.visible)
         .haptic(.done, trigger: shown)
         .onAppear {
-            withAnimation(Motion.move) { shown = true }
+            withAnimation(Motion.slide) { shown = true }
             AccessibilityNotification.Announcement([end.title, end.what, end.toldLine, end.toldNote].compactMap { $0 }.joined(separator: ". ")).post()
         }
     }
@@ -34,12 +33,17 @@ struct PublishedEndView: View {
 /// Apart from its scroll view so a snapshot can draw it.
 struct PublishedEndContent: View {
     let end: PublishedEnd
+    /// False only until the check has come in.
+    var checked = true
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 54))
+            Image(systemName: "checkmark")
+                .font(.system(size: 24, weight: .bold))
                 .foregroundStyle(BS.positive)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(BS.positive.opacity(0.14)))
+                .scaleEffect(checked ? 1 : 0.6)
                 .accessibilityHidden(true)
             Text(end.title)
                 .font(.bsDisplay(28))
@@ -47,7 +51,7 @@ struct PublishedEndContent: View {
                 .accessibilityAddTraits(.isHeader)
             Text(end.what)
                 .font(.bsBody(17))
-                .foregroundStyle(BS.inkMuted)
+                .foregroundStyle(BS.ink)
             if let line = end.toldLine {
                 VStack(spacing: 4) {
                     Label(line, systemImage: "bell.fill")

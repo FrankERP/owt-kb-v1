@@ -45,9 +45,14 @@ struct QuietState: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if let run {
-                Button(action, action: run)
-                    .buttonStyle(BrandButtonStyle(hugs: true))
-                    .padding(.top, 4)
+                Button(action: run) {
+                    Text(action)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(JovenesQuietStyle())
+                .padding(.top, 4)
             }
         }
         .frame(maxWidth: 420)
