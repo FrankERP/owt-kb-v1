@@ -243,7 +243,7 @@ function buildDestroyedEmail(o: {
  * reporting success is the worst outcome available, so each case gets its own
  * `notify_outbox_stale_unreachable` reason and a `false` answer.
  */
-async function emailSuperAdmins(
+export async function emailSuperAdmins(
   message: { subject: string; html: string },
   event: string,
 ): Promise<boolean> {

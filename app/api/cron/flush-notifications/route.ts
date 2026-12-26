@@ -1,10 +1,11 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { sweepOutbox, type SweepReport } from "@/app/utils/outboxSweep";
 import { availabilityTick } from "@/app/utils/availabilityFixCommit";
+import { serverErrorTick } from "@/app/utils/serverErrorSweep";
 import { withVerificationRunContext } from "@/app/utils/srVerificationRunContext";
 
 // LAYER 1 of the outbox's three flush triggers (spec §3) — the PRIMARY one, and
-// genuinely load-bearing. Vercel Hobby allows one cron per day, so the five-minute
+// genuinely load-bearing. Vercel Hobby runs a cron once a day at most, so the five-minute
 // schedule lives outside Vercel: a Google Cloud Scheduler job (ADR-0032) and
 // `.github/workflows/flush-notifications.yml`, both of which call this route with
 // `CRON_SECRET`. Two callers racing cannot double-send — the sweep claims before
@@ -152,5 +153,7 @@ async function getHandler(req: NextRequest) {
       console.error("[availability-sweep] tick failed");
     }
   });
+  // New production errors are mailed from this tick too (ADR-0099); it never throws.
+  after(() => serverErrorTick({ startedAt }));
   return NextResponse.json(report);
 }
