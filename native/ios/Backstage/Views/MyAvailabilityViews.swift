@@ -108,6 +108,7 @@ struct MyAvailabilityScreen: View {
         content
             .background(BS.base.ignoresSafeArea())
             .safeAreaInset(edge: .top, spacing: 0) { topBar }
+            .answersBack { leave() }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                     undoLine
@@ -182,14 +183,16 @@ struct MyAvailabilityScreen: View {
         return n == 1 ? "Tienes 1 cambio sin guardar" : "Tienes \(n) cambios sin guardar"
     }
 
+    private func leave() {
+        if store.pendingCount > 0 { leaving = true } else { dismiss() }
+    }
+
     // MARK: Frame
 
     private var topBar: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Button {
-                    if store.pendingCount > 0 { leaving = true } else { dismiss() }
-                } label: {
+                Button(action: leave) {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(BS.accent)

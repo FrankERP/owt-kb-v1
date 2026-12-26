@@ -1032,9 +1032,43 @@ extension View {
     }
 }
 
-// MARK: A pushed page's close
+// MARK: A pushed page's way back
 
-/// A pushed page (a service, a song) has no system bar: an X floats over its top corner and
+/// A round glyph over a page's top corner: back, close, or the Biblioteca's «whole screen».
+struct PageCornerButton: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+
+    init(_ symbol: String, label: String, action: @escaping () -> Void) {
+        self.symbol = symbol
+        self.label = label
+        self.action = action
+    }
+
+    /// A page that was pushed goes back with the arrow; the ✕ is for what covers a screen (a sheet, Atril) and for a
+    /// choice shown beside its list.
+    static func back(_ action: @escaping () -> Void) -> PageCornerButton {
+        PageCornerButton("chevron.left", label: "Atrás", action: action)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(BS.ink)
+                .frame(width: 36, height: 36)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(label)
+    }
+}
+
+/// A pushed page (a service, a song) has no system bar: an arrow floats over its top corner and
 /// the page scrolls beneath it. No page in the stack shows the system's navigation bar, so
 /// there is no bar to bring in and take out with each push — the one that stayed behind,
 /// back button and title, when a page was opened and closed quickly through the zoom.
@@ -1042,45 +1076,26 @@ private struct ClosablePage: ViewModifier {
     @Environment(\.dismiss) private var dismiss
     /// Set only on the Biblioteca's chosen song on an iPad, which sits on no stack to pop.
     @Environment(\.closePage) private var closePage
-    /// A word beside the X («Editar» on a song, for managers; N-S1 D1).
+    /// A word at the other end («Editar» on a song, for managers; N-S1 D1).
     var action: PageAction?
     /// The Biblioteca's song on an iPad: a button to put the list away, and the same one to bring it back.
     var songAlone: SongAlone?
-    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
-    @Environment(\.ministryShowing) private var ministryShowing
-    /// This page among the ones ⌘[ may close.
-    @State private var page = UUID()
-    @State private var onScreen = false
-
-    private func close() { if let closePage { closePage() } else { dismiss() } }
 
     func body(content: Content) -> some View {
         content
             .toolbar(.hidden, for: .navigationBar)
-            .onAppear { onScreen = true }
-            .onDisappear { onScreen = false }
-            // Another ministry's page stays built behind the one showing: it is not on screen.
-            .onChange(of: onScreen && ministryShowing, initial: true) { _, showing in
-                if showing { shortcuts?.pageShown(page) } else { shortcuts?.pageGone(page) }
-            }
-            .onChange(of: shortcuts?.closes) { _, _ in
-                if shortcuts?.topPage == page { close() }
-            }
+            .answersBack { if let closePage { closePage() } else { dismiss() } }
             .safeAreaInset(edge: .top, spacing: 0) {
                 HStack(spacing: 8) {
+                    if closePage == nil {
+                        PageCornerButton.back { dismiss() }
+                    }
                     if let songAlone {
-                        Button(action: songAlone.toggle) {
-                            Image(systemName: songAlone.on ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(BS.ink)
-                                .frame(width: 36, height: 36)
-                                .background(.ultraThinMaterial, in: Circle())
-                                .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(PressStyle())
-                        .accessibilityLabel(songAlone.on ? "Mostrar la lista" : "Ver la canción a pantalla completa")
+                        PageCornerButton(
+                            songAlone.on ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                            label: songAlone.on ? "Mostrar la lista" : "Ver la canción a pantalla completa",
+                            action: songAlone.toggle
+                        )
                     }
                     Spacer()
                     if let action {
@@ -1097,18 +1112,9 @@ private struct ClosablePage: ViewModifier {
                         }
                         .buttonStyle(PressStyle())
                     }
-                    Button { close() } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(BS.ink)
-                            .frame(width: 36, height: 36)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
+                    if let closePage {
+                        PageCornerButton("xmark", label: "Cerrar", action: closePage)
                     }
-                    .buttonStyle(PressStyle())
-                    .accessibilityLabel("Cerrar")
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 2)
@@ -1116,7 +1122,30 @@ private struct ClosablePage: ViewModifier {
     }
 }
 
-/// A pushed page's one action beside its X.
+/// The keyboard's «Volver» (⌘[) on a page that draws its own way back: the page on top answers, no other.
+private struct BackCommand: ViewModifier {
+    @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
+    @Environment(\.ministryShowing) private var ministryShowing
+    let back: () -> Void
+    /// This page among the ones ⌘[ may leave.
+    @State private var page = UUID()
+    @State private var onScreen = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { onScreen = true }
+            .onDisappear { onScreen = false }
+            // Another ministry's page stays built behind the one showing: it is not on screen.
+            .onChange(of: onScreen && ministryShowing, initial: true) { _, showing in
+                if showing { shortcuts?.pageShown(page) } else { shortcuts?.pageGone(page) }
+            }
+            .onChange(of: shortcuts?.closes) { _, _ in
+                if shortcuts?.topPage == page { back() }
+            }
+    }
+}
+
+/// A pushed page's one action.
 struct PageAction {
     let label: String
     let perform: () -> Void
@@ -1126,6 +1155,9 @@ extension View {
     func closablePage(action: PageAction? = nil, songAlone: SongAlone? = nil) -> some View {
         modifier(ClosablePage(action: action, songAlone: songAlone))
     }
+
+    /// `back` is what the page's own arrow does, its question about unsaved work included.
+    func answersBack(_ back: @escaping () -> Void) -> some View { modifier(BackCommand(back: back)) }
 }
 
 // MARK: Leaving a sheet with changes

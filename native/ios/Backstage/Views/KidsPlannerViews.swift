@@ -39,7 +39,7 @@ struct KidsPlannerScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
-    /// The tab's root (a Kids manager who is not a volunteer, D0): the top bar instead of a close.
+    /// The tab's root (a Kids manager who is not a volunteer, D0): the top bar instead of a way back.
     let root: Bool
     let me: Me
     let profile: () -> Void
@@ -86,7 +86,7 @@ struct KidsPlannerScreen: View {
         .refreshable { if !sundaysDirty { await controller.show(month: controller.month) } }
         .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if root { TopBar(me: me, profile: profile) } else { closeBar }
+            if root { TopBar(me: me, profile: profile) } else { backBar }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if section == .sundays, let board = controller.board, board.isDirty {
@@ -137,22 +137,12 @@ struct KidsPlannerScreen: View {
 
     // MARK: Chrome
 
-    private var closeBar: some View {
+    private var backBar: some View {
         HStack {
+            PageCornerButton.back { close() }
             Spacer()
-            Button { close() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(BS.ink)
-                    .frame(width: 36, height: 36)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel("Cerrar")
         }
+        .answersBack { close() }
         .padding(.horizontal, 12)
         .padding(.top, 2)
     }

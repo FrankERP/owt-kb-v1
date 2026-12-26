@@ -90,7 +90,7 @@ struct LibraryEmptyDetail: View {
 }
 
 extension EnvironmentValues {
-    /// How a page's X closes it when the page is not on a stack to pop: the song chosen in the Biblioteca's right
-    /// side on an iPad clears the choice. None (the default): the X pops the page, as always.
+    /// How a page closes when it is not on a stack to pop: the song chosen in the Biblioteca's right side on an iPad
+    /// clears the choice, with a ✕. None (the default): the page was pushed and its arrow pops it.
     @Entry var closePage: (() -> Void)? = nil
 }
