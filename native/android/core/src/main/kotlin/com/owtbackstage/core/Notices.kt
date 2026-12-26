@@ -148,7 +148,7 @@ class NoticesClock(private val now: () -> Instant = Instant::now, private val zo
         return date.atZone(zone()).format(DateTimeFormatter.ofPattern("H:mm", SPANISH))
     }
 
-    /** The list by calendar day, newest first as the server sends it: «Hoy», «Ayer», «12 de diciembre». */
+    /** The list by calendar day, newest first as the server sends it: «Hoy», «Ayer», «Viernes 12 de diciembre». */
     fun days(items: List<MemberNotice>): List<NoticeDay> {
         val z = zone()
         val today = now().atZone(z).toLocalDate()
@@ -159,7 +159,8 @@ class NoticesClock(private val now: () -> Instant = Instant::now, private val zo
                 // A server clock a little ahead of the phone's is still today.
                 !day.isBefore(today) -> NoticesCopy.TODAY
                 day == today.minusDays(1) -> NoticesCopy.YESTERDAY
-                else -> DayMath.shortLabel(day.toString(), withYear = day.year != today.year)
+                // They are kept sixty days, so the weekday says more than a year would.
+                else -> DayMath.dayLabel(day.toString())
             }
         }.map { (title, notices) -> NoticeDay(title, notices) }
     }
@@ -324,8 +325,8 @@ sealed interface NoticeRoute {
 }
 
 /**
- * What a tapped push carries to the app: where it opens, and what it is about when it says so. The system's own
- * notification hands over the push's `data` only; the one the app draws also has its title.
+ * What a tapped push carries to the app: where it opens, and what it is about: its category and its title, both in the
+ * push's `data`, which is all the system's own notification hands over.
  */
 data class PushOpen(val path: String, val kind: String? = null, val title: String? = null)
 
@@ -336,16 +337,18 @@ enum class ServicePart {
     /** The pastor's message and the team's. */
     Messages,
     Setlist,
+    /** What the reviewer asked for, on the proposal's own page. */
+    Review,
     ;
 
     companion object {
         /**
-         * Null when it does not say: the page then opens from its top. The kind (`pushPrefs.ts`) is enough for the setlist,
-         * and it is all a push tapped with the app closed carries. «assignments» holds the day's changes and the messages
-         * alike, so there the title decides (`serviceMutationSideEffects.ts`, `serviceThreadNotify.ts`).
+         * Null when it does not say: the page then opens from its top. The kind (`pushPrefs.ts`) is enough for the setlist.
+         * «assignments» holds the day's changes and the messages alike, so there the title decides (`serviceMutationSideEffects.ts`, `serviceThreadNotify.ts`).
          */
         fun of(kind: String?, title: String?): ServicePart? = when {
             kind == "setlist" -> Setlist
+            title == "Cambios solicitados" || title == "Propuesta reabierta" -> Review
             title == "Cambió tu servicio" -> Head
             title == "Mensaje del pastor" || title == "Mensaje para el equipo" -> Messages
             else -> null

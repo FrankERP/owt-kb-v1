@@ -390,7 +390,7 @@ class JovenesPlannerControllerTest {
         sheet.edit { it.copy(published = true) }
         sheet.save()
         val status = sheet.state.value.status
-        assertEquals(PublishedResult("Publicada", "Posada · sábado 19 de diciembre", PlannerCopy.SEEN_BY_ALL), status.published)
+        assertEquals(PublishedResult("Reunión publicada", "Posada · Sábado 19 de diciembre", told = null), status.published)
         assertFalse("it stays until «Listo»", status.closed)
         assertTrue(status.locked)
         assertTrue("the sheet already says it", r.toasts.isEmpty())

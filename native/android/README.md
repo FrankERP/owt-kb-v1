@@ -116,27 +116,30 @@ ADR-0102, the same on the three apps. `ui/SongPage.kt` and `ui/StageScreen.kt` d
 
 The rules are in `core`, tested there; the screens only draw them.
 
-- **The launch.** `MainActivity` holds the phone's launch screen (navy and the mark) until the phone's own storage has
+- **The launch.** `MainActivity` holds the phone's launch screen (the page's own background and the mark: on its navy tile in light) until the phone's own storage has
   been read, two seconds at most. With a kept copy the first page is Inicio; signed in with nothing kept it is
   `LaunchSkeleton` (`Phase.Entering`).
 - **The day of the service.** `ServiceDay.countdown`: «Empieza en 3 h», «Empieza en 1 h 20 min», «Empieza en 12 min»,
-  «En curso» until two hours after the start, then «Hoy», in Mexico City time. It moves each minute while in view and is no
-  live region.
+  «En curso» until two hours after the start, then «Hoy», in Mexico City time, on a Jóvenes meeting too. Its last hour is
+  in the accent and «En curso» in green. It moves each minute while in view and is no live region.
 - **A day you can't serve.** A tap on an unmarked day marks it and saves it by itself (`MyAvailabilityStore.markNow`), with
-  «Deshacer», which also takes it off the server. Taps go in one queue, in order; a failed one goes back to how it was and
-  says so. A tap on a marked day opens its sheet; ranges, repeats and the sheets still wait for «Guardar».
+  «Deshacer», which also takes it off the server; «Quitar» on one saved day goes the same way (`removeNow`). Several taps
+  are one «Deshacer», for six seconds from the answer. A day the person serves asks first, in its sheet
+  (`MyAvailabilityTapRule`): the server tells the admins at once. Taps go in one queue, in order; a failed one goes back to
+  how it was and says so. A tap on a marked day opens its sheet; ranges, repeats and reasons still wait for «Guardar».
 - **«Guardado» in the button** (`BrandButton(done = …)`): only after the server's yes, with the success tap.
-- **A proposal.** «Cambios solicitados» is in the warning tone and its page opens on what the reviewer asked for.
+- **A proposal.** «Cambios solicitados» is in the warning tone and its page opens on what the reviewer asked for, unless
+  they reopened it without a word (`reviewedAt`).
   «Aprobada» shines once per phone and service (`ApprovalSeen`).
-- **Publishing** ends in `PublishedContent` in the three ministries. «Se avisa a N personas» only when the write's own
-  read told the audience; a write that was only found to have landed says no number, and Kids and Jóvenes say who sees it.
+- **Publishing** ends in `PublishedContent` in the three ministries. «Se avisa a N personas» only when the app can count
+  everyone who is told; nothing is said when somebody it cannot count is told too (a setlist that is ready, a Jóvenes
+  meeting) or when a write was only found to have landed.
 - **The month's solver** counts its time (`MonthPlanScreen.elapsed`) and its seats then fill the cards of the wait in order
   (`MonthPlanScreen.fill`); with the phone's animations off they are simply there.
 - **Avisos** are grouped by day, with an icon and tone by what they say (`NoticeLook`): only good news is green.
-- **From a push or an aviso** the service opens on the part it is about and outlines it once (`ServicePart`,
-  `ui/Landing.kt`). The part comes from the notice's kind, which `data.kind` brings too when the app was closed. Only
-  «assignments» needs the title as well (the day's changes and the messages share it), and a push the system draws has no
-  title to give: that one opens at the top.
+- **From a push or an aviso** the service, or the proposal's review, opens on the part it is about and outlines it once
+  (`ServicePart`, `ui/Landing.kt`). The part comes from the notice's kind and title; a push brings both in its `data`
+  (`kind`, `title`), so it is the same with the app closed.
 - **The team** opens on the sections where the person serves, all of them for an admin (`AppService.openSections`); a tap
   wins while the page is open.
 
@@ -158,7 +161,7 @@ Firebase Cloud Messaging, through the same Firebase project and server code as t
   token is deleted, so a signed-out phone gets nothing. Auto-init is off in the manifest.
 - **Phone side** (`PushPlatform.kt`, `PushService.kt`): the «Avisos» channel, Android 13's permission
   (asked only by «Activar», never at launch), the foreground notification, and opening the service from a
-  tapped push (`data.path`, routed like a tapped notice, on the part `data.kind` names).
+  tapped push (`data.path`, routed like a tapped notice, on the part `data.kind` and `data.title` name).
 - **Screens** (`ui/PushViews.kt`): «Activa las notificaciones» on Inicio («Ahora no» hides it for 30 days)
   and the profile's rows: «Activar notificaciones», «Notificaciones apagadas» with «Abrir ajustes», and
   «Probar notificación» with the server's answer, then the per-moment push and email switches.

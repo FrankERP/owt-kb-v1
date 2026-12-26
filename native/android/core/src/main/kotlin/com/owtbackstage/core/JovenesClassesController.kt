@@ -329,7 +329,9 @@ class ClassSheet(
         val end = ClassesEnd.sheet(write, created = stored == null, deleting = false)
         if (end is PlannerSheetEnd.Close && write is PlannerWrite.Saved) controller.showRoster(JovenesText.trim(sent.series))
         val publishes = write is PlannerWrite.Saved && sent.published && stored?.published != true
-        apply(end, if (publishes) PublishedResult.meeting(sent.title, "Clase", sent.date, ClassesCopy.PUBLISHED) else null)
+        // A class tells its responsable, unless that is who publishes it, which the phone does not know.
+        val told = if (sent.responsable.member == null) 0 else null
+        apply(end, if (publishes) PublishedResult.meeting("Clase publicada", sent.title, "Clase", sent.date, told) else null)
     }
 
     /** «Sí, borrar»: J2a's meeting DELETE. */

@@ -450,6 +450,8 @@ class MonthPlanTest {
         assertEquals("0:00", MonthPlanScreen.elapsed(1_000L, 900L))
         assertEquals("0:09", MonthPlanScreen.elapsed(1_000L, 10_900L))
         assertEquals("1:05", MonthPlanScreen.elapsed(0L, 65_000L))
+        assertEquals(MonthPlanCopy.WAIT, MonthPlanScreen.waitLine(0L, 59_999L))
+        assertEquals(MonthPlanCopy.LONG_WAIT, MonthPlanScreen.waitLine(0L, 60_000L))
     }
 
     @Test fun theSeatsFillInOrderInsideOneSequence() {

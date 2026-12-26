@@ -52,7 +52,6 @@ import com.owtbackstage.core.ProposalMessageOutcome
 import com.owtbackstage.core.ProposalReviewState
 import com.owtbackstage.core.Publication
 import com.owtbackstage.core.PublicationController
-import com.owtbackstage.core.PublicationCopy
 import com.owtbackstage.core.PublicationState
 import com.owtbackstage.core.PublicationWrite
 import com.owtbackstage.core.PublicationWriteOutcome
@@ -424,7 +423,7 @@ class AdminScreenshotTest {
 
     @Test fun published() = shot("146-publicado") {
         Column(Modifier.fillMaxWidth().background(BS.base).padding(20.dp)) {
-            PublishedContent(PublishedResult(PublicationCopy.TOAST_PUBLISHED, "Domingo 13 de diciembre · 11:00", "Se avisa a 12 personas")) {}
+            PublishedContent(PublishedResult("Servicio publicado", "Domingo 13 de diciembre", told = 12)) {}
         }
     }
 

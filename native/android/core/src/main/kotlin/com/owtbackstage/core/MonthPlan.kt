@@ -604,7 +604,9 @@ object MonthPlanCopy {
     const val SEE_DRAFTS = "Ver borradores"
     const val CHANGE_DATES = "Cambiar fechas"
     const val TRY_AGAIN = "Intentar de nuevo"
-    const val GENERATING = "Generando… puede tardar hasta un minuto"
+    const val GENERATING = "Generando…"
+    const val WAIT = "Puede tardar hasta un minuto"
+    const val LONG_WAIT = "Está tardando más de lo normal"
     const val GENERATING_A11Y = "Generando el mes"
     const val CREATING = "Creando borradores…"
     const val CONFIRMING = "Confirmando…"
@@ -1196,6 +1198,9 @@ object MonthPlanScreen {
         val seconds = maxOf(0, now - since) / 1000
         return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
     }
+
+    /** Under it: what to expect, and after a minute that this one is slow. */
+    fun waitLine(since: Long, now: Long): String = if (now - since < 60_000) MonthPlanCopy.WAIT else MonthPlanCopy.LONG_WAIT
 
     /**
      * How visible the seat row [index] of [count] is once a plan lands, from the sequence's [progress] (0 to 1): each

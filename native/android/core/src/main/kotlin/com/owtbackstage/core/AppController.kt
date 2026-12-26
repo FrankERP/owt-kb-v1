@@ -10,7 +10,6 @@ import java.time.ZoneId
 
 /** Where the app stands: which screen the root shows. */
 sealed interface Phase {
-    /** Reading the stored session; nothing to show yet. */
     /** Finding out whether there is a session: the phone's own launch screen is still up. */
     data object Starting : Phase
     /** There is one and nothing kept to show: its first read is on the way, over the page's skeleton. */
