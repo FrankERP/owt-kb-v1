@@ -75,6 +75,8 @@ describe("KeyboardShortcuts", () => {
     h.ministries = ["kids"];
     mount();
     expect(key("/")).toBe(true);
+    key("?");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
   it("«?» lists them, in a dialog where the other keys rest", async () => {
     mount(stepper);

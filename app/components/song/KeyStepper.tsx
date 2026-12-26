@@ -31,7 +31,7 @@ export default function KeyStepper({
   const capoText = !capo ? null : capo.fret === 0 ? "sin capo" : `capo ${capo.fret} · ${formatKey(capo.shapeKey)}`;
   return (
     <div className="flex items-center gap-1">
-      <Button variant="icon" size="lg" aria-label="Bajar medio tono" data-key-step="-1" onClick={() => onStep(-1)}>
+      <Button variant="icon" size="lg" aria-label="Bajar medio tono" title="Bajar medio tono (−)" data-key-step="-1" onClick={() => onStep(-1)}>
         <Sign />
       </Button>
       <button
@@ -49,7 +49,7 @@ export default function KeyStepper({
         </span>
         <span className="mt-1 whitespace-nowrap font-body text-xs leading-none text-ink-muted">{capoText}</span>
       </button>
-      <Button variant="icon" size="lg" aria-label="Subir medio tono" data-key-step="1" onClick={() => onStep(1)}>
+      <Button variant="icon" size="lg" aria-label="Subir medio tono" title="Subir medio tono (+)" data-key-step="1" onClick={() => onStep(1)}>
         <Sign plus />
       </Button>
       <span className="sr-only" aria-live="polite">{moved ? `Tono ${formatKey(soundingKey)}` : ""}</span>

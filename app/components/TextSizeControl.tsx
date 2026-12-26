@@ -2,13 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { PRESETS, TextScaleMode, applyScale, getStoredMode, setStoredMode } from "@/app/utils/textZoom";
+import Key from "@/app/components/ui/Keycap";
 import SegmentedControl from "@/app/components/ui/SegmentedControl";
 import { useMediaQuery } from "@/app/components/ui/useMediaQuery";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
-
-function Key({ children }: { children: string }) {
-  return <kbd className="rounded border border-ink/[0.18] px-1.5 py-0.5 font-label text-[13px] font-semibold text-ink">{children}</kbd>;
-}
 
 /**
  * Segmented text-size control. Persists the choice device-locally and applies it

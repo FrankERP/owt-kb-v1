@@ -9,9 +9,13 @@ export const COMPUTER = "(pointer: fine)";
 
 export type Shortcut = "search" | "play" | "keyUp" | "keyDown" | "help";
 
-/** What the «?» sheet lists, in its order. */
-export const SHORTCUT_LIST: ReadonlyArray<{ keys: readonly string[]; does: string }> = [
-  { keys: ["/", "⌘ K", "Ctrl K"], does: "Buscar una canción" },
+/** A Mac or an iPad, whose command key is ⌘; anything else has Ctrl. */
+export const hasCommandKey = (platform: string): boolean => /^(Mac|iP)/.test(platform);
+
+/** What the «?» sheet lists, in its order. Every key here acts on a song, a mix or Alabanza's calendar, so
+ *  someone outside Alabanza is offered no sheet at all (`KeyboardShortcuts`, `NavMenu`). */
+export const shortcutList = (command: boolean): ReadonlyArray<{ keys: readonly string[]; does: string }> => [
+  { keys: ["/", command ? "⌘ K" : "Ctrl K"], does: "Buscar una canción" },
   { keys: ["Espacio"], does: "Reproducir o pausar la mezcla" },
   { keys: ["+", "−"], does: "Subir o bajar el tono de la canción" },
   { keys: ["↑", "↓"], does: "Moverte por los servicios del calendario" },
@@ -24,6 +28,7 @@ export interface KeyPress {
   metaKey: boolean;
   ctrlKey: boolean;
   altKey: boolean;
+  shiftKey: boolean;
   repeat: boolean;
 }
 
@@ -44,9 +49,10 @@ export interface ShortcutScene {
 
 export function shortcutFor(e: KeyPress, s: ShortcutScene): Shortcut | null {
   if (s.stage || s.typing || e.repeat) return null;
-  if ((e.metaKey || e.ctrlKey) && !e.altKey) return e.key.toLowerCase() === "k" && !s.dialog ? "search" : null;
+  // With Shift it is the browser's own (Firefox's console), as every other ⌘/Ctrl key is.
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) return e.key.toLowerCase() === "k" && !s.dialog ? "search" : null;
   if (e.metaKey || e.ctrlKey || e.altKey) return null;
-  // Shift is not looked at: on a Spanish keyboard «/» and «?» need it.
+  // Alone, Shift is not looked at: on a Spanish keyboard «/» and «?» need it.
   switch (e.key) {
     case "/":
       return s.dialog ? null : "search";
