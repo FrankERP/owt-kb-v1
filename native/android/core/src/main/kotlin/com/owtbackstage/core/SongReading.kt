@@ -25,7 +25,12 @@ object SongTextScale : TextScale(listOf(0.9f, 1f, 1.15f, 1.3f, 1.5f, 1.75f), 1f)
 }
 
 /** Atril: a stand is read from farther than a phone in the hand, so the page's sizes and two more. */
-object StageTextScale : TextScale(SongTextScale.steps.drop(1) + listOf(2.1f, 2.5f), 1.3f)
+object StageTextScale : TextScale(SongTextScale.steps.drop(1) + listOf(2.1f, 2.5f), 1.3f) {
+    private const val WIDE = 1.75f
+
+    /** The size until the person picks one: a window from 600 dp wide has room for larger letters, and stands farther away. */
+    fun opening(width: Float): Float = if (width >= 600f) WIDE else parse(null)
+}
 
 /** How this phone reads songs: the letter size (on a song's page and in Atril) and whether the chords show. The phone's, so it outlives a sign-out. */
 class SongReading(private val store: KeyValueStore) {
@@ -37,13 +42,24 @@ class SongReading(private val store: KeyValueStore) {
         get() = store[CHORDS] != "0"
         set(value) { store[CHORDS] = if (value) "1" else "0" }
 
-    var stageScale: Float
-        get() = StageTextScale.parse(store[STAGE])
-        set(value) { store[STAGE] = value.toString() }
+    /** Atril's size, once the person picked one ([StageTextScale.opening] until then). */
+    var stageScale: Float?
+        get() = store[STAGE]?.let(StageTextScale::parse)
+        set(value) { store[STAGE] = value?.toString() }
+
+    /** Atril opens: true the first [HINTS] times on this phone, when it says where to tap. */
+    fun stageOpens(): Boolean {
+        val seen = store[OPENS]?.toIntOrNull() ?: 0
+        if (seen >= HINTS) return false
+        store[OPENS] = "${seen + 1}"
+        return true
+    }
 
     private companion object {
         const val SCALE = "song.textScale"
         const val STAGE = "stage.textScale"
         const val CHORDS = "song.showChords"
+        const val OPENS = "stage.opens"
+        const val HINTS = 2
     }
 }

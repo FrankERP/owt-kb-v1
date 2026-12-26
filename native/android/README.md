@@ -80,15 +80,23 @@ ADR-0102, the same on the three apps. `ui/SongPage.kt` and `ui/StageScreen.kt` d
 
 - **The words come first**, under one row of controls (− key + with the capo under it, «Atril»); the mixes follow, and
   play stands in the head. The letter size and the «Acordes» switch fold into «Aa» and are the phone's
-  (`core/SongReading.kt`), so they outlive a sign-out. When the key changes only the chords move.
+  (`core/SongReading.kt`), so they outlive a sign-out; with the chords off the row says «Acordes ocultos · Mostrar».
+  When the key changes only the chords move. They have a colour of their own (`BS.chord`).
+- **The key picked on a song** (`SongPicks`, by song and service key) is one for its page, the pill in its head and Atril,
+  while the app stays open. A theme change and a process death keep it.
+- **What a bracket holds** (`Transpose.isChords`): every piece cut at its spaces has to be a chord, or it is a section's
+  name and is not moved. The same test table is on the three apps. A key is shown by one name (`Transpose.shown`: stored
+  `C#`, read «D♭»); only the song editor shows it as written.
 - **The set travels with the song:** a song opened from a service's setlist opens in the service's key
   (`core/ServiceTone.kt`) and its `SongSeed` keeps the whole set, so «Sigue» and Atril survive a rotation and a process
-  death. It is that set's song only with the same key. «Sigue» replaces the page, so Back returns to the service. A past
-  day's «Set completo» is only read: its songs carry no set.
+  death, with its place in the set (one song may be in it twice). It is that set's song only with the same key. «Sigue»
+  replaces the page, so Back returns to the service. A past day's «Set completo» is only read: its songs carry no set.
 - **Atril** covers the app in the activity's own window (not a dialog: the system's bars and the pedal's keys belong to
   that window). It reads the whole set when it opens. The right two thirds, or a pedal's Page Down, arrows, Space or
   Enter, turn the page; the left third goes back. A page starts on a whole line (`StagePages`), and the song before opens
-  on its last page. Its letter size is its own.
+  on its last page. Its letter size is its own; until one is picked it is 1.75 from 600 dp wide and 1.3 below. The page is
+  kept by its top line, so larger letters, a turned tablet or a new activity open it on the same words. The first two
+  times on a phone it says where to tap (`SongReading.stageOpens`).
 
 ## Practising
 
@@ -100,7 +108,9 @@ ADR-0102, the same on the three apps. `ui/SongPage.kt` and `ui/StageScreen.kt` d
   background and when Atril opens.
 - **Autoscroll** moves the page at the song's tempo, the web's formula in dp, and waits under a finger.
 - **The loaded mix** plays at 1×, 0.75× or 0.5× in its own pitch and repeats a part marked with two taps, on the song's
-  page and in the full player. Another mix ends the part, closing the player resets the speed.
+  page and in the full player. Another mix ends the part, closing the player resets the speed. Leaving a whole part ends
+  it, from the app or from the lock screen (`EngineEvents.sought`). The last two minutes heard stay in memory, so a
+  repeated part is downloaded once.
 
 ## The moments that say how it went
 
@@ -124,8 +134,9 @@ The rules are in `core`, tested there; the screens only draw them.
   (`MonthPlanScreen.fill`); with the phone's animations off they are simply there.
 - **Avisos** are grouped by day, with an icon and tone by what they say (`NoticeLook`): only good news is green.
 - **From a push or an aviso** the service opens on the part it is about and outlines it once (`ServicePart`,
-  `ui/Landing.kt`). The part comes from the notice's kind and title. A push the system draws carries only what the server
-  puts in `data`: without `data.kind` and `data.title` it opens at the top, as before.
+  `ui/Landing.kt`). The part comes from the notice's kind, which `data.kind` brings too when the app was closed. Only
+  «assignments» needs the title as well (the day's changes and the messages share it), and a push the system draws has no
+  title to give: that one opens at the top.
 - **The team** opens on the sections where the person serves, all of them for an admin (`AppService.openSections`); a tap
   wins while the page is open.
 
@@ -147,7 +158,7 @@ Firebase Cloud Messaging, through the same Firebase project and server code as t
   token is deleted, so a signed-out phone gets nothing. Auto-init is off in the manifest.
 - **Phone side** (`PushPlatform.kt`, `PushService.kt`): the «Avisos» channel, Android 13's permission
   (asked only by «Activar», never at launch), the foreground notification, and opening the service from a
-  tapped push (`data.path`, routed like a tapped notice, on the part `data.kind` and `data.title` name).
+  tapped push (`data.path`, routed like a tapped notice, on the part `data.kind` names).
 - **Screens** (`ui/PushViews.kt`): «Activa las notificaciones» on Inicio («Ahora no» hides it for 30 days)
   and the profile's rows: «Activar notificaciones», «Notificaciones apagadas» with «Abrir ajustes», and
   «Probar notificación» with the server's answer, then the per-moment push and email switches.

@@ -2,9 +2,13 @@ package com.owtbackstage.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
@@ -86,6 +90,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -555,6 +560,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     /** Atril, over everything while it is open. */
     var stage by rememberSaveable(saver = StageSaver) { mutableStateOf<Stage?>(null) }
     val stageOpener: (Stage) -> Unit = remember { { opened: Stage -> stage = opened } }
+    // How songs are read here, and the key each one was moved to: the pages' and Atril's alike.
+    val songReading = rememberSongReading()
     var libraryQuery by rememberSaveable { mutableStateOf("") }
     var libraryFilters by rememberSaveable(saver = FiltersSaver) { mutableStateOf(LibraryFilters()) }
     var editingFilters by rememberSaveable { mutableStateOf(false) }
@@ -897,6 +904,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         LocalServiceAdmin provides adminHost,
         LocalPropose provides proposeOpener,
         LocalOpenStage provides stageOpener,
+        LocalSongReading provides songReading,
     ) {
     // Under Atril the app is still there and out of reach: TalkBack reads only the stand.
     BoxWithConstraints(Modifier.fillMaxSize().then(if (stage != null) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -1370,7 +1378,13 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
 
     }
 
-    stage?.let { open -> StageScreen(open, actions, go = { stage = open.copy(index = it) }, close = { stage = null }) }
+    // Atril rises into place; closed, it is gone at once. With the phone's animations off it is simply there.
+    val stageRise = with(LocalDensity.current) { 8.dp.roundToPx() }
+    CompositionLocalProvider(LocalSongReading provides songReading) {
+        AnimatedVisibility(stage != null, enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { stageRise }, exit = ExitTransition.None) {
+            stage?.let { open -> StageScreen(open, actions, go = { stage = open.copy(index = it) }, close = { stage = null }) }
+        }
+    }
 
     if (showingPlayer && mixes != null && mix.track != null) {
         ModalBottomSheet(onDismissRequest = { showingPlayer = false }, containerColor = BS.base) { MixPlayerSheet(mix, mixes) }
@@ -1587,7 +1601,7 @@ private data class Page(
             (if (planner == null) 0 else if (planner.startsWith("pm:")) 2 else 1)
     /** The set's next song, opened by «Sigue» in the place of [other]: a step forward at the same depth. */
     fun follows(other: Page): Boolean = song != null && other.song?.following == song
-    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|$meeting|$meetingList|$admin|$propose|$planner"
+    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|${song?.setIndex}|$meeting|$meetingList|$admin|$propose|$planner"
 }
 
 private fun MainTab.icon() = when (this) {
