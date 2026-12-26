@@ -96,9 +96,13 @@ export function publishNoticeLine(services: readonly PublishForecastService[], t
   return people === 0 ? "No hay nadie asignado ni setlist: no se avisa a nadie." : base;
 }
 
-/** `publishNoticeLine`'s sentence once it is done, on the publish result: «Se avisa a las 12 personas asignadas…». */
-export function publishedNoticeLine(line: string): string {
-  return line.replace(/^Avisa /, "Se avisa ");
+/**
+ * How many people a publish tells, for its result. `null` when a coming service has, or may have, a setlist: that one
+ * also reaches all of Alabanza, whom this screen cannot count.
+ */
+export function publishTold(services: readonly PublishForecastService[], todayIso: string): number | null {
+  if (services.some((s) => s.date.slice(0, 10) >= todayIso && s.hasSongs !== false)) return null;
+  return uniqueSeated(services);
 }
 
 /** «Crear y publicar»: new services, so nothing is said about a setlist. */

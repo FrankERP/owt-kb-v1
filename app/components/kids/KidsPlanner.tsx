@@ -18,7 +18,9 @@ import DateField from "@/app/components/ui/DateField";
 import Skeleton, { SkeletonGroup } from "@/app/components/ui/Skeleton";
 import { useToast } from "@/app/components/ui/Toast";
 import CueDialogStatus from "@/app/components/ui/CueDialogStatus";
-import PublishResult, { type PublishOutcome } from "@/app/components/ui/PublishResult";
+import { dayTitle } from "@/app/utils/agenda";
+import { mutationSignal } from "@/app/components/admin/serviceMutationErrors";
+import PublishResult, { PUBLISH_LOST, type PublishOutcome } from "@/app/components/ui/PublishResult";
 import { KidsRotationBoard, type DragSource } from "./KidsRotationBoard";
 import { KidsSundayCards } from "./KidsSundayCards";
 import { SeatPicker } from "./SeatPicker";
@@ -26,8 +28,8 @@ import { canPlace, HISTORY_MONTHS } from "./kidsPlannerLabels";
 import type { KidsSundayState } from "./kidsBoardProps";
 import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
 import CueDialog from "@/app/components/ui/CueDialog";
-import { kidsErrorText, refusalWords, requireOk } from "./kidsWrite";
-import { kidsPublishNotice, kidsSaveNotice } from "./kidsNotice";
+import { KidsRequestError, kidsErrorText, refusalWords, requireOk } from "./kidsWrite";
+import { kidsPublishNotice, kidsPublishTold, kidsSaveNotice } from "./kidsNotice";
 
 // ─── Shapes the page hands down (mirrors what /api/kids/* answers) ────────────
 
@@ -127,7 +129,7 @@ const cdmxToday = () => new Date().toLocaleDateString("sv", { timeZone: "America
 
 /** What waits for a yes, and the words it shows. Kept through the close, so the dialog never empties while it leaves. */
 type KidsAsk =
-  | { kind: "publish"; date: string; notice: string }
+  | { kind: "publish"; date: string; notice: string; told: number }
   | { kind: "unpublish"; date: string }
   | { kind: "save"; lines: string[] };
 
@@ -581,11 +583,12 @@ export default function KidsPlanner({
 
   /** «Publicar» / «Despublicar»: both ask first, and say who hears it. */
   function requestPublish(date: string, next: boolean) {
+    const who = { date, seats: schedules[date]?.seats ?? {}, membersOf, today: cdmxToday() };
     setPublishError(null);
     setPublishResult(null);
     setAsk(
       next
-        ? { kind: "publish", date, notice: kidsPublishNotice({ date, seats: schedules[date]?.seats ?? {}, membersOf, today: cdmxToday() }) }
+        ? { kind: "publish", date, notice: kidsPublishNotice(who), told: kidsPublishTold(who) }
         : { kind: "unpublish", date },
     );
     setAskOpen(true);
@@ -599,7 +602,7 @@ export default function KidsPlanner({
       setPublishError(null);
       const error = await setPublished(ask.date, true);
       if (error) setPublishError(error);
-      else setPublishResult({ title: "Domingo publicado", what: formatSunday(ask.date), detail: ask.notice });
+      else setPublishResult({ title: "Domingo publicado", what: dayTitle(ask.date), told: ask.told });
       return;
     }
     setAskOpen(false);
@@ -663,13 +666,18 @@ export default function KidsPlanner({
   /** Null once the server has it, else what to tell the person. */
   async function setPublished(date: string, next: boolean): Promise<string | null> {
     setBusyDate(date);
+    // The dialog is held while it waits, so the wait has an end.
+    const abort = mutationSignal();
     try {
       const seats = schedules[date]?.seats ?? {};
       const res = await fetch("/api/kids/schedules", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ date, seats, published: next, seen: loadedSeats[date] ?? {} }),
+        signal: abort.signal,
       });
+      // The platform's own time limit: the write may have landed under it.
+      if (res.status === 504) throw new Error("no answer");
       await requireOk(res);
       setLoadedSeats((prev) => ({ ...prev, [date]: seats }));
       setSchedules((prev) => ({
@@ -679,8 +687,13 @@ export default function KidsPlanner({
       setStored((prev) => new Set([...prev, date]));
       return null;
     } catch (err) {
-      return `No se pudo ${next ? "publicar" : "despublicar"}. ${kidsErrorText(err)}`;
+      // Only the server's own refusal says it did not happen; with no answer it may have.
+      if (!(err instanceof KidsRequestError)) {
+        return next ? PUBLISH_LOST : "No se pudo confirmar si volvió a borrador. Recarga y revisa.";
+      }
+      return `${next ? "No se publicó" : "No se despublicó"}. ${err.message}`;
     } finally {
+      abort.done();
       setBusyDate(null);
     }
   }

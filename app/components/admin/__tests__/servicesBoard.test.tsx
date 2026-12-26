@@ -369,7 +369,7 @@ describe("the Servicios board", () => {
 
     await act(async () => land());
     expect(within(dialog).getByText("2 servicios publicados")).toBeTruthy();
-    expect(within(dialog).getByText("Se avisa a la persona asignada, según los avisos que tenga prendidos cada quien.")).toBeTruthy();
+    expect(within(dialog).getByText("Se avisa a 1 persona")).toBeTruthy();
     const done = within(dialog).getByRole("button", { name: "Listo" });
     expect(document.activeElement).toBe(done);
     fireEvent.click(done);
@@ -387,7 +387,7 @@ describe("the Servicios board", () => {
     const verify = await within(dialog).findByRole("button", { name: "Verificar resultado" });
     expect(dialog.querySelector("[data-publish-result]")).toBeNull();
     fireEvent.click(verify);
-    expect(await within(dialog).findByText("Se confirmó que sí quedó publicado.")).toBeTruthy();
+    expect(await within(dialog).findByText("2 servicios publicados")).toBeTruthy();
     expect(dialog.textContent).not.toMatch(/avisa/i);
   });
 

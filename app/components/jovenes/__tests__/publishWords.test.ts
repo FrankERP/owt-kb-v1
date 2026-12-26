@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { MinistryEventLine, MinistryEventSeat, MinistryEventView } from "@/app/utils/ministryEventReads";
 import { meetingNotices, snapshotOf } from "@/app/utils/ministryEventNotices";
 import { classNotices, classSnapOf } from "@/app/utils/ministryLessonNotices";
-import { publishAsk, publishedNotice, publishNotifies, publishTells, savedWords } from "../publishWords";
+import { publishAsk, publishedTold, publishNotifies, publishTells, savedWords } from "../publishWords";
 
 const TODAY = "2026-12-23";
 const ME = "me";
@@ -54,12 +54,21 @@ describe("publishNotifies", () => {
   });
 });
 
-describe("publishedNotice", () => {
-  it("counts people, not seats, and never promises a delivery", () => {
-    const two = ev({ seats: [seat("ana"), seat("beto", "predica")], program: [line("ana")] });
-    expect(publishedNotice(two, TODAY)).toBe("Se les avisa a las 2 personas asignadas, según los avisos que tenga prendidos cada quien.");
-    expect(publishedNotice(ev({ seats: [seat("ana")] }), TODAY)).toMatch(/^Se le avisa a la persona asignada,/);
-    expect(publishedNotice(ev({}), TODAY)).toBe("No se manda ningún aviso.");
+describe("publishedTold", () => {
+  it("counts people, not seats", () => {
+    expect(publishedTold(ev({ seats: [seat("ana"), seat("beto", "predica")], program: [line("ana")] }), TODAY)).toBe(2);
+    expect(publishedTold(ev({}), TODAY)).toBe(0);
+  });
+
+  it("a meeting that asks Alabanza for music tells whoever arranges it, so it is never «a nadie»", () => {
+    const asks = ev({ program: [{ ...line(null), part: "oracion", music: "alabanza" }] });
+    const row = (published: boolean) => snapshotOf({ ...asks, published, program: [{ _key: "a", label: "Oración", part: "oracion", music: "alabanza" }] });
+    expect(meetingNotices(row(false), row(true), { actorId: ME, today: TODAY }).music).toHaveLength(1);
+    expect(publishedTold(asks, TODAY)).toBeNull();
+    expect(publishAsk(asks, TODAY)).toContain("se le avisa a quien organiza al equipo de alabanza");
+    // A day already past, or a track, asks nobody.
+    expect(publishedTold({ ...asks, date: "2026-12-19" }, TODAY)).toBe(0);
+    expect(publishedTold(ev({ program: [{ ...line(null), part: "oracion", music: "track" }] }), TODAY)).toBe(0);
   });
 });
 
