@@ -138,6 +138,8 @@ class MonthEditController(
         val openService: String? = null,
         /** Counts the steps the admin started: the light haptic. */
         val taps: Int = 0,
+        /** Counts the writes the server confirmed: the success haptic. */
+        val landed: Int = 0,
         /** «Ver a {nombre} en el mes»: their faces get the ring, the rest dims (UX §3). */
         val highlight: String? = null,
         /** The candidates of the open picker, once they land. */
@@ -529,6 +531,7 @@ class MonthEditController(
 
     /** The month changed by a write: read it again, keep the result line, and tell the app. */
     private suspend fun reopenAfterWrite(toast: String?) {
+        if (toast != null) publish { it.copy(landed = it.landed + 1) }
         reopenKeepingResult()
         calls.changed(toast)
     }

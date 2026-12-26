@@ -68,10 +68,10 @@ fun <T> Segments(segments: List<Segment<T>>, selected: T, onSelect: (T) -> Unit,
             Row(
                 Modifier
                     .defaultMinSize(minHeight = 36.dp)
+                    .clickable(role = Role.Tab, onClick = felt(Haptic.Pick) { onSelect(segment.value) })
                     .clip(shape)
                     .background(if (on) BS.accent else BS.ink.copy(alpha = 0.05f))
                     .border(1.dp, if (on) Color.Transparent else BS.ink.copy(alpha = 0.10f), shape)
-                    .clickable(role = Role.Tab, onClick = { onSelect(segment.value) })
                     .semantics {
                         this.selected = on
                         val count = segment.count
@@ -108,9 +108,9 @@ fun QuietChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     Row(
         modifier
             .defaultMinSize(minHeight = 40.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.accent.copy(alpha = if (enabled) 0.10f else 0.05f))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -164,9 +164,9 @@ fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 50.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .border(1.dp, BS.negative.copy(alpha = if (enabled) 0.4f else 0.2f), CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = 14.dp),
     )
 }
@@ -225,9 +225,9 @@ fun DateField(label: String, value: String, from: String, through: String, onPic
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = { open = true })
             .clip(shape)
             .border(1.dp, BS.ink.copy(alpha = 0.12f), shape)
-            .clickable(role = Role.Button, onClick = { open = true })
             .semantics { contentDescription = "$label, ${DayMath.dayLabel(value)}" }
             .defaultMinSize(minHeight = 50.dp)
             .padding(horizontal = 14.dp),
@@ -286,6 +286,7 @@ data class Choice(val label: String, val destructive: Boolean = false, val cance
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChoicesDialog(title: String, choices: List<Choice>, onDismiss: () -> Unit) {
+    val say = rememberHaptics()
     BasicAlertDialog(onDismissRequest = onDismiss) {
         Column(
             Modifier
@@ -310,6 +311,7 @@ fun ChoicesDialog(title: String, choices: List<Choice>, onDismiss: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(role = Role.Button) {
+                            if (choice.destructive) say(Haptic.Warn)
                             onDismiss()
                             choice.action()
                         }

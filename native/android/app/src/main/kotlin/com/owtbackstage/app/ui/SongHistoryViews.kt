@@ -74,8 +74,8 @@ internal fun SongPlayCard(play: SongPlay, open: (() -> Unit)?) {
     val tap = if (open == null) Modifier else Modifier.clickable(onClick = open)
     Column(
         Modifier
-            .cardSurface(play.kind)
             .then(tap)
+            .cardSurface(play.kind)
             .clearAndSetSemantics {
                 contentDescription = play.spoken
                 if (open != null) {

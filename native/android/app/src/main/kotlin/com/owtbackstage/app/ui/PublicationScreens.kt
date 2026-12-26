@@ -2,7 +2,6 @@ package com.owtbackstage.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,8 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -135,8 +132,8 @@ fun DraftServicesList(load: AdminRead<List<DraftService>>?, open: (DraftService)
 fun DraftServiceRow(service: DraftService, onClick: () -> Unit) {
     Row(
         Modifier
-            .cardSurface(service.kind)
             .clickable(role = Role.Button, onClickLabel = DraftServicesCopy.ROW_ACTION, onClick = onClick)
+            .cardSurface(service.kind)
             .semantics(mergeDescendants = true) {}
             .padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -387,11 +384,11 @@ internal fun PublicationConfirmSheet(
  */
 @Composable
 fun PublishedContent(result: PublishedResult, done: () -> Unit) {
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     val arrived = remember { Animatable(0f) }
     LaunchedEffect(result) {
-        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        arrived.animateTo(1f, tween(220))
+        haptics(Haptic.Done)
+        arrived.animateTo(1f, Motion.enter())
     }
     Column(
         Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -496,9 +493,9 @@ private fun PublicationActionButton(text: String, destructive: Boolean, busy: Bo
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 50.dp)
+            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(if (destructive) BS.warning else BS.accent)
-            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),

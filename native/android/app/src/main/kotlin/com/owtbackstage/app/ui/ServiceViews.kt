@@ -136,8 +136,8 @@ fun ServiceFacts(service: AppService, modifier: Modifier = Modifier) {
 fun ServiceFoldedCard(service: AppService, today: String, onClick: () -> Unit) {
     Column(
         Modifier
-            .cardSurface(service.kind)
             .clickable(role = Role.Button, onClickLabel = "Abrir el servicio", onClick = onClick)
+            .cardSurface(service.kind)
             .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -195,12 +195,12 @@ fun NoteBox(title: String, text: String, icon: androidx.compose.ui.graphics.vect
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable { expanded = !expanded }
             .clip(shape)
             .background(if (pastor) BS.accent.copy(alpha = 0.05f) else BS.ink.copy(alpha = 0.03f))
             .border(1.dp, if (pastor) BS.accent.copy(alpha = 0.25f) else BS.ink.copy(alpha = 0.10f), shape)
-            .clickable { expanded = !expanded }
             .padding(horizontal = 14.dp, vertical = 12.dp)
-            .animateContentSize(),
+            .animateContentSize(Motion.enter()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
@@ -385,7 +385,7 @@ private fun TeamSection(section: AppSection, startsOpen: Boolean) {
                 LineIcon(LineIcons.chevronDown, 13.dp, BS.inkDim, Modifier.rotate(if (open) 180f else 0f))
             }
         }
-        AnimatedVisibility(open) {
+        AnimatedVisibility(open, enter = Motion.Unfold, exit = Motion.Fold) {
             Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (section.id == "voces") {
                     seatGroups(section.people).forEach { (seat, people) ->

@@ -237,19 +237,21 @@ private fun BarButton(label: String, enabled: Boolean = true, onClick: () -> Uni
 internal fun MixPractice(now: MixPlayer.State, player: MixPlayer) {
     val start = now.loop?.start
     val end = now.loop?.end
+    val mark = felt(Haptic.Toggle, player::markLoop)
+    val clear = felt(Haptic.Toggle, player::clearLoop)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val rate = Practice.rateLabel(now.rate)
-        SongPill(rate, player::nextRate, active = now.rate != 1f, label = "Velocidad $rate. Cambiar")
+        SongPill(rate, felt(Haptic.Pick, player::nextRate), active = now.rate != 1f, label = "Velocidad $rate. Cambiar")
         when {
-            start == null -> SongPill("Repetir una parte", player::markLoop, icon = LineIcons.repeat)
+            start == null -> SongPill("Repetir una parte", mark, icon = LineIcons.repeat)
             // Two taps on the music itself: the part is found by ear, with nothing to drag.
             end == null -> {
-                SongPill("Inicio ${Mixes.clock(start)} · marca el final", player::markLoop, icon = LineIcons.repeat, active = true)
-                SongPill("Cancelar", player::clearLoop, label = "Cancelar la repetición")
+                SongPill("Inicio ${Mixes.clock(start)} · marca el final", mark, icon = LineIcons.repeat, active = true)
+                SongPill("Cancelar", clear, label = "Cancelar la repetición")
             }
             else -> {
                 val part = "Repite ${Mixes.clock(start)} a ${Mixes.clock(end)}"
-                SongPill(part, player::clearLoop, active = true, label = "$part. Quitar", end = LineIcons.close)
+                SongPill(part, clear, active = true, label = "$part. Quitar", end = LineIcons.close)
             }
         }
     }

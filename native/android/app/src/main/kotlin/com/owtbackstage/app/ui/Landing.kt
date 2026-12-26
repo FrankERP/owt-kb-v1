@@ -90,8 +90,8 @@ internal fun LandOn(landing: ServiceLanding?, scroll: ScrollState) {
         }
         try {
             if (ValueAnimator.areAnimatorsEnabled()) {
-                landing.glow.animateTo(1f, tween(PULSE_IN_MILLIS))
-                landing.glow.animateTo(0f, tween(PULSE_OUT_MILLIS))
+                landing.glow.animateTo(1f, Motion.enter())
+                landing.glow.animateTo(0f, tween(Motion.PULSE_OUT, easing = Motion.In))
             } else {
                 landing.glow.snapTo(1f)
                 delay(STILL_MILLIS)
@@ -103,7 +103,5 @@ internal fun LandOn(landing: ServiceLanding?, scroll: ScrollState) {
     }
 }
 
-private const val SETTLE_MILLIS = 350L
-private const val PULSE_IN_MILLIS = 200
-private const val PULSE_OUT_MILLIS = 400
+private const val SETTLE_MILLIS = Motion.SLOW + 30L
 private const val STILL_MILLIS = 1_200L

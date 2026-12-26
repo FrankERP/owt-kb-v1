@@ -59,8 +59,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -287,10 +285,10 @@ internal fun AdminChip(text: String, selected: Boolean, onClick: () -> Unit, rem
     Row(
         Modifier
             .alpha(if (enabled) 1f else 0.5f)
+            .clickable(enabled = enabled, role = if (removable) Role.Button else Role.Checkbox, onClick = felt(Haptic.Pick, onClick))
             .clip(CircleShape)
             .background(if (selected) BS.accent else BS.ink.copy(alpha = 0.06f))
             .border(1.dp, if (selected) Color.Transparent else BS.ink.copy(alpha = 0.12f), CircleShape)
-            .clickable(enabled = enabled, role = if (removable) Role.Button else Role.Checkbox, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = if (removable) "Quitar $text" else text
                 if (!removable) stateDescription = if (selected) "elegido" else "sin elegir"
@@ -323,7 +321,7 @@ internal fun AdminSwitchRow(title: String, on: Boolean, onChange: (Boolean) -> U
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .clickable(enabled = enabled, role = Role.Switch) { onChange(!on) }
+            .clickable(enabled = enabled, role = Role.Switch, onClick = felt(Haptic.Toggle) { onChange(!on) })
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -375,10 +373,10 @@ internal fun AdminFiltersPill(count: Int, onClick: () -> Unit) {
     val on = count > 0
     Row(
         Modifier
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(if (on) BS.accent.copy(alpha = 0.12f) else BS.ink.copy(alpha = 0.06f))
             .border(1.dp, if (on) BS.accent.copy(alpha = 0.4f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = if (on) "Filtros, $count activos" else "Filtros" }
             .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -441,7 +439,6 @@ fun PeopleScreen(
     reenter: ((ReauthOutcome) -> Unit) -> Unit = { it(ReauthOutcome.NotCompleted) },
 ) {
     val state by controller.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     var filtersOpen by remember(controller) { mutableStateOf(false) }
 
     LaunchedEffect(controller) { if (controller.state.value.load == null) runner.act { controller.reload() } }
@@ -450,7 +447,6 @@ fun PeopleScreen(
         toast(line)
         controller.consumeToast()
     }
-    AdminHapticOn(state.refreshes) { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
     BackHandler { leave() }
 
     AdminPullToRefresh(start = { done -> runner.perform({ controller.refresh() }) { done() } }) {
@@ -976,10 +972,10 @@ private fun RoleMenu(role: String, options: PeopleOptions, enabled: Boolean, pic
                 Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
+                    .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
                     .clip(shape)
                     .background(BS.card)
                     .border(1.dp, BS.ink.copy(alpha = 0.12f), shape)
-                    .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
                     .semantics { contentDescription = "${PeopleCopy.FIELD_ROLE}, $label" }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,

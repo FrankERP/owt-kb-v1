@@ -48,8 +48,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -135,7 +133,6 @@ fun TeamEditEntry(
 fun TeamEditSheet(controller: TeamEditController, runner: AdminRunner, close: () -> Unit) {
     val state by controller.state.collectAsState()
     val edit = state.edit
-    val haptics = LocalHapticFeedback.current
     var person by remember(controller) { mutableStateOf<Pair<TeamCheckAnswer.Seat, TeamCheckAnswer.Member>?>(null) }
     var confirming by remember(controller) { mutableStateOf(false) }
     val closedAtOpen = remember(controller) { controller.state.value.closed }
@@ -143,8 +140,8 @@ fun TeamEditSheet(controller: TeamEditController, runner: AdminRunner, close: ()
     LaunchedEffect(controller) { runner.act { controller.open() } }
     LaunchedEffect(state.closed) { if (state.closed > closedAtOpen) close() }
     // A light tap when an edit goes out; a warning when the server sends one back.
-    AdminHapticOn(state.taps) { haptics.performHapticFeedback(HapticFeedbackType.VirtualKey) }
-    AdminHapticOn(edit.sentBack) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
+    HapticOn(state.taps, Haptic.Toggle)
+    HapticOn(edit.sentBack, Haptic.Warn)
 
     val savingNow by rememberUpdatedState(edit.saving)
     val sheetState = rememberModalBottomSheetState(
@@ -394,10 +391,10 @@ internal fun TeamCapsuleButton(text: String, onClick: () -> Unit, enabled: Boole
         modifier = Modifier
             .alpha(if (enabled) 1f else 0.4f)
             .defaultMinSize(minHeight = 44.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.raised)
             .border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 11.dp),
     )
 }
@@ -444,7 +441,7 @@ fun TeamBoardView(
     Column(
         Modifier
             .fillMaxWidth()
-            .animateContentSize()
+            .animateContentSize(Motion.enter())
             // A check with no preview to draw (the opening one, an edit it cannot draw): the rows say so.
             .alpha(if (checking && shown.revising.isEmpty()) 0.6f else 1f),
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -685,7 +682,7 @@ fun TeamSaveBar(edit: TeamEditState, undo: () -> Unit, save: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(BS.card)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.10f)))
         Column(
-            Modifier.fillMaxWidth().animateContentSize().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
+            Modifier.fillMaxWidth().animateContentSize(Motion.enter()).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (warnings.isNotEmpty()) {
@@ -719,10 +716,10 @@ fun TeamSaveBar(edit: TeamEditState, undo: () -> Unit, save: () -> Unit) {
                         Modifier
                             .alpha(if (canUndo) 1f else 0.4f)
                             .size(48.dp)
+                            .clickable(enabled = canUndo, role = Role.Button, onClick = undo)
                             .clip(CircleShape)
                             .background(BS.raised)
                             .border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape)
-                            .clickable(enabled = canUndo, role = Role.Button, onClick = undo)
                             .semantics { contentDescription = TeamEditCopy.UNDO },
                         contentAlignment = Alignment.Center,
                     ) { LineIcon(LineIcons.undo, 16.dp, BS.ink) }
@@ -736,9 +733,9 @@ fun TeamSaveBar(edit: TeamEditState, undo: () -> Unit, save: () -> Unit) {
                     modifier = Modifier
                         .alpha(if (edit.canSave) 1f else 0.4f)
                         .defaultMinSize(minHeight = 50.dp)
+                        .clickable(enabled = edit.canSave, role = Role.Button, onClick = save)
                         .clip(CircleShape)
                         .background(BS.accent)
-                        .clickable(enabled = edit.canSave, role = Role.Button, onClick = save)
                         .padding(horizontal = 24.dp, vertical = 14.dp),
                 )
             }
@@ -752,9 +749,9 @@ private fun WarningStrip(warnings: List<String>, showsAll: Boolean, toggle: () -
     Column(
         Modifier
             .fillMaxWidth()
+            .clickable(role = Role.Button, onClickLabel = if (showsAll) "Toca para cerrar" else "Toca para ver todos", onClick = toggle)
             .clip(RoundedCornerShape(12.dp))
             .background(BS.warning.copy(alpha = 0.12f))
-            .clickable(role = Role.Button, onClickLabel = if (showsAll) "Toca para cerrar" else "Toca para ver todos", onClick = toggle)
             .clearAndSetSemantics { contentDescription = warnings.joinToString(". ") }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -806,10 +803,10 @@ fun TeamPersonContent(
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 60.dp)
+                .clickable(role = Role.Button) { act(TeamEditController.PersonAction.Change(seat, member)) }
                 .clip(card)
                 .background(BS.card)
                 .border(1.dp, BS.ink.copy(alpha = 0.08f), card)
-                .clickable(role = Role.Button) { act(TeamEditController.PersonAction.Change(seat, member)) }
                 .semantics(mergeDescendants = true) {}
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -856,10 +853,10 @@ fun TeamPersonContent(
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 50.dp)
+                .clickable(role = Role.Button) { act(TeamEditController.PersonAction.Remove(seat.row, member.token)) }
                 .clip(danger)
                 .background(BS.negative.copy(alpha = 0.10f))
                 .border(1.dp, BS.negative.copy(alpha = 0.35f), danger)
-                .clickable(role = Role.Button) { act(TeamEditController.PersonAction.Remove(seat.row, member.token)) }
                 .padding(vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -945,9 +942,9 @@ fun TeamRuleContent(prompt: TeamEditController.RulePrompt, answer: (assign: Bool
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 50.dp)
+                .clickable(role = Role.Button) { answer(true) }
                 .clip(CircleShape)
                 .border(1.dp, BS.warning.copy(alpha = 0.6f), CircleShape)
-                .clickable(role = Role.Button) { answer(true) }
                 .padding(vertical = 14.dp),
         )
     }
@@ -1185,7 +1182,7 @@ fun EditConfirmContent(
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
         ) {
             AdminTextButton(cancel, onCancel, strong = false)
-            AdminTextButton(confirm, onConfirm, color = if (destructive) BS.negative else BS.accent)
+            AdminTextButton(confirm, if (destructive) felt(Haptic.Warn, onConfirm) else onConfirm, color = if (destructive) BS.negative else BS.accent)
         }
     }
 }

@@ -188,6 +188,7 @@ fun NoticeRow(notice: MemberNotice, time: String, spokenTime: String = time, ope
     val tone = look.tone.color()
     Row(
         Modifier
+            .clickable(onClick = open)
             .cardSurface()
             // One element for TalkBack, read as the iPhone's VoiceOver reads it: «Sin leer. Alabanza. …».
             .clearAndSetSemantics {
@@ -195,7 +196,6 @@ fun NoticeRow(notice: MemberNotice, time: String, spokenTime: String = time, ope
                 role = Role.Button
                 onClick(label = "Abrir") { open(); true }
             }
-            .clickable(onClick = open)
             .defaultMinSize(minHeight = 44.dp)
             .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

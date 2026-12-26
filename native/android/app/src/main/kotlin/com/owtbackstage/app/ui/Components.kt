@@ -1,10 +1,7 @@
 package com.owtbackstage.app.ui
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -109,9 +107,9 @@ fun BrandButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier
         modifier
             .then(if (wide) Modifier.fillMaxWidth() else Modifier.widthIn(min = 150.dp))
             .defaultMinSize(minHeight = 50.dp)
+            .clickable(enabled = active, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.accent.copy(alpha = if (active || busy || done != null) 1f else 0.5f))
-            .clickable(enabled = active, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -365,14 +363,37 @@ fun Cover(url: String?, size: Dp = 52.dp, number: Int? = null) {
     }
 }
 
-/** A grey block that breathes while something loads. */
+/**
+ * A block where something will be, with the web's light passing over it (`.brand-skeleton`). Every block reads the same
+ * clock, the frame's own, so the light crosses a whole screen of them at once. With the phone's animations off it is still.
+ */
 @Composable
 fun SkeletonBlock(width: Dp?, height: Dp, radius: Dp = 6.dp) {
-    val transition = rememberInfiniteTransition(label = "skeleton")
-    val alpha by transition.animateFloat(0.06f, 0.12f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "lit")
+    val along = remember { mutableFloatStateOf(STILL) }
+    LaunchedEffect(Unit) {
+        if (!ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
+        while (true) withInfiniteAnimationFrameMillis { along.floatValue = (it % Motion.SHIMMER) / Motion.SHIMMER.toFloat() }
+    }
+    val light = BS.skeletonLight
+    val clear = light.copy(alpha = 0f)
     val base = if (width != null) Modifier.width(width) else Modifier.fillMaxWidth()
-    Box(base.height(height).clip(RoundedCornerShape(radius)).background(BS.ink.copy(alpha = alpha)))
+    Box(
+        base.height(height).clip(RoundedCornerShape(radius)).background(BS.skeleton).drawBehind {
+            // Read here, so a frame of the light only draws.
+            if (along.floatValue == STILL) return@drawBehind
+            val x = size.width * (along.floatValue * 2 - 1)
+            drawRect(
+                Brush.linearGradient(
+                    0.2f to clear, 0.5f to light, 0.8f to clear,
+                    start = Offset(x, size.height * 0.4f), end = Offset(x + size.width, size.height * 0.6f),
+                ),
+            )
+        },
+    )
 }
+
+/** No light at all. */
+private const val STILL = -1f
 
 /** A warning line with a 2dp rule on its left: Backstage answered with an error. */
 @Composable

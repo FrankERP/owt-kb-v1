@@ -61,9 +61,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -122,10 +120,10 @@ fun MyAvailabilityEntry(summary: AvailabilitySummary, onClick: () -> Unit, modif
     Row(
         modifier
             .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(BS.availability.copy(alpha = 0.05f))
             .border(1.dp, BS.availability.copy(alpha = 0.25f), shape)
-            .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -184,7 +182,6 @@ fun MyAvailabilityScreen(
     // «Guardar y salir»: the page behind says «Guardado», so its line is left for it.
     var savingToLeave by remember { mutableStateOf(false) }
     val justSaved = rememberJustLanded(state.savedCount)
-    val haptics = LocalHapticFeedback.current
 
     LaunchedEffect(Unit) { actions.act { store.loadIfNeeded() } }
     LaunchedEffect(state.toast, savingToLeave) {
@@ -213,10 +210,10 @@ fun MyAvailabilityScreen(
         delay(if (line.length > 40) 4_000 else 2_500)
         plainToast = null
     }
-    HapticOn(state.savedCount) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
-    HapticOn(state.tapsSaved) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
-    HapticOn(state.failedCount) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
-    HapticOn(marks) { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+    HapticOn(state.savedCount, Haptic.Done)
+    HapticOn(state.tapsSaved, Haptic.Done)
+    HapticOn(state.failedCount, Haptic.Warn)
+    HapticOn(marks, Haptic.Toggle)
 
     fun leave() {
         if (state.pendingCount > 0) leaving = true else back()
@@ -403,13 +400,6 @@ fun MyAvailabilityScreen(
             }
         }
     }
-}
-
-/** Runs [effect] each time [count] moves past the value it had when the screen opened. */
-@Composable
-private fun HapticOn(count: Int, effect: () -> Unit) {
-    val first = remember { count }
-    LaunchedEffect(count) { if (count != first) effect() }
 }
 
 // MARK: Frame
@@ -1202,9 +1192,9 @@ private fun PickPill(text: String, on: Boolean, spoken: String, modifier: Modifi
         textAlign = TextAlign.Center,
         modifier = modifier
             .defaultMinSize(minHeight = 40.dp)
+            .clickable(role = Role.Button, onClick = felt(Haptic.Pick, onClick))
             .clip(CircleShape)
             .background(if (on) BS.accent else BS.ink.copy(alpha = 0.06f))
-            .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = spoken
                 selected = on

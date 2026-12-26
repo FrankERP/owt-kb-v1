@@ -49,9 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -140,7 +138,6 @@ fun TeamAvailabilityScreen(
     @Suppress("UNUSED_PARAMETER") leave: () -> Unit,
 ) {
     val state by controller.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     var allApplied by rememberSaveable(controller) { mutableStateOf(false) }
     var datesFilter by rememberSaveable(controller) { mutableStateOf(TeamLogic.DatesFilter.All) }
     var peopleFilter by rememberSaveable(controller) { mutableStateOf(TeamLogic.PeopleFilter.All) }
@@ -158,9 +155,9 @@ fun TeamAvailabilityScreen(
         toast(line)
         controller.clearToast()
     }
-    AdminHapticOn(state.successes) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
-    AdminHapticOn(state.refusals) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
-    AdminHapticOn(state.failures) { haptics.performHapticFeedback(HapticFeedbackType.Reject) }
+    HapticOn(state.successes, Haptic.Done)
+    HapticOn(state.refusals, Haptic.Warn)
+    HapticOn(state.failures, Haptic.Warn)
 
     fun act(action: TeamAvailabilityAction) {
         when (action) {
@@ -461,9 +458,9 @@ internal fun ColumnScope.TeamAvailabilityConflicts(
             Modifier
                 .fillMaxWidth()
                 .alpha(if (state.canSweep || sweeping) 1f else 0.4f)
+                .clickable(enabled = state.canSweep, role = Role.Button) { act(TeamAvailabilityAction.Sweep) }
                 .clip(shape)
                 .border(1.dp, BS.accent.copy(alpha = 0.3f), shape)
-                .clickable(enabled = state.canSweep, role = Role.Button) { act(TeamAvailabilityAction.Sweep) }
                 .defaultMinSize(minHeight = 50.dp)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -659,9 +656,9 @@ private fun TeamAvailabilityWriteButton(title: String, primary: Boolean = false,
             modifier
                 .defaultMinSize(minHeight = 46.dp)
                 .alpha(if (enabled || busy) 1f else 0.4f)
+                .clickable(enabled = enabled && !busy, role = Role.Button, onClick = action)
                 .clip(CircleShape)
                 .background(BS.accent)
-                .clickable(enabled = enabled && !busy, role = Role.Button, onClick = action)
                 .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -753,8 +750,8 @@ internal fun ColumnScope.TeamAvailabilityDates(
 private fun TeamAvailabilityServiceCard(answer: AvailabilityAnswer, service: AvailabilityOverview.Service, open: () -> Unit) {
     Column(
         Modifier
-            .railSurface(if (TeamLogic.cardFlagged(service)) BS.negative else null)
             .clickable(role = Role.Button, onClick = open)
+            .railSurface(if (TeamLogic.cardFlagged(service)) BS.negative else null)
             .semantics(mergeDescendants = true) {}
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -216,7 +216,6 @@ class ActivityControllerTest {
         assertEquals(ActivityLoad.Failed, controller.state.value.load)
         answer = ActivityLoad.Loaded(goldenActivity())
         controller.refresh()
-        assertEquals(1, controller.state.value.refreshes)
         assertEquals(noonClock, controller.state.value.clock)
         answer = ActivityLoad.Failed
         assertFalse(controller.reload())

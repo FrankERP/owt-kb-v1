@@ -47,8 +47,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -129,10 +127,10 @@ internal fun AdminTintRow(
     Row(
         modifier
             .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(tint.copy(alpha = wash))
             .border(1.dp, tint.copy(alpha = edge), shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -248,16 +246,6 @@ internal fun AdminTintBox(tint: Color, modifier: Modifier = Modifier, wash: Floa
         verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,
     )
-}
-
-/** Runs [effect] each time [count] goes up (a haptic for a landed decision, a sent message). */
-@Composable
-internal fun AdminHapticOn(count: Int, effect: () -> Unit) {
-    val seen = remember { mutableStateOf(count) }
-    LaunchedEffect(count) {
-        if (count > seen.value) effect()
-        seen.value = count
-    }
 }
 
 /** A runner for screens that never write (a past proposal): nothing it is handed runs. */
@@ -459,8 +447,8 @@ fun AdminProposalList(
 fun AdminProposalRow(proposal: AdminProposal, onClick: () -> Unit) {
     Row(
         Modifier
-            .cardSurface(proposal.service.kind)
             .clickable(role = Role.Button, onClickLabel = "Abrir la propuesta", onClick = onClick)
+            .cardSurface(proposal.service.kind)
             .semantics(mergeDescendants = true) {}
             .padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -605,12 +593,11 @@ fun AdminProposalDetail(
     val list by store.state.collectAsState()
     var tried by remember(review) { mutableStateOf(false) }
     var sheet by remember(review) { mutableStateOf<DecisionSheet?>(null) }
-    val haptics = LocalHapticFeedback.current
 
     LaunchedEffect(review) { runner.perform({ review.open() }) { tried = true } }
     // Every list read lands here, whatever started it: the state decides whether the content changed under the admin.
     LaunchedEffect(review, list) { runner.act { review.land() } }
-    AdminHapticOn(state.decisions) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    HapticOn(state.decisions, Haptic.Done)
 
     AdminPullToRefresh({ done -> runner.perform({ review.reload() }) { done() } }) {
         ReadingColumn {

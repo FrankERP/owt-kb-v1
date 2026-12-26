@@ -44,8 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -122,7 +120,6 @@ fun SongEditorSheet(
     finished: (SongEditFinish) -> Unit = {},
 ) {
     val state by controller.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     var askLeave by remember(controller) { mutableStateOf(false) }
     var lyricsOpen by remember(controller) { mutableStateOf(false) }
     var chartOpen by remember(controller) { mutableStateOf<SongChartRow?>(null) }
@@ -145,7 +142,7 @@ fun SongEditorSheet(
         finished(finish)
         close()
     }
-    AdminHapticOn(state.saves) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    HapticOn(state.saves, Haptic.Done)
 
     val busy = state.editor.saving || state.deleting
     val tryClose = {
@@ -390,10 +387,10 @@ private fun SongLyricsCard(lyrics: String, editable: Boolean, enabled: Boolean, 
     Column(
         Modifier
             .fillMaxWidth()
+            .clickable(enabled = editable && enabled, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(BS.card)
             .border(1.dp, BS.ink.copy(alpha = 0.10f), shape)
-            .clickable(enabled = editable && enabled, role = Role.Button, onClick = onClick)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -415,9 +412,9 @@ private fun SongChartLine(row: SongChartRow, enabled: Boolean, onClick: () -> Un
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(BS.card)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -444,9 +441,9 @@ private fun SongDeleteButton(deleting: Boolean, referenced: Boolean, enabled: Bo
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .alpha(if (enabled || deleting) 1f else 0.6f)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
-            .border(1.dp, tone.copy(alpha = 0.5f), CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .border(1.dp, tone.copy(alpha = 0.5f), CircleShape),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
@@ -466,10 +463,10 @@ fun SongKeyField(key: String, stored: String, allowNone: Boolean = true, enabled
     Row(
         Modifier
             .defaultMinSize(minWidth = 84.dp, minHeight = 48.dp)
+            .clickable(enabled = enabled, role = Role.DropdownList) { picking = true }
             .clip(shape)
             .background(BS.card)
             .border(1.dp, BS.ink.copy(alpha = 0.10f), shape)
-            .clickable(enabled = enabled, role = Role.DropdownList) { picking = true }
             .semantics { contentDescription = if (key.isEmpty()) "Tono: sin tono" else "Tono: ${Transpose.spoken(key)}" }
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -534,10 +531,10 @@ private fun SongKeyChip(key: String, on: Boolean, onClick: () -> Unit) {
         textAlign = TextAlign.Center,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(if (on) BS.key else BS.key.copy(alpha = 0.10f))
             .border(1.dp, BS.key.copy(alpha = 0.35f), CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
     )
 }
@@ -553,10 +550,10 @@ fun SongTimeSigField(value: String, stored: String, modifier: Modifier = Modifie
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
                 .clip(shape)
                 .background(BS.card)
                 .border(1.dp, BS.ink.copy(alpha = 0.10f), shape)
-                .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
                 .semantics { contentDescription = if (value.isEmpty()) "Compás: sin compás" else "Compás: $value" }
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -799,9 +796,9 @@ private fun SongBarButton(text: String, description: String, weight: FontWeight?
         textAlign = TextAlign.Center,
         modifier = Modifier
             .defaultMinSize(minWidth = 36.dp, minHeight = 34.dp)
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.ink.copy(alpha = 0.08f))
-            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description }
             .padding(horizontal = 12.dp, vertical = 8.dp),
     )

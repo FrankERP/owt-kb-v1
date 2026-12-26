@@ -4,9 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -322,7 +319,7 @@ private class StagePager(private var start: Int) {
     suspend fun slide(top: Int) {
         try {
             // With the phone's animations off it is there at once.
-            scroll.animateScrollTo(top, tween(280))
+            scroll.animateScrollTo(top, Motion.enter(Motion.SLOW))
         } finally {
             if (going == top) going = null
         }
@@ -496,7 +493,7 @@ private const val HINT_MILLIS = 3_000L
 @Composable
 private fun StageHint(shown: Boolean, modifier: Modifier) {
     val state = remember { MutableTransitionState(false) }.apply { targetState = shown }
-    AnimatedVisibility(state, modifier.clearAndSetSemantics { }, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
+    AnimatedVisibility(state, modifier.clearAndSetSemantics { }, enter = Motion.Appear, exit = Motion.Vanish) {
         Row(Modifier.fillMaxSize()) {
             StageZone("Atrás", null, 0.12f, Modifier.weight(1f))
             StageZone("Toca para avanzar", "También con pedal o teclado", 0.24f, Modifier.weight(2f))

@@ -3,8 +3,6 @@ package com.owtbackstage.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
@@ -983,11 +981,11 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         targetState = current,
                         transitionSpec = {
                             if (targetState.tab != initialState.tab) {
-                                fadeIn() togetherWith fadeOut()
+                                Motion.Appear togetherWith Motion.Vanish
                             } else if (targetState.depth > initialState.depth || targetState.follows(initialState)) {
-                                (slideInHorizontally { it / 3 } + fadeIn()) togetherWith fadeOut()
+                                (slideInHorizontally(Motion.enter(Motion.SLOW)) { it / 3 } + Motion.Appear) togetherWith Motion.Vanish
                             } else {
-                                fadeIn() togetherWith (slideOutHorizontally { it / 3 } + fadeOut())
+                                Motion.Appear togetherWith (slideOutHorizontally(Motion.enter()) { it / 3 } + fadeOut(Motion.enter()))
                             }
                         },
                         contentKey = { it.key },
@@ -1384,7 +1382,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var lastStage by remember { mutableStateOf(stage) }
     stage?.let { lastStage = it }
     CompositionLocalProvider(LocalSongReading provides songReading) {
-        AnimatedVisibility(stage != null, enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { stageRise }, exit = fadeOut(tween(120))) {
+        AnimatedVisibility(stage != null, enter = Motion.Appear + slideInVertically(Motion.enter()) { stageRise }, exit = Motion.Vanish) {
             // A pedal pressed while it fades turns nothing.
             lastStage?.let { open -> StageScreen(open, actions, go = { if (stage != null) stage = open.copy(index = it) }, close = { stage = null }) }
         }
@@ -1625,7 +1623,7 @@ private fun LibrarySplit(width: Dp, list: @Composable () -> Unit, chosen: SongSe
         Box(Modifier.width(listWidth).fillMaxHeight()) { list() }
         Box(Modifier.fillMaxHeight().width(1.dp).background(BS.ink.copy(alpha = 0.08f)))
         Box(Modifier.weight(1f).fillMaxHeight()) {
-            AnimatedContent(chosen, transitionSpec = { fadeIn() togetherWith fadeOut() }, contentKey = { it?.slug }, label = "song") { seed ->
+            AnimatedContent(chosen, transitionSpec = { Motion.Appear togetherWith Motion.Vanish }, contentKey = { it?.slug }, label = "song") { seed ->
                 if (seed == null) {
                     LibraryEmptyDetail(Modifier.fillMaxSize())
                 } else {
@@ -1663,9 +1661,9 @@ fun TopBar(me: Me, back: (() -> Unit)?, profile: () -> Unit, bell: (@Composable 
                     Box(
                         Modifier
                             .size(36.dp)
+                            .clickable(role = Role.Button, onClick = back)
                             .clip(CircleShape)
                             .border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape)
-                            .clickable(role = Role.Button, onClick = back)
                             .semantics { contentDescription = "Volver" },
                         contentAlignment = Alignment.Center,
                     ) { LineIcon(LineIcons.arrowLeft, 16.dp, BS.ink) }
@@ -1820,10 +1818,10 @@ private fun Pill(title: String, selected: Boolean, onClick: () -> Unit) {
         style = bsLabel(10, 0.1f),
         color = if (selected) BS.accent else BS.inkDim,
         modifier = Modifier
+            .clickable(role = Role.Tab, onClick = onClick)
             .clip(CircleShape)
             .background(if (selected) BS.accent.copy(alpha = 0.12f) else BS.base.copy(alpha = 0f))
             .border(1.dp, if (selected) BS.accent.copy(alpha = 0.35f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-            .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 5.dp),
     )
 }
@@ -1932,9 +1930,9 @@ fun ProfileSheet(
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = signOut)
                 .clip(CircleShape)
                 .border(1.dp, BS.warning.copy(alpha = 0.4f), CircleShape)
-                .clickable(role = Role.Button, onClick = signOut)
                 .padding(vertical = 14.dp),
         )
     }

@@ -150,6 +150,8 @@ class MonthEditSheetsTest {
         assertEquals(json("{\"month\":\"2026-11\",\"include\":\"drafts\"}"), json(r.deleteChecks.single()))
         val hold = sheet.action as MonthDeletesSheet.Action.Hold
         assertEquals("Mantén para borrar 1 servicio", hold.label)
+        assertEquals("Borrar 1 servicio", hold.plain)
+        assertEquals("Borrar 4 servicios", MonthDeletesSheet.deleteLabel(4))
         assertEquals(MonthEditJson.obj("deleteBody"), json(hold.body))
         assertEquals("Se borra 1 servicio:", MonthDeletesSheet.headline(1))
         assertEquals("4 publicados se quedan.", MonthDeletesSheet.publishedSkipped(4))

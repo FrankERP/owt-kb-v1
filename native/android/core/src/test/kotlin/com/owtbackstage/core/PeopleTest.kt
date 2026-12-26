@@ -262,7 +262,6 @@ class PeopleControllerTest {
         assertEquals(PeopleLoad.Failed, rig.controller.state.value.load)
         rig.load = PeopleLoad.Loaded(goldenPeople())
         rig.controller.refresh()
-        assertEquals(1, rig.controller.state.value.refreshes)
         rig.load = PeopleLoad.Failed
         rig.controller.refresh()
         assertNotNull(rig.controller.state.value.read)

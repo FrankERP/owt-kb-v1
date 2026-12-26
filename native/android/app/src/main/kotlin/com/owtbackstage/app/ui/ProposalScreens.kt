@@ -5,8 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -63,7 +61,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
@@ -71,7 +68,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -175,7 +171,7 @@ fun ProposalComposerPage(
 ) {
     val state by composer.state.collectAsState()
     val catalogue = library?.catalogue?.collectAsState()?.value ?: Catalogue.Idle
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     var picking by remember { mutableStateOf(false) }
     var confirmSend by remember { mutableStateOf(false) }
     var confirmReload by remember { mutableStateOf(false) }
@@ -188,7 +184,7 @@ fun ProposalComposerPage(
         // The covers come from the Biblioteca the phone already keeps.
         library?.let { runner.act { it.loadCatalogue() } }
     }
-    AdminHapticOn(state.saves) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    HapticOn(state.saves, Haptic.Done)
     // «Guardado» / «Enviada» in the button that was pressed, for a moment.
     LaunchedEffect(state.saves) {
         if (composer.state.value.saved != null) {
@@ -531,7 +527,7 @@ internal fun ProposalStamp(status: ProposalStatus?, roleId: String?) {
         } while (!whole)
         if (seen.firstTime(roleId) && ValueAnimator.areAnimatorsEnabled()) {
             shine.snapTo(0f)
-            shine.animateTo(1f, tween(SHINE_MILLIS, easing = Motion.InOut))
+            shine.animateTo(1f, tween(Motion.SHINE, easing = Motion.InOut))
         }
     }
     // Light, never a dark band: its ends are white too, only clear (`Color.Transparent` is a clear black).
@@ -549,9 +545,6 @@ internal fun ProposalStamp(status: ProposalStatus?, roleId: String?) {
         },
     ) { ProposalStatusChip(status) }
 }
-
-/** One pass of the light over «Aprobada». */
-private const val SHINE_MILLIS = 600
 
 /** Nothing of it is cut by the edge of a scroll or the window; a fraction of a pixel does not count. */
 private fun LayoutCoordinates.isWholeInWindow(): Boolean {
@@ -651,10 +644,10 @@ fun ProposalActionBar(draft: ProposalDraftState, saved: ProposalStatus?, canSend
                         .weight(1f)
                         .alpha(if (enabled || drafting || drafted) 1f else 0.5f)
                         .defaultMinSize(minHeight = 50.dp)
+                        .clickable(enabled = enabled, role = Role.Button, onClick = saveDraft)
                         .clip(CircleShape)
                         .background(BS.accent.copy(alpha = 0.08f))
                         .border(1.dp, BS.accent.copy(alpha = 0.5f), CircleShape)
-                        .clickable(enabled = enabled, role = Role.Button, onClick = saveDraft)
                         .padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -674,9 +667,9 @@ fun ProposalActionBar(draft: ProposalDraftState, saved: ProposalStatus?, canSend
                         .weight(1f)
                         .alpha(if (maySend || sending || sent) 1f else 0.5f)
                         .defaultMinSize(minHeight = 50.dp)
+                        .clickable(enabled = maySend, role = Role.Button, onClick = send)
                         .clip(CircleShape)
                         .background(BS.accent)
-                        .clickable(enabled = maySend, role = Role.Button, onClick = send)
                         .padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -769,10 +762,10 @@ private fun SongKeyControl(song: DraftSong, approved: Boolean, setKey: (String) 
         Row(
             Modifier
                 .defaultMinSize(minWidth = 44.dp)
+                .clickable(enabled = !approved, role = Role.Button) { open = true }
                 .clip(CircleShape)
                 .background(tint.copy(alpha = 0.10f))
                 .border(1.dp, tint.copy(alpha = 0.35f), CircleShape)
-                .clickable(enabled = !approved, role = Role.Button) { open = true }
                 .semantics { contentDescription = "${ProposalCopy.KEY}: ${Transpose.spoken(song.playKey)}" }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -816,10 +809,10 @@ fun MedleyLink(linked: Boolean, editable: Boolean, toggle: () -> Unit) {
             val tint = if (linked) BS.accent else BS.inkDim
             Row(
                 Modifier
+                    .clickable(enabled = editable, role = Role.Button, onClickLabel = if (linked) "Separa estas dos canciones" else "Las une en un medley", onClick = toggle)
                     .clip(CircleShape)
                     .background(if (linked) BS.accent.copy(alpha = 0.12f) else Color.Transparent)
                     .border(1.dp, if (linked) BS.accent.copy(alpha = 0.40f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-                    .clickable(enabled = editable, role = Role.Button, onClickLabel = if (linked) "Separa estas dos canciones" else "Las une en un medley", onClick = toggle)
                     .padding(horizontal = 9.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -839,10 +832,10 @@ internal fun AddSongsButton(onClick: () -> Unit, enabled: Boolean = true) {
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.5f)
             .defaultMinSize(minHeight = 52.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(RoundedCornerShape(PanelRadius))
             .background(BS.accent.copy(alpha = 0.05f))
             .dashedBorder(BS.accent.copy(alpha = 0.35f), PanelRadius)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -880,7 +873,7 @@ internal fun ReorderColumn(
     item: @Composable (index: Int, id: String) -> Unit,
 ) {
     val drag = remember { ReorderDrag() }
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberHaptics()
     val slop = with(LocalDensity.current) { 8.dp.toPx() }
     val latestIds by rememberUpdatedState(ids)
     val latestMove by rememberUpdatedState(move)
@@ -924,7 +917,7 @@ internal fun ReorderColumn(
                                             drag.offset = 0f
                                             drag.travelled = 0f
                                             drag.awaiting = null
-                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            haptics(Haptic.Toggle)
                                         },
                                         onDragEnd = {
                                             if (drag.travelled < slop) menu = true
@@ -956,7 +949,7 @@ internal fun ReorderColumn(
                                         if (target != null) {
                                             drag.awaiting = top
                                             latestMove(id, target)
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            haptics(Haptic.Pick)
                                         }
                                     }
                                 }
@@ -1012,6 +1005,7 @@ fun SongPickerSheet(catalogue: Catalogue, chosen: Set<String>, pick: (LibrarySon
 /** The picker's body, apart from the sheet so a test can draw it. */
 @Composable
 fun SongPickerContent(catalogue: Catalogue, chosen: Set<String>, pick: (LibrarySong) -> Unit, retry: () -> Unit, close: () -> Unit) {
+    val say = rememberHaptics()
     var query by remember { mutableStateOf("") }
     var added by remember { mutableStateOf(emptySet<String>()) }
     Column(Modifier.fillMaxWidth()) {
@@ -1039,6 +1033,7 @@ fun SongPickerContent(catalogue: Catalogue, chosen: Set<String>, pick: (LibraryS
                     PickerRow(song, inList) {
                         if (!inList) {
                             added = added + song.id
+                            say(Haptic.Pick)
                             pick(song)
                         }
                     }
@@ -1068,7 +1063,7 @@ private fun PickerRow(song: LibrarySong, inList: Boolean, onClick: () -> Unit) {
         Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
             AnimatedContent(
                 inList,
-                transitionSpec = { (scaleIn(tween(160), initialScale = 0.6f) + fadeIn(tween(120))) togetherWith fadeOut(tween(80)) },
+                transitionSpec = { (scaleIn(Motion.enter(), initialScale = 0.6f) + Motion.Appear) togetherWith Motion.Vanish },
                 contentAlignment = Alignment.Center,
                 label = "added",
             ) { added ->

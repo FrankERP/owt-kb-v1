@@ -52,8 +52,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -163,7 +161,6 @@ fun MonthPlanScreen(
     leaveRequests: Int = 0,
 ) {
     val state by controller.state.collectAsState()
-    val haptics = LocalHapticFeedback.current
     var confirming by remember(controller) { mutableStateOf(false) }
     var addingSpecial by remember(controller) { mutableStateOf(false) }
     var confirmingWaivers by remember(controller) { mutableStateOf(false) }
@@ -176,7 +173,7 @@ fun MonthPlanScreen(
         toast(line)
         runner.act { controller.clearToast() }
     }
-    AdminHapticOn(state.done) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
+    HapticOn(state.done, Haptic.Done)
     val requestsAtOpen = remember(controller) { leaveRequests }
     LaunchedEffect(leaveRequests) { if (leaveRequests > requestsAtOpen) leave() }
 
@@ -338,9 +335,9 @@ private fun PlanForm(form: MonthPlanForm, storedDates: Set<String>, act: (MonthP
                     Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 44.dp)
+                        .clickable(role = Role.Button) { act(MonthPlanAction.AddSpecial) }
                         .clip(RoundedCornerShape(14.dp))
-                        .dashedBorder(BS.accent.copy(alpha = 0.35f), 14.dp)
-                        .clickable(role = Role.Button) { act(MonthPlanAction.AddSpecial) },
+                        .dashedBorder(BS.accent.copy(alpha = 0.35f), 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 ) {
@@ -376,10 +373,10 @@ private fun PlanWeekendChip(date: String, included: Boolean, stored: Boolean, mo
     Column(
         modifier
             .heightIn(min = 72.dp)
+            .clickable(role = Role.Button, onClick = felt(Haptic.Toggle, toggle))
             .clip(shape)
             .background(if (included) toneWash(kind) else BS.raised.copy(alpha = 0.5f))
             .border(1.dp, if (included) tone.copy(alpha = 0.35f) else BS.ink.copy(alpha = 0.08f), shape)
-            .clickable(role = Role.Button, onClick = toggle)
             .clearAndSetSemantics { contentDescription = spoken }
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -415,9 +412,9 @@ private fun PlanSpecialRow(special: MonthPlanSpecial, remove: () -> Unit) {
         Box(
             Modifier
                 .size(36.dp)
+                .clickable(role = Role.Button, onClick = remove)
                 .clip(CircleShape)
                 .background(BS.raised)
-                .clickable(role = Role.Button, onClick = remove)
                 .semantics { contentDescription = MonthPlanCopy.removeSpecial(special.name) },
             contentAlignment = Alignment.Center,
         ) { LineIcon(LineIcons.close, 13.dp, BS.inkMuted) }
@@ -489,12 +486,10 @@ private fun rememberPlanFill(solving: Boolean): PlanFill {
     // Emptied during the wait, so the plan's very first frame has its seats still to come.
     if (solving) SideEffect { fill.progress = 0f }
     LaunchedEffect(solving) {
-        if (!solving && fill.progress < 1f) animate(0f, 1f, animationSpec = tween(FILL_MILLIS, easing = LinearEasing)) { value, _ -> fill.progress = value }
+        if (!solving && fill.progress < 1f) animate(0f, 1f, animationSpec = tween(Motion.FILL, easing = LinearEasing)) { value, _ -> fill.progress = value }
     }
     return fill
 }
-
-private const val FILL_MILLIS = 560
 
 /** The wait: the month's cards with their dates where the plan's will be, so its seats land in them. */
 @Composable
@@ -643,9 +638,9 @@ fun PlannedServiceCard(
             when (status) {
                 PlanView.CardStatus.Edit -> Row(
                     Modifier
+                        .clickable(role = Role.Button, onClick = edit)
                         .clip(CircleShape)
                         .background(BS.accent.copy(alpha = 0.12f))
-                        .clickable(role = Role.Button, onClick = edit)
                         .semantics { contentDescription = MonthPlanCopy.editService(service.service) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -840,9 +835,9 @@ internal fun PlanPillButton(text: String, enabled: Boolean = true, onClick: () -
         modifier = Modifier
             .alpha(if (enabled) 1f else 0.4f)
             .defaultMinSize(minHeight = 50.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .background(BS.accent)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 24.dp, vertical = 14.dp),
     )
 }
@@ -858,9 +853,9 @@ internal fun PlanQuietButton(text: String, onClick: () -> Unit) {
         softWrap = false,
         modifier = Modifier
             .defaultMinSize(minHeight = 44.dp)
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .border(1.dp, BS.accent.copy(alpha = 0.35f), CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 11.dp),
     )
 }
@@ -913,7 +908,7 @@ internal fun MonthDayStrip(
     ) {
         days.forEach { day ->
             Column(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Button) { onPick(day) },
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled, role = Role.Button, onClick = felt(Haptic.Pick) { onPick(day) }),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {

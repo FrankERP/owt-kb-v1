@@ -1,8 +1,6 @@
 package com.owtbackstage.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,7 +33,7 @@ import com.owtbackstage.core.PushState
  */
 @Composable
 fun PushInviteRow(state: PushState, now: Long, enable: () -> Unit, notNow: () -> Unit, modifier: Modifier = Modifier) {
-    AnimatedVisibility(state.showsInvite(now), modifier, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(state.showsInvite(now), modifier, enter = Motion.Appear, exit = Motion.Vanish) {
         val shape = RoundedCornerShape(PanelRadius)
         Column(
             Modifier
@@ -109,10 +107,10 @@ private fun PushRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(BS.accent.copy(alpha = 0.05f))
             .border(1.dp, BS.accent.copy(alpha = 0.25f), shape)
-            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

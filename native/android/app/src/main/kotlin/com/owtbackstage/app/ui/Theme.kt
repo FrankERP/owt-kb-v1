@@ -1,5 +1,6 @@
 package com.owtbackstage.app.ui
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -32,6 +33,14 @@ data class BackstageColors(
     val inkMuted: Color,
     val inkDim: Color,
     val accent: Color,
+    /**
+     * The brand's cyan as a FILL (a primary button, a chosen value, a switch that is on), the same in both themes: in light
+     * [accent] is a navy made for words, and filled with it nothing looked like Backstage. Its words are [onBrand] (9.5:1).
+     */
+    val brand: Color,
+    val onBrand: Color,
+    /** Around that fill: on the light page the cyan is only 2:1, its edge 5:1. In dark it is the fill itself (9:1). */
+    val brandEdge: Color,
     val warning: Color,
     val info: Color,
     val positive: Color,
@@ -45,6 +54,9 @@ data class BackstageColors(
     val availabilityInk: Color,
     val availabilityInkOnFill: Color,
     val sheetTitle: Color,
+    /** What is loading, and the light that passes over it. */
+    val skeleton: Color,
+    val skeletonLight: Color,
     val isDark: Boolean,
 )
 
@@ -58,6 +70,9 @@ val DarkColors = BackstageColors(
     inkMuted = rgb(200, 216, 235),
     inkDim = rgb(127, 148, 168),
     accent = rgb(0, 191, 255),
+    brand = rgb(0, 191, 255),
+    onBrand = rgb(1, 6, 24),
+    brandEdge = rgb(0, 191, 255),
     warning = rgb(245, 158, 11),
     info = rgb(167, 139, 250),
     positive = rgb(55, 245, 138),
@@ -68,6 +83,8 @@ val DarkColors = BackstageColors(
     availabilityInk = rgb(249, 115, 22),
     availabilityInkOnFill = rgb(249, 115, 22),
     sheetTitle = rgb(200, 216, 235).copy(alpha = 0.5f),
+    skeleton = rgb(0, 53, 114).copy(alpha = 0.35f),
+    skeletonLight = rgb(0, 191, 255).copy(alpha = 0.14f),
     isDark = true,
 )
 
@@ -79,6 +96,9 @@ val LightColors = BackstageColors(
     inkMuted = rgb(31, 50, 71),
     inkDim = rgb(74, 92, 114),
     accent = rgb(0, 53, 114),
+    brand = rgb(0, 191, 255),
+    onBrand = rgb(1, 6, 24),
+    brandEdge = rgb(0, 110, 170),
     warning = rgb(120, 53, 15),
     info = rgb(76, 29, 149),
     positive = rgb(15, 107, 52),
@@ -89,6 +109,8 @@ val LightColors = BackstageColors(
     availabilityInk = rgb(194, 65, 12),
     availabilityInkOnFill = rgb(154, 52, 18),
     sheetTitle = rgb(31, 50, 71).copy(alpha = 0.7f),
+    skeleton = rgb(0, 31, 63).copy(alpha = 0.10f),
+    skeletonLight = rgb(0, 53, 114).copy(alpha = 0.18f),
     isDark = false,
 )
 
@@ -153,6 +175,7 @@ fun BackstageTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable (
         lightColorScheme(primary = colors.accent, background = colors.base, surface = colors.card, onBackground = colors.ink, onSurface = colors.ink)
     }
     CompositionLocalProvider(LocalBackstageColors provides colors) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        // Inside: `MaterialTheme` puts its ripple there itself.
+        MaterialTheme(colorScheme = scheme) { CompositionLocalProvider(LocalIndication provides PressIndication, content = content) }
     }
 }

@@ -491,10 +491,10 @@ private fun KidsSeatRow(date: String, seat: KidsSeat, board: KidsBoard, view: Ki
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
+            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(BS.ink.copy(alpha = 0.04f))
             .border(1.dp, BS.ink.copy(alpha = 0.10f), shape)
-            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = "${seat.label}: ${assigned?.let(board::pairName) ?: "sin asignar"}. Cambiar" }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -563,9 +563,9 @@ fun ColumnScope.KidsSeatPickerContent(seatView: KidsSeatView, monthLoad: Map<Str
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 44.dp)
+                .clickable(role = Role.Button) { choose(null) }
                 .clip(shape)
                 .border(1.dp, BS.ink.copy(alpha = 0.12f), shape)
-                .clickable(role = Role.Button) { choose(null) }
                 .padding(horizontal = 12.dp, vertical = 12.dp),
         )
     }
@@ -582,10 +582,10 @@ fun ColumnScope.KidsSeatPickerContent(seatView: KidsSeatView, monthLoad: Map<Str
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 44.dp)
                 .alpha(if (blocked) 0.75f else 1f)
+                .clickable(enabled = !blocked, role = Role.Button) { choose(option.pairId) }
                 .clip(shape)
                 .background(if (blocked) BS.ink.copy(alpha = 0.03f) else if (assigned) BS.accent.copy(alpha = 0.12f) else BS.card)
                 .border(1.dp, if (assigned) BS.accent.copy(alpha = 0.5f) else BS.ink.copy(alpha = 0.12f), shape)
-                .clickable(enabled = !blocked, role = Role.Button) { choose(option.pairId) }
                 .semantics(mergeDescendants = true) { selected = assigned }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -632,10 +632,10 @@ private fun KidsPairRow(pair: KidsWirePair, body: KidsPlannerBody, onClick: () -
     Row(
         Modifier
             .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
             .clip(shape)
             .background(if (pair.active) BS.card else BS.ink.copy(alpha = 0.03f))
             .border(1.dp, BS.ink.copy(alpha = 0.10f), shape)
-            .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -667,10 +667,10 @@ fun <T> KidsMenuField(label: String, current: String, options: List<KidsMenuOpti
                 Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
+                    .clickable(enabled = !disabled, role = Role.DropdownList) { open = true }
                     .clip(shape)
                     .background(BS.card)
                     .border(1.dp, BS.ink.copy(alpha = 0.14f), shape)
-                    .clickable(enabled = !disabled, role = Role.DropdownList) { open = true }
                     .semantics(mergeDescendants = true) { contentDescription = "$label: $current" }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -852,10 +852,10 @@ private fun AwayDay(date: String, away: Boolean, today: String, saving: Boolean,
         Modifier
             .fillMaxWidth()
             .height(40.dp)
+            .clickable(enabled = !saving, role = Role.Checkbox, onClick = onClick)
             .clip(shape)
             .background(if (away) BS.availability else BS.ink.copy(alpha = 0.04f))
             .border(1.5.dp, if (date == today) BS.accent else Color.Transparent, shape)
-            .clickable(enabled = !saving, role = Role.Checkbox, onClick = onClick)
             .semantics {
                 selected = away
                 contentDescription = "${ServiceDay.longLabel(date)}${if (away) ", no disponible" else ""}"
