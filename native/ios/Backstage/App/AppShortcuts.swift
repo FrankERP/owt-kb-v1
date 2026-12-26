@@ -90,6 +90,20 @@ final class AppShortcuts {
     }
 }
 
+/// ⌘K searches the Biblioteca too, as on the web. A menu's item takes one key, so the other is a button nobody sees.
+struct SearchSecondKey: View {
+    let shortcuts: AppShortcuts
+
+    var body: some View {
+        Button("Buscar en la Biblioteca") { shortcuts.ask(.search) }
+            .buttonStyle(PressStyle())
+            .keyboardShortcut("k", modifiers: .command)
+            .opacity(0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// The menu bar on the Mac, and what holding ⌘ lists on an iPad.
 struct AppCommands: Commands {
     let shortcuts: AppShortcuts

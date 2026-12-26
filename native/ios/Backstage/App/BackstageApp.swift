@@ -14,6 +14,7 @@ struct BackstageApp: App {
                 .environment(delegate.model.player)
                 .environment(shortcuts)
                 .background(MacWindowFloor())
+                .background(SearchSecondKey(shortcuts: shortcuts))
                 .task { await delegate.model.start() }
                 // A tap on the widget: its service opens as a tapped push does. Any other address is nobody's here.
                 .onOpenURL { url in

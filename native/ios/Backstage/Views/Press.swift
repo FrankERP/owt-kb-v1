@@ -125,7 +125,7 @@ private struct HoverShape: Shape {
 
     func path(in rect: CGRect) -> Path {
         depth.isCard(width: rect.width)
-            ? RoundedRectangle(cornerRadius: 12, style: .continuous).path(in: rect)
+            ? RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).path(in: rect)
             : Capsule().path(in: rect)
     }
 }

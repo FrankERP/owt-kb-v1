@@ -191,6 +191,16 @@ enum CalendarMath {
         guard let next = entries.first(where: { $0.date >= today }) ?? entries.last else { return [] }
         return entries.filter { $0.date == next.date }
     }
+
+    /// Whether what `beside` answered counts as opened («Quién ya lo vio»): it was chosen, or it is what comes next from
+    /// today. What another month shows by itself was opened by nobody.
+    static func opened(_ pick: CalendarPick?, shown: [CalendarEntry], window: CalendarWindow) -> Bool {
+        guard let first = shown.first else { return false }
+        switch pick {
+        case .entry(first.id)?, .day(first.date)?: return true
+        default: return window.month == String(window.today.prefix(7)) && first.date >= window.today
+        }
+    }
     static let minYear = 2000
     static let maxYear = 2100
 

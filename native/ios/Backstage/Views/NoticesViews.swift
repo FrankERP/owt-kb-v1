@@ -190,13 +190,12 @@ struct NoticeDetail: View {
             }
             .frame(maxWidth: AdaptiveLayout.reading, alignment: .leading)
             if let service {
-                Button(action: open) { ServiceFoldedCard(service: service, today: today) }
-                    .buttonStyle(CardPressStyle())
-                    .accessibilityHint("Abre el servicio")
-            } else {
-                Button(NoticesCopy.open(notice.path), action: open)
-                    .buttonStyle(BrandButtonStyle(hugs: true))
+                // Whole, as a day of the Calendario shows it: it was chosen, so it counts as opened.
+                ServiceFullCard(service: service, today: today, proposes: false)
+                    .recordsServiceOpen(service.id)
             }
+            Button(NoticesCopy.open(notice.path), action: open)
+                .buttonStyle(BrandButtonStyle(hugs: true))
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
