@@ -6,6 +6,7 @@
 // Spanish fallback with a retry action and a link home.
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import Button from "../components/ui/Button";
 import QuietState from "@/app/components/ui/QuietState";
 import { revealProps } from "../utils/reveal";
@@ -18,6 +19,8 @@ export default function Error({
   /** Reads the page again from the server; `reset` would only draw the same failure. */
   retry: () => void;
 }) {
+  // A link to the page already on screen changes nothing: on Inicio only the retry can help.
+  const onHome = usePathname() === "/";
   useEffect(() => {
     console.error("[client] page error:", error);
   }, [error]);
@@ -27,7 +30,7 @@ export default function Error({
       <QuietState as="h1" failed text="No pudimos cargar esta página.">
         <div className="flex flex-col items-center gap-2">
           <Button variant="primary" onClick={retry}>Intentar de nuevo</Button>
-          <Button variant="ghost" size="lg" href="/">Ir al inicio</Button>
+          {!onHome && <Button variant="ghost" size="lg" href="/">Ir al inicio</Button>}
         </div>
       </QuietState>
     </div>

@@ -353,7 +353,7 @@ final class ProposalDraftStateTests: XCTestCase {
             role: .init(id: "sun-1", kind: .sunday, date: "2099-01-04", title: "Domingo"),
             observed: .single(id: "setlistProposal.sun-1", rev: "rev-9"),
             proposal: .init(status: .pending, songs: [.init(songId: "z", title: "Z", author: nil, key: "C", play_key: "D", medley_tag: nil, previous_keys: [])],
-                            contributors: [], teamNotes: "De otro", pastorMessage: "", adminNotes: nil, messages: []),
+                            contributors: [], teamNotes: "De otro", pastorMessage: "", adminNotes: nil, reviewedAt: nil, messages: []),
             serviceThread: .init(messages: [], pastorMessage: nil)
         )
         state.reload(from: freshRead)
@@ -488,7 +488,7 @@ final class ProposalDraftStateTests: XCTestCase {
         let freshRead = ProposalEditorResponse(
             role: .init(id: "sun-1", kind: .sunday, date: "2099-01-04", title: "Domingo"),
             observed: .single(id: "setlistProposal.sun-1", rev: "rev-9"),
-            proposal: .init(status: .pending, songs: [], contributors: [], teamNotes: "", pastorMessage: "", adminNotes: nil, messages: []),
+            proposal: .init(status: .pending, songs: [], contributors: [], teamNotes: "", pastorMessage: "", adminNotes: nil, reviewedAt: nil, messages: []),
             serviceThread: .init(messages: [], pastorMessage: nil)
         )
         state.reload(from: freshRead)

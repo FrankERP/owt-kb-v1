@@ -35,6 +35,7 @@ afterEach(() => {
   nav.push.mockReset();
   nav.replace.mockReset();
   nav.refresh.mockReset();
+  window.history.replaceState(null, "");
 });
 
 const roleDoc = {
@@ -178,6 +179,16 @@ describe("proposal editor — leaving with unsaved work", () => {
     expect(leaving()).not.toBeNull();
     expect(close).toHaveBeenCalledTimes(1);
     link.remove();
+  });
+
+  it("opened on the spare entry (Back from another page), Back leaves instead of doing nothing", async () => {
+    window.history.pushState(null, "");
+    window.history.pushState({ owtSpare: true }, "");
+    renderEditor({ roleDoc, proposal, currentUserId: "member-1" });
+    const back = vi.spyOn(window.history, "back");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(leaving()).toBeNull();
   });
 
   it("asks at the browser's Back, every time, and stays on the page meanwhile", async () => {
