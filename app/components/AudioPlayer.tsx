@@ -11,7 +11,7 @@ import { useToast } from "./ui/Toast";
 export const AUDIO_H_VAR = "--audio-player-h";
 
 export default function AudioPlayer() {
-  const { player, loadFailures, queue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError } = usePlayer();
+  const { player, rate, loadFailures, queue, skip, togglePlay, closePlayer, seek, getAudio, audioReady, sheet, sheetLoading, sheetError } = usePlayer();
   const { toast } = useToast();
   const [progress, setProgress]     = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -86,6 +86,7 @@ export default function AudioPlayer() {
           track={player.track}
           isPlaying={player.isPlaying}
           loading={player.loading}
+          rate={rate}
           currentTime={currentTime}
           duration={duration}
           progress={progress}

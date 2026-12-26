@@ -10,6 +10,7 @@ export default function AudioTransport({
   track,
   isPlaying,
   loading = false,
+  rate = 1,
   currentTime,
   duration,
   progress,
@@ -23,6 +24,8 @@ export default function AudioTransport({
   isPlaying: boolean;
   /** Asked to play and no sound yet: said in words, beside the song's name. */
   loading?: boolean;
+  /** Said only while it is not the song's own: the control that chose it may be a page away. */
+  rate?: number;
   currentTime: number;
   duration: number;
   progress: number;
@@ -72,6 +75,9 @@ export default function AudioTransport({
           {track.tone && (
             <span className="shrink-0 font-label text-[11px] text-accent/70">{formatKey(track.tone)}</span>
           )}
+          {rate !== 1 && (
+            <span className="shrink-0 font-label text-[11px] font-semibold tabular-nums text-accent"><span className="sr-only">Velocidad </span>{rate}×</span>
+          )}
           <span role="status" className="shrink-0 font-body text-xs text-ink-muted">{loading ? "Cargando…" : ""}</span>
           {run && (
             <span className="ml-auto shrink-0 font-label text-[11px] tabular-nums text-mono-500">
@@ -98,7 +104,7 @@ export default function AudioTransport({
             aria-valuetext={formatClock(shownTime)}
             // 32 px to grab, 6 px to see: a finger drags the box, and the negative margin gives the row
             // back the height it had.
-            className="group -my-3 flex h-8 flex-1 cursor-pointer touch-pan-y items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised-alt"
+            className="group -my-3 flex h-8 flex-1 cursor-pointer touch-pan-y select-none items-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised-alt"
             {...handlers}
             onClick={(e) => {
               if (swallowClick()) return;
