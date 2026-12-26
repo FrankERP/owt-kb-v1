@@ -96,6 +96,11 @@ export function publishNoticeLine(services: readonly PublishForecastService[], t
   return people === 0 ? "No hay nadie asignado ni setlist: no se avisa a nadie." : base;
 }
 
+/** `publishNoticeLine`'s sentence once it is done, on the publish result: «Se avisa a las 12 personas asignadas…». */
+export function publishedNoticeLine(line: string): string {
+  return line.replace(/^Avisa /, "Se avisa ");
+}
+
 /** «Crear y publicar»: new services, so nothing is said about a setlist. */
 export function createPublishNoticeLine(
   services: readonly { seats: ForecastSeats; date: string }[],

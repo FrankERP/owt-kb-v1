@@ -9,7 +9,7 @@
   ],
   "summary": {
     "literalRows": 331,
-    "filesScanned": 945,
+    "filesScanned": 948,
     "filesWithColour": 74,
     "byCategory": {
       "2": 2,
@@ -2540,7 +2540,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2757,
+      "line": 2765,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2552,7 +2552,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 3648,
+      "line": 3656,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2564,7 +2564,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 3488,
+      "line": 3496,
       "disposition": "B",
       "reason": null
     },
@@ -2744,7 +2744,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 1398,
+      "line": 1437,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2756,7 +2756,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 2006,
+      "line": 2056,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },

@@ -98,8 +98,15 @@ describe("GroupCalendar: unsaved work and drafts (Fable review 2026-12-23)", () 
     fireEvent.click(screen.getByRole("button", { name: /^Publicar Célula/ }));
     expect(screen.getByText("La van a ver los pastores del grupo. No se manda ningún aviso.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Publicar" }));
-    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    // It ends where it was asked: what was published and that nobody is told. The list reloads on «Listo».
+    const ok = await screen.findByRole("button", { name: "Listo" });
+    expect(document.activeElement).toBe(ok);
+    expect(screen.getByText("Reunión publicada")).toBeTruthy();
+    expect(screen.getByText("No se manda ningún aviso.")).toBeTruthy();
     expect(calls[0]).toMatchObject({ method: "PATCH", body: { _rev: "rev-1", published: true } });
+    expect(refresh).not.toHaveBeenCalled();
+    fireEvent.click(ok);
+    expect(refresh).toHaveBeenCalled();
   });
 });
 

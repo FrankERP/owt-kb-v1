@@ -110,7 +110,7 @@ describe("a mutating dialog cannot be abandoned mid-flight", () => {
     // `<Modal`. A new dialog added without one breaks the equality rather than
     // slipping in unguarded.
     const modals = (SOURCE.match(/<Modal\b/g) ?? []).length;
-    const guarded = (SOURCE.match(/\bbusy=\{/g) ?? []).length;
+    const guarded = (SOURCE.match(/(?<!aria-)\bbusy=\{/g) ?? []).length;
     expect(modals).toBeGreaterThan(0);
     expect(guarded).toBe(modals);
   });
