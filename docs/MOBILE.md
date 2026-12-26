@@ -112,6 +112,10 @@ which signs them out without that line (ADR-0096, P10).
 - Android, «Mi disponibilidad» (2026-12-26): a tap on an unmarked day marks it and saves it by itself, with «Deshacer»;
   a marked day's tap still opens its sheet, and the other edits still wait for «Guardar». This, the publishing result, the
   day's countdown and where a push lands: `native/android/README.md`, «The moments that say how it went».
+- Android, the phone's own ways (2026-12-26): the back gesture shows the page it leads to, one notification channel per ministry
+  (`avisos`, `avisos_kids`, `avisos_jovenes`; the server names it, a phone without it falls back to `avisos`), and a tablet
+  with a list and its detail side by side. `native/android/README.md`, «Going back», «Push» and «A tablet, an unfolded phone,
+  half a screen».
 - Both: ignore any callback without a matching pending `state` and verifier; never retry the token
   POST automatically (OkHttp `retryOnConnectionFailure` off for that call; URLSession without
   automatic retry) — a silent retry of a refresh is a reuse, and a reuse revokes the session.

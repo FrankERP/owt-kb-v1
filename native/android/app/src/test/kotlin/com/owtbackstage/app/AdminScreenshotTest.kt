@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.owtbackstage.app.ui.AdminNextStepCard
 import com.owtbackstage.app.ui.AdminOptionsFold
 import com.owtbackstage.app.ui.AdminProposalContent
 import com.owtbackstage.app.ui.AdminProposalDetail
@@ -38,6 +39,7 @@ import com.owtbackstage.app.ui.ServiceOptionsToggle
 import com.owtbackstage.app.ui.ServicePageAdmin
 import com.owtbackstage.app.ui.ServiceSeenBlock
 import com.owtbackstage.core.AdminFilter
+import com.owtbackstage.core.AdminNextStep
 import com.owtbackstage.core.AdminProposal
 import com.owtbackstage.core.AdminProposalReview
 import com.owtbackstage.core.AdminProposalsStore
@@ -283,8 +285,15 @@ class AdminScreenshotTest {
         val draftList = draftsStore()
         shot("54-admin-tab") {
             Box(Modifier.fillMaxSize().background(BS.base)) {
-                AdminTab(store, draftList, Inline, open = {}, openArchived = {}, openDrafts = {}, options = {})
+                AdminTab(store, draftList, Inline, open = {}, openArchived = {}, openDrafts = {}, options = {}, services = SampleData.services, today = SampleData.TODAY)
             }
+        }
+    }
+
+    @Test fun adminNextStep() = shot("152-admin-lo-que-sigue") {
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            listOf(AdminNextStep.Publish(3, listOf("enero")), AdminNextStep.Review(2, "p1"), AdminNextStep.Plan("Enero"), AdminNextStep.Done)
+                .forEach { AdminNextStepCard(it) {} }
         }
     }
 

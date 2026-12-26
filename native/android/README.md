@@ -210,6 +210,8 @@ The rules are in `core`, tested there; the screens only draw them.
   meeting) or when a write was only found to have landed.
 - **The month's solver** counts its time (`MonthPlanScreen.elapsed`) and its seats then fill the cards of the wait in order
   (`MonthPlanScreen.fill`); with the phone's animations off they are simply there.
+- **Admin** opens with one sentence and one button: what to do next (`AdminNextStep`, the same rule on the three apps), from
+  the drafts, the proposals and the services already read. Nothing is said until those reads have landed.
 - **Avisos** are grouped by day, with an icon and tone by what they say (`NoticeLook`): only good news is green.
 - **From a push or an aviso** the service, or the proposal's review, opens on the part it is about and outlines it once
   (`ServicePart`, `ui/Landing.kt`). The part comes from the notice's kind and title; a push brings both in its `data`
