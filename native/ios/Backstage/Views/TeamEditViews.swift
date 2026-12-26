@@ -973,7 +973,7 @@ private struct TeamVoiceRow: View {
                             .font(.bsBody(15, .semibold))
                     }
                     .foregroundStyle(BS.accent)
-                    .frame(minHeight: 40)
+                    .frame(minHeight: 44)
                     .padding(.leading, 8)
                     .contentShape(Rectangle())
                 }

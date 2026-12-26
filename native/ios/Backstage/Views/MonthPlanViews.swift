@@ -459,6 +459,7 @@ private struct MonthForm: View {
                             .foregroundStyle(BS.inkMuted)
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(BS.raised))
+                            .reach(4)
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityLabel("Quitar \(special.name)")

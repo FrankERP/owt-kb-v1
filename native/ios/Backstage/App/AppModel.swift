@@ -956,7 +956,7 @@ final class AppModel {
     /// Bumped after a publish or unpublish landed: the Admin tab's «Servicios sin publicar» reads
     /// again when it changes (spec D7).
     private(set) var publicationChanges = 0
-    /// A short line over the tabs («Publicado», «Ya no puedes planear Jóvenes.»), with its tone; it clears itself.
+    /// The toast: a short line just over the tab bar («Publicado», «Ya no puedes planear Jóvenes.»), with its tone; it clears itself.
     var toast: AppToast?
     /// «Copiar la banda» pairs (ids + revisions) the server refused as `stuck` or `blocked` (N-SV1 A3): kept
     /// for the session so reopening the sheet does not offer them again until a read shows new revisions.

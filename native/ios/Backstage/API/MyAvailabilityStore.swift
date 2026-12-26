@@ -26,7 +26,7 @@ struct MyAvailabilityCalls {
     let now: @MainActor () -> Date
     /// Runs `work` after `delay` seconds (the confirming read).
     let after: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void
-    /// The line over the tabs: a tap that could not be saved, wherever the person is by then.
+    /// The app's toast: a tap that could not be saved, wherever the person is by then.
     let say: @MainActor (AppToast) -> Void
 
     @MainActor

@@ -205,6 +205,7 @@ private struct MeetingHead: View {
                             .foregroundStyle(BS.inkMuted)
                             .frame(width: 34, height: 34)
                             .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
+                            .reach(5)
                             .offset(x: 4, y: -4)
                     }
                 }
@@ -437,7 +438,7 @@ private struct StepView: View {
                         .font(.bsBody(14, .semibold))
                         .foregroundStyle(BS.accent)
                         .frame(minHeight: 32)
-                        .contentShape(Rectangle())
+                        .reach(6)
                 }
                 .buttonStyle(PressStyle())
             }

@@ -1231,7 +1231,7 @@ struct KidsAvailabilitySection: View {
                 .font(.bsBody(16, away ? .semibold : .regular))
                 .monospacedDigit()
                 .foregroundStyle(away ? BS.base : (past ? BS.inkDim : BS.ink))
-                .frame(maxWidth: .infinity, minHeight: 40)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(away ? BS.availabilityInk : BS.ink.opacity(0.04)))
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)

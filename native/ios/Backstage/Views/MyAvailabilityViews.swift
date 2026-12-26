@@ -899,7 +899,7 @@ struct MyAvailabilityDaySheet: View {
     @State private var dates: [String]
     @State private var reason: String
     @State private var mixed: Bool
-    /// The button found no signal: the line over the tabs is behind this sheet, so it is said here too.
+    /// The button found no signal: the toast is behind this sheet, so it is said here too.
     @State private var offline = false
     @State private var extending = false
     @State private var through: Date

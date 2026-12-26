@@ -65,10 +65,36 @@ Backstage «B» mark, resized from `public/backstage-mark-v2.png`, the same mark
 
 ## How the app answers
 
+The web, the iPhone and Android answer the same way (the web's side is in [`docs/MOTION.md`](../../docs/MOTION.md)):
+
+| What | How | What it means |
+|---|---|---|
+| A press | sinks to 0.97, a card or a wide row to 0.985; 120 ms in, 200 out; no fade | it was touched |
+| A colour, a swap of words | 200 ms (120 for a focus) | the same thing, in another state |
+| A row that makes room, a small reveal, a toast | 200 ms | something came, went or moved over |
+| A panel, a fold, a segment's highlight | 320 ms | another part of the same screen |
+| A light tick (`.pick`) | one per value | one value among several |
+| A light tap (`.toggle`) | one | switched on or off, or lifted |
+| Success (`.done`) | after the server's answer, never on the press | it is done |
+| Warning (`.warn`) | one | refused, failed, or about to delete |
+| The light over a grey block | one pass every 1.6 s, one clock for all | loading |
+
+All with the curve (0.22, 1, 0.36, 1). Under Reduce Motion a press dims a little, whatever would move is simply there, and
+the light stands still. Navigating, scrolling and reading again never vibrate. `Views/Motion.swift`, `Views/Haptics.swift`
+and `Views/Press.swift` are the only places that write any of it, and `MotionTests` reads the sources to keep it so.
+
 One way for each, so a new screen reuses it:
 
-- **A line over the tabs** is an `AppToast`, and whoever says it names its tone: only `.good` wears the check. Bad news
-  is `.bad`; «ya estaba así» or a part still unknown is `.info`.
+- **A primary button, a chosen value, a switch that is on** are filled with the brand's cyan in both themes (`BS.brand`,
+  words in `BS.onBrand`, `BS.brandEdge` around it, which is what shows it on a light page): `BrandButtonStyle`,
+  `BrandSegments`, `.chosen(_:in:)`, `BrandToggleStyle`. `BS.accent` is for words and icons: in light it is a navy.
+- **A button that is only words** is a `WordButtonStyle`: 44 pt to touch. A small drawing in a tight place takes `.reach`.
+- **A toast** (`ToastView`) is an `AppToast`, and whoever says it names its tone: only `.good` wears the check. Bad news
+  is `.bad`; «ya estaba así» or a part still unknown is `.info`. Just over the tab bar, 4 s, 6 with something to press.
+- **Nothing to show** (nothing yet, a failed read, no connection, no permission) is a `QuietState`: a small icon, one
+  sentence, one action. A line inside a screen that does show something stays a line.
+- **Loading** a list is `ServicesSkeleton` or `SkeletonBlock`s in the shape of what comes.
+- **«Mantén para borrar»** (`HoldButton`) is only for a finger: VoiceOver and a keyboard get «Borrar …», which asks first.
 - **A save** is told by the button that was pressed (`SaveButtonLabel`): progress, then «Guardado» for
   `SaveMoment.hold`, only after the server's answer. Such a save has no toast. The success haptic waits for the answer too.
 - **A publish** ends in the sheet that asked for it (`PublishedEndView`), the same in Alabanza, Kids and Jóvenes (a

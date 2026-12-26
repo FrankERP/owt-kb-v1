@@ -607,6 +607,7 @@ struct SongChip: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .chosen(selected, in: Capsule())
+            .reach(6)
         }
         .buttonStyle(PressStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -997,12 +998,12 @@ struct SongLyricsEditor: View {
                             .background(Capsule().fill(BS.ink.opacity(0.08)))
                             .buttonStyle(PressStyle())
                     }
-                    Button { handle.wrap("**") } label: { Text("B").bold().frame(width: 36, height: 34) }
+                    Button { handle.wrap("**") } label: { Text("B").bold().frame(width: 36, height: 34).reach(5) }
                         .foregroundStyle(BS.ink)
                         .background(Capsule().fill(BS.ink.opacity(0.08)))
                         .buttonStyle(PressStyle())
                         .accessibilityLabel("Negrita")
-                    Button { handle.wrap("*") } label: { Text("I").italic().frame(width: 36, height: 34) }
+                    Button { handle.wrap("*") } label: { Text("I").italic().frame(width: 36, height: 34).reach(5) }
                         .foregroundStyle(BS.ink)
                         .background(Capsule().fill(BS.ink.opacity(0.08)))
                         .buttonStyle(PressStyle())
