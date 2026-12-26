@@ -20,6 +20,7 @@ class MixPlayerTest {
         override fun play() { calls += "play" }
         override fun pause() { calls += "pause" }
         override fun seekTo(seconds: Double) { calls += "seek $seconds" }
+        override fun setRate(rate: Float) { calls += "rate $rate" }
         override fun clear() { calls += "clear" }
     }
 
@@ -175,5 +176,101 @@ class MixPlayerTest {
         player.toggle(band)
         scope.runCurrent()
         assertEquals(MixPlayer.Status.Failed(MixPlayer.COULD_NOT_PLAY), player.state.value.status)
+    }
+
+    // Practising
+
+    /** A mix of 100 seconds, playing at 10. */
+    private fun practising(): MixPlayer {
+        val scope = TestScope(StandardTestDispatcher())
+        val player = player(scope)
+        player.toggle(band)
+        scope.runCurrent()
+        player.events.length(100.0)
+        player.events.playing()
+        player.events.position(10.0)
+        return player
+    }
+
+    private fun MixPlayer.markAt(seconds: Double) {
+        events.position(seconds)
+        markLoop()
+    }
+
+    @Test fun theSpeedGoesRoundAndStaysUntilThePlayerCloses() {
+        val scope = TestScope(StandardTestDispatcher())
+        val player = player(scope)
+        player.toggle(band)
+        scope.runCurrent()
+        player.nextRate()
+        assertEquals(0.75f, player.state.value.rate)
+        assertEquals("rate 0.75", player.fake.calls.last())
+        player.toggle(bass)
+        assertEquals(0.75f, player.state.value.rate)
+        player.stop()
+        assertEquals(1f, player.state.value.rate)
+        assertEquals("rate 1.0", player.fake.calls.last())
+        repeat(3) { player.nextRate() }
+        assertEquals(1f, player.state.value.rate)
+    }
+
+    @Test fun aPartIsTwoTapsAndComesBackToItsStart() {
+        val player = practising()
+        player.markLoop()
+        assertEquals(MixPlayer.Loop(10.0), player.state.value.loop)
+        player.markAt(18.0)
+        assertEquals(MixPlayer.Loop(10.0, 18.0), player.state.value.loop)
+        assertEquals("seek 10.0", player.fake.calls.last())
+        player.events.position(17.9)
+        assertEquals(17.9, player.state.value.elapsed, 0.0)
+        val before = player.fake.calls.size
+        player.events.position(18.1)
+        assertEquals(listOf("seek 10.0"), player.fake.calls.drop(before))
+        assertEquals(10.0, player.state.value.elapsed, 0.0)
+        // A third tap starts another part.
+        player.markAt(12.0)
+        assertEquals(MixPlayer.Loop(12.0), player.state.value.loop)
+        player.clearLoop()
+        assertNull(player.state.value.loop)
+    }
+
+    @Test fun marksAreTakenInEitherOrderAndADoubleTapIsNoPart() {
+        val player = practising()
+        player.markAt(30.0)
+        player.markAt(30.6)
+        assertEquals(MixPlayer.Loop(30.0), player.state.value.loop)
+        player.markAt(20.0)
+        assertEquals(MixPlayer.Loop(20.0, 30.0), player.state.value.loop)
+    }
+
+    @Test fun seekingOutsideThePartEndsIt() {
+        for ((to, stays) in listOf(25.0 to true, 19.6 to true, 19.0 to false, 30.0 to false, 60.0 to false)) {
+            val player = practising()
+            player.markAt(20.0)
+            player.markAt(30.0)
+            player.seekTo(to)
+            assertEquals("$to", stays, player.state.value.loop != null)
+        }
+    }
+
+    @Test fun anotherMixEndsThePart() {
+        val player = practising()
+        player.markLoop()
+        player.markAt(20.0)
+        player.toggle(bass)
+        assertNull(player.state.value.loop)
+    }
+
+    @Test fun aPartUpToTheEndRepeatsToo() {
+        val player = practising()
+        player.markAt(90.0)
+        player.markAt(100.0)
+        player.events.ended()
+        assertEquals(listOf("seek 90.0", "play"), player.fake.calls.takeLast(2))
+        assertEquals(MixPlayer.Status.Playing, player.state.value.status)
+        // With only its start marked the mix ends as always.
+        player.markAt(95.0)
+        player.events.ended()
+        assertEquals("seek 0.0", player.fake.calls.last())
     }
 }

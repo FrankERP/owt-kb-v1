@@ -39,6 +39,9 @@ class MixAudio(private val context: Context, private val events: () -> MixPlayer
     /** A mix is in the player: what it reports belongs to the player's [MixPlayer]. */
     private var loaded = false
 
+    /** Kept here too: it can be picked while the first mix is still being asked for, before there is a player. */
+    private var speed = 1f
+
     private fun player(): ExoPlayer = player ?: ExoPlayer.Builder(context)
         // Music, with focus: another app's sound or a call pauses the mix.
         .setAudioAttributes(
@@ -55,6 +58,7 @@ class MixAudio(private val context: Context, private val events: () -> MixPlayer
         .build()
         .also {
             it.addListener(listener)
+            it.setPlaybackSpeed(speed)
             player = it
         }
 
@@ -98,6 +102,14 @@ class MixAudio(private val context: Context, private val events: () -> MixPlayer
         player?.seekTo((seconds * 1000).toLong().coerceAtLeast(0))
         report()
     }
+
+    /** ExoPlayer stretches the sound and leaves its pitch alone, and keeps the speed for the next mix. */
+    override fun setRate(rate: Float) {
+        speed = rate
+        player?.setPlaybackSpeed(rate)
+    }
+
+    override fun position(): Double? = if (loaded) player?.let { it.currentPosition / 1000.0 } else null
 
     override fun clear() {
         loaded = false

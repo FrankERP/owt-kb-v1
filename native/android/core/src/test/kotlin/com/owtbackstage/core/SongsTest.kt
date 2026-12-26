@@ -191,6 +191,22 @@ class MixesTest {
         assertNull(Mixes.preselected(emptyList(), "bass"))
     }
 
+    @Test fun playAtTheTopIsTheirMixInTheKeyThePageOpensIn() {
+        val song = SongDetail(
+            song = LibrarySong(id = "s", slug = "rio-claro", title = "Río claro", key = "A"),
+            lyrics = null,
+            charts = emptyList(),
+            links = emptyList(),
+            mixes = listOf(mix("full-a", tone = "A"), mix("bass-a", family = "bass", tone = "A"), mix("full-g", tone = "G"), mix("bass-g", family = "bass", tone = "G")),
+            preferredFamily = "bass",
+        )
+        assertEquals("bass-a", Mixes.first(song, null)?.key)
+        assertEquals("bass-g", Mixes.first(song, "G")?.key)
+        // No mix in that key: the song's own, as the rows below show.
+        assertEquals("bass-a", Mixes.first(song, "C")?.key)
+        assertNull(Mixes.first(song.copy(mixes = emptyList()), null))
+    }
+
     @Test fun writesAClock() {
         assertEquals("0:00", Mixes.clock(0.0))
         assertEquals("1:05", Mixes.clock(65.9))
@@ -287,6 +303,15 @@ class TransposeTest {
         assertEquals(2 to "A", Transpose.capo(11))
         assertEquals(1 to "E", Transpose.capo(5))
         assertEquals("A", Transpose.capo(-1)?.second)
+    }
+
+    @Test fun theChordsStepTheShorterWayRound() {
+        assertEquals(1, Transpose.direction(0, 1))
+        assertEquals(-1, Transpose.direction(0, -1))
+        // Back to the written key from ten up is two more up, and from three up is down.
+        assertEquals(1, Transpose.direction(10, 0))
+        assertEquals(-1, Transpose.direction(3, 0))
+        assertEquals(0, Transpose.direction(-1, 11))
     }
 
     @Test fun aKeyAtRestKeepsItsSpelling() {

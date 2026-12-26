@@ -211,14 +211,16 @@ data class SongSeed(
     val timeSig: String? = null,
     /** The key the service plays it in, when it was opened from a setlist: the page opens in it ([ServiceTone]). */
     val serviceKey: String? = null,
+    /** The service's set it was opened from, in its order: «Sigue» and Atril ([following], [stage]). Empty from the Biblioteca. */
+    val set: List<AppSong> = emptyList(),
 ) {
     companion object {
         fun of(song: LibrarySong) = SongSeed(song.slug, song.title, song.byline, song.cover, song.coverLarge, song.key, song.bpm, song.timeSig)
 
         /** A setlist's song, when it still points at a song of the catalogue: its own key, and the service's apart. */
-        fun of(song: AppSong): SongSeed? {
+        fun of(song: AppSong, set: List<AppSong> = emptyList()): SongSeed? {
             val slug = song.slug?.takeIf { it.isNotEmpty() } ?: return null
-            return SongSeed(slug, song.title, song.author, song.cover, song.coverLarge, song.songKey ?: song.key, song.bpm, song.timeSig, song.key?.takeIf { it.isNotBlank() })
+            return SongSeed(slug, song.title, song.author, song.cover, song.coverLarge, song.songKey ?: song.key, song.bpm, song.timeSig, song.key?.takeIf { it.isNotBlank() }, set)
         }
     }
 }
@@ -532,6 +534,13 @@ object Transpose {
         return (if (isMinor(parts.second)) minorKeys else majorKeys)[(i + by).mod(12)] + parts.second
     }
 
+    /** Which way the chords step from one transposition to another: 1 up, -1 down (the shorter way round), 0 the same key. */
+    fun direction(from: Int, to: Int): Int = when ((to - from).mod(12)) {
+        0 -> 0
+        in 1..6 -> 1
+        else -> -1
+    }
+
     /** The smallest capo that lets a guitar play the sounding key with open shapes (C, A, G, E, D). */
     fun capo(sounding: Int): Pair<Int, String>? {
         val open = listOf(0, 9, 7, 4, 2)
@@ -737,6 +746,10 @@ object Mixes {
         if (family != null) mixes.firstOrNull { it.family == family }?.let { return it }
         return mixes.firstOrNull { it.family == "full" } ?: mixes.firstOrNull()
     }
+
+    /** What «play» means at the top of a song's page: the mix this person would pick, in the key the page opens in. */
+    fun first(song: SongDetail, serviceKey: String?): SongMix? =
+        preselected(forKey(song.mixes, ServiceTone.mixKey(song.mixes, serviceKey, song.song.key)).mixes, song.preferredFamily)
 
     /** «1:05». */
     fun clock(seconds: Double): String {
