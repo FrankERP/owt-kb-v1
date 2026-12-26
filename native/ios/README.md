@@ -89,6 +89,9 @@ One way for each, so a new screen reuses it:
   words in `BS.onBrand`, `BS.brandEdge` around it, which is what shows it on a light page): `BrandButtonStyle`,
   `BrandSegments`, `.chosen(_:in:)`, `BrandToggleStyle`. `BS.accent` is for words and icons: in light it is a navy.
 - **A button that is only words** is a `WordButtonStyle`: 44 pt to touch. A small drawing in a tight place takes `.reach`.
+- **A pushed page** goes back with the arrow at its top left (`closablePage()`, `PageCornerButton.back`), and ⌘[ does the
+  same (`answersBack`). The ✕ is for what covers a screen (a sheet, Atril, the player) and for the Biblioteca's song shown
+  beside its list.
 - **A toast** (`ToastView`) is an `AppToast`, and whoever says it names its tone: only `.good` wears the check. Bad news
   is `.bad`; «ya estaba así» or a part still unknown is `.info`. Just over the tab bar, 4 s, 6 with something to press.
 - **Nothing to show** (nothing yet, a failed read, no connection, no permission) is a `QuietState`: a small icon, one

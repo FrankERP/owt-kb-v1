@@ -118,9 +118,10 @@ struct ProposalEditorView: View {
         content
             .background(BS.base.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
-            // Unsaved work: no back swipe, so leaving goes through the X and its confirmation.
+            // Unsaved work: no back swipe, so leaving goes through the arrow and its question.
             .navigationBarBackButtonHidden(draft?.isDirty == true)
             .safeAreaInset(edge: .top, spacing: 0) { header }
+            .answersBack { leave() }
             .task {
                 if phase == .loading { await load() }
                 // The covers come from the Biblioteca the phone already keeps.
@@ -150,27 +151,18 @@ struct ProposalEditorView: View {
 
     // MARK: Pieces
 
-    /// Only the close: the page's own head card says which service this is.
+    /// Only the way back: the page's own head card says which service this is.
     private var header: some View {
         HStack {
+            PageCornerButton.back { leave() }
             Spacer()
-            Button {
-                if draft?.isDirty == true { confirmLeave = true } else { dismiss() }
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(BS.ink)
-                    .frame(width: 36, height: 36)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel("Cerrar")
         }
         .padding(.horizontal, 12)
         .padding(.top, 2)
+    }
+
+    private func leave() {
+        if draft?.isDirty == true { confirmLeave = true } else { dismiss() }
     }
 
     @ViewBuilder
