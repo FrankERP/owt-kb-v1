@@ -89,6 +89,19 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="avisos" />
 
+        <!-- The home screen's «Tu próximo servicio». -->
+        <receiver
+            android:name=".NextServiceWidget"
+            android:exported="false"
+            android:label="@string/next_service_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_service_widget" />
+        </receiver>
+
         <service
             android:name=".PushService"
             android:exported="false">
