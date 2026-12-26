@@ -8,8 +8,9 @@ import { dataset } from "@/sanity/env";
 // «Did a good backup happen lately?» for an outside monitor (ADR-0098, ADR-0100). The backup route mails
 // when a night FAILS; only something outside notices a night that never RAN.
 //
-// The store is read once an hour for everybody (`unstable_cache` is shared by all instances), and a failed
-// read is not repeated for a minute per instance: each read is one of Hobby's 10,000 free monthly operations, and running out blocks the store for 30 days.
+// The store is read once an hour for everybody (`unstable_cache` is shared by all instances), and each
+// instance asks that cache once every ten minutes, whatever it answers. The second part matters when the store
+// fails: Next then serves the old value and retries on EVERY request. Each read is one of Hobby's 10,000 free monthly operations, and running out blocks the store for 30 days.
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
@@ -37,19 +38,14 @@ export async function handleBackupHealth(read: () => Promise<string>, now: numbe
   });
 }
 
-/** `read`, but a failure is remembered for `ms`. */
-export function rememberFailure(read: () => Promise<string>, ms: number, now: () => number = Date.now): () => Promise<string> {
-  let failedAt = -Infinity;
-  return async () => {
-    if (now() - failedAt < ms) throw new Error("failed a moment ago");
-    try {
-      return await read();
-    } catch (err) {
-      failedAt = now();
-      throw err;
-    }
+/** One answer for `ms`, good or bad, shared by whoever asks meanwhile. */
+export function atMostEvery(ms: number, read: () => Promise<string>, now: () => number = Date.now): () => Promise<string> {
+  let last: { at: number; answer: Promise<string> } | null = null;
+  return () => {
+    if (!last || now() - last.at >= ms) last = { at: now(), answer: read() };
+    return last.answer;
   };
 }
 
-const read = rememberFailure(() => (backupStoreConfigured() ? readLatest() : Promise.reject(new Error("no store"))), 60_000);
+const read = atMostEvery(10 * 60_000, () => (backupStoreConfigured() ? readLatest() : Promise.reject(new Error("no store"))));
 export const GET = () => handleBackupHealth(read);

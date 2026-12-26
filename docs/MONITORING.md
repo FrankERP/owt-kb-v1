@@ -24,7 +24,8 @@ scripts/setup-uptime-checks.sh you@example.com           # what it would create
 scripts/setup-uptime-checks.sh you@example.com --apply
 ```
 
-It refuses to create anything while a route is not healthy, and running it twice changes nothing. See them
+It refuses to create anything while a route is not healthy (`/api/health/backup` can take ten minutes to notice
+the very first copy), and running it twice changes nothing. See them
 at Google Cloud → Monitoring → Uptime checks (project `eloquent-figure-421401`).
 
 **To test that the mail arrives:** in the console, edit the check «Backstage responde», change its path to

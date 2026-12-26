@@ -29,7 +29,7 @@ export interface StoredServerError {
   attempts?: number;
 }
 
-export const DUE_ERRORS_QUERY = `*[_type == "${SERVER_ERROR_TYPE}" && defined(lastAt) && (!defined(notifiedAt) || (lastAt > notifiedAt && notifiedAt < $repeatBefore))] | order(lastAt desc)[0...${MAX_CLAIMED}]{ _id, _rev, message, route, count, countAtNotice, attempts }`;
+export const DUE_ERRORS_QUERY = `*[_type == "${SERVER_ERROR_TYPE}" && defined(lastAt) && (!defined(notifiedAt) || (notifiedAt < $repeatBefore && (lastAt > notifiedAt || attempts > 0)))] | order(lastAt desc)[0...${MAX_CLAIMED}]{ _id, _rev, message, route, count, countAtNotice, attempts }`;
 export const OLD_ERRORS_QUERY = `*[_type == "${SERVER_ERROR_TYPE}" && lastAt < $before][0...50]._id`;
 
 interface Patch {
@@ -71,7 +71,7 @@ export function errorAlert(errors: readonly StoredServerError[]): OpsAlert {
       ...lines,
       `El detalle está en los logs de Vercel, que solo duran como una hora. Si un error se repite, te vuelve a llegar hasta dentro de ${REPEAT_HOURS} horas.`,
     ],
-    // A retry already buzzed once; the phone must not ring every hour of a mail outage.
+    // A retry does not buzz: the phone must not ring every hour of a mail outage.
     push: errors.every((e) => (e.attempts ?? 0) > 0) ? null : n === 1 ? "Algo falló en la app. El detalle va en el correo." : `Fallaron ${n} cosas en la app. El detalle va en el correo.`,
   };
 }
