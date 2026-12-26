@@ -128,13 +128,28 @@ LADDER_FINGERPRINTS = {
 # it skips off-platform — EXCEPT in CI, where a skip would leave the required gate green
 # with the guard switched off, so there it fails instead. Capture mode fails in CI too.
 GOLDEN_PLATFORM = ("Linux", "x86_64")
-CAPTURED_ON = ("GitHub Actions ubuntu-24.04, runner image 20260920.314.1, Python 3.12.14, "
-               "ortools 9.15.6755, protobuf 6.33.6 — run 36172243640, PR #100")
+CAPTURED_ON = ("GitHub Actions ubuntu-26.04, runner image 20261214.36.1, Python 3.12.16, "
+               "ortools 9.15.6755, protobuf 6.33.6 — PR #374, re-captured after the fixture name cleanup")
 
 # The schedule frozen_config(42) returns on GOLDEN_PLATFORM, captured by the CI runner
 # that enforces it, never by a laptop. None means capture mode: the test prints it —
 # failing in CI, skipping elsewhere.
-GOLDEN_SCHEDULE = None
+GOLDEN_SCHEDULE = {
+    "1": {
+        "Sunday": {"BGV": ["Hans", "Lilí", "Luli"], "Choir": ["Jaime", "Lia", "Naye"], "Lead": ["Frank", "Gali"]},
+    },
+    "2": {
+        "Saturday": {"BGV": ["Hans", "Luli", "Marisela"], "Lead": ["Lilí", "Pía L"]},
+        "Sunday": {"BGV": ["Jaime", "Naye", "Romina"], "Choir": ["Hans", "Lilí", "Pía L"], "Lead": ["Luli", "Marisela"]},
+    },
+    "3": {
+        "Sunday": {"BGV": ["Hans", "Lia", "Pía L"], "Choir": ["Luli", "Marisela", "Naye"], "Lead": ["Jaime", "Romina"]},
+    },
+    "4": {
+        "Saturday": {"BGV": ["Lia", "Pía L", "Romina"], "Lead": ["Lilí", "Luli"]},
+        "Sunday": {"BGV": ["Gali", "Jaime", "Marisela"], "Choir": ["Naye", "Pía L", "Romina"], "Lead": ["Hans", "Lia"]},
+    },
+}
 
 _TIME_LIMIT = "max_time_in_seconds"
 
