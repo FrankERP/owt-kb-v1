@@ -112,6 +112,44 @@ ADR-0102, the same on the three apps. `ui/SongPage.kt` and `ui/StageScreen.kt` d
   it, from the app or from the lock screen (`EngineEvents.sought`). The last two minutes heard stay in memory, so a
   repeated part is downloaded once.
 
+## How the app answers
+
+The web, the iPhone and Android answer the same way (the web's side is in [`docs/MOTION.md`](../../docs/MOTION.md)):
+
+| What | How | What it means |
+|---|---|---|
+| A press | sinks to 0.97, a card or a wide row to 0.985; 120 ms in, 200 out; no fade | it was touched |
+| A colour, a focus | 120 ms | the same thing, in another state |
+| A small reveal, a toast, a row that makes room | 200 ms | something came, went or moved over |
+| A panel, a sheet, a fold | 320 ms | another part of the same screen |
+| A song held to be moved | grows to 1.02 with a shadow, leans 2° at most, settles in 200 ms with no bounce | it is in your hand |
+| A light tick (`Haptic.Pick`) | one per value, or per row passed | one value among several |
+| A light tap (`Haptic.Toggle`) | one | switched on or off, or lifted |
+| Success (`Haptic.Done`) | after the server's answer, never on the press | it is done |
+| Warning (`Haptic.Warn`) | one | refused, failed, or about to delete |
+| The light over a grey block | one pass every 1.6 s, one clock for all | loading |
+
+All enter with the curve (0.22, 1, 0.36, 1). With the phone's animations off a press dims to 0.8, whatever would move is
+simply there and the light stands still. Navigating, scrolling and reading again never vibrate. `ui/Motion.kt`,
+`ui/Haptics.kt` and `ui/Press.kt` are the only places that write any of it, and `GrammarTest` (in `core`, so it runs
+without the Android SDK) reads the screens' sources to keep it so.
+
+One way for each, so a new screen reuses it:
+
+- **The press** is the theme's `LocalIndication`: a `clickable` has it with nothing to write. It moves what comes after it
+  in the chain, so `clickable` goes before `clip`, `background` and `border`.
+- **A primary button, a chosen value, a switch that is on** are filled with the brand's cyan in both themes (`BS.brand`,
+  words in `BS.onBrand`, `BS.brandEdge` around it, which is what shows it on a light page): `BrandButton`, `Segments`,
+  `Modifier.chosen`, `BrandSwitch`. `BS.accent` is for words and icons: in light it is a navy.
+- **A toast** (`ToastHost`) is an `AppToast`, and whoever says it names its tone: only `good` wears the check. Bad news is
+  `bad`; «ya estaba así» or a part still unknown is `info`. Just over the tab bar, 4 s, 6 with something to press.
+- **Nothing to show** (nothing yet, a failed read, no connection, no permission) is a `QuietState`: a small icon, one
+  sentence, one action. A line inside a screen that does show something stays a line (`QuietLine`).
+- **Loading** a list is `SkeletonCard`s or `SkeletonBlock`s in the shape of what comes.
+- **«Mantén para borrar»** is only for a finger: TalkBack and a keyboard get «Borrar …», which asks first.
+- **Sentence case** for anything read as words (menus, chips, tabs, toasts). Spaced capitals are only for the small section
+  titles.
+
 ## The moments that say how it went
 
 The rules are in `core`, tested there; the screens only draw them.

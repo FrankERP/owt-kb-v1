@@ -4,6 +4,8 @@ import android.animation.ValueAnimator
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
@@ -47,9 +49,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -94,11 +98,15 @@ import com.owtbackstage.core.ProposalCopy
 import com.owtbackstage.core.ProposalDraftState
 import com.owtbackstage.core.ProposalLimits
 import com.owtbackstage.core.ProposalStatus
+import com.owtbackstage.core.Reorder
 import com.owtbackstage.core.ServicePart
 import com.owtbackstage.core.ThreadMessage
 import com.owtbackstage.core.Transpose
 import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 // «Proponer setlist» (the iPhone's ProposalViews.swift, ADR-0091 W1): a Lead builds the service's shared setlist
 // proposal, the same one the web editor edits, with the same rules. Every answer of a save goes through core's
@@ -815,19 +823,41 @@ internal fun AddSongsButton(onClick: () -> Unit, enabled: Boolean = true) {
 @Stable
 private class ReorderDrag {
     var id by mutableStateOf<String?>(null)
+    /** The last one held, which stays above the others while it settles. */
+    var last by mutableStateOf<String?>(null)
     var offset by mutableFloatStateOf(0f)
     var travelled = 0f
+    /** Where the finger is from where it began, whatever rows it passed. */
+    var finger = 0f
     /** The dragged row's top when the last move was asked for: no other move until the layout shows it. */
     var awaiting: Float? = null
     val tops = HashMap<String, Float>()
     val heights = HashMap<String, Int>()
+    val places = HashMap<String, Int>()
+}
+
+/** What is left of a row's way to the place the list already gave it; with the phone's animations off, nothing. */
+@Stable
+private class Glide(private val scope: CoroutineScope) {
+    var left by mutableFloatStateOf(0f)
+        private set
+    private var job: Job? = null
+
+    fun from(px: Float) {
+        job?.cancel()
+        val still = !ValueAnimator.areAnimatorsEnabled()
+        left = if (still) 0f else px
+        job = if (still) null else scope.launch { animate(px, 0f, animationSpec = Motion.enter()) { value, _ -> left = value } }
+    }
 }
 
 /**
- * A list a long press reorders, as the iPhone's: the row lifts and follows the finger, and the row under it gives up its
- * place at once ([move] with the dragged row's id and the one it is over), so the order on screen is always the order
- * that will be saved. A long press without moving opens the row's menu ([actions]: «Subir», «Bajar», «Quitar…»),
- * which assistive technology reaches as custom actions. [gap] draws between two rows (it stays put); [item] draws one.
+ * A list a long press reorders: the row lifts, follows the finger and leans with its speed ([Reorder]), and the row under
+ * it gives up its place at once ([move] with the dragged row's id and the one it is over), so the order is always the one
+ * that will be saved; what is left to see is the rows gliding to their places. With the phone's animations off nothing
+ * lifts or leans and the rows are simply there. A long press without moving opens the row's menu ([actions]: «Subir»,
+ * «Bajar», «Quitar…»), which assistive technology reaches as custom actions. [gap] draws between two rows (it stays put);
+ * [item] draws one.
  */
 @Composable
 internal fun ReorderColumn(
@@ -840,7 +870,9 @@ internal fun ReorderColumn(
 ) {
     val drag = remember { ReorderDrag() }
     val haptics = rememberHaptics()
-    val slop = with(LocalDensity.current) { 8.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val slop = with(density) { 8.dp.toPx() }
     val latestIds by rememberUpdatedState(ids)
     val latestMove by rememberUpdatedState(move)
     Column(Modifier.fillMaxWidth()) {
@@ -849,28 +881,59 @@ internal fun ReorderColumn(
                 if (index > 0) gap(index)
                 var menu by remember { mutableStateOf(false) }
                 val dragging = drag.id == id
+                val lifted = dragging && ValueAnimator.areAnimatorsEnabled()
+                val lift = animateFloatAsState(if (lifted) 1f else 0f, Motion.enter(if (lifted) Motion.FAST else Motion.BASE), label = "lift")
+                val glide = remember { Glide(scope) }
+                var tilt by remember { mutableFloatStateOf(0f) }
+                LaunchedEffect(lifted) {
+                    if (!lifted) {
+                        if (tilt != 0f) animate(tilt, 0f, animationSpec = Motion.enter()) { value, _ -> tilt = value }
+                        return@LaunchedEffect
+                    }
+                    var at = withFrameMillis { it }
+                    var finger = drag.finger
+                    while (true) {
+                        withFrameMillis { now ->
+                            tilt = Reorder.lean(tilt, (drag.finger - finger) / density.density, now - at)
+                            at = now
+                            finger = drag.finger
+                        }
+                    }
+                }
                 val offered = if (enabled) actions(id) else emptyList()
+                val letGo = {
+                    glide.from(glide.left + drag.offset)
+                    drag.id = null
+                    drag.offset = 0f
+                    drag.awaiting = null
+                }
                 Box(
                     Modifier
                         .onGloballyPositioned { coordinates ->
                             val top = coordinates.positionInParent().y
                             val before = drag.tops[id]
+                            val place = drag.places.put(id, index)
                             drag.tops[id] = top
                             drag.heights[id] = coordinates.size.height
-                            // The dragged row moved in the list: keep it under the finger.
-                            if (drag.id == id && before != null && top != before) {
-                                drag.offset -= top - before
-                                drag.awaiting = null
+                            if (before != null && top != before) {
+                                if (drag.id == id) {
+                                    // The dragged row moved in the list: keep it under the finger.
+                                    drag.offset -= top - before
+                                    drag.awaiting = null
+                                } else if (place != index) {
+                                    // Its place changed (not only the height of what is above): it goes there from where it was.
+                                    glide.from(glide.left + before - top)
+                                }
                             }
                         }
-                        .zIndex(if (dragging) 1f else 0f)
+                        .zIndex(if (drag.last == id) 1f else 0f)
                         .graphicsLayer {
-                            translationY = if (dragging) drag.offset else 0f
-                            if (dragging) {
-                                scaleX = 1.02f
-                                scaleY = 1.02f
-                                shadowElevation = 12f
-                            }
+                            translationY = glide.left + if (dragging) drag.offset else 0f
+                            scaleX = 1f + 0.02f * lift.value
+                            scaleY = scaleX
+                            rotationZ = tilt
+                            shadowElevation = 6.dp.toPx() * lift.value
+                            shape = RoundedCornerShape(PanelRadius)
                         }
                         .then(
                             if (!enabled) {
@@ -880,26 +943,23 @@ internal fun ReorderColumn(
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
                                             drag.id = id
+                                            drag.last = id
                                             drag.offset = 0f
                                             drag.travelled = 0f
+                                            drag.finger = 0f
                                             drag.awaiting = null
                                             haptics(Haptic.Toggle)
                                         },
                                         onDragEnd = {
                                             if (drag.travelled < slop) menu = true
-                                            drag.id = null
-                                            drag.offset = 0f
-                                            drag.awaiting = null
+                                            letGo()
                                         },
-                                        onDragCancel = {
-                                            drag.id = null
-                                            drag.offset = 0f
-                                            drag.awaiting = null
-                                        },
+                                        onDragCancel = letGo,
                                     ) { change, amount ->
                                         change.consume()
                                         drag.offset += amount.y
                                         drag.travelled += abs(amount.y)
+                                        drag.finger += amount.y
                                         if (drag.awaiting != null) return@detectDragGesturesAfterLongPress
                                         val list = latestIds
                                         val i = list.indexOf(id)
@@ -932,7 +992,7 @@ internal fun ReorderColumn(
                             }
                         },
                 ) {
-                    Box(Modifier.alpha(if (dragging) 0.92f else 1f)) { item(index, id) }
+                    item(index, id)
                     if (offered.isNotEmpty()) {
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = BS.raised) {
                             offered.forEach { action ->
