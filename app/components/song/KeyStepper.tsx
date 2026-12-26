@@ -2,10 +2,13 @@
 
 // The key a chart is read in, and the two half steps: − B♭ +. The capo that plays it with open shapes
 // reads under the key, where a guitarist looks for it. Once moved, the key itself is the way back to
-// the written one (the iPhone's and Android's own gesture), so «Original» needs no button of its own.
+// the written one (the iPhone's and Android's own gesture), so «Original» needs no button of its own: a
+// small ↺ beside it says so. The row keeps its size through all of it: a press that moved what is under the
+// finger would send the next one somewhere else. What the song's own key was reads in the hero («orig. G»).
 
 import Button from "@/app/components/ui/Button";
 import NumberRoll from "@/app/components/ui/NumberRoll";
+import { UndoIcon } from "@/app/components/ui/icons";
 import { formatKey } from "@/app/utils/formatKey";
 import { sameKey } from "@/app/utils/transpose";
 
@@ -35,18 +38,18 @@ export default function KeyStepper({
         disabled={!moved}
         onClick={onReset}
         aria-label={moved ? `Tono ${formatKey(soundingKey)}. Volver al original, ${formatKey(writtenKey)}` : `Tono ${formatKey(soundingKey)}, el original`}
-        className="flex min-h-[44px] min-w-[4.75rem] select-none flex-col items-center justify-center rounded-xl px-2 text-key-fg transition-transform duration-fast ease-out-brand enabled:active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+        className="flex min-h-[44px] min-w-[5.5rem] select-none flex-col items-center justify-center rounded-xl px-2 text-key-fg transition-transform duration-fast ease-out-brand enabled:active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
-        <span className="font-display text-xl font-semibold leading-none"><NumberRoll value={formatKey(soundingKey)} /></span>
-        <span className="mt-1 whitespace-nowrap font-body text-xs leading-none text-ink-muted">
-          {moved ? `orig. ${formatKey(writtenKey)}` : capoText}
+        <span className="relative font-display text-xl font-semibold leading-none">
+          {/* Out of the flow, so the key does not step aside to make room for it. */}
+          {moved && <UndoIcon size={13} className="absolute right-full top-1/2 mr-1 -translate-y-1/2" />}
+          <NumberRoll value={formatKey(soundingKey)} />
         </span>
+        <span className="mt-1 whitespace-nowrap font-body text-xs leading-none text-ink-muted">{capoText}</span>
       </button>
       <Button variant="icon" size="lg" aria-label="Subir medio tono" onClick={() => onStep(1)}>
         <Sign plus />
       </Button>
-      {/* With the key moved its caption names the original, so the capo steps beside it. */}
-      {moved && capoText && <span className="whitespace-nowrap font-body text-xs text-ink-muted">{capoText}</span>}
       <span className="sr-only" aria-live="polite">{moved ? `Tono ${formatKey(soundingKey)}` : ""}</span>
     </div>
   );

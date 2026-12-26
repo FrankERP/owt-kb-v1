@@ -8,12 +8,15 @@
 // again on every half tone, which reads as «another song». The key on the chord's span is what replays
 // the CSS animation; `motion` is not needed for it, and a hundred `NumberRoll`s would be.
 //
+// Only what is a chord wears the chords' colour and moves («[Coro]» and «[x2]» are the author's words in a
+// bracket: `isChordBracket`).
+//
 // `data-line` on every line is what Atril pages by: a page always starts on a whole line.
 
 import { formatChord } from "@/app/utils/formatKey";
 import { dimRepeatMarkers, LYRIC_EYEBROW } from "@/app/utils/lyricMarkers";
 import { SONG_CHART_TEXT } from "@/app/utils/songReading";
-import { CHORD_RE, transposeChord } from "@/app/utils/transpose";
+import { BRACKET_RE, isChordBracket, transposeBracket } from "@/app/utils/transpose";
 
 interface Segment {
   chord?: string;
@@ -81,7 +84,7 @@ export default function ChartLines({
     // Blank line → spacer
     if (!line.trim()) return <div key={li} className="h-1" />;
 
-    const lineHasChords = CHORD_RE.test(line);
+    const lineHasChords = BRACKET_RE.test(line);
 
     // Plain text line, or chords hidden
     if (!showChords || !lineHasChords) {
@@ -99,11 +102,12 @@ export default function ChartLines({
     return (
       <div key={li} data-line="" className={`flex flex-wrap leading-none ${allLyricsEmpty ? "mb-0" : "mb-1"}`}>
         {segments.map((seg, si) => {
-          const chord = seg.chord === undefined ? " " : formatChord(transposeChord(seg.chord, semitones, soundingKey));
+          const moves = seg.chord !== undefined && isChordBracket(seg.chord);
+          const chord = seg.chord === undefined ? " " : moves ? formatChord(transposeBracket(seg.chord, semitones, soundingKey)) : seg.chord;
           return (
             <span key={si} className="inline-block align-top">
-              <span data-chord className={`block pr-1.5 font-body font-semibold text-accent leading-tight whitespace-nowrap ${SONG_CHART_TEXT}`}>
-                <span key={chord} className={`inline-block ${STEP_CLASS[step]}`}>{chord}</span>
+              <span data-chord className={`block pr-1.5 font-body font-semibold ${moves ? "text-chord-fg" : "text-ink-muted"} leading-tight whitespace-nowrap ${SONG_CHART_TEXT}`}>
+                <span key={chord} className={`inline-block ${moves ? STEP_CLASS[step] : ""}`}>{chord}</span>
               </span>
               {seg.lyric.trim() !== "" && (
                 <span className={`block font-body leading-snug whitespace-pre ${SONG_CHART_TEXT}`}>{seg.lyric}</span>

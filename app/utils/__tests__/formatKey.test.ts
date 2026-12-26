@@ -72,3 +72,17 @@ describe("formatChord", () => {
     expect(formatChord("")).toBe("");
   });
 });
+
+describe("a key by the name it goes by", () => {
+  it.each([
+    ["C#", "D♭"], ["Abm", "G♯m"], ["Gb", "F♯"], ["D#m", "E♭m"], ["Dbm", "C♯m"], ["G#", "A♭"], ["A#", "B♭"], ["C♯", "D♭"],
+    // What already had it, and what is more than a key.
+    ["F#m", "F♯m"], ["Bb", "B♭"], ["C#m7", "C♯m7"], ["Gb/Bb", "G♭/B♭"],
+  ])("%s reads %s", (stored, shown) => {
+    expect(formatKey(stored)).toBe(shown);
+  });
+
+  it("says a key stored under two names once", () => {
+    expect(formatKeys(["C#", "Db", "A"])).toBe("D♭ · A");
+  });
+});

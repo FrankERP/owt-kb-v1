@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { rootIndex, noteAt, semitonesBetween, transposeKey, transposeChord, capoSuggestion, isChordPro, keyRootAt, sameKey } from "../transpose";
+import { formatChord } from "../formatKey";
+import { rootIndex, noteAt, semitonesBetween, transposeKey, transposeChord, transposeBracket, capoSuggestion, isChordBracket, isChordPro, isMinorKey, keyRootAt, sameKey } from "../transpose";
 
 describe("rootIndex", () => {
   it("parses a known root", () => {
@@ -218,5 +219,55 @@ describe("a moved chord is written as its key writes it (ADR-0101)", () => {
   it("falls back to one name per pitch with no key to go by", () => {
     expect(transposeChord("G", 1)).toBe("Ab");
     expect(transposeChord("C", 1, "—")).toBe("C#");
+  });
+});
+
+// The three apps share this table (ADR-0101's rule for what a bracket is): a change goes to the three.
+describe("what stands in a bracket", () => {
+  // [typed, is it chords, two half steps up from G]
+  it.each([
+    ["G", true, "A"],
+    ["G D", true, "A E"],
+    ["C#m7/G#", true, "D#m7/A#"],
+    ["Bb", true, "C"],
+    ["B♭", true, "C"],
+    ["F♯m", true, "G#m"],
+    ["Am - G", true, "Bm - A"],
+    ["Cmaj7", true, "Dmaj7"],
+    ["Dsus4", true, "Esus4"],
+    ["Gadd9/B", true, "Aadd9/C#"],
+    ["F#m7b5", true, "G#m7b5"],
+    ["C6/9", true, "D6/9"],
+    ["D7(b9)", true, "E7(b9)"],
+    ["Co7", true, "Do7"],
+    ["N.C.", false, "N.C."],
+    ["Coro", false, "Coro"],
+    ["Estribillo", false, "Estribillo"],
+    ["Final", false, "Final"],
+    ["Bridge", false, "Bridge"],
+    ["Do", false, "Do"],
+    ["x2", false, "x2"],
+    ["Coro G", false, "Coro G"],
+    ["-", false, "-"],
+  ])("[%s]", (typed, chords, moved) => {
+    expect(isChordBracket(typed)).toBe(chords);
+    expect(transposeBracket(typed, 2, "A")).toBe(moved);
+    expect(transposeBracket(typed, 0, "G")).toBe(typed);
+  });
+
+  it("a chart whose brackets are only words has nothing to move", () => {
+    expect(isChordPro("[Coro]\nG    D\nSanto [x2]")).toBe(false);
+    expect(isChordPro("[Coro]\n[G]Santo")).toBe(true);
+  });
+
+  it("reads the accidentals a phone types as the keyboard's", () => {
+    expect(rootIndex("B♭")).toBe(10);
+    expect(isMinorKey("B♭m")).toBe(true);
+    expect(sameKey("C♯m", "Dbm")).toBe(true);
+    expect(transposeKey("B♭m", 2)).toBe("Cm");
+  });
+
+  it("shows two chords of one bracket with their symbols", () => {
+    expect(formatChord("Bb - F#m7b5/Eb")).toBe("B♭ - F♯m7♭5/E♭");
   });
 });

@@ -43,8 +43,8 @@ export default function SongHeroPills({
   trailing,
 }: {
   keyLabel: string | null;
-  /** The song's own key, for a song opened in a service's: said beside the sounding key while the
-   * two differ, the sheet's own wording («orig. A»). */
+  /** The key to say beside the sounding one while the two differ, the sheet's own wording («orig. A»): the
+   * song's own when it was opened in a service's, else the one its chart is written in. */
   originalKey?: string | null;
   bpm: number | null;
   /** A stored BPM that is not a usable number ("~120", "variable"): shown, never tapped. */
@@ -85,31 +85,35 @@ export default function SongHeroPills({
 
   return (
     <>
-      <div {...(revealIndex !== undefined ? revealProps(revealIndex) : {})} className="flex flex-wrap items-center gap-2.5">
-        {keyLabel &&
-          (canTranspose ? (
-            <KeyDial
-              open={open}
-              onToggle={() => setOpen((v) => !v)}
-              controls={drawerId}
-              keyLabel={keyLabel}
-              originalKey={original}
-            />
-          ) : (
-            <span className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-ink/[0.28] px-[18px] font-display text-2xl font-semibold text-key-fg">
-              {/* The sounding key, not the label: a service's key moves the seat even where nothing
-                  here can be transposed by hand. */}
-              {formatKey(soundingKey)}
-              {original && <span className="font-body text-[13px] font-normal text-ink-dim">orig. {formatKey(original)}</span>}
-            </span>
-          ))}
-        {bpm ? (
-          <TempoPill bpm={bpm} timeSig={timeSig} />
-        ) : bpmText ? (
-          <span className={STATIC_PILL}>{bpmText} BPM</span>
-        ) : null}
-        {timeSig && <span className={STATIC_PILL}>{timeSig}</span>}
-        {trailing}
+      {/* Play keeps the trailing edge of a phone's row and the pills wrap beside it: a second row of them used
+          to take it along. A wide screen has them all in one line, and play right after. */}
+      <div {...(revealIndex !== undefined ? revealProps(revealIndex) : {})} className="flex items-start justify-between gap-2.5 md:justify-start">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+          {keyLabel &&
+            (canTranspose ? (
+              <KeyDial
+                open={open}
+                onToggle={() => setOpen((v) => !v)}
+                controls={drawerId}
+                keyLabel={keyLabel}
+                originalKey={original}
+              />
+            ) : (
+              <span className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-ink/[0.28] px-[18px] font-display text-2xl font-semibold text-key-fg">
+                {/* The sounding key, not the label: a service's key moves the seat even where nothing
+                    here can be transposed by hand. */}
+                {formatKey(soundingKey)}
+                {original && <span className="font-body text-[13px] font-normal text-ink-dim">orig. {formatKey(original)}</span>}
+              </span>
+            ))}
+          {bpm ? (
+            <TempoPill bpm={bpm} timeSig={timeSig} />
+          ) : bpmText ? (
+            <span className={STATIC_PILL}>{bpmText} BPM</span>
+          ) : null}
+          {timeSig && <span className={STATIC_PILL}>{timeSig}</span>}
+        </div>
+        {trailing && <div className="shrink-0">{trailing}</div>}
       </div>
 
       {canTranspose && (

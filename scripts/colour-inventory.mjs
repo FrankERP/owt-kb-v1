@@ -561,6 +561,8 @@ const TOKEN_LAYER_ROLES = new RegExp(
       "chart-lead", "chart-bgv", "chart-coro", "chart-especial", "chart-instr", "chart-foh",
       // The five Jóvenes group hues (ADR-0086).
       "group-otro-nivel", "group-invencibles", "group-emprendedores", "group-adrenalin", "group-guerreras",
+      // The chords of a chart (2026-12-26).
+      "chord-fg",
       // Child C's 34 palette-family roles. Without these the category-12 scan
       // dispositions them to B, and C1 — a slice that migrates nothing — would move
       // byDisposition.B from 124 to 158.
