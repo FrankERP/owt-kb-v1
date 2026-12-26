@@ -380,6 +380,17 @@ several exist precisely to stop a plausible-looking change.
   then reads Sanity. That order is what keeps junk traffic from spending the Free-plan quota the
   production app shares (and, in the first draft, from filling `getMemberAccess`'s never-evicted
   cache); `calendarFeedRoute.test.ts` asserts zero fetches for every pre-signature refusal.
+- **`/api/health` and `/api/health/backup` are excluded from the matcher too** (ADR-0100): an uptime
+  monitor has no session, and the sign-in redirect it would get looks healthy. They answer yes or no and
+  reuse one answer, so a loop cannot spend Sanity's requests or the Blob store's operations.
+- **In server code `console.error` means «tell someone»** (ADR-0099): `instrumentation.ts` turns each
+  distinct one into a mail and a push to the super-admins, in Production. Use `console.warn` for what is
+  normal. `serverErrors.ts` strips emails, links and long ids, and never stores an object, but a
+  name in the text would pass: keep people out of the message. Code on the alarm's own path
+  (`opsAlert.ts`, `serverErrorCapture.ts`, `serverErrorSweep.ts`) logs with `warn` only.
+- **The nightly backup** (ADR-0098, `docs/BACKUPS.md`): a copy counts only after it is read back;
+  pruning runs only after a good copy; `KEEP_DAYS` is the number `/privacidad` promises. Its private Blob
+  store holds nothing else, because Hobby blocks a store past 1 GB for 30 days.
 - **Notification emails: `before` is captured PRE-COMMIT** and threaded into
   `after()`. Reading live state inside `after()` gives post-write state and the
   system silently sends nothing. The MCP saved-service save (`save_service_edits`,

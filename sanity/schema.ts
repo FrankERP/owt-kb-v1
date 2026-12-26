@@ -67,7 +67,8 @@ import { memberActivity } from './schemas/memberActivity';
 // A member's avisos and their read state (N-N1): private, written only by `memberNoticeCommit.ts`.
 import { memberNotice } from './schemas/memberNotice';
 import { memberNoticeState } from './schemas/memberNoticeState';
+import { serverError } from './schemas/serverError';
 
 export const schema: { types: SchemaTypeDefinition[] } = {
-  types: [post, tag, author, featuredSongs, saturdaySongs, saturdayRole, sundayRole, teamMembers, specialRole, loginEvent, setlistProposal, roleTargetLock, roleCreationReceipt, notificationOutbox, specialIdentityCoordinator, solverConfig, fairnessMonth, kidsPair, kidsSchedule, mcpOauthGrant, mcpOauthCodeRedemption, appAuthGrant, appAuthCodeRedemption, appPushDevice, passwordAttempts, memberNotice, memberNoticeState, calendarFeed, adminChatUsage, mcpProposal, serviceThread, availabilityConflict, ministryEvent, memberActivity, homeSettings, memberPrivate, memberPhoto, memberPrivateBackup, rehearsalMixAudio],
+  types: [post, tag, author, featuredSongs, saturdaySongs, saturdayRole, sundayRole, teamMembers, specialRole, loginEvent, setlistProposal, roleTargetLock, roleCreationReceipt, notificationOutbox, specialIdentityCoordinator, solverConfig, fairnessMonth, kidsPair, kidsSchedule, mcpOauthGrant, mcpOauthCodeRedemption, appAuthGrant, appAuthCodeRedemption, appPushDevice, passwordAttempts, memberNotice, memberNoticeState, calendarFeed, adminChatUsage, mcpProposal, serviceThread, availabilityConflict, ministryEvent, memberActivity, homeSettings, memberPrivate, memberPhoto, memberPrivateBackup, rehearsalMixAudio, serverError],
 }

@@ -136,8 +136,11 @@ const PUBLIC_ROUTES = [
   "/api/cron/flush-notifications", // Bearer CRON_SECRET, checked in-handler
   "/api/cron/member-private-migration", // Bearer CRON_SECRET (header only, constant time), checked in-handler, then production only; counts and booleans only (plan 2026-12-16-member-private-data §7)
   "/api/cron/mix-audio-migration", // Bearer CRON_SECRET (header only, constant time), checked in-handler, then production only; counts only (ADR-0097)
+  "/api/cron/sanity-backup", // Bearer CRON_SECRET, checked in-handler; production only, answers counts (ADR-0098)
   "/api/cron/service-reminders", // Bearer CRON_SECRET, checked in-handler
   "/api/cron/smtp-probe", // Bearer CRON_SECRET, checked in-handler; sends no mail
+  "/api/health", // outside uptime monitor — yes or no and nothing else, one cached read (ADR-0100)
+  "/api/health/backup", // same, for the nightly backup (ADR-0098, ADR-0100)
   "/api/mcp", // MCP endpoint — every method checks its own OAuth bearer token (grant + live super-admin) before any tool runs (P0 step 9)
   "/api/member-photo/sample", // member photo — HMAC over key + version + expiry verified with zero I/O before any read; 404 otherwise (plan 2026-12-16-member-private-data §5 step 6)
   "/api/oauth/register", // stateless DCR — validates the body itself, no session (P0 step 6)
@@ -279,6 +282,8 @@ describe("auth middleware route matcher", () => {
       "/api/cron/member-private-migration",
       // The mix audio migration (ADR-0097): the same in-handler check, production only.
       "/api/cron/mix-audio-migration",
+      // The nightly backup (ADR-0098): the same in-handler check, production only.
+      "/api/cron/sanity-backup",
       "/api/cron/service-reminders",
       // Diagnostic only: connect, greet, AUTH, QUIT. It sends no mail and reads
       // no content, and like its siblings it authenticates with CRON_SECRET
