@@ -75,7 +75,10 @@ final class SetRunTests: XCTestCase {
 /// Atril's pages, in the web's own cases (app/utils/__tests__/stage.test.ts).
 final class StagePagesTests: XCTestCase {
     /// Twelve lines of 30 with headings at 5 and 10, on a screen that holds five and a half.
-    private let lines = (0..<12).map { StageLine(top: CGFloat($0) * 30, bottom: CGFloat($0) * 30 + 30, heading: $0 == 5 || $0 == 10) }
+    private let lines: [StageLine] = (0..<12).map { (row: Int) -> StageLine in
+        let top = CGFloat(row) * 30
+        return StageLine(top: top, bottom: top + 30, heading: row == 5 || row == 10)
+    }
     private let height: CGFloat = 165
 
     func testAPageStartsOnTheFirstLineThatDidNotFitWhole() {
