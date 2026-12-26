@@ -180,7 +180,7 @@ class RulesTest {
 
     @Test fun decodesUnchangedRefusalsAndSaves() {
         assertEquals(
-            RulesCheckOutcome.Unchanged("rev-1", listOf("Tito Ruiz ya estaba en la lista líder sábado."), emptyList(), emptyList()),
+            RulesCheckOutcome.Unchanged("rev-1", listOf("Iker Ruiz ya estaba en la lista líder sábado."), emptyList(), emptyList()),
             RulesCheckOutcome.from(200, j.bytes(j.obj("unchangedAnswer"))),
         )
         assertEquals(RulesCheckOutcome.Refused("edit", "Diego Bat no canta en Alabanza."), RulesCheckOutcome.from(422, j.bytes(j.obj("refusalAnswer"))))
@@ -199,7 +199,7 @@ class RulesTest {
 
     @Test fun theLinesShortForms() {
         val items = j.checkAnswer().items
-        assertEquals("Líder Sábado: + Tito Ruiz", items[0].short)
+        assertEquals("Líder Sábado: + Iker Ruiz", items[0].short)
         val changed = items.first { it.kind == "changed" }
         assertEquals(changed.after, changed.short)
         assertEquals("Se quita: x", RuleLineItem(kind = "removed", text = "x").short)
@@ -648,7 +648,7 @@ class RulesTest {
         val gali = j.pkey("Gali", base)
         val mau = j.pkey("Mau", base)
         val pair = base.pairs.first().key!!
-        val added = RuleKey.pair(j.pkey("Anel Paz", base), j.pkey("Tito Ruiz", base), RulePattern("domingo", "BGV"))
+        val added = RuleKey.pair(j.pkey("Anel Paz", base), j.pkey("Iker Ruiz", base), RulePattern("domingo", "BGV"))
         controller.commit(
             mapOf(
                 RuleKey.Cadence(gali) to RuleValue.Flag(true),
@@ -671,7 +671,7 @@ class RulesTest {
         val rows = RulesScreen.pairs(st, base, "", false)
         assertEquals(RulesScreen.RuleRowState.Removed, (rows[0] as RulesScreen.RuleRow.Pair).state)
         val pending = rows[1] as RulesScreen.RuleRow.Pending
-        assertEquals("Anel Paz, Tito Ruiz · BGV en domingo", pending.line)
+        assertEquals("Anel Paz, Iker Ruiz · BGV en domingo", pending.line)
         // «Con cambios» keeps the touched lists and cards only.
         assertEquals(listOf("soporte"), RulesScreen.lists(st, base, "", true).map { it.list })
         assertEquals(listOf(gali), RulesScreen.cards(st, base, "", true).map { it.pkey })
@@ -714,7 +714,7 @@ class RulesTest {
         controller.commit(mapOf(RuleKey.Cadence(j.pkey("Anel Paz", base)) to RuleValue.Flag(true)), null)
         val summary = RulesScreen.summary(controller.state.value)
         assertEquals(RulesCopy.changes(j.lines.size), summary.title)
-        assertEquals("Líder Sábado: + Tito Ruiz", summary.first)
+        assertEquals("Líder Sábado: + Iker Ruiz", summary.first)
         assertEquals("y ${j.lines.size - 1} más", summary.more)
         assertNotNull(summary.notesLabel)
         assertNull(summary.capLine)
