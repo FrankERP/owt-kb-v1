@@ -10,6 +10,7 @@ import ImpersonationBanner from "../components/ImpersonationBanner";
 import AudioPlayer from "../components/AudioPlayer";
 import SongSheet from "../components/SongSheet";
 import StageMode from "@/app/components/song/StageMode";
+import KeyboardShortcuts from "@/app/components/KeyboardShortcuts";
 import BottomNav from "../components/BottomNav";
 import TextScaleBootstrap from "../components/TextScaleBootstrap";
 import PullToRefresh from "../components/ui/PullToRefresh";
@@ -103,6 +104,7 @@ export default function RootLayout({
           <AudioPlayer />
           <SongSheet />
           <StageMode />
+          <KeyboardShortcuts />
           <BottomNav />
           <AssistantBubble />
         </Provider>
