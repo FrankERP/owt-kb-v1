@@ -102,6 +102,33 @@ ADR-0102, the same on the three apps. `ui/SongPage.kt` and `ui/StageScreen.kt` d
 - **The loaded mix** plays at 1×, 0.75× or 0.5× in its own pitch and repeats a part marked with two taps, on the song's
   page and in the full player. Another mix ends the part, closing the player resets the speed.
 
+## The moments that say how it went
+
+The rules are in `core`, tested there; the screens only draw them.
+
+- **The launch.** `MainActivity` holds the phone's launch screen (navy and the mark) until the phone's own storage has
+  been read, two seconds at most. With a kept copy the first page is Inicio; signed in with nothing kept it is
+  `LaunchSkeleton` (`Phase.Entering`).
+- **The day of the service.** `ServiceDay.countdown`: «Empieza en 3 h», «Empieza en 1 h 20 min», «Empieza en 12 min»,
+  «En curso» until two hours after the start, then «Hoy», in Mexico City time. It moves each minute while in view and is no
+  live region.
+- **A day you can't serve.** A tap on an unmarked day marks it and saves it by itself (`MyAvailabilityStore.markNow`), with
+  «Deshacer», which also takes it off the server. Taps go in one queue, in order; a failed one goes back to how it was and
+  says so. A tap on a marked day opens its sheet; ranges, repeats and the sheets still wait for «Guardar».
+- **«Guardado» in the button** (`BrandButton(done = …)`): only after the server's yes, with the success tap.
+- **A proposal.** «Cambios solicitados» is in the warning tone and its page opens on what the reviewer asked for.
+  «Aprobada» shines once per phone and service (`ApprovalSeen`).
+- **Publishing** ends in `PublishedContent` in the three ministries. «Se avisa a N personas» only when the write's own
+  read told the audience; a write that was only found to have landed says no number, and Kids and Jóvenes say who sees it.
+- **The month's solver** counts its time (`MonthPlanScreen.elapsed`) and its seats then fill the cards of the wait in order
+  (`MonthPlanScreen.fill`); with the phone's animations off they are simply there.
+- **Avisos** are grouped by day, with an icon and tone by what they say (`NoticeLook`): only good news is green.
+- **From a push or an aviso** the service opens on the part it is about and outlines it once (`ServicePart`,
+  `ui/Landing.kt`). The part comes from the notice's kind and title. A push the system draws carries only what the server
+  puts in `data`: without `data.kind` and `data.title` it opens at the top, as before.
+- **The team** opens on the sections where the person serves, all of them for an admin (`AppService.openSections`); a tap
+  wins while the page is open.
+
 ## Push
 
 Firebase Cloud Messaging, through the same Firebase project and server code as the iPhone (the server's
@@ -120,7 +147,7 @@ Firebase Cloud Messaging, through the same Firebase project and server code as t
   token is deleted, so a signed-out phone gets nothing. Auto-init is off in the manifest.
 - **Phone side** (`PushPlatform.kt`, `PushService.kt`): the «Avisos» channel, Android 13's permission
   (asked only by «Activar», never at launch), the foreground notification, and opening the service from a
-  tapped push (`data.path`, routed like a tapped notice).
+  tapped push (`data.path`, routed like a tapped notice, on the part `data.kind` and `data.title` name).
 - **Screens** (`ui/PushViews.kt`): «Activa las notificaciones» on Inicio («Ahora no» hides it for 30 days)
   and the profile's rows: «Activar notificaciones», «Notificaciones apagadas» with «Abrir ajustes», and
   «Probar notificación» with the server's answer, then the per-moment push and email switches.
