@@ -16,17 +16,18 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.132.1",
-    "@modelcontextprotocol/core": "2.1.0",
-    "@modelcontextprotocol/server": "2.1.0",
+    "@modelcontextprotocol/core": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@portabletext/react": "^6.2.0",
     "@sanity/image-url": "^2.2.0",
     "@sanity/ui": "^3.5.5",
     "@sanity/vision": "^5.31.2",
+    "@vercel/blob": "^3.0.1",
     "bcryptjs": "^3.0.3",
     "firebase-admin": "^14.5.1",
     "fuse.js": "^7.5.0",
     "jose": "6.2.12",
-    "mcp-handler": "2.2.0",
+    "mcp-handler": "2.6.0",
     "motion": "^13.5.1",
     "next": "^16.4.6",
     "next-auth": "^4.24.15",
@@ -38,10 +39,10 @@
     "react-player": "^2.16.1",
     "resend": "^6.39.0",
     "sanity": "^5.31.2",
-    "zod": "4.3.6"
+    "zod": "4.6.7"
   },
   "overrides": {
-    "minimatch": "^11.0.1",
+    "minimatch": "^11.0.26",
     "glob": "^10.5.0",
     "@babel/plugin-transform-modules-systemjs": "^7.29.4",
     "js-yaml@3": "^3.15.2",
@@ -50,7 +51,7 @@
     "postcss": "^8.5.33",
     "postcss-selector-parser": "^6.1.5",
     "protobufjs": "^7.6.5",
-    "ws": "^8.21.3",
+    "ws": "^8.23.4",
     "uuid": "^11.1.1",
     "nodemailer": "~10.6.1",
     "sharp": "^0.35.5",
@@ -66,7 +67,7 @@
     }
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.1.0",
+    "@modelcontextprotocol/client": "2.6.0",
     "@modelcontextprotocol/ext-apps": "2.0.3",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/typography": "^0.5.20",

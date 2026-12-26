@@ -38,6 +38,8 @@ Also in this repo root:
   security hole).
 - [`../CLAUDE.md`](../CLAUDE.md) / [`../AGENTS.md`](../AGENTS.md) — the terse "don't-break-these" briefing (the same invariants, condensed). **Read one of these before touching code.**
 - [`MOBILE.md`](MOBILE.md) — native iOS/Android setup & handoff runbook.
+- [`BACKUPS.md`](BACKUPS.md) — the nightly copy of the dataset, how to restore it, and the restore drill.
+- [`MONITORING.md`](MONITORING.md) — who tells us when something breaks, and how to set it up.
 - [`MCP.md`](MCP.md) — the MCP connector operator runbook: endpoints, [tools](MCP.md#tools),
   adding/revoking the Claude connector, the kill switch, the WAF rule, the dev smoke procedure,
   and for the write tools their notification audiences, admin-surface gates and live-proof
