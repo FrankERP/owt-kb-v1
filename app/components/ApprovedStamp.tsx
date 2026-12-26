@@ -42,7 +42,7 @@ export default function ApprovedStamp({ proposalId, label }: { proposalId: strin
     };
   }, [proposalId]);
   return (
-    <span ref={stamp} className="relative inline-flex shrink-0 items-center gap-1.5 overflow-hidden rounded-full border border-positive-deep/40 bg-positive-deep/15 px-3 py-1.5 font-label text-xs uppercase tracking-widest text-positive-strong">
+    <span ref={stamp} className="relative inline-flex shrink-0 items-center gap-1.5 overflow-hidden rounded-full border border-positive-deep/40 bg-positive-deep/15 px-3 py-1.5 font-label text-[12px] text-positive-strong">
       <CheckIcon size={12} />
       {label}
       <span

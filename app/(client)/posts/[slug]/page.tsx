@@ -546,7 +546,7 @@ const Page = async ({ params, searchParams }: PageProps) => {
                 <li>
                   <a href={post.musicalReferenceUrl || post.referenceLinks![0].url}
                     target="_blank" rel="noopener noreferrer"
-                    className="group flex items-center gap-3.5 py-3 text-ink">
+                    className="press-wide group flex items-center gap-3.5 py-3 text-ink">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent/[0.12] text-accent">
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
                     </span>
@@ -562,7 +562,7 @@ const Page = async ({ params, searchParams }: PageProps) => {
                 <li>
                   <a href={post.lyricsVideoUrl}
                     target="_blank" rel="noopener noreferrer"
-                    className="group flex items-center gap-3.5 py-3 text-ink">
+                    className="press-wide group flex items-center gap-3.5 py-3 text-ink">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent/[0.12] text-accent">
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="22" /></svg>
                     </span>

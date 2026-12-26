@@ -363,7 +363,7 @@ describe("CalendarView host", () => {
     expect(rows()).toHaveLength(0);
   });
 
-  it("ADR-0067 — the grid's selected cell keeps today's ring visible by turning it base on the accent fill", () => {
+  it("ADR-0067 — the grid's selected cell keeps today's ring visible by turning it dark on the brand fill", () => {
     // 2026-09-10 is `todayStr`; give it a service so it can be selected.
     mountHost({ ...ACTIVE, "2026-09-10": [{ day: "Domingo", date: "2026-09-10", leads: ["Ana"] }] });
     fireEvent.click(screen.getByRole("radio", { name: "Mes" }));
@@ -376,8 +376,8 @@ describe("CalendarView host", () => {
     fireEvent.click(gridToday());
     // The sheet is titled by the date now, not «Detalle del día».
     expect(screen.getByRole("dialog", { name: /jueves.*10.*septiembre/i })).toBeTruthy();
-    expect(gridToday().className).toContain("bg-accent");
-    expect(gridToday().className).toContain("ring-surface-base/70");
+    expect(gridToday().className).toContain("bg-brand");
+    expect(gridToday().className).toContain("ring-on-brand/70");
     expect(gridToday().className).not.toContain("ring-ink/70");
   });
 

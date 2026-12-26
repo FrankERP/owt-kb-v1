@@ -106,7 +106,7 @@ function stubFetch() {
 /** Two drafts with a team and no setlist: only «Publicar todos» can send them. `post` answers a publish. */
 function stubStaffedFetch(post: (body: { mode: string }) => Promise<Response> = async () => new Response("{}", { status: 200 })) {
   const ana = { _id: "m1", member_name: "Ana", _key: "k1" };
-  const staffed = ROLES.map((r) => ({ ...r, leads: [ana] }));
+  const staffed = ROLES.map((r) => ({ ...r, leads: [ana], instruments: [{ instrument: "Piano", person: ana, _key: "i1" }] }));
   // A proven single canonical target per role: without its integrity record a
   // draft is «Revisar datos», a HARD blocker no override may acknowledge.
   const targets = staffed.map((r) => ({
@@ -389,6 +389,28 @@ describe("the Servicios board", () => {
     fireEvent.click(verify);
     expect(await within(dialog).findByText("2 servicios publicados")).toBeTruthy();
     expect(dialog.textContent).not.toMatch(/avisa/i);
+  });
+
+  it("copying the instruments asks in Backstage's own dialog, and a refusal stays in it", async () => {
+    vi.unstubAllGlobals();
+    let status = 500;
+    const post = vi.fn(async () => new Response("{}", { status }));
+    stubStaffedFetch(post);
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(2));
+    const [from] = container.querySelectorAll<HTMLElement>("[data-card-id]");
+    fireEvent.click(within(from).getByRole("button", { name: /Más acciones/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Copiar instrumentos/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Pegar aquí" }));
+    const dialog = await screen.findByRole("dialog", { name: "Copiar instrumentos" });
+    expect(dialog.textContent).toMatch(/reemplazan los que tenga/);
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copiar" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("Error al copiar.");
+    status = 200;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copiar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Pegar aquí" })).toBeNull();
   });
 
   it("never offers a bulk publish for a past month, however publishable its drafts look", async () => {

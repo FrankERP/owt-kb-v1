@@ -279,7 +279,7 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
               </Button>
             ) : copyMode ? (
               isCopySource ? (
-                <span className="ml-auto shrink-0 rounded-lg border border-surface-lift/40 bg-surface-lift/20 px-2.5 py-1.5 font-label text-[11px] uppercase tracking-widest text-ink max-sm:order-1">
+                <span className="ml-auto shrink-0 rounded-lg border border-surface-lift/40 bg-surface-lift/20 px-2.5 py-1.5 font-label text-[12px] text-ink max-sm:order-1">
                   Origen
                 </span>
               ) : (
@@ -347,7 +347,7 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
                       >
                         Copiar instrumentos a otro día
                         {!gates.copyInstruments.enabled && gates.copyInstruments.reason && (
-                          <span className="block text-[11px] normal-case tracking-normal text-warning-fg">
+                          <span className="block text-[11px] text-warning-fg">
                             {gates.copyInstruments.reason}
                           </span>
                         )}
@@ -363,7 +363,7 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
                       {isDraft ? "Publicar" : "Ocultar"}
                       {!(isDraft ? gates.publish.enabled : gates.unpublish.enabled) &&
                         (isDraft ? gates.publish.reason : gates.unpublish.reason) && (
-                          <span className="block text-[11px] normal-case tracking-normal text-warning-fg">
+                          <span className="block text-[11px] text-warning-fg">
                             {isDraft ? gates.publish.reason : gates.unpublish.reason}
                           </span>
                         )}
@@ -372,7 +372,7 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
                     <MenuItem icon={<TrashIcon />} danger disabled={!gates.deleteService.enabled} onSelect={props.onDelete}>
                       Eliminar servicio
                       {!gates.deleteService.enabled && gates.deleteService.reason && (
-                        <span className="block text-[11px] normal-case tracking-normal text-warning-fg">
+                        <span className="block text-[11px] text-warning-fg">
                           {gates.deleteService.reason}
                         </span>
                       )}

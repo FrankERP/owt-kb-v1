@@ -46,7 +46,7 @@ export default function AudioPlayer() {
   useEffect(() => {
     if (toldFailures.current === loadFailures) return;
     toldFailures.current = loadFailures;
-    toast({ message: "No se pudo cargar la mezcla. Revisa tu señal e intenta de nuevo.", tone: "error", duration: 6000 });
+    toast({ message: "No se pudo cargar la mezcla. Revisa tu señal e intenta de nuevo.", tone: "error" });
   }, [loadFailures, toast]);
 
   const visible = !!player.track && !sheet && !sheetLoading && !sheetError;

@@ -58,7 +58,7 @@ function Seat({ person }: { person: JovenesDayPerson }) {
   );
 }
 
-const CHIP = "rounded-full border border-ink/[0.16] px-2 py-0.5 font-label text-[10px] uppercase tracking-widest text-ink-muted";
+const CHIP = "rounded-full border border-ink/[0.16] px-2 py-0.5 font-label text-[12px] text-ink-muted";
 
 /** A step's people as faces and names that wrap: a part's one or two, a free line's several. */
 function PeopleList({ people }: { people: NonNullable<JovenesDayEntry["program"][number]["people"]> }) {

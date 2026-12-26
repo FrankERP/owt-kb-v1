@@ -7,7 +7,7 @@ import { normalizeText } from "@/app/utils/normalizeText";
 import { chartsFromSong, chartsToPayload, type ChartDraft } from "@/app/utils/songFormCharts";
 import { addRow, newRowId, removeRow, rowsFromStored, rowsToPayload, updateRow, type RowDraft } from "@/app/utils/songFormRows";
 import { ChordChartsFields } from "@/app/components/admin/ChordChartsFields";
-import Button from "@/app/components/ui/Button";
+import Button, { BRAND_FILL } from "@/app/components/ui/Button";
 import { COVER_ACCEPT, coverFileProblem } from "@/app/utils/songCoverUpload";
 import { songCoverUrl } from "@/app/utils/songCover";
 import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
@@ -573,9 +573,9 @@ export function SongForm({
         <button
           type="submit"
           disabled={loading}
-          className="flex-1 py-2.5 rounded-lg bg-surface-accent-solid text-on-fill hover:bg-accent-deep/80 dark:hover:bg-accent/30 font-body font-semibold leading-tight text-sm transition-colors disabled:opacity-50"
+          className={`flex-1 py-2.5 rounded-lg ${BRAND_FILL} font-body font-semibold leading-tight text-sm transition-colors disabled:opacity-50`}
         >
-          {loading ? "Guardando..." : "Guardar"}
+          {loading ? "Guardando…" : "Guardar"}
         </button>
       </div>
     </form>

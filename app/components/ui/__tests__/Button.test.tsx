@@ -43,7 +43,6 @@ describe("Button", () => {
     expect(b.getAttribute("type")).toBe("button");
     expect(b.className).toContain("focus-visible:ring-2");
     expect(b.className).toContain("border-surface-accent-30");
-    expect(b.className).toContain("active:translate-y-px");
   });
 
   it("is sentence case in the body face, never a label-styled control (2026-10-27)", () => {
@@ -65,7 +64,7 @@ describe("Button", () => {
   });
 
   it.each([
-    ["primary", "bg-surface-accent-solid"],
+    ["primary", "bg-brand"],
     ["ghost", "text-mono-500"],
     ["danger", "bg-negative-surface/60"],
     ["icon", "w-9 h-9"],
@@ -90,9 +89,9 @@ describe("Button", () => {
         expect(cls).not.toMatch(/\bpx-\d/);
       }
     }
-    expect(buttonClass("roundCta", "lg")).toContain("bg-accent");
+    expect(buttonClass("roundCta", "lg")).toContain("bg-brand");
     expect(buttonClass("round", "lg")).toContain("border-ink/[0.28]");
-    expect(buttonClass("round", "lg")).not.toContain("bg-accent");
+    expect(buttonClass("round", "lg")).not.toContain("bg-brand");
   });
 
   it("disclosure is a round ink pill that arms through data-active, never aria-pressed", () => {
@@ -131,7 +130,7 @@ describe("Button", () => {
     render(<Button href="/" variant="primary">Ir al inicio</Button>);
     const a = screen.getByRole("link", { name: "Ir al inicio" });
     expect(a.getAttribute("href")).toBe("/");
-    expect(a.className).toContain("bg-surface-accent-solid");
+    expect(a.className).toContain("bg-brand");
     expect(a.getAttribute("aria-pressed")).toBeNull();
   });
 

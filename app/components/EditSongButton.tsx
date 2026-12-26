@@ -4,6 +4,7 @@ import { useCallback, useId, useRef, useState } from "react";
 import type React from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { BRAND_FILL } from "@/app/components/ui/Button";
 import CueDialog from "@/app/components/ui/CueDialog";
 import CueDialogStatus from "@/app/components/ui/CueDialogStatus";
 import { songToForm } from "@/app/components/admin/SongFormModal";
@@ -219,7 +220,7 @@ export default function EditSongButton({ post, inline }: { post: Post; inline?: 
         return;
       }
       setOpen(false);
-      toast({ message: "Canción actualizada." });
+      toast({ message: "Canción actualizada.", tone: "ok" });
       router.refresh();
     } catch {
       setFormStatus({ tone: "error", message: "No se pudo guardar. Revisa la conexión e intenta otra vez." });
@@ -244,7 +245,7 @@ export default function EditSongButton({ post, inline }: { post: Post; inline?: 
           ref={triggerRef}
           type="button"
           onClick={(e) => { e.stopPropagation(); handleOpen(); }}
-          className="flex h-7 w-7 items-center justify-center rounded-full text-mono-500 transition-[color,background-color,transform] duration-fast ease-out-brand hover:bg-accent/10 hover:text-accent active:translate-y-px active:scale-[0.985] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          className="brand-hit flex h-7 w-7 items-center justify-center rounded-full text-mono-500 transition-[color,background-color,transform] duration-fast ease-out-brand hover:bg-accent/10 hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           aria-label={`Editar canción ${post.title}`}
           title="Editar canción"
         >
@@ -255,7 +256,7 @@ export default function EditSongButton({ post, inline }: { post: Post; inline?: 
           ref={triggerRef}
           type="button"
           onClick={handleOpen}
-          className="fixed z-40 flex items-center gap-2 rounded-full border border-accent/30 bg-surface-accent-solid text-on-fill px-4 py-2.5 font-body font-semibold leading-tight text-sm shadow-lg transition-colors hover:bg-accent-deep/80 dark:hover:bg-accent/30"
+          className={`fixed z-40 flex items-center gap-2 rounded-full px-4 py-2.5 font-body font-semibold leading-tight text-sm shadow-lg transition-colors ${BRAND_FILL}`}
           // Steps left of the assistant bubble when it is on screen (`--assistant-fab-w`).
           style={{ bottom: "calc(1.5rem + var(--bottom-nav-h, 0px))", right: "calc(1.5rem + var(--assistant-fab-w, 0px))" }}
           aria-label={`Editar canción ${post.title}`}
@@ -305,7 +306,7 @@ export default function EditSongButton({ post, inline }: { post: Post; inline?: 
                       type="button"
                       onClick={() => toggleAuthor(author._id)}
                       aria-pressed={active}
-                      className={`rounded-full border px-2.5 py-1 font-label text-[11px] uppercase tracking-widest transition-colors ${
+                      className={`rounded-full border px-2.5 py-1 font-label text-[12px] transition-colors ${
                         active ? "border-accent bg-accent/15 text-accent" : "border-accent/20 text-mono-500 hover:border-accent/50"
                       }`}
                     >
@@ -436,7 +437,7 @@ export default function EditSongButton({ post, inline }: { post: Post; inline?: 
                       type="button"
                       onClick={() => toggleTag(tag._id)}
                       aria-pressed={active}
-                      className={`rounded-full border px-2.5 py-1 font-label text-[11px] uppercase tracking-widest transition-colors ${
+                      className={`rounded-full border px-2.5 py-1 font-label text-[12px] transition-colors ${
                         active ? "border-accent bg-accent/15 text-accent" : "border-accent/20 text-mono-500 hover:border-accent/50"
                       }`}
                     >

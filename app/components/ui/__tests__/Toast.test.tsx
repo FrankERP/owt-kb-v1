@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installMotionTestEnv } from "./motionTestSetup";
 import { MotionProvider } from "../MotionProvider";
-import { ToastProvider, useToast } from "../Toast";
+import { TOAST_ACTION_MS, TOAST_MS, ToastProvider, useToast } from "../Toast";
 
 installMotionTestEnv();
 afterEach(() => { cleanup(); document.body.innerHTML = ""; vi.useRealTimers(); });
@@ -21,13 +21,28 @@ describe("Toast", () => {
     // interval it schedules is itself faked), so it hangs rather than resolving
     // on its first, already-true check. `skipAnimations` makes the exit complete
     // in the same tick as the timer, so a direct assertion is enough.
-    wrap(<Trigger opts={{ message: "Guardado" }} />);
+    wrap(<Trigger opts={{ message: "Guardado", tone: "ok" }} />);
     fireEvent.click(screen.getByText("go"));
     expect(screen.getByRole("status").textContent).toContain("Guardado");
-    act(() => { vi.advanceTimersByTime(3000); });
+    act(() => { vi.advanceTimersByTime(TOAST_MS); });
     // The polite region persists (M0b-2) — a toast leaving clears its own text,
     // not the always-mounted region itself.
     expect(screen.queryByText("Guardado")).toBeNull();
+  });
+
+  it("one with something to press stays longer", () => {
+    wrap(<Trigger opts={{ message: "Se quitó", tone: "info", action: { label: "Deshacer", onClick: () => {} } }} />);
+    fireEvent.click(screen.getByText("go"));
+    act(() => { vi.advanceTimersByTime(TOAST_MS); });
+    expect(screen.getByText("Se quitó")).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(TOAST_ACTION_MS - TOAST_MS); });
+    expect(screen.queryByText("Se quitó")).toBeNull();
+  });
+
+  it.each([["ok", "check"], ["info", "info"], ["error", "warning"]] as const)("only good news wears the check (%s)", (tone, icon) => {
+    wrap(<Trigger opts={{ message: "Algo", tone }} />);
+    fireEvent.click(screen.getByText("go"));
+    expect(document.querySelector("[data-toast-root] [data-icon]")!.getAttribute("data-icon")).toBe(icon);
   });
 
   it("an error toast is an alert", () => {
@@ -37,7 +52,7 @@ describe("Toast", () => {
   });
 
   it("hold keeps the toast until dismissed", () => {
-    wrap(<Trigger opts={{ message: "Verifica", hold: true }} />);
+    wrap(<Trigger opts={{ message: "Verifica", tone: "ok", hold: true }} />);
     fireEvent.click(screen.getByText("go"));
     act(() => { vi.advanceTimersByTime(60000); });
     expect(screen.getByRole("status").textContent).toContain("Verifica");
@@ -45,14 +60,14 @@ describe("Toast", () => {
 
   it("renders an action and runs it", () => {
     const onClick = vi.fn();
-    wrap(<Trigger opts={{ message: "Cambios sin verificar", hold: true, action: { label: "Recargar", onClick } }} />);
+    wrap(<Trigger opts={{ message: "Cambios sin verificar", tone: "ok", hold: true, action: { label: "Recargar", onClick } }} />);
     fireEvent.click(screen.getByText("go"));
     fireEvent.click(screen.getByRole("button", { name: "Recargar" }));
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
   it("portals outside the app root so it stays usable while a dialog inerts the page", () => {
-    wrap(<Trigger opts={{ message: "Hola" }} />);
+    wrap(<Trigger opts={{ message: "Hola", tone: "ok" }} />);
     fireEvent.click(screen.getByText("go"));
     const root = document.querySelector("[data-toast-root]");
     expect(root).not.toBeNull();
@@ -70,10 +85,10 @@ describe("Toast", () => {
       const { toast } = useToast();
       return (
         <>
-          <button onClick={() => toast({ message: "Uno", hold: true })}>one</button>
-          <button onClick={() => toast({ message: "Dos", hold: true })}>two</button>
-          <button onClick={() => toast({ message: "Tres", hold: true })}>three</button>
-          <button onClick={() => toast({ message: "Cuatro", hold: true })}>four</button>
+          <button onClick={() => toast({ message: "Uno", tone: "ok", hold: true })}>one</button>
+          <button onClick={() => toast({ message: "Dos", tone: "ok", hold: true })}>two</button>
+          <button onClick={() => toast({ message: "Tres", tone: "ok", hold: true })}>three</button>
+          <button onClick={() => toast({ message: "Cuatro", tone: "ok", hold: true })}>four</button>
         </>
       );
     }

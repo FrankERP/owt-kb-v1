@@ -10,7 +10,7 @@
 //
 // The whole head is the disclosure's hit area (the round chevron's `after:` covers it), so the
 // button stays a button and the heading stays a heading. That button gives up the house press
-// (`active:!transform-none`): a transform makes an element the containing block of its own
+// (`press-none`): a scaled element is the containing block of its own
 // `::after`, so while pressed the stretched area shrank back to the 36 px circle and a tap on the
 // title released OUTSIDE the button — no click, the card stayed folded (review, 2026-11-12).
 // The heading carries the date for a screen reader (the leaf beside it is `decorative`), so a
@@ -100,7 +100,7 @@ export default function JovenesMeetingCard({
                 aria-controls={bodyId}
                 aria-label={open ? "Ocultar detalles" : "Ver detalles"}
                 onClick={() => setToggled(!open)}
-                className="-mr-1 -mt-1 !h-9 !w-9 after:absolute after:inset-0 after:content-[''] active:!transform-none"
+                className="-mr-1 -mt-1 !h-9 !w-9 after:absolute after:inset-0 after:content-[''] press-none"
               >
                 <ChevronDownIcon size={16} className={`transition-transform duration-base ease-out-brand ${open ? "rotate-180" : ""}`} />
               </Button>

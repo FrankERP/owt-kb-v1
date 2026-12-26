@@ -101,7 +101,8 @@ const FOREGROUND_ON_PAGE = [
  * row here; that is the cost of the guard being able to see it at all.
  */
 const FOREGROUND_ON_FILL: ReadonlyArray<readonly [string, string, string]> = [
-  ["surface-base", "accent", "SongSheet.tsx:223 — current-song chip; DayDots.tsx DAY_CELL_SELECTED — the grid's selected day"],
+  ["surface-base", "accent", "SongSheet.tsx:223 — current-song chip"],
+  ["on-brand", "brand", "every brand fill: Button primary/roundCta, SegmentedControl's thumb, Checkbox, DAY_CELL_SELECTED"],
   ["surface-sunken", "accent", "ChordChart.tsx:183 — selected key"],
   ["surface-base", "warning-fg", "ImpersonationBanner.tsx:160"],
   ["scrim", "recency-fg", "ProposalsPanel.tsx:573 — pending count"],
@@ -155,6 +156,18 @@ describe("light theme — WCAG AA contrast", () => {
         expect(ratio, `${role} on surface-card (${ground}) is ${ratio.toFixed(2)}:1 in ${theme}`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+
+  it("a brand fill's edge clears 3:1 against the page and a card, and the fill is one colour in both themes", () => {
+    const dark = darkRoles();
+    for (const [theme, roles, card] of [["light", LIGHT, "surface-raised"], ["dark", dark, "surface-raised-alt"]] as const) {
+      for (const ground of ["surface-base", card]) {
+        const ratio = contrast(roles.get("brand-edge")!, roles.get(ground)!);
+        expect(ratio, `brand-edge on ${ground} is ${ratio.toFixed(2)}:1 in ${theme}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+    expect(LIGHT.get("brand")).toEqual(dark.get("brand"));
+    expect(LIGHT.get("on-brand")).toEqual(dark.get("on-brand"));
   });
 
   it("a chart's chords clear 4.5:1 on every ground a chart sits on, in both themes", () => {

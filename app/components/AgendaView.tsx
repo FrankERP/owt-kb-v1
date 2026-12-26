@@ -29,7 +29,7 @@
 // (`mySeats`/`myNameFromSession`, `app/utils/agenda.ts`) — the agenda had dropped it
 // when it replaced the stacked `DayCard`s the old «Lista» mode rendered.
 import { useSession } from "next-auth/react";
-import { ClockIcon, WarningIcon } from "./ui/icons";
+import { ClockIcon, WarningIcon, CalendarIcon } from "./ui/icons";
 import { agendaRows, conflictLabel, mySeats, myNameFromSession, seatSectionOf, serviceClock, TONE_RAIL } from "../utils/agenda";
 import { MINE_CHIP, SERVICE_TONE } from "../utils/serviceToneStyle";
 import DateTile from "./jovenes/DateTile";
@@ -40,6 +40,7 @@ import type { ActiveDay } from "./CalendarView";
 import { daysUntil, formatCountdown } from "../utils/daysUntil";
 import { monthLabel } from "../utils/scheduleMonths";
 import { SHEET_TITLE } from "../utils/homeHero";
+import QuietState from "@/app/components/ui/QuietState";
 
 /** Local-noon render, never a bare `new Date(iso)` — the UTC day-flip rule. */
 const fmt = (iso: string, options: Intl.DateTimeFormatOptions) =>
@@ -72,7 +73,7 @@ export default function AgendaView({
   const rows = agendaRows(activeDays);
 
   if (rows.length === 0) {
-    return <p className="py-20 text-center font-body text-base text-ink-muted">{emptyMessage}</p>;
+    return <QuietState text={emptyMessage} icon={<CalendarIcon size={24} />} />;
   }
 
   // How many services each month holds, for the count at the end of its title.
@@ -126,7 +127,7 @@ export default function AgendaView({
               // name, the long date, the countdown (upcoming rows only), the
               // summary, the conflict count, then the «you» signal.
               aria-label={`${row.entry.day}, ${long}${countdown ? `, ${countdown}` : ""}, ${row.summary}${setlistPending ? ", setlist pendiente" : ""}${row.conflicts ? `, ${conflictLabel(row.conflicts)}` : ""}${seats.length ? `, ${upcoming ? "te toca" : "te tocó"}: ${seats.join(", ")}` : ""}`}
-              className={`brand-surface group relative mb-3 flex w-full gap-3.5 overflow-hidden rounded-[var(--brand-radius-panel)] py-4 pl-5 pr-4 text-left transition-[border-color,transform] duration-fast ease-out-brand hover:border-ink/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 active:scale-[0.995] ${
+              className={`brand-surface group relative mb-3 flex w-full gap-3.5 overflow-hidden rounded-[var(--brand-radius-panel)] py-4 pl-5 pr-4 text-left transition-[border-color,transform] duration-fast ease-out-brand hover:border-ink/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 ${
                 upcoming ? "" : "opacity-70"
               }`}
             >

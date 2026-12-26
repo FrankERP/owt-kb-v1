@@ -19,7 +19,7 @@
 // second look — see Task 5's coordinator ruling.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { CheckIcon } from "./icons";
+import { CheckIcon, InfoIcon, WarningIcon } from "./icons";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
@@ -29,15 +29,17 @@ import { EASE_IN, EASE_OUT, EXIT_MS, MS } from "@/app/utils/motionPresets";
 export type ToastTone = "ok" | "error" | "info";
 export type ToastOptions = {
   message: string;
-  tone?: ToastTone;
-  duration?: number;
+  /** Always named: a line with no tone used to take the check, so bad news looked good. */
+  tone: ToastTone;
   hold?: boolean;
   action?: { label: string; onClick: () => void };
 };
-type ToastRecord = ToastOptions & { id: string; tone: ToastTone };
+type ToastRecord = ToastOptions & { id: string };
 
 const MAX_VISIBLE = 3;
-const DEFAULT_MS = 3000;
+/** How long one stays, the same on the three apps; one with something to press stays longer. */
+export const TOAST_MS = 4000;
+export const TOAST_ACTION_MS = 6000;
 
 const ToastContext = createContext<{ toast: (o: ToastOptions) => string; dismiss: (id: string) => void } | null>(null);
 
@@ -75,7 +77,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const toast = useCallback((o: ToastOptions) => {
     const id = `toast-${++seq.current}`;
-    const record: ToastRecord = { ...o, id, tone: o.tone ?? "ok" };
+    const record: ToastRecord = { ...o, id };
     setItems((prev) => {
       // Same message again: replace it (restart the clock), like useTransientValue's show.
       const kept = prev.filter((x) => x.message !== o.message);
@@ -83,7 +85,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       return next.slice(Math.max(0, next.length - MAX_VISIBLE));
     });
     if (!o.hold) {
-      timers.current.set(id, setTimeout(() => dismiss(id), o.duration ?? DEFAULT_MS));
+      timers.current.set(id, setTimeout(() => dismiss(id), o.action ? TOAST_ACTION_MS : TOAST_MS));
     }
     return id;
   }, [dismiss]);
@@ -102,6 +104,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {node && createPortal(<ToastViewport items={items} onDismiss={dismiss} />, node)}
     </ToastContext.Provider>
   );
+}
+
+/** Green is done, amber is bad news, the accent neither: the three apps' own. Only good news wears the check. */
+const TONE = {
+  ok: { edge: "border-positive-fg/40", ink: "text-positive-fg", icon: CheckIcon },
+  info: { edge: "border-accent/40", ink: "text-accent", icon: InfoIcon },
+  error: { edge: "border-warning-fg/40", ink: "text-warning-fg", icon: WarningIcon },
+} as const;
+
+function ToneIcon({ tone }: { tone: ToastTone }) {
+  const { icon: Icon, ink } = TONE[tone];
+  return <Icon size={18} className={`shrink-0 ${ink}`} />;
 }
 
 function ToastViewport({ items, onDismiss }: { items: ToastRecord[]; onDismiss: (id: string) => void }) {
@@ -126,16 +140,12 @@ function ToastViewport({ items, onDismiss }: { items: ToastRecord[]; onDismiss: 
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0, transition: { duration: MS.base / 1000, ease: EASE_OUT } }}
             exit={{ opacity: 0, transition: { duration: EXIT_MS / 1000, ease: EASE_IN } }}
-            className={`pointer-events-auto flex max-w-md items-center gap-3 rounded-xl border bg-surface-raised-alt px-5 py-3 font-label text-xs uppercase tracking-widest text-ink shadow-xl ${
-              t.tone === "error" ? "border-negative-border/60" : "border-accent/30"
-            }`}
+            className={`pointer-events-auto flex max-w-md items-center gap-2.5 rounded-xl border bg-surface-raised px-4 py-3 font-body text-[15px] font-semibold leading-snug text-ink shadow-xl ${TONE[t.tone].edge}`}
           >
-            {/* The drawn check stands where messages used to carry a «✓» character,
-                which iOS set from a fallback font at its own weight. */}
-            {t.tone === "ok" && <CheckIcon size={14} className="shrink-0 text-accent" />}
-            <span className="min-w-0">{t.message}</span>
+            <ToneIcon tone={t.tone} />
+            <span className="min-w-0 flex-1">{t.message}</span>
             {t.action && (
-              <Button variant="ghost" size="sm" onClick={() => { t.action?.onClick(); onDismiss(t.id); }}>
+              <Button variant="ghost" size="sm" className="-mr-2 shrink-0" onClick={() => { t.action?.onClick(); onDismiss(t.id); }}>
                 {t.action.label}
               </Button>
             )}

@@ -1835,7 +1835,7 @@ function DerivedHistoryBlock({ history }: { history: DerivedHistoryHandle }) {
         <>
           <ul className="flex flex-wrap gap-1.5">
             {history.data.months.map(m => (
-              <li key={m.key} className="font-label text-[10px] uppercase tracking-widest px-2 py-0.5 rounded-full border border-accent/20 bg-accent/5 text-accent/70">
+              <li key={m.key} className="font-label text-[12px] px-2 py-0.5 rounded-full border border-accent/20 bg-accent/5 text-accent/70">
                 {MONTHS[m.month - 1].slice(0, 3)} {m.year}{m.services === 0 ? " · sin servicios" : ""}
               </li>
             ))}
@@ -2074,7 +2074,7 @@ function SolverConfigPanel({ members, config, onChange, rules, history, onRemove
           </p>
           <div className="flex flex-wrap gap-1.5">
             {[...history].reverse().map(h => (
-              <span key={h.key} className="flex items-center gap-1 font-label text-[10px] uppercase tracking-widest px-2 py-0.5 rounded-full border border-accent/20 bg-accent/5 text-accent/70">
+              <span key={h.key} className="flex items-center gap-1 font-label text-[12px] px-2 py-0.5 rounded-full border border-accent/20 bg-accent/5 text-accent/70">
                 {MONTHS[h.month - 1].slice(0, 3)} {h.year}
                 <button
                   type="button"
@@ -3444,7 +3444,6 @@ export default function MonthGenerator({
     const id = toast({
       message: undoMessage,
       tone: "info",
-      duration: 10_000,
       action: {
         label: "Deshacer",
         onClick: () => {
@@ -5662,7 +5661,7 @@ export default function MonthGenerator({
                 {fmtDate(col.date)}
               </Button>
             ))}
-            {swapSel && <span className="font-body text-sm text-accent animate-pulse">Selecciona otra columna ⇄</span>}
+            {swapSel && <span className="font-body text-sm text-accent">Selecciona otra columna ⇄</span>}
           </Collapse>
         </div>
       )}
@@ -6130,7 +6129,7 @@ function MenuItemLabel({ label, reason }: { label: string; reason?: string | nul
   return (
     <span className="flex flex-col items-start gap-0.5">
       <span>{label}</span>
-      {reason && <span className="font-body text-[11px] normal-case tracking-normal text-ink-dim">{reason}</span>}
+      {reason && <span className="font-body text-[11px] text-ink-dim">{reason}</span>}
     </span>
   );
 }

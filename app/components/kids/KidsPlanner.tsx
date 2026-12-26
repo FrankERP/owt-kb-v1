@@ -782,7 +782,7 @@ export default function KidsPlanner({
       </p>
 
       {dirty && !saving && (
-        <p className="font-label text-[11px] uppercase tracking-widest text-warning-strong">
+        <p className="font-body text-sm font-semibold text-warning-strong">
           Cambios sin guardar
         </p>
       )}

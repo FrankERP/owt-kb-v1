@@ -40,7 +40,7 @@ export type SegmentedControlProps<V extends string> = {
   onChange: (value: V) => void;
   options: ReadonlyArray<SegmentedOption<V>>;
   size?: "sm" | "md";
-  /** `outline`: tinted thumb, bordered pills (default). `filled`: solid accent thumb, joined bar. */
+  /** `outline`: separate pills that wrap (default). `filled`: one joined bar. The chosen one wears the brand fill in both. */
   tone?: "outline" | "filled";
   /** Additive utilities on the group element only. */
   className?: string;
@@ -68,13 +68,13 @@ const GROUP = {
 } as const;
 
 const OPTION = {
-  outline: "rounded-full border border-surface-accent-l25-d20 text-mono-500 hover:border-accent/50 hover:text-accent aria-checked:border-accent aria-checked:text-accent",
-  filled: "shrink-0 whitespace-nowrap text-mono-500 hover:text-ink-muted aria-checked:text-on-fill border-l border-surface-accent-30 first:border-l-0",
+  outline: "rounded-full border border-surface-accent-l25-d20 text-mono-500 hover:border-accent/50 hover:text-accent aria-checked:border-brand-edge aria-checked:text-on-brand",
+  filled: "shrink-0 whitespace-nowrap text-mono-500 hover:text-ink-muted aria-checked:text-on-brand border-l border-surface-accent-30 first:border-l-0",
 } as const;
 
 const THUMB = {
-  outline: "rounded-full bg-accent/10",
-  filled: "bg-surface-accent-solid",
+  outline: "rounded-full bg-brand",
+  filled: "border border-brand-edge bg-brand",
 } as const;
 
 export default function SegmentedControl<V extends string>({

@@ -8,11 +8,9 @@
 // written on the box span and reaches the svg through an arbitrary variant:
 // `peer-checked:[&>svg]:scale-100`. No `:has()` anywhere — the floor bans it.
 // `stroke="currentColor"` inherits its colour from the box span's
-// `peer-checked:text-on-fill`: `var()` is not substituted inside SVG
+// `peer-checked:text-*` (`TONE`): `var()` is not substituted inside SVG
 // presentation attributes (CLAUDE.md, Colour tokens), so the svg cannot name
-// `text-on-fill` itself — it would then read 1.30:1 against every page surface
-// (the contrast guard scans every `text-<role>` class regardless of what it
-// sits on), not just the checked box's `bg-accent`.
+// its own.
 //
 // `className` cannot carry `items-start`/`items-center` on the label: two
 // same-property utilities land at equal specificity in the compiled
@@ -31,8 +29,8 @@
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
 const TONE = {
-  accent: "peer-checked:border-accent peer-checked:bg-accent",
-  negative: "peer-checked:border-negative-fg peer-checked:bg-negative-fg",
+  accent: "peer-checked:border-brand-edge peer-checked:bg-brand peer-checked:text-on-brand",
+  negative: "peer-checked:border-negative-fg peer-checked:bg-negative-fg peer-checked:text-on-fill",
 } as const;
 
 export default function Checkbox({
@@ -58,7 +56,7 @@ export default function Checkbox({
       <span
         aria-hidden
         data-checkbox-box=""
-        className={`relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-surface-accent-30 bg-transparent transition-colors duration-fast ease-out-brand peer-focus-visible:ring-2 peer-focus-visible:ring-accent/60 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface-base peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:[&>svg]:scale-100 peer-checked:text-on-fill ${align === "start" ? "mt-0.5" : ""} ${TONE[tone]}`}
+        className={`relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-surface-accent-30 bg-transparent transition-colors duration-fast ease-out-brand peer-focus-visible:ring-2 peer-focus-visible:ring-accent/60 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface-base peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:[&>svg]:scale-100 ${align === "start" ? "mt-0.5" : ""} ${TONE[tone]}`}
       >
         <svg
           data-checkbox-mark=""

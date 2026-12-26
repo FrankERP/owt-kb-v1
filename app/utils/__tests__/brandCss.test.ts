@@ -258,11 +258,13 @@ describe("brand.css — (b) theme parity, dormant until .light carries custom pr
     // 105 when the five `--group-*-rgb` hues (2026-11-12, ADR-0086) gave each Jóvenes
     // group a colour — bright on navy in dark, deepened for white cards in light.
     // 106 when `--chord-fg-rgb` (2026-12-26) gave a chart's chords a colour of their own.
+    // 109 when `--brand-rgb`, `--on-brand-rgb` and `--brand-edge-rgb` (2026-12-26) made the cyan the fill of
+    // both themes: in light every accent-filled control was navy.
     const root = customProperties(css.slice(css.indexOf(":root {"), css.indexOf("\n}", css.indexOf(":root {"))));
     const light = customProperties(lightBlock(css) ?? "");
     const rootColour = [...root].filter((p) => isColourProperty(p, css));
     expect(light.size).toBe(rootColour.length);
-    expect(light.size).toBe(106);
+    expect(light.size).toBe(109);
   });
 
   it("FIRES on a synthetic .light block with a missing counterpart (the fire-proof)", () => {

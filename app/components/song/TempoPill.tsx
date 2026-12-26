@@ -110,7 +110,7 @@ export default function TempoPill({
       // [data-active="true"], and the attribute is the state.
       data-active={active || undefined}
       style={{ "--tempo-period": `${tempoPeriodMs(bpm)}ms` } as React.CSSProperties}
-      className={`brand-tempo-pill relative flex items-center duration-fast ease-out-brand active:translate-y-px active:scale-[0.985] aria-pressed:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base ${CHROME}`}
+      className={`brand-tempo-pill relative flex items-center duration-fast ease-out-brand aria-pressed:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base ${CHROME}`}
     >
       {/* The dot says «this one ticks». */}
       <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />

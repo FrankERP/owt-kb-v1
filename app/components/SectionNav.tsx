@@ -20,7 +20,7 @@ function Item({ id, label, active }: { id: string; label: string; active: boolea
       ref={ref}
       href={`#${id}`}
       aria-current={active ? "location" : undefined}
-      className={`relative font-label text-xs uppercase tracking-widest px-4 py-3 transition-colors whitespace-nowrap shrink-0 ${
+      className={`relative font-body text-[15px] font-medium px-4 py-3 transition-colors whitespace-nowrap shrink-0 ${
         active ? "text-accent" : "text-mono-500 dark:text-mono-400 hover:text-accent dark:hover:text-accent"
       }`}
     >

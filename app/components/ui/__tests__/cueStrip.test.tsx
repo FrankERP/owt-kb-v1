@@ -28,7 +28,7 @@ vi.mock("next-auth/react", () => ({
 import CueStrip, { CUE_KEY } from "../CueStrip";
 
 const TODAY = new Date().toLocaleDateString("sv", { timeZone: "America/Mexico_City" });
-/** A date the countdown always reports as "EN 3 DÍAS", whatever day the suite runs. */
+/** A date the countdown always reports as "En 3 días", whatever day the suite runs. */
 function inThreeDays(): string {
   const [y, m, d] = TODAY.split("-").map(Number);
   const target = new Date(y, m - 1, d + 3, 12, 0, 0, 0);
@@ -61,7 +61,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 describe("CueStrip", () => {
   it("paints the cue label from the API", async () => {
     mount();
-    await waitFor(() => expect(screen.getByText(/EN 3 DÍAS/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/En 3 días/)).toBeTruthy());
     expect(fetchMock).toHaveBeenCalledWith("/api/cue");
   });
 
@@ -70,7 +70,7 @@ describe("CueStrip", () => {
       pathname = route;
       mount();
       await waitFor(() => expect(fetchMock).not.toHaveBeenCalled());
-      expect(screen.queryByText(/EN 3 DÍAS/)).toBeNull();
+      expect(screen.queryByText(/En 3 días/)).toBeNull();
       cleanup();
     }
   });
@@ -83,14 +83,14 @@ describe("CueStrip", () => {
     fetchMock.mockResolvedValue({ ok: false, json: async () => ({ cue: { dateKey: inThreeDays(), kind: "worship" } }) });
     mount();
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(screen.queryByText(/EN 3 DÍAS/)).toBeNull();
+    expect(screen.queryByText(/En 3 días/)).toBeNull();
   });
 
   it("renders nothing, and asks nothing, when signed out", async () => {
     session = null;
     mount();
     await waitFor(() => expect(fetchMock).not.toHaveBeenCalled());
-    expect(screen.queryByText(/EN 3 DÍAS/)).toBeNull();
+    expect(screen.queryByText(/En 3 días/)).toBeNull();
   });
 
   it("short-circuits the fetch on a fresh sessionStorage cache for the same member", async () => {
@@ -99,7 +99,7 @@ describe("CueStrip", () => {
       JSON.stringify({ c: { dateKey: inThreeDays(), kind: "worship" }, t: Date.now(), id: "member-1" }),
     );
     mount();
-    await waitFor(() => expect(screen.getByText(/EN 3 DÍAS/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/En 3 días/)).toBeTruthy());
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -122,21 +122,17 @@ describe("CueStrip", () => {
     let resolveFetch: (value: unknown) => void = () => {};
     fetchMock.mockReturnValue(new Promise((resolve) => { resolveFetch = resolve; }));
     const { container } = mount();
-    const wrapper = container.querySelector(".min-h-\\[15px\\]");
+    const wrapper = container.querySelector(".min-h-\\[1\\.2rem\\]");
     expect(wrapper).toBeTruthy();
-    expect(screen.queryByText(/EN 3 DÍAS/)).toBeNull();
+    expect(screen.queryByText(/En 3 días/)).toBeNull();
     resolveFetch({ ok: true, json: async () => ({ cue: { dateKey: inThreeDays(), kind: "worship" } }) });
-    await waitFor(() => expect(screen.getByText(/EN 3 DÍAS/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/En 3 días/)).toBeTruthy());
   });
 
   it("keeps the label on ONE line — it clips rather than wrapping out of its reserved height", async () => {
     mount();
-    const label = await screen.findByText(/EN 3 DÍAS/);
+    const label = await screen.findByText(/En 3 días/);
     const classes = label.className.split(/\s+/);
     expect(classes).toEqual(expect.arrayContaining(["truncate", "whitespace-nowrap", "w-full", "text-center"]));
-    // Tighter tracking on the phone, where the width is the scarce thing; the
-    // desktop line keeps the navbar's 0.22em.
-    expect(classes).toContain("tracking-[0.12em]");
-    expect(classes).toContain("lg:tracking-[0.22em]");
   });
 });

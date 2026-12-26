@@ -263,7 +263,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                 onSelect: async () => {
                   try {
                     await navigator.clipboard.writeText(`${window.location.origin}${songPageHref(actionSlug, actionsFor.play_key)}`);
-                    toast({ message: "Enlace copiado", tone: "ok", duration: 2000 });
+                    toast({ message: "Enlace copiado", tone: "ok" });
                   } catch {
                     // Denied permission, an insecure origin, or no clipboard at all —
                     // never close as success (the client-handler invariant).
@@ -738,7 +738,7 @@ function PendingProposalLink({ proposal }: { proposal: HomePendingProposal }) {
   return (
     <Link
       href="/admin?tab=proposals"
-      className="flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 px-3.5 py-2.5 font-body text-[15px] leading-snug text-ink transition-colors hover:bg-accent/[0.16] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:max-w-md"
+      className="press-wide flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 px-3.5 py-2.5 font-body text-[15px] leading-snug text-ink transition-colors hover:bg-accent/[0.16] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:max-w-md"
     >
       <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
         <MusicNoteIcon size={16} />
@@ -801,7 +801,7 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
       <button
         {...longPress}
         onClick={() => onOpen(song)}
-        className={`group ${inset ? "" : "-mx-2 w-[calc(100%+1rem)]"} flex ${inset ? "w-full" : ""} cursor-pointer select-none items-center gap-3.5 rounded-xl px-2 ${dense ? "py-1.5" : "py-2"} text-left transition-[background-color,transform] duration-fast ease-out-brand hover:bg-accent/[0.055] active:scale-[0.99]`}
+        className={`group ${inset ? "" : "-mx-2 w-[calc(100%+1rem)]"} flex ${inset ? "w-full" : ""} cursor-pointer select-none items-center gap-3.5 rounded-xl px-2 ${dense ? "py-1.5" : "py-2"} text-left transition-[background-color,transform] duration-fast ease-out-brand hover:bg-accent/[0.055]`}
       >
         <SongCover src={songCoverUrl(song.cover)} n={n} />
         <div className="min-w-0 flex-1">

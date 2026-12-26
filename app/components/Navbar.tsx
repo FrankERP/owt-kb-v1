@@ -30,7 +30,7 @@ const Navbar = ({ title = "", author = "", cue = true }: Props) => {
         <Link
           href="/"
           aria-label="Ir a Backstage"
-          className="flex shrink-0 items-center gap-3 lg:gap-4 active:scale-[0.985] transition-transform duration-fast ease-out-brand"
+          className="flex shrink-0 items-center gap-3 lg:gap-4 transition-transform duration-fast ease-out-brand"
         >
           <Image
             src="/icons/backstage-v2-192.png"
@@ -56,11 +56,11 @@ const Navbar = ({ title = "", author = "", cue = true }: Props) => {
             title and the tab bar carries navigation. */}
         <div className="pointer-events-none absolute left-1/2 top-1/2 flex w-1/3 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center lg:w-auto lg:max-w-[60%]">
           <div className="lg:hidden w-full min-w-0 flex flex-col items-center overflow-hidden">
-            <p className="font-display text-sm sm:text-lg lg:text-xl uppercase tracking-[0.1em] text-ink truncate w-full text-center">
+            <p className="font-display text-lg font-semibold leading-tight text-ink truncate w-full text-center">
               {title}
             </p>
             {author && (
-              <p className="font-label text-[10px] lg:text-[11px] text-ink-dim uppercase tracking-widest truncate w-full text-center">
+              <p className="font-body text-xs text-ink-dim truncate w-full text-center">
                 {author}
               </p>
             )}

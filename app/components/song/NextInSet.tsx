@@ -12,7 +12,7 @@ import { splitSongTitle } from "@/app/utils/songTitle";
 import { nextInRun, placeInRun, type PlacedSong, type SetRunSong } from "@/app/utils/stage";
 
 const ROW =
-  "group flex min-h-[60px] w-full items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-left transition-[background-color,transform] duration-fast ease-out-brand hover:bg-accent/[0.16] active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
+  "group flex min-h-[60px] w-full items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-left transition-[background-color,transform] duration-fast ease-out-brand hover:bg-accent/[0.16] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60";
 
 export default function NextInSet({
   song,
