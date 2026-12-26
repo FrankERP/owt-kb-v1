@@ -87,10 +87,38 @@ object PushCopy {
     const val NO_DEVICE = "Este teléfono aún no está registrado"
     const val NOT_CONFIGURED = "El servidor aún no tiene las notificaciones configuradas"
     const val NOT_SENT = "No se pudo enviar"
+}
 
-    /** The notification channel, as the phone's settings list it. */
-    const val CHANNEL_NAME = "Avisos"
-    const val CHANNEL_DESCRIPTION = "Cuando te asignan, cuando el setlist está listo y un día antes de servir."
+/**
+ * A notification channel: what the phone's own settings let a person silence apart from the rest. One per ministry, so
+ * turning off Jóvenes does not take the notice of their own service with it. The server names the channel by the push's
+ * ministry (`push.ts`); a phone that does not have it draws the push on [MAIN], the manifest's.
+ */
+data class PushChannel(val id: String, val name: String, val description: String) {
+    companion object {
+        /** The app's first and only channel until the ministries got their own: its id stays, and with it what the person chose. */
+        const val MAIN = "avisos"
+        const val KIDS = "avisos_kids"
+        const val JOVENES = "avisos_jovenes"
+        val IDS = listOf(MAIN, KIDS, JOVENES)
+
+        /** [MAIN] before anyone is known, and for someone outside Alabanza: there it holds only what no ministry sends. */
+        val Plain = PushChannel(MAIN, "Avisos", "Lo que no es de un ministerio.")
+
+        /** The channels of [me]'s ministries, and always [MAIN]. */
+        fun of(me: Me): List<PushChannel> {
+            val mine = MainDestinations.ministries(me)
+            return listOfNotNull(
+                if (AppMinistry.Worship in mine) {
+                    PushChannel(MAIN, "Alabanza", "Cuando te asignan, cuando el setlist está listo y un día antes de servir.")
+                } else {
+                    Plain
+                },
+                PushChannel(KIDS, "Kids", "Cuando te toca un domingo o cambia tu lugar.").takeIf { AppMinistry.Kids in mine },
+                PushChannel(JOVENES, "Jóvenes", "Cuando te toca una parte, cambia una fecha o la música, y un día antes.").takeIf { AppMinistry.Jovenes in mine },
+            )
+        }
+    }
 }
 
 /** Firebase is not set up in this build (no `google-services.json` when it was built), or not yet started. */

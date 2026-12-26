@@ -193,7 +193,7 @@ The rules are in `core`, tested there; the screens only draw them.
 ## Push
 
 Firebase Cloud Messaging, through the same Firebase project and server code as the iPhone (the server's
-`push.ts` sends one message to both; the Android block puts it on the «Avisos» channel with high priority).
+`push.ts` sends one message to both; the Android block names its channel, with high priority).
 
 - **Config:** `app/google-services.json` (in the repo since 2026-12-18), the file the Firebase console
   gives when the Android app (`com.owtBackstage.app`) is added to the project. It names the project and is
@@ -206,9 +206,14 @@ Firebase Cloud Messaging, through the same Firebase project and server code as t
   it is posted to `POST /api/app/v1/me/push-device` with `platform: "android"` and re-posted when older
   than a day. «Cerrar sesión» first removes it on the server with the still-valid session, then the FCM
   token is deleted, so a signed-out phone gets nothing. Auto-init is off in the manifest.
-- **Phone side** (`PushPlatform.kt`, `PushService.kt`): the «Avisos» channel, Android 13's permission
+- **Phone side** (`PushPlatform.kt`, `PushService.kt`): the channels, Android 13's permission
   (asked only by «Activar», never at launch), the foreground notification, and opening the service from a
   tapped push (`data.path`, routed like a tapped notice, on the part `data.kind` and `data.title` name).
+- **Channels** (`PushChannel` in `core/Push.kt`): `avisos` «Alabanza» (the first one, renamed: what a person chose for it
+  stays), `avisos_kids` «Kids» and `avisos_jovenes` «Jóvenes», made when someone signs in and only for the ministries they
+  have; someone outside Alabanza sees `avisos` as «Avisos». The server names the channel by the push's ministry, and a phone
+  without it falls back to `avisos`, the manifest's. «Abrir ajustes» opens the phone's page that lists them. Notifications
+  count as off only with every one of them off.
 - **Screens** (`ui/PushViews.kt`): «Activa las notificaciones» on Inicio («Ahora no» hides it for 30 days)
   and the profile's rows: «Activar notificaciones», «Notificaciones apagadas» with «Abrir ajustes», and
   «Probar notificación» with the server's answer, then the per-moment push and email switches.

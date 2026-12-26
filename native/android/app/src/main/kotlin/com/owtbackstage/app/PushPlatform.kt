@@ -17,14 +17,14 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.owtbackstage.core.KeyValueStore
 import com.owtbackstage.core.PushAuthorization
-import com.owtbackstage.core.PushCopy
+import com.owtbackstage.core.PushChannel
 import com.owtbackstage.core.PushUnavailable
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * The phone's half of push: Firebase, the «Avisos» channel, the permission and drawing a notification. The rules
+ * The phone's half of push: Firebase, the channels, the permission and drawing a notification. The rules
  * (when to ask for a token, when to tell the server) live in core's `PushRegistrar`, where the tests reach them.
  *
  * Firebase is started here by hand from the values the build read out of `google-services.json`, instead of
@@ -32,9 +32,6 @@ import kotlin.coroutines.resumeWithException
  * row ever shows.
  */
 object PushPlatform {
-    /** The channel every push lands on; the server names the same one (`ANDROID_CHANNEL_ID` in push.ts). */
-    const val CHANNEL_ID = "avisos"
-
     /** The notification's link inside the app (the web path the server sends as `data.path`). */
     const val PATH_EXTRA = "path"
     /**
@@ -67,26 +64,38 @@ object PushPlatform {
     }
 
     /**
-     * «Avisos» in the phone's settings. Made at every launch (making it again changes nothing the person set), so
-     * the system has it before the first push, even one that arrives while the app is closed.
+     * The one channel every push can land on, made at the process's start if the phone does not have it, so it is there
+     * before the first push, even one that arrives while the app is closed. The person's own come with [setChannels].
      */
     fun ensureChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL_ID, PushCopy.CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = PushCopy.CHANNEL_DESCRIPTION
-        }
-        context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(PushChannel.MAIN) == null) manager.createNotificationChannel(made(PushChannel.Plain))
     }
 
     /**
+     * The channels of whoever is signed in. Made again it only takes a new name and description: the sound, the silence and
+     * the importance a person chose are theirs and stay. One of a ministry they do not have goes from the phone's settings;
+     * should they join it later, Android brings it back as they left it.
+     */
+    fun setChannels(context: Context, channels: List<PushChannel>) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        channels.forEach { manager.createNotificationChannel(made(it)) }
+        (PushChannel.IDS - channels.map { it.id }.toSet()).forEach { manager.deleteNotificationChannel(it) }
+    }
+
+    private fun made(channel: PushChannel) =
+        NotificationChannel(channel.id, channel.name, NotificationManager.IMPORTANCE_DEFAULT).apply { description = channel.description }
+
+    /**
      * What the phone allows. Android 13+ has no «never asked» answer of its own, so the app remembers that it asked
-     * ([markAsked]); before 13 notifications start allowed. The «Avisos» channel turned off counts as off too, since
-     * nothing would show.
+     * ([markAsked]); before 13 notifications start allowed. Every channel turned off counts as off too, since nothing
+     * would show; one of them is a choice, not a problem to fix.
      */
     fun authorization(context: Context): PushAuthorization {
         val manager = NotificationManagerCompat.from(context)
         if (manager.areNotificationsEnabled()) {
-            val channel = manager.getNotificationChannel(CHANNEL_ID)
-            return if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) {
+            val channels = PushChannel.IDS.mapNotNull { manager.getNotificationChannel(it) }
+            return if (channels.isNotEmpty() && channels.all { it.importance == NotificationManager.IMPORTANCE_NONE }) {
                 PushAuthorization.Denied
             } else {
                 PushAuthorization.Authorized
@@ -127,9 +136,10 @@ object PushPlatform {
 
     /**
      * A push that arrived while the app is open (closed, the system draws it from the manifest's defaults). Tapping
-     * it brings the app forward with [PATH_EXTRA], as the system's own notification does with `data.path`.
+     * it brings the app forward with [PATH_EXTRA], as the system's own notification does with `data.path`. [channel]: the
+     * one the server named; the main one when this phone does not have it, as the system does too.
      */
-    fun show(context: Context, title: String?, body: String?, path: String?, kind: String? = null) {
+    fun show(context: Context, title: String?, body: String?, path: String?, kind: String? = null, channel: String? = null) {
         if (title.isNullOrEmpty() && body.isNullOrEmpty()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -142,7 +152,9 @@ object PushPlatform {
         }
         val id = (System.currentTimeMillis() and 0x7fffffff).toInt()
         val tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val manager = NotificationManagerCompat.from(context)
+        val on = channel?.takeIf { manager.getNotificationChannel(it) != null } ?: PushChannel.MAIN
+        val notification = NotificationCompat.Builder(context, on)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(ContextCompat.getColor(context, R.color.notification_accent))
             .setContentTitle(title)
@@ -151,7 +163,7 @@ object PushPlatform {
             .setAutoCancel(true)
             .setContentIntent(tap)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(id, notification) }
+        runCatching { manager.notify(id, notification) }
     }
 
     /** The registrar's memory (snooze, last post, a pending token delete), kept across launches. */

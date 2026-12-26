@@ -18,6 +18,7 @@ import com.owtbackstage.core.OkHttpTransport
 import com.owtbackstage.core.MemberActivity
 import com.owtbackstage.core.MemberActivityOutcome
 import com.owtbackstage.core.ProfileStore
+import com.owtbackstage.core.PushChannel
 import com.owtbackstage.core.PushOpen
 import com.owtbackstage.core.Reentry
 import com.owtbackstage.core.CalendarRead
@@ -249,6 +250,12 @@ class BackstageApplication : Application() {
         PushPlatform.appContext = this
         pushStarted = PushPlatform.start(this)
         PushPlatform.ensureChannel(this)
+        // The phone's settings list the channels of the ministries this person has, and follow them if those change.
+        scope.launch {
+            controller.state.map { (it.phase as? Phase.SignedIn)?.me?.let(PushChannel::of) }
+                .distinctUntilChanged()
+                .collect { channels -> channels?.let { PushPlatform.setChannels(this@BackstageApplication, it) } }
+        }
         // Push follows the session: registered for the person signed in (only those the app asks, as on the
         // iPhone), forgotten when the session ends, so a signed-out phone gets nothing.
         scope.launch {
