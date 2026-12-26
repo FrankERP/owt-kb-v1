@@ -48,7 +48,8 @@ sealed interface NextUp {
                 id = next.id,
                 date = next.date,
                 countdown = ServiceDay.countdown(today, next.date).orEmpty(),
-                time = next.time?.takeIf { weekend } ?: next.headline,
+                // The hour first: one line, and it is the name that can go without its end.
+                time = next.time?.takeIf { weekend } ?: listOfNotNull(next.time, next.title).joinToString(" · "),
                 seat = if (next.mySeats.isEmpty()) "Te toca" else "Tú · " + next.mySeats.joinToString(", "),
                 note = if (age >= OLD_DAYS) "Actualizado hace $age días" else null,
             )

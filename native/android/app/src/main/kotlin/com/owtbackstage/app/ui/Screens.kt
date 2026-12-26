@@ -793,6 +793,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     }
     /** What brought someone to Admin is newer than what it holds: it says what to do next only once it has read again. */
     fun readAdminAgain() {
+        actions.reconnect()
+        actions.serviceIntegrity?.let { store -> actions.act { store.load() } }
         actions.adminProposals?.let { store -> actions.act { store.loadAgain() } }
         actions.draftServices?.let { store -> actions.act { store.loadAgain() } }
     }
@@ -1233,9 +1235,10 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         services = loaded?.services,
                                         servicesReadAt = state.servicesReadAt,
                                         clear = { at -> actions.serviceIntegrity == null || AdminOptionsCopy.clear(monthPlanState.pending, integrityState, at) },
-                                        readOthers = {
-                                            actions.refreshIfStale()
-                                            actions.serviceIntegrity?.let { store -> actions.act { store.loadIfNeeded() } }
+                                        integrityReadAt = integrityState.readAt,
+                                        readOthers = { now ->
+                                            if (now) actions.reconnect() else actions.refreshIfStale()
+                                            actions.serviceIntegrity?.let { store -> actions.act { if (now) store.load() else store.loadIfNeeded() } }
                                         },
                                         plan = { month ->
                                             actions.monthPlan?.let { plan -> actions.act { plan.openOn(month) } }
