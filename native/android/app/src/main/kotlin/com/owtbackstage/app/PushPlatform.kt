@@ -38,8 +38,8 @@ object PushPlatform {
     /** The notification's link inside the app (the web path the server sends as `data.path`). */
     const val PATH_EXTRA = "path"
     /**
-     * What the push is about (`data.kind`, its category): its page opens on that part. The title goes only with the ones the
-     * app draws itself; the system hands over the push's `data` and nothing else.
+     * What the push is about: its category (`data.kind`) and its title (`data.title`), so its page opens on that part. The
+     * system hands over the push's `data` and nothing else, so both travel there, app open or closed.
      */
     const val KIND_EXTRA = "kind"
     const val TITLE_EXTRA = "title"

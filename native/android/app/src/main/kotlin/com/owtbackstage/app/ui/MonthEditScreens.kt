@@ -82,7 +82,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.owtbackstage.core.MonthBoard
-import com.owtbackstage.core.MonthCalendar
 import com.owtbackstage.core.MonthCheckAnswer
 import com.owtbackstage.core.MonthCopyOpen
 import com.owtbackstage.core.MonthCreateSheet
@@ -111,10 +110,7 @@ import com.owtbackstage.core.MonthSheet
 import com.owtbackstage.core.MonthSwapKind
 import com.owtbackstage.core.MonthSwapSheet
 import com.owtbackstage.core.MonthTap
-import com.owtbackstage.core.ServiceDay
-import com.owtbackstage.core.ServiceKind
 import com.owtbackstage.core.TeamEditController
-import com.owtbackstage.core.TeamEditCopy
 import com.owtbackstage.core.TeamSection
 import com.owtbackstage.core.capitalizedFirst
 import kotlinx.coroutines.delay

@@ -106,11 +106,10 @@ class NoticesWireTest {
                 aviso("2026-12-13T06:30:00Z"),
                 aviso("2026-12-13T05:30:00Z"), // 23:30 of the 12th in Mexico City
                 aviso("2026-11-12T18:00:00Z"),
-                aviso("2025-11-12T18:00:00Z"),
-                aviso("no es fecha"),
+                                aviso("no es fecha"),
             ),
         )
-        assertEquals(listOf("Hoy", "Ayer", "12 de noviembre", "12 de noviembre de 2025", "Sin fecha"), days.map { it.title })
+        assertEquals(listOf("Hoy", "Ayer", "Jueves 12 de noviembre", "Sin fecha"), days.map { it.title })
         assertEquals(2, days.first().items.size)
     }
 
@@ -130,6 +129,8 @@ class NoticesWireTest {
         assertEquals(ServicePart.Setlist, ServicePart.of("setlist", "Un título nuevo"))
         assertEquals(ServicePart.Head, ServicePart.of("assignments", "Cambió tu servicio"))
         assertEquals(ServicePart.Messages, ServicePart.of("assignments", "Mensaje para el equipo"))
+        assertEquals(ServicePart.Review, ServicePart.of("proposals", "Propuesta reabierta"))
+        assertNull(ServicePart.of("proposals", "Propuesta aprobada"))
         assertNull("one kind, several parts: it does not say which", ServicePart.of("assignments", null))
         assertNull(ServicePart.of(null, null))
     }

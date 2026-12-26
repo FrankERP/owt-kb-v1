@@ -318,7 +318,8 @@ class PlannerSaturdaySheet(
         } else {
             PlannerWriteRequest.Create(PlannerCreateBody(token, PlannerForm.Saturday(trimmed)))
         }
-        val publishes = if (form.published && stored?.published != true) PublishedResult.meeting(form.title, "Reunión", form.date, PlannerCopy.SEEN_BY_ALL) else null
+        // The program is not in this sheet, and one that asks Alabanza for music tells its admins too: no number.
+        val publishes = if (form.published && stored?.published != true) PublishedResult.meeting("Reunión publicada", form.title, "Reunión", form.date, told = null) else null
         run(request, created = stored == null, deleting = false, date = form.date, publishes)
     }
 }
@@ -359,7 +360,8 @@ class PlannerGroupSheet(
         } else {
             PlannerWriteRequest.Create(PlannerCreateBody(token, PlannerForm.Group(sent)))
         }
-        val publishes = if (form.published && stored?.published != true) PublishedResult.meeting(form.title, "Reunión de grupo", form.date, PlannerCopy.SEEN_BY_GROUPS) else null
+        // A group's meeting tells nobody (`ministryEventNotices.ts`).
+        val publishes = if (form.published && stored?.published != true) PublishedResult.meeting("Reunión publicada", form.title, "Reunión de grupo", form.date, told = 0) else null
         run(request, created = stored == null, deleting = false, date = form.date, publishes)
     }
 }

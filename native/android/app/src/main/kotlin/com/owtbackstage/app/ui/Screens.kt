@@ -3,7 +3,6 @@ package com.owtbackstage.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -832,6 +831,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                     homeOpenId = null
                     proposingTab = MainTab.Home.name
                     proposingId = service.id
+                    if (part == ServicePart.Review) landing = ServiceLanding(service.id, part)
                 } else {
                     homeOpenId = route.serviceId(loaded?.services.orEmpty())
                 }
@@ -996,7 +996,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         pageStates.Keep(page.key) {
                         when {
                             page.availability -> Box(Modifier.statusBarsPadding()) {
-                                MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false })
+                                MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false }, services = loaded?.services.orEmpty())
                             }
                             page.song != null -> CompositionLocalProvider(LocalOpenSong provides songFromSong) {
                                 SongScreen(page.song, actions, close = { closeSong() }, next = songNext)
@@ -1022,6 +1022,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         leave = { proposingId = null; proposingTab = null; actions.act { actions.refresh() } },
                                         showsClose = false,
                                         leaveRequests = proposeLeaveAsks,
+                                        landing = landing?.takeIf { it.part == ServicePart.Review && it.roleId == service.id },
                                     )
                                 }
                             }
@@ -1378,11 +1379,14 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
 
     }
 
-    // Atril rises into place; closed, it is gone at once. With the phone's animations off it is simply there.
+    // Atril rises into place and fades away, over the set it had when it closed. With the phone's animations off it is simply there.
     val stageRise = with(LocalDensity.current) { 8.dp.roundToPx() }
+    var lastStage by remember { mutableStateOf(stage) }
+    stage?.let { lastStage = it }
     CompositionLocalProvider(LocalSongReading provides songReading) {
-        AnimatedVisibility(stage != null, enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { stageRise }, exit = ExitTransition.None) {
-            stage?.let { open -> StageScreen(open, actions, go = { stage = open.copy(index = it) }, close = { stage = null }) }
+        AnimatedVisibility(stage != null, enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { stageRise }, exit = fadeOut(tween(120))) {
+            // A pedal pressed while it fades turns nothing.
+            lastStage?.let { open -> StageScreen(open, actions, go = { if (stage != null) stage = open.copy(index = it) }, close = { stage = null }) }
         }
     }
 

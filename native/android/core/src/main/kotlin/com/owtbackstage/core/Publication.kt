@@ -373,36 +373,40 @@ class PublicationState private constructor(private var s: Fields) {
 }
 
 /**
- * How publishing ends, the same in Alabanza, Kids and Jóvenes (package «Los momentos», G): what was published and who
- * sees it. A number of people only when the app knows it; the screen's «Listo» closes it.
+ * How publishing ends, the same in Alabanza, Kids and Jóvenes (package «Los momentos», G), on the three apps: what was
+ * published, its day and how many are told; the screen's «Listo» closes it.
  */
 data class PublishedResult(
+    /** «Servicio publicado», «Domingo publicado», «Reunión publicada», «Clase publicada». */
     val title: String,
-    /** «Domingo 6 de diciembre · 11:00», «Noche de oración · viernes 11 de diciembre». */
-    val what: String,
-    /** «Se avisa a 12 personas», «La ven sus grupos»; null when there is nothing sure to say. */
-    val told: String? = null,
+    /** Its day, with its name first when the day alone does not name it: «Posada · Sábado 19 de diciembre». Null for several. */
+    val what: String? = null,
+    /** How many people are told; null when the app does not know, or when somebody it cannot count is told too. */
+    val told: Int? = null,
 ) {
-    companion object {
-        /** A service. [assignees]: the audience of the read this very write went out with; null when the landing was only read. */
-        fun service(service: Publication.Service, assignees: Int?): PublishedResult {
-            val day = PublicationCopy.dateLine(service)
-            val weekend = service.kind == ServiceKind.Sunday || service.kind == ServiceKind.Saturday
-            return PublishedResult(
-                PublicationCopy.TOAST_PUBLISHED,
-                if (weekend && day != null) day.capitalizedFirst() else listOfNotNull(service.title, day).joinToString(" · "),
-                when (assignees) {
-                    null -> null
-                    0 -> PublicationCopy.NOBODY
-                    1 -> "Se avisa a 1 persona"
-                    else -> "Se avisa a $assignees personas"
-                },
-            )
+    /** The bell's line; null says nothing, never a guess. */
+    val toldLine: String?
+        get() = when (told) {
+            null -> null
+            0 -> "No se avisa a nadie"
+            1 -> "Se avisa a 1 persona"
+            else -> "Se avisa a $told personas"
         }
 
-        /** A Jóvenes meeting or class: «Estudio · sábado 2 de enero». [fallback] names one with no title. */
-        fun meeting(title: String, fallback: String, date: String, seenBy: String): PublishedResult =
-            PublishedResult("Publicada", "${JovenesText.trim(title).ifEmpty { fallback }} · ${ServiceDay.longLabel(date)}", seenBy)
+    /** Under a number: it counts people assigned, never people reached. */
+    val toldNote: String? get() = if (told != null && told > 0) "Según los avisos que tenga prendidos cada quien." else null
+
+    companion object {
+        /** A service. [assignees]: the people seated in the read this very write went out with; null when the landing was only read. */
+        fun service(service: Publication.Service, assignees: Int?): PublishedResult {
+            val weekend = service.kind == ServiceKind.Sunday || service.kind == ServiceKind.Saturday
+            val day = service.date.takeIf { it.isNotEmpty() }?.let(DayMath::dayLabel)
+            return PublishedResult("Servicio publicado", if (weekend && day != null) day else listOfNotNull(service.title, day).joinToString(" · "), assignees)
+        }
+
+        /** A Jóvenes meeting or class: «Estudio · Sábado 2 de enero». [fallback] names one with no title. */
+        fun meeting(title: String, name: String, fallback: String, date: String, told: Int?): PublishedResult =
+            PublishedResult(title, "${JovenesText.trim(name).ifEmpty { fallback }} · ${DayMath.dayLabel(date)}", told)
     }
 }
 
@@ -428,7 +432,6 @@ object PublicationCopy {
     const val ROW_SUBTITLE = "Ocultarlo del equipo"
     const val READING = "Revisando…"
     const val TAP_TO_CHECK = " Toca para comprobar."
-    const val TOAST_PUBLISHED = "Publicado"
     const val TOAST_UNPUBLISHED = "Despublicado"
 
     fun leads(names: List<String>): String = if (names.isEmpty()) NO_LEAD else "Líder: ${joinNames(names)}"
@@ -617,7 +620,8 @@ class PublicationController(
     /** The confirmation's button. */
     suspend fun run() {
         val asked = pub.confirming?.write
-        val told = pub.confirming?.read?.assignees
+        // With songs already in it, «Setlist listo» goes to all of Alabanza too, and nobody here can count them.
+        val told = pub.confirming?.read?.let { read -> read.assignees.takeIf { read.setlist == "none" } }
         val request = pub.beginWrite() ?: return
         publish()
         val outcome = when (request) {
@@ -669,7 +673,7 @@ class PublicationController(
         publish()
     }
 
-    /** [told]: how many people this write tells; null when the landing was only read (another admin's may be the one). */
+    /** [told]: how many people this write tells; null when that is not known ([PublishedResult.told]) or the landing was only read (another admin's may be the one). */
     private suspend fun leave(write: PublicationWrite, told: Int? = null) {
         val service = pub.shown?.service
         val result = if (write == PublicationWrite.Unpublish || service == null) null else PublishedResult.service(service, told)

@@ -4,7 +4,6 @@ import android.animation.ValueAnimator
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,6 +40,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -58,12 +58,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -96,6 +98,7 @@ import com.owtbackstage.core.ProposalCopy
 import com.owtbackstage.core.ProposalDraftState
 import com.owtbackstage.core.ProposalLimits
 import com.owtbackstage.core.ProposalStatus
+import com.owtbackstage.core.ServicePart
 import com.owtbackstage.core.ThreadMessage
 import com.owtbackstage.core.Transpose
 import kotlin.math.abs
@@ -167,6 +170,8 @@ fun ProposalComposerPage(
     leave: () -> Unit,
     showsClose: Boolean = true,
     leaveRequests: Int = 0,
+    /** The push or aviso that opened it is about the review: the page goes to what was asked for. */
+    landing: ServiceLanding? = null,
 ) {
     val state by composer.state.collectAsState()
     val catalogue = library?.catalogue?.collectAsState()?.value ?: Catalogue.Idle
@@ -226,25 +231,29 @@ fun ProposalComposerPage(
                 BrandButton(ProposalCopy.RETRY, { runner.act { composer.load() } }, Modifier.padding(horizontal = 40.dp))
             }
             ProposalComposer.Phase.Ready -> if (draft != null) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                val scroll = rememberScrollState()
+                LandOn(landing, scroll)
+                Column(Modifier.weight(1f).verticalScroll(scroll).onGloballyPositioned { landing?.content = it }) {
                     ReadingColumn {
                         Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp)) {
-                            ProposalComposerContent(
-                                service = service,
-                                state = state,
-                                draft = draft,
-                                covers = ProposalCopy.covers(catalogue),
-                                threadOpen = state.threadOpen(),
-                                handlers = ProposalHandlers(
-                                    runner = runner,
-                                    edit = { change -> runner.act { composer.edit(change) } },
-                                    addSongs = { picking = true },
-                                    reload = { if (draft.reloadDiscardsWork) confirmReload = true else runner.act { composer.reload() } },
-                                    dismissNotice = { runner.act { composer.dismissNotice() } },
-                                    post = { text -> composer.postMessage(text) },
-                                    verify = { composer.verifyThread() },
-                                ),
-                            )
+                            CompositionLocalProvider(LocalServiceLanding provides landing) {
+                                ProposalComposerContent(
+                                    service = service,
+                                    state = state,
+                                    draft = draft,
+                                    covers = ProposalCopy.covers(catalogue),
+                                    threadOpen = state.threadOpen(),
+                                    handlers = ProposalHandlers(
+                                        runner = runner,
+                                        edit = { change -> runner.act { composer.edit(change) } },
+                                        addSongs = { picking = true },
+                                        reload = { if (draft.reloadDiscardsWork) confirmReload = true else runner.act { composer.reload() } },
+                                        dismissNotice = { runner.act { composer.dismissNotice() } },
+                                        post = { text -> composer.postMessage(text) },
+                                        verify = { composer.verifyThread() },
+                                    ),
+                                )
+                            }
                         }
                     }
                 }
@@ -481,6 +490,7 @@ private fun RequestedChange(message: ThreadMessage) {
     val tint = BS.warning
     Row(
         Modifier
+            .landing(ServicePart.Review, 16.dp)
             .fillMaxWidth()
             .clip(shape)
             .background(tint.copy(alpha = 0.08f))
@@ -506,7 +516,7 @@ private fun RequestedChange(message: ThreadMessage) {
 internal fun ProposalStamp(status: ProposalStatus?, roleId: String?) {
     val context = LocalContext.current
     val shine = remember { Animatable(0f) }
-    var onScreen by remember { mutableStateOf(false) }
+    var whole by remember { mutableStateOf(false) }
     LaunchedEffect(roleId, status) {
         if (roleId == null || status == null) return@LaunchedEffect
         val seen = ApprovalSeen(PrefsKeyValueStore(context, "proposals"))
@@ -514,32 +524,39 @@ internal fun ProposalStamp(status: ProposalStatus?, roleId: String?) {
             seen.reopened(roleId)
             return@LaunchedEffect
         }
-        // Down the page, it waits to be scrolled to; then for the page to be in place.
-        snapshotFlow { onScreen }.first { it }
-        kotlinx.coroutines.delay(400)
+        // It waits for three hundred milliseconds with the whole stamp in view: down the page, or while the page slides in.
+        do {
+            snapshotFlow { whole }.first { it }
+            kotlinx.coroutines.delay(300)
+        } while (!whole)
         if (seen.firstTime(roleId) && ValueAnimator.areAnimatorsEnabled()) {
-            shine.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
             shine.snapTo(0f)
+            shine.animateTo(1f, tween(SHINE_MILLIS, easing = Motion.InOut))
         }
     }
-    val light = if (BS.isDark) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.85f)
+    // Light, never a dark band: its ends are white too, only clear (`Color.Transparent` is a clear black).
+    val light = Color.White.copy(alpha = if (BS.isDark) 0.40f else 0.60f)
     Box(
-        Modifier.onGloballyPositioned { onScreen = !it.boundsInWindow().isEmpty }.clip(CircleShape).drawWithContent {
+        Modifier.onGloballyPositioned { whole = it.isWholeInWindow() }.clip(CircleShape).drawWithContent {
             drawContent()
             val at = shine.value
             if (at > 0f && at < 1f) {
-                val band = size.height * 1.6f
-                val x = -band + (size.width + 2 * band) * at
-                drawRect(
-                    Brush.linearGradient(
-                        listOf(Color.Transparent, light, Color.Transparent),
-                        start = Offset(x - band / 2, 0f),
-                        end = Offset(x + band / 2, size.height),
-                    ),
-                )
+                val band = size.width * 0.6f
+                val x = -band + (size.width + band) * at
+                val clear = light.copy(alpha = 0f)
+                drawRect(Brush.horizontalGradient(listOf(clear, light, clear), startX = x, endX = x + band), topLeft = Offset(x, 0f), size = Size(band, size.height))
             }
         },
     ) { ProposalStatusChip(status) }
+}
+
+/** One pass of the light over «Aprobada». */
+private const val SHINE_MILLIS = 600
+
+/** Nothing of it is cut by the edge of a scroll or the window; a fraction of a pixel does not count. */
+private fun LayoutCoordinates.isWholeInWindow(): Boolean {
+    val seen = boundsInWindow()
+    return size.height > 0 && seen.width >= size.width - 1 && seen.height >= size.height - 1
 }
 
 @Composable
@@ -999,12 +1016,10 @@ fun SongPickerContent(catalogue: Catalogue, chosen: Set<String>, pick: (LibraryS
     var added by remember { mutableStateOf(emptySet<String>()) }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(ProposalCopy.PICKER_TITLE, style = bsBody(18, BodyWeight.Semibold), color = BS.ink)
-                // What the tap adds counts at once: the draft follows a moment later, on its worker.
-                val inSet = (chosen + added).size
-                if (inSet > 0) Text(ProposalCopy.pickerCount(inSet), style = bsBody(13), color = BS.positive, modifier = Modifier.announced())
-            }
+            Text(ProposalCopy.PICKER_TITLE, style = bsBody(18, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.weight(1f))
+            // What the tap adds counts at once: the draft follows a moment later, on its worker.
+            val inSet = (chosen + added).size
+            if (inSet > 0) Text(ProposalCopy.pickerCount(inSet), style = bsBody(15, BodyWeight.Semibold), color = BS.ink, maxLines = 1, modifier = Modifier.announced())
             AdminTextButton(ProposalCopy.PICKER_DONE, close)
         }
         when (catalogue) {

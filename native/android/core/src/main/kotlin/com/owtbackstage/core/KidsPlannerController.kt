@@ -271,9 +271,8 @@ class KidsPlannerController(
             when (answer) {
                 is KidsWrite.Done -> {
                     setBoard(latest.landed(date, answer.value))
-                    // How many people are told is the server's to know (it skips who is not told): no number here.
                     if (answer.value.published) {
-                        _state.update { it.copy(published = PublishedResult(PublicationCopy.TOAST_PUBLISHED, KidsCopy.sunday(date), KidsCopy.SEEN_BY)) }
+                        _state.update { it.copy(published = PublishedResult("Domingo publicado", KidsCopy.sunday(date), latest.body.told(date, answer.value.seats))) }
                     } else {
                         calls.toast(KidsCopy.BACK_TO_DRAFT)
                     }

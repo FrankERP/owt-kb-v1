@@ -63,6 +63,8 @@ data class ProposalEditorResponse(
         val teamNotes: String = "",
         val pastorMessage: String = "",
         val adminNotes: String? = null,
+        /** When the last review landed; its message, when it wrote one, carries the same instant. */
+        val reviewedAt: String? = null,
         val messages: List<ThreadMessage> = emptyList(),
     ) {
         val proposalStatus: ProposalStatus? get() = ProposalStatus.from(status)
@@ -483,7 +485,7 @@ object ProposalCopy {
     const val SENDING = "Enviando…"
     const val SENT_NOTE = "Enviada"
     const val DRAFT_NOTE = "Guardado"
-    const val REQUESTED_TITLE = "Lo que te piden cambiar"
+    const val REQUESTED_TITLE = "Te pidieron cambios"
     const val HEAD_EYEBROW = "PROPUESTA DE SETLIST"
     const val APPROVED_READ_ONLY = "Ya está aprobada: se ve aquí, sin cambios."
     const val UPDATED = "Propuesta actualizada"
@@ -530,6 +532,7 @@ object ProposalCopy {
     fun entryTitle(status: ProposalStatus?): String = when (status) {
         null -> "Proponer setlist"
         ProposalStatus.Approved -> "Ver propuesta"
+        ProposalStatus.ChangesRequested -> "Ver qué cambiar"
         else -> "Editar propuesta"
     }
 
@@ -685,13 +688,16 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
 
         /**
          * What the reviewer asked for, while «Cambios solicitados» waits on the lead: their latest request in the
-         * thread. An old proposal's comments are drawn apart ([ProposalEditorResponse.Proposal.adminNotes]).
+         * PROPOSAL's own thread since its last review (what admins write on the service carries the same kind and is
+         * about something else). A proposal reopened without a word has none, rather than what an earlier review asked.
+         * An old proposal's comments are drawn apart ([ProposalEditorResponse.Proposal.adminNotes]).
          */
         val requestedChange: ThreadMessage?
             get() {
                 if (draft?.status != ProposalStatus.ChangesRequested) return null
                 val messages = savedMessages ?: editor?.proposal?.messages.orEmpty()
-                return messages.filter { it.kind == CHANGE_REQUEST }.maxByOrNull { it.at ?: "" }
+                val since = parseInstant(editor?.proposal?.reviewedAt)
+                return messages.filter { it.kind == CHANGE_REQUEST && (since == null || parseInstant(it.at)?.isBefore(since) != true) }.maxByOrNull { it.at ?: "" }
             }
 
         /** The composer shows only through the service day (CDMX). */

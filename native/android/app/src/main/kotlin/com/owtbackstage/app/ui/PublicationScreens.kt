@@ -382,7 +382,7 @@ internal fun PublicationConfirmSheet(
 }
 
 /**
- * How publishing ends in the three ministries: the check, what was published and who sees it or is told, then «Listo».
+ * How publishing ends in the three ministries: the check, what was published, how many are told, then «Listo».
  * Shown only once the server has said yes, with the success tap.
  */
 @Composable
@@ -416,8 +416,14 @@ fun PublishedContent(result: PublishedResult, done: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(result.title, style = bsDisplay(28), color = BS.ink, textAlign = TextAlign.Center)
-            Text(result.what, style = bsBody(16), color = BS.ink, textAlign = TextAlign.Center)
-            result.told?.let { Text(it, style = bsBody(16), color = BS.inkMuted, textAlign = TextAlign.Center) }
+            result.what?.let { Text(it, style = bsBody(17), color = BS.ink, textAlign = TextAlign.Center) }
+            result.toldLine?.let { line ->
+                Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LineIcon(LineIcons.bell, 16.dp, BS.ink)
+                    Text(line, style = bsBody(16, BodyWeight.Semibold), color = BS.ink, textAlign = TextAlign.Center)
+                }
+            }
+            result.toldNote?.let { Text(it, style = bsBody(13), color = BS.inkDim, textAlign = TextAlign.Center) }
         }
         BrandButton(PublicationCopy.DONE, done)
     }

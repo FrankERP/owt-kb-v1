@@ -135,7 +135,7 @@ class ProposalContractTest {
         assertEquals("Ver propuesta", ProposalCopy.entryTitle(ProposalStatus.Approved))
         assertEquals("Editar propuesta", ProposalCopy.entryTitle(ProposalStatus.Pending))
         assertEquals(ProposalCopy.LEADS_THIS, ProposalCopy.entrySubtitle(null))
-        assertEquals("Pendiente de revisión", ProposalCopy.entrySubtitle(ProposalStatus.Pending))
+        assertEquals("En revisión", ProposalCopy.entrySubtitle(ProposalStatus.Pending))
         assertEquals("Nueva", ProposalCopy.chip(null))
     }
 }
@@ -548,6 +548,20 @@ class ProposalComposerTest {
         r.saveReplies.add(ProposalSaveOutcome.Saved(ProposalSaveResponse("setlistProposal.sun-1", "rev-8", "pending", asked)))
         r.composer.save(ProposalStatus.Pending)
         assertNull("sent back: nothing is asked of the lead", r.s.requestedChange)
+    }
+
+    @Test fun aReopenWithoutAWordDoesNotBringBackAnOlderRequest() = runBlocking {
+        val old = ThreadMessage(key = "a1", kind = "admin_change_request", body = "Cambia la primera", at = "2099-01-01T10:00:00Z")
+        val editor = ProposalJson.editor()
+        suspend fun asked(reviewedAt: String?): ThreadMessage? {
+            val r = Rig()
+            r.loads.add(ProposalLoad.Loaded(editor.copy(proposal = editor.proposal!!.copy(status = "changes_requested", messages = listOf(old), reviewedAt = reviewedAt))))
+            r.composer.load()
+            return r.s.requestedChange
+        }
+        assertEquals(old, asked("2099-01-01T10:00:00.000Z"))
+        assertNull(asked("2099-01-05T10:00:00.000Z"))
+        assertEquals("a server that does not say when", old, asked(null))
     }
 
     @Test fun anApprovalIsNewsOncePerPhoneAndAgainAfterItReopens() {

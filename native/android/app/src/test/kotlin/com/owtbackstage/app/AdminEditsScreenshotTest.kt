@@ -57,7 +57,6 @@ import com.owtbackstage.core.Publication
 import com.owtbackstage.core.PublicationController
 import com.owtbackstage.core.PublicationWriteOutcome
 import com.owtbackstage.core.ServiceKind
-import com.owtbackstage.core.ServiceMessages
 import com.owtbackstage.core.ServiceMessagesController
 import com.owtbackstage.core.ServiceSeenLoad
 import com.owtbackstage.core.ServiceSeenStore

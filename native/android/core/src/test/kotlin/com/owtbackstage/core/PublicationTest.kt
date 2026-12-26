@@ -358,13 +358,17 @@ class PublicationTest {
 
     @Test fun whatWasPublishedAndHowManyAreTold() {
         val service = decode(PublicationJson.DRAFT_READY).service
-        assertEquals(PublishedResult("Publicado", "Domingo 6 de diciembre", "Se avisa a 12 personas"), PublishedResult.service(service, 12))
-        assertEquals("Se avisa a 1 persona", PublishedResult.service(service, 1).told)
-        assertEquals("Nadie asignado todavía.", PublishedResult.service(service, 0).told)
-        assertNull(PublishedResult.service(service, null).told)
+        assertEquals(PublishedResult("Servicio publicado", "Domingo 6 de diciembre", 12), PublishedResult.service(service, 12))
         val special = service.copy(kind = ServiceKind.Special, title = "Noche de oración", time = "19:00")
-        assertEquals("Noche de oración · domingo 6 de diciembre · 19:00", PublishedResult.service(special, null).what)
-        assertEquals("Reunión · sábado 2 de enero", PublishedResult.meeting("  ", "Reunión", "2027-01-02", "").what)
+        assertEquals("Noche de oración · Domingo 6 de diciembre", PublishedResult.service(special, null).what)
+        assertEquals("Reunión · Sábado 2 de enero", PublishedResult.meeting("Reunión publicada", "  ", "Reunión", "2027-01-02", null).what)
+        fun told(n: Int?) = PublishedResult("x", told = n)
+        assertEquals("Se avisa a 12 personas", told(12).toldLine)
+        assertEquals("Se avisa a 1 persona", told(1).toldLine)
+        assertEquals("Según los avisos que tenga prendidos cada quien.", told(1).toldNote)
+        assertEquals("No se avisa a nadie", told(0).toldLine)
+        assertNull(told(0).toldNote)
+        assertNull("what is not known is not said", told(null).toldLine)
     }
 }
 
@@ -402,8 +406,18 @@ class PublicationControllerTest {
         assertEquals(PublicationWrite.Publish, r.s.left)
         assertEquals(listOf(PublicationWrite.Publish), r.landed)
         assertNull(r.s.publication.confirming)
-        val read = PublicationJson.decode(PublicationJson.DRAFT_READY)
-        assertEquals("the audience of the read it was confirmed on", PublishedResult.service(read.service, read.assignees), r.s.result)
+        assertNull("its songs are ready, so all of Alabanza hears it too: no number", r.s.result!!.told)
+    }
+
+    @Test fun aServiceWithNoSetlistSaysHowManyAreTold() = runBlocking {
+        val r = Rig()
+        val draft = PublicationJson.decode(PublicationJson.DRAFT_READY).copy(setlist = "none")
+        r.reads.add(AdminRead.Loaded(draft))
+        r.controller.read()
+        r.controller.openConfirmation(PublicationWrite.Publish)
+        r.writes.add(PublicationWriteOutcome.Done)
+        r.controller.run()
+        assertEquals("the audience of the read it was confirmed on", PublishedResult.service(draft.service, draft.assignees), r.s.result)
     }
 
     @Test fun aLostAnswerIsCheckedByOneRead() = runBlocking {

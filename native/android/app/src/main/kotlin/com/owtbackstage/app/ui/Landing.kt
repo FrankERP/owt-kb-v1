@@ -2,7 +2,7 @@ package com.owtbackstage.app.ui
 
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,9 +24,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.owtbackstage.core.ServicePart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 // Arriving at a service from a push or an aviso (package «Los momentos», J): its page scrolls to the part it is about
@@ -76,32 +78,32 @@ internal fun LandOn(landing: ServiceLanding?, scroll: ScrollState) {
     LaunchedEffect(landing) {
         if (landing == null || landing.spent) return@LaunchedEffect
         landing.spent = true
+        // The head is the page's top, wherever a page that was already open had been scrolled to.
+        if (landing.part == ServicePart.Head) scroll.animateScrollTo(0)
         // The page slides in first; a part this service does not have (no messages any more) leaves it at its top.
         delay(SETTLE_MILLIS)
         val target = withTimeoutOrNull(1_000) { snapshotFlow { landing.target }.filterNotNull().first() } ?: return@LaunchedEffect
         val content = landing.content
         if (content != null && content.isAttached && target.isAttached) {
             val top = content.localPositionOf(target, Offset.Zero).y.toInt()
-            // Its head is already in view: moving the page for it would only hide the date.
             if (landing.part != ServicePart.Head) scroll.animateScrollTo((top - above).coerceAtLeast(0))
         }
-        if (ValueAnimator.areAnimatorsEnabled()) {
-            landing.glow.animateTo(
-                0f,
-                keyframes {
-                    durationMillis = PULSE_MILLIS
-                    1f at PULSE_MILLIS / 3
-                    0f at PULSE_MILLIS
-                },
-            )
-        } else {
-            landing.glow.snapTo(1f)
-            delay(STILL_MILLIS)
-            landing.glow.snapTo(0f)
+        try {
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                landing.glow.animateTo(1f, tween(PULSE_IN_MILLIS))
+                landing.glow.animateTo(0f, tween(PULSE_OUT_MILLIS))
+            } else {
+                landing.glow.snapTo(1f)
+                delay(STILL_MILLIS)
+            }
+        } finally {
+            // Also when the page closes halfway: the same arrival may be shown again, and its outline must not be on.
+            withContext(NonCancellable) { landing.glow.snapTo(0f) }
         }
     }
 }
 
 private const val SETTLE_MILLIS = 350L
-private const val PULSE_MILLIS = 600
+private const val PULSE_IN_MILLIS = 200
+private const val PULSE_OUT_MILLIS = 400
 private const val STILL_MILLIS = 1_200L

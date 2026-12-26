@@ -48,6 +48,17 @@ class KidsPlannerTest {
         assertTrue(member.canPlan)
     }
 
+    @Test fun aPublishedSundayTellsEachPersonOnce() {
+        val body = KidsPlannerBody(
+            "2026-12", today = "2026-12-10",
+            pairs = listOf(KidsWirePair("p1", "Uno", members = listOf("a", "b")), KidsWirePair("p2", "Dos", members = listOf("b", null))),
+        )
+        val seats = mapOf("grandes" to "p1", "chiquitos" to "p2", "ensenanza" to "p1")
+        assertEquals("b is in two pairs, and somebody left Kids", 2, body.told("2026-12-13", seats))
+        assertEquals("a day that has gone", 0, body.told("2026-12-06", seats))
+        assertEquals(0, body.told("2026-12-13", emptyMap()))
+    }
+
     @Test fun theAnswers() {
         assertEquals(KidsWrite.Done(KidsSavedState(mapOf("chiquitos" to "aB2"), true)), KidsAnswers.sunday(200, kidsRaw("saved")))
         assertEquals(KidsWrite.Changed(KidsSavedState(mapOf("grandes" to "c5"), true)), KidsAnswers.sunday(409, kidsRaw("changed")))
@@ -340,9 +351,12 @@ class KidsPlannerTest {
         assertEquals(listOf(KidsCopy.BACK_TO_DRAFT), r.toasts)
         assertNull("going back to a draft has nothing to announce", r.controller.state.value.published)
         assertNull(r.controller.state.value.publishing)
-        // Published: the result says which Sunday, and no number the phone does not know.
+        // Published: the result says which Sunday, and how many people its pairs are.
         r.controller.publish("2026-12-13", true)
-        assertEquals(PublishedResult("Publicado", "Domingo 13 de diciembre", KidsCopy.SEEN_BY), r.controller.state.value.published)
+        val published = r.controller.state.value.published!!
+        assertEquals("Domingo publicado", published.title)
+        assertEquals("Domingo 13 de diciembre", published.what)
+        assertEquals(kidsPlanner().told("2026-12-13", r.controller.state.value.board!!.seats("2026-12-13")), published.told)
         assertEquals(1, r.toasts.size)
         r.controller.resultSeen()
         assertNull(r.controller.state.value.published)

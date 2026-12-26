@@ -217,7 +217,7 @@ fun MonthPlanScreen(
                 }
             }
         }
-        if (plan != null) Box(Modifier.navigationBarsPadding()) { MonthPlanBar(plan, ::act, state.solvingSince) }
+        if (plan != null) Box(Modifier.navigationBarsPadding()) { MonthPlanBar(plan, state.solvingSince, ::act) }
     }
 
     if (confirming && plan != null) {
@@ -742,7 +742,7 @@ private fun PlanRoleLine(row: PlannedRoles.Row, section: String, photos: Map<Str
  * plan's actions, or the create's outcome.
  */
 @Composable
-fun MonthPlanBar(state: MonthPlanState, act: (MonthPlanAction) -> Unit, solvingSince: Long? = null) {
+fun MonthPlanBar(state: MonthPlanState, solvingSince: Long? = null, act: (MonthPlanAction) -> Unit) {
     Column(Modifier.fillMaxWidth().background(BS.card)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.10f)))
         Column(
@@ -802,20 +802,27 @@ private fun PlanTwoButtons(
     }
 }
 
-/** [since]: the wait counts its time. TalkBack reads it only when asked. */
+/** [since]: the wait counts its time, and says under it what to expect. TalkBack reads the seconds only when asked. */
 @Composable
 private fun PlanWaiting(text: String, since: Long? = null) {
     Row(Modifier.defaultMinSize(minHeight = 50.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         CircularProgressIndicator(Modifier.size(18.dp), color = BS.accent, strokeWidth = 2.dp)
-        Text(text, style = bsBody(15), color = BS.inkMuted, maxLines = if (since == null) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = if (since == null) Modifier else Modifier.weight(1f))
-        if (since != null) {
+        if (since == null) {
+            Text(text, style = bsBody(15), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
             val now by produceState(System.currentTimeMillis(), since) {
                 while (true) {
                     delay(1_000)
                     value = System.currentTimeMillis()
                 }
             }
-            Text(PlanView.elapsed(since, now), style = bsBody(15, BodyWeight.Semibold), color = BS.ink, maxLines = 1)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(text, style = bsBody(15, BodyWeight.Semibold), color = BS.ink, maxLines = 1)
+                    SteadyDigits(PlanView.elapsed(since, now), bsBody(15, BodyWeight.Semibold), BS.ink)
+                }
+                Text(PlanView.waitLine(since, now), style = bsBody(13), color = BS.inkMuted, modifier = Modifier.announced())
+            }
         }
     }
 }
