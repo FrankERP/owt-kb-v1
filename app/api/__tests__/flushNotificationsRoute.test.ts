@@ -56,10 +56,13 @@ vi.mock("@/app/utils/memberNoticeCommit", () => ({
 // The availability proposals ride layer 1 after the response (ADR-0079); this file asserts only
 // that the tick is queued and that the drain's answer never depends on it.
 const availabilityTickMock = vi.fn();
+const serverErrorTickMock = vi.fn();
 const afterCallbacks: Array<() => unknown> = [];
 vi.mock("@/app/utils/availabilityFixCommit", () => ({
   availabilityTick: (...a: unknown[]) => availabilityTickMock(...a),
 }));
+// So does the production-error mail (ADR-0099), tested in `serverErrors.test.ts`.
+vi.mock("@/app/utils/serverErrorSweep", () => ({ serverErrorTick: (...a: unknown[]) => serverErrorTickMock(...a) }));
 vi.mock("next/server", async (importOriginal) => {
   const mod = await importOriginal<typeof import("next/server")>();
   return { ...mod, after: (fn: () => unknown) => void afterCallbacks.push(fn) };
@@ -166,7 +169,10 @@ describe("layer 1 — /api/cron/flush-notifications", () => {
     const res = await GET(req({ authorization: `Bearer ${SECRET}` }));
     expect(res.status).toBe(200);
     expect(availabilityTickMock).not.toHaveBeenCalled();
-    expect(afterCallbacks).toHaveLength(1);
+    expect(serverErrorTickMock).not.toHaveBeenCalled();
+    expect(afterCallbacks).toHaveLength(2);
+    await afterCallbacks[1]();
+    expect(serverErrorTickMock).toHaveBeenCalledWith({ startedAt: expect.any(Number) });
     availabilityTickMock.mockRejectedValueOnce(new Error("boom"));
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(afterCallbacks[0]()).resolves.toBeUndefined();

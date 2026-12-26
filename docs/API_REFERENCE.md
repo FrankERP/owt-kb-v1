@@ -777,20 +777,31 @@ empty "clean" result**. `memberVisibleCount` appears on roles only — setlist d
   day** it also emails the reminders of the Jóvenes meetings dated exactly 14 and 7 days ahead, to
   whoever still owes something on a part of theirs (`meetingReminders` in the JSON; ADR-0089's
   addendum). Scheduled by
-  `vercel.json` at `0 1 * * *` (01:00 UTC daily). The only endpoint scheduled by `vercel.json` —
-  Vercel Hobby allows one cron per day, so the other two are driven from outside Vercel — the flush by a Google Cloud Scheduler job plus GitHub Actions (ADR-0032), the probe by hand.
+  `vercel.json` at `0 1 * * *` (01:00 UTC daily), like the nightly backup below. Vercel Hobby runs a
+  cron at most once a day, so the other two are driven from outside Vercel — the flush by a Google Cloud Scheduler job plus GitHub Actions (ADR-0032), the probe by hand.
 
 - **`GET /api/cron/flush-notifications`** — same secret-based auth (401 otherwise). Runs one
   `sweepOutbox()` at full budget: the notification outbox's primary flush trigger. Driven by
   `.github/workflows/flush-notifications.yml`, never by `vercel.json` — that workflow DECLARES
   every five minutes and is measurably starved by this repo's CI volume, ranging 0.09–2.03 runs/h (issue #25). See
-  `docs/NOTIFICATIONS.md`.
+  `docs/NOTIFICATIONS.md`. After its answer it also mails new production errors (ADR-0099).
 
 - **`GET /api/cron/smtp-probe`** — same secret-based auth (401 otherwise). Diagnostic: times each
   SMTP command against the configured mail server and reports whether `EMAIL_REDIRECT_TO` is
   diverting mail. **Sends no mail** unless `?data=1`, which submits one message and is refused for
   any recipient but our own sending mailbox. Query: `to`, `repeat` (1–5), `data`, `bytes`. Driven
   manually by the *Probe the SMTP path* workflow.
+
+- **`GET /api/cron/sanity-backup`** — `Authorization: Bearer <CRON_SECRET>` (401 otherwise), production
+  only (403). The nightly copy of the dataset to the private Blob store (ADR-0098,
+  [`BACKUPS.md`](BACKUPS.md)). Scheduled by `vercel.json` at `0 9 * * *`; by hand with the *Sanity backup*
+  workflow. Answers counts, sizes and the copy's name; a failure is a 500 `{ok:false, error:<reason>}` and
+  an email and push to the super-admins. `maxDuration=300`.
+
+- **`GET /api/health`**, **`GET /api/health/backup`** — **no session**: for an outside uptime monitor
+  (ADR-0100, [`MONITORING.md`](MONITORING.md)). `200 {"ok":true}` or `503 {"ok":false,"failed":…}`,
+  nothing else. The first reads one hidden document count (reused 20 s per instance), the second the last
+  good backup's date (reused one hour by all).
 
 - **`POST /api/cron/member-private-migration`** — `Authorization: Bearer <CRON_SECRET>` header only
   (no `?secret=`; 401 otherwise), **production only** (`VERCEL_ENV !== "production"` → 403

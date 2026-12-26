@@ -1,0 +1,121 @@
+// Mails the new production errors, grouped (ADR-0099). Rides the five-minute flush cron, after its answer.
+import "server-only";
+
+import { operationalClient } from "@/sanity/lib/operationalClient";
+import { writeClient } from "@/sanity/lib/serverClient";
+
+import { alertSuperAdmins, type OpsAlert } from "./opsAlert";
+import { SERVER_ERROR_ID_PREFIX, SERVER_ERROR_TYPE } from "./serverErrorType";
+
+/** An error that keeps happening is mailed again after a day, not every five minutes. */
+export const REPEAT_HOURS = 24;
+/** When no mailbox took the mail, try again after an hour. */
+const RETRY_HOURS = 1;
+export const KEEP_DAYS = 60;
+/** Errors described in one mail; the rest are counted. */
+export const MAX_DESCRIBED = 8;
+const MAX_CLAIMED = 50;
+/** Do not start when the flush already used this much of its 60 s. */
+export const LATEST_START_MS = 30_000;
+
+export interface StoredServerError {
+  _id: string;
+  _rev: string;
+  message?: string;
+  route?: string;
+  count?: number;
+  countAtNotice?: number;
+}
+
+export const DUE_ERRORS_QUERY = `*[_type == "${SERVER_ERROR_TYPE}" && defined(lastAt) && (!defined(notifiedAt) || (lastAt > notifiedAt && notifiedAt < $repeatBefore))] | order(lastAt desc)[0...${MAX_CLAIMED}]{ _id, _rev, message, route, count, countAtNotice }`;
+export const OLD_ERRORS_QUERY = `*[_type == "${SERVER_ERROR_TYPE}" && lastAt < $before][0...50]._id`;
+
+interface Patch {
+  ifRevisionId(rev: string): Patch;
+  set(fields: Record<string, unknown>): Patch;
+}
+interface Tx {
+  patch(id: string, build: (p: Patch) => Patch): Tx;
+  delete(id: string): Tx;
+  commit(): Promise<unknown>;
+}
+export interface ErrorSweepDeps {
+  read: { fetch(query: string, params: Record<string, unknown>): Promise<unknown> };
+  write: { transaction(): Tx };
+  alert: (a: OpsAlert) => Promise<boolean>;
+}
+
+const realDeps: ErrorSweepDeps = {
+  read: operationalClient as unknown as ErrorSweepDeps["read"],
+  write: writeClient as unknown as ErrorSweepDeps["write"],
+  alert: alertSuperAdmins,
+};
+
+const times = (n: number): string => (n === 1 ? "1 vez" : `${n} veces`);
+
+export function errorAlert(errors: readonly StoredServerError[]): OpsAlert {
+  const n = errors.length;
+  const lines = errors.slice(0, MAX_DESCRIBED).map((e) => {
+    const fresh = Math.max(1, (e.count ?? 1) - (e.countAtNotice ?? 0));
+    return `${e.route ? `${e.route} · ` : ""}${e.message ?? "(sin mensaje)"} (${times(fresh)})`;
+  });
+  if (n > MAX_DESCRIBED) lines.push(`Y ${n - MAX_DESCRIBED} más.`);
+  const title = n === 1 ? "Backstage tuvo un error" : `Backstage tuvo ${n} errores distintos`;
+  return {
+    event: "server_errors_alert",
+    subject: `Alerta: ${title}`,
+    title,
+    paragraphs: [
+      ...lines,
+      `El detalle está en los logs de Vercel, que solo duran como una hora. Si un error se repite, te vuelve a llegar hasta dentro de ${REPEAT_HOURS} horas.`,
+    ],
+    push: n === 1 ? "Algo falló en la app. El detalle va en el correo." : `Fallaron ${n} cosas en la app. El detalle va en el correo.`,
+  };
+}
+
+const hoursBefore = (now: number, h: number): string => new Date(now - h * 3_600_000).toISOString();
+
+/** Claim what is due, then mail it. Claiming first is what stops the cron's two callers from mailing twice. */
+export async function sweepServerErrors(now: number = Date.now(), deps: ErrorSweepDeps = realDeps): Promise<{ mailed: number; pruned: number }> {
+  const due = ((await deps.read.fetch(DUE_ERRORS_QUERY, { repeatBefore: hoursBefore(now, REPEAT_HOURS) })) ?? []) as StoredServerError[];
+  let mailed = 0;
+  if (due.length) {
+    let claim = deps.write.transaction();
+    for (const e of due) {
+      claim = claim.patch(e._id, (p) => p.ifRevisionId(e._rev).set({ notifiedAt: new Date(now).toISOString(), countAtNotice: e.count ?? 0 }));
+    }
+    try {
+      await claim.commit();
+    } catch {
+      // The other caller took them, or one happened again this second. The next tick decides.
+      return { mailed: 0, pruned: 0 };
+    }
+    if (await deps.alert(errorAlert(due))) mailed = due.length;
+    else {
+      let back = deps.write.transaction();
+      // Never earlier than the real claim by a whole day: it comes due again in RETRY_HOURS.
+      const at = hoursBefore(now, REPEAT_HOURS - RETRY_HOURS);
+      for (const e of due) back = back.patch(e._id, (p) => p.set({ notifiedAt: at, countAtNotice: e.countAtNotice ?? 0 }));
+      await back.commit();
+    }
+  }
+  const old = (await deps.read.fetch(OLD_ERRORS_QUERY, { before: hoursBefore(now, KEEP_DAYS * 24) })) as unknown;
+  const ids = Array.isArray(old) ? old.filter((id): id is string => typeof id === "string" && id.startsWith(SERVER_ERROR_ID_PREFIX)) : [];
+  if (ids.length) {
+    let tx = deps.write.transaction();
+    for (const id of ids) tx = tx.delete(id);
+    await tx.commit();
+  }
+  return { mailed, pruned: ids.length };
+}
+
+/** The flush cron's call: never throws, and yields to a slow drain. */
+export async function serverErrorTick(o: { startedAt: number; sweep?: typeof sweepServerErrors; now?: () => number }): Promise<void> {
+  const now = o.now ?? Date.now;
+  if (now() - o.startedAt > LATEST_START_MS) return;
+  try {
+    await (o.sweep ?? sweepServerErrors)(now());
+  } catch (err) {
+    console.warn("[server-errors] sweep failed:", err instanceof Error ? err.name : "error");
+  }
+}
