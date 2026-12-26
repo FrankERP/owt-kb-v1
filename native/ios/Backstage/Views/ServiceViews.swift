@@ -686,6 +686,10 @@ struct SongRowView: View {
                         }
                         .foregroundStyle(BS.inkDim)
                     }
+                    // Here and not beside the key: on a phone it cut a title as short as «Fuego nuevo».
+                    if let original = song.songKey, let key = song.key, !Transpose.same(original, key) {
+                        Text("orig. \(Transpose.shown(original))").lineLimit(1).fixedSize().foregroundStyle(BS.inkDim)
+                    }
                 }
                 .font(.bsBody(14))
                 .foregroundStyle(BS.inkMuted)
@@ -702,23 +706,13 @@ struct SongRowView: View {
                 }
             }
             Spacer(minLength: 4)
-            HStack(spacing: 6) {
-                if let original = song.songKey, let key = song.key, !Transpose.same(original, key) {
-                    Text("orig. \(Transpose.shown(original))")
-                        .font(.bsLabel(11))
-                        .foregroundStyle(BS.inkDim)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
-                }
-                if let key = song.key ?? song.songKey {
-                    Text(Transpose.shown(key))
-                        .font(.bsLabel(14))
-                        .foregroundStyle(BS.ink)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .overlay(Capsule().strokeBorder(BS.ink.opacity(0.18), lineWidth: 1))
-                }
+            if let key = song.key ?? song.songKey {
+                Text(Transpose.shown(key))
+                    .font(.bsLabel(14))
+                    .foregroundStyle(BS.ink)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .overlay(Capsule().strokeBorder(BS.ink.opacity(0.18), lineWidth: 1))
             }
         }
         .padding(.vertical, 6)

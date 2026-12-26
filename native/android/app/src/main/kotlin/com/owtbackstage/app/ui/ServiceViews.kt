@@ -311,7 +311,9 @@ fun SongRow(number: Int, song: AppSong, set: List<AppSong> = emptyList()) {
         Cover(song.cover, 52.dp, number)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(song.title, style = bsBody(17, BodyWeight.Semibold), color = if (current) BS.accent else BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (song.author != null || song.bpm != null) {
+            val key = song.key
+            val original = song.songKey?.takeIf { key != null && !Transpose.same(it, key) }
+            if (song.author != null || song.bpm != null || original != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     song.author?.let {
                         Text(it, style = bsBody(14), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -322,6 +324,8 @@ fun SongRow(number: Int, song: AppSong, set: List<AppSong> = emptyList()) {
                             Text("$it", style = bsBody(14), color = BS.inkDim)
                         }
                     }
+                    // Here and not beside the key: on a phone it cut a title as short as «Fuego nuevo».
+                    original?.let { Text("orig. ${Transpose.shown(it)}", style = bsBody(14), color = BS.inkDim, maxLines = 1) }
                 }
             }
             if (current) Text("Esta canción", style = bsBody(13, BodyWeight.Semibold), color = BS.accent)
@@ -329,25 +333,13 @@ fun SongRow(number: Int, song: AppSong, set: List<AppSong> = emptyList()) {
                 Text("Dirige: ${joinNames(song.leads)}", style = bsBody(14), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            val original = song.songKey
-            val key = song.key
-            if (original != null && key != null && !Transpose.same(original, key)) {
-                Text(
-                    "orig. ${Transpose.shown(original)}",
-                    style = bsLabel(11, 0f),
-                    color = BS.inkDim,
-                    modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.14f), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-            (key ?: original)?.let {
-                Text(
-                    Transpose.shown(it),
-                    style = bsLabel(14, 0f),
-                    color = BS.ink,
-                    modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.18f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
+        (song.key ?: song.songKey)?.let {
+            Text(
+                Transpose.shown(it),
+                style = bsLabel(14, 0f),
+                color = BS.ink,
+                modifier = Modifier.border(1.dp, BS.ink.copy(alpha = 0.18f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+            )
         }
     }
 }
