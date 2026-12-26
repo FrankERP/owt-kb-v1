@@ -84,19 +84,54 @@ class GrammarTest {
 
     /** The press moves what is written after `clickable`: with the card before it, only its words would sink. */
     @Test fun everyPressMovesTheWholeControl() {
-        val paints = Regex("""^\s*\.(background|border|cardSurface|railSurface|dashedBorder|shadow)\(""")
-        val taps = Regex("""^\s*\.(clickable|combinedClickable)\b""")
-        val found = files.flatMap { file ->
-            var painted = false
-            file.readLines().mapIndexedNotNull { i, text ->
+        assertEquals("write clickable before clip, background and border", emptyList<String>(), files.flatMap { file -> paintedFirst(file.readLines()).map { "${file.name}:$it" } })
+    }
+
+    @Test fun aPressWrittenAfterItsPaintIsFound() {
+        fun found(code: String) = paintedFirst(code.lines())
+        assertEquals(listOf(4), found("Box(\n    Modifier\n        .background(x)\n        .clickable { go() },"))
+        assertEquals(listOf(3), found("    modifier\n        .brandFill(CircleShape)\n        .clickable(onClick = go)"))
+        assertEquals(listOf(3), found("    Modifier\n        .chosen(on)\n        .toggleable(on) { }"))
+        assertEquals("on one line", listOf(1), found("Box(Modifier.size(4.dp).clip(CircleShape).background(x).clickable { go() })"))
+        assertEquals("half on the line it starts in", listOf(2), found("    modifier = Modifier.clip(shape).background(x)\n        .clickable { go() },"))
+        assertEquals("a step of the same chain", listOf(1), found("Box(Modifier.background(x).then(if (on) Modifier.clickable { go() } else Modifier))"))
+        assertEquals("two things on one line", emptyList<Int>(), found("Box(Modifier.background(x)) { Box(Modifier.clickable { go() }) }"))
+        assertEquals("the paint is the child's", emptyList<Int>(), found("Box(Modifier.size(a).clickable { go() }.background(x)) { Text(b) }"))
+    }
+
+    /** The lines where a press comes after something painted in the same chain, whether the chain takes one line or many. */
+    private fun paintedFirst(lines: List<String>): List<Int> {
+        val step = Regex("""\b[Mm]odifier\b|\.(background|border|cardSurface|railSurface|plannerRail|dashedBorder|shadow|brandFill|chosen)\(|\.(clickable|combinedClickable|toggleable|selectable)\b""")
+        val found = mutableListOf<Int>()
+        var painted = false
+        lines.forEachIndexed { i, text ->
+            val code = text.trimStart()
+            if (code.startsWith("//") || code.startsWith("*") || code.startsWith("import ")) return@forEachIndexed
+            if (!code.startsWith(".")) painted = false
+            for (match in step.findAll(code)) {
                 when {
-                    paints.containsMatchIn(text) -> painted = true
-                    taps.containsMatchIn(text) -> if (painted) return@mapIndexedNotNull "${file.name}:${i + 1}"
-                    !text.trimStart().startsWith(".") && !text.trimStart().startsWith("//") -> painted = false
+                    match.groupValues[1].isNotEmpty() -> painted = true
+                    match.groupValues[2].isNotEmpty() -> if (painted) found += i + 1
+                    // A chain of its own, unless it is a step of this one: what was painted before is something else's.
+                    else -> if (!insideThen(code.substring(0, match.range.first))) painted = false
                 }
-                null
             }
         }
-        assertEquals("write clickable before clip, background and border", emptyList<String>(), found)
+        return found
     }
+
+    private fun insideThen(before: String): Boolean {
+        val step = before.substringAfterLast(".then(", "")
+        return ".then(" in before && step.count { it == '(' } >= step.count { it == ')' }
+    }
+
+    /** A control that is off is dimmed by the one modifier that does it, never by a number of its own. */
+    @Test fun thereIsOneLookForWhatIsOff() = assertNone(
+        """alpha( = |\()if \(!?((\w+\.)*(enabled|can[A-Z]\w*|busy|sending)|disabled)\b""",
+        emptySet(),
+        "use enabledLook",
+    )
+
+    /** A toast comes and goes by its host; its card alone would be there at once. */
+    @Test fun aToastIsOnlyDrawnByItsHost() = assertNone("""(?<!\w)ToastCard\(""", setOf("Controls.kt"), "use ToastHost")
 }

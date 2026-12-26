@@ -213,7 +213,7 @@ fun MonthPlanScreen(
                 }
             }
         }
-        if (plan != null) Box(Modifier.navigationBarsPadding()) { MonthPlanBar(plan, state.solvingSince, ::act) }
+        if (plan != null) Box(Modifier.footBar().navigationBarsPadding()) { MonthPlanBar(plan, state.solvingSince, ::act) }
     }
 
     if (confirming && plan != null) {
@@ -882,7 +882,7 @@ internal fun MonthDayStrip(
     onPick: (String) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f).horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
+        Modifier.fillMaxWidth().enabledLook(enabled).horizontalScroll(rememberScrollState()).padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         days.forEach { day ->

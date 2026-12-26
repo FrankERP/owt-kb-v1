@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 
 /**
@@ -53,6 +54,8 @@ object Motion {
     /** Something that is simply there, or not. */
     val Appear: EnterTransition = fadeIn(enter())
     val Vanish: ExitTransition = fadeOut(leave())
+    /** The same, coming up [by] pixels into its place (a toast, Atril). */
+    fun rise(by: Int): EnterTransition = Appear + slideInVertically(enter()) { by }
     /**
      * The page the finger pulls away going back: it shrinks and leans to where the finger goes, over the page it uncovers.
      * It moves with [enter], so the first bit of a pull already shows, and fades after [PULL].

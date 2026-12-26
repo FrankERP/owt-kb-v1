@@ -43,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
@@ -443,7 +442,7 @@ internal fun ColumnScope.TeamAvailabilityConflicts(
         Row(
             Modifier
                 .fillMaxWidth()
-                .alpha(if (state.canSweep || sweeping) 1f else 0.4f)
+                .enabledLook(state.canSweep || sweeping)
                 .clickable(enabled = state.canSweep, role = Role.Button) { act(TeamAvailabilityAction.Sweep) }
                 .clip(shape)
                 .border(1.dp, BS.accent.copy(alpha = 0.3f), shape)
@@ -932,7 +931,7 @@ internal fun ColumnScope.TeamAvailabilityOptionsContent(state: AvailabilityContr
 /** A row with an icon, a title and a line («Mantener así», «Revisar ahora», the legend, «Volver a cargar»). */
 @Composable
 private fun TeamAvailabilityActionRow(icon: ImageVector, title: String, detail: String?, enabled: Boolean = true, onClick: () -> Unit) {
-    AdminTintRow(icon = icon, tint = BS.accent, title = title, subtitle = detail, onClick = onClick, enabled = enabled, modifier = Modifier.alpha(if (enabled) 1f else 0.45f))
+    AdminTintRow(icon = icon, tint = BS.accent, title = title, subtitle = detail, onClick = onClick, enabled = enabled, modifier = Modifier.enabledLook(enabled))
 }
 
 /** S2 «Aplicar de todos modos», with the option captured when it opened; after a press that left a line, only «Cerrar». */

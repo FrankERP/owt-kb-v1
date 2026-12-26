@@ -556,6 +556,7 @@ private fun ActionsRow(content: @Composable () -> Unit) {
 private fun SectionAction(title: String, strong: Boolean = false, busy: Boolean = false, enabled: Boolean = true, run: () -> Unit) {
     Row(
         Modifier
+            .enabledLook(enabled || busy)
             .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = run)
             .defaultMinSize(minHeight = 44.dp)
@@ -563,7 +564,7 @@ private fun SectionAction(title: String, strong: Boolean = false, busy: Boolean 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        val tint = (if (strong) BS.accent else BS.inkMuted).copy(alpha = if (enabled || busy) 1f else 0.45f)
+        val tint = if (strong) BS.accent else BS.inkMuted
         if (busy) CircularProgressIndicator(Modifier.size(12.dp), color = tint, strokeWidth = 1.5.dp)
         Text(if (busy) ServiceMessagesCopy.SAVING else title, style = bsBody(14, if (strong) BodyWeight.Semibold else BodyWeight.Regular), color = tint)
     }
@@ -640,7 +641,7 @@ fun EditServiceMessageDialog(initial: String, save: (String, (ServiceWriteResult
                 if (saving) {
                     CircularProgressIndicator(Modifier.size(16.dp), color = BS.accent, strokeWidth = 2.dp)
                 } else {
-                    Text(ServiceMessagesCopy.SAVE, style = bsBody(16, BodyWeight.Semibold), color = if (canSave) BS.accent else BS.inkDim)
+                    Text(ServiceMessagesCopy.SAVE, style = bsBody(16, BodyWeight.Semibold), color = BS.accent, modifier = Modifier.enabledLook(canSave))
                 }
             }
         },

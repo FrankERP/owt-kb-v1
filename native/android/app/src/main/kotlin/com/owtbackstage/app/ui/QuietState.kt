@@ -44,7 +44,7 @@ fun QuietState(
         ) {
             LineIcon(icon, 24.dp, BS.inkDim)
             Text(text, style = bsBody(16), color = BS.inkMuted, textAlign = TextAlign.Center)
-            if (run != null) BrandButton(action, run, Modifier.padding(top = 4.dp), wide = false)
+            if (run != null) QuietButton(action, run, Modifier.padding(top = 4.dp))
         }
     }
 }

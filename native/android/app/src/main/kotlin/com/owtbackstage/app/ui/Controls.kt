@@ -1,7 +1,6 @@
 package com.owtbackstage.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,14 +36,17 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -52,6 +54,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -95,40 +99,48 @@ fun <T> Segments(segments: List<Segment<T>>, selected: T, onSelect: (T) -> Unit,
     Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         segments.forEach { segment ->
             val on = segment.value == selected
-            Row(
-                Modifier
-                    .alpha(if (enabled) 1f else 0.5f)
-                    .defaultMinSize(minHeight = 36.dp)
-                    .clickable(enabled = enabled, role = Role.Tab, onClick = felt(Haptic.Pick) { onSelect(segment.value) })
-                    .chosen(on)
-                    .semantics {
-                        this.selected = on
-                        val count = segment.count
-                        contentDescription = if (count != null && count > 0) "${segment.label}, $count" else segment.label
+            val count = segment.count?.takeIf { it > 0 }
+            SegmentSpot(on, { onSelect(segment.value) }, enabled, spoken = if (count != null) "${segment.label}, $count" else segment.label) {
+                Row(
+                    Modifier.defaultMinSize(minHeight = 36.dp).chosen(on).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val ink = chosenInk(on)
+                    Text(segment.label, style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = ink)
+                    if (count != null) {
+                        Text(
+                            "$count",
+                            style = bsBody(12, BodyWeight.Semibold),
+                            color = ink,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
+                                .clip(CircleShape)
+                                .background(settling(if (on) BS.onBrand.copy(alpha = 0.14f) else BS.accent.copy(alpha = 0.14f)))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
                     }
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val ink = chosenInk(on)
-                Text(segment.label, style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = ink)
-                val count = segment.count
-                if (count != null && count > 0) {
-                    Text(
-                        "$count",
-                        style = bsBody(12, BodyWeight.Semibold),
-                        color = ink,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
-                            .clip(CircleShape)
-                            .background(if (on) BS.onBrand.copy(alpha = 0.14f) else BS.accent.copy(alpha = 0.14f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
                 }
             }
         }
     }
+}
+
+/** What every segment is to the finger, however it is drawn: 44 dp high around its [pill], and the tick of a value picked. */
+@Composable
+internal fun SegmentSpot(on: Boolean, onClick: () -> Unit, enabled: Boolean = true, spoken: String? = null, pill: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .defaultMinSize(minHeight = 44.dp)
+            .enabledLook(enabled)
+            .clickable(enabled = enabled, role = Role.Tab, onClick = felt(Haptic.Pick, onClick))
+            .semantics {
+                selected = on
+                if (spoken != null) contentDescription = spoken
+            },
+        contentAlignment = Alignment.Center,
+    ) { pill() }
 }
 
 /** A quiet pill button: the accent's words on a faint accent wash («Marcar fechas», «Hoy»). */
@@ -137,16 +149,16 @@ fun QuietChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     Row(
         modifier
             .defaultMinSize(minHeight = 40.dp)
+            .enabledLook(enabled)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
-            .background(BS.accent.copy(alpha = if (enabled) 0.10f else 0.05f))
+            .background(BS.accent.copy(alpha = 0.10f))
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        val tint = BS.accent.copy(alpha = if (enabled) 1f else 0.5f)
-        if (icon != null) LineIcon(icon, 15.dp, tint)
-        Text(text, style = bsBody(14, BodyWeight.Semibold), color = tint, maxLines = 1)
+        if (icon != null) LineIcon(icon, 15.dp, BS.accent)
+        Text(text, style = bsBody(14, BodyWeight.Semibold), color = BS.accent, maxLines = 1)
     }
 }
 
@@ -188,25 +200,27 @@ fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
     Text(
         text,
         style = bsBody(17, BodyWeight.Semibold),
-        color = BS.negative.copy(alpha = if (enabled) 1f else 0.5f),
+        color = BS.negative,
         textAlign = TextAlign.Center,
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 50.dp)
+            .enabledLook(enabled)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
-            .border(1.dp, BS.negative.copy(alpha = if (enabled) 0.4f else 0.2f), CircleShape)
+            .border(1.dp, BS.negative.copy(alpha = 0.4f), CircleShape)
             .padding(vertical = 14.dp),
     )
 }
 
 /** A text action in the accent («Deshacer lo marcado», «Abrir el servicio»). */
 @Composable
-fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, color: Color = BS.accent) {
+fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, color: Color = BS.accent, enabled: Boolean = true) {
     Row(
         modifier
+            .enabledLook(enabled)
             .clip(RoundedCornerShape(10.dp))
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .defaultMinSize(minHeight = 44.dp)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -402,7 +416,7 @@ fun Modifier.announced(): Modifier = semantics { liveRegion = LiveRegionMode.Pol
  * in capitals.
  */
 @Composable
-fun ToastCard(toast: AppToast, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
+private fun ToastCard(toast: AppToast, action: String?, onAction: () -> Unit) {
     val (icon, tint) = when (toast.tone) {
         AppToast.Tone.Good -> LineIcons.check to BS.positive
         AppToast.Tone.Info -> LineIcons.info to BS.accent
@@ -410,7 +424,7 @@ fun ToastCard(toast: AppToast, modifier: Modifier = Modifier, action: String? = 
     }
     val shape = RoundedCornerShape(12.dp)
     Row(
-        modifier
+        Modifier
             .padding(horizontal = 16.dp)
             .widthIn(max = 520.dp)
             .shadow(8.dp, shape)
@@ -432,13 +446,46 @@ fun ToastCard(toast: AppToast, modifier: Modifier = Modifier, action: String? = 
     }
 }
 
-/** Where the app's toast comes and goes: [toast] null takes it away. */
+/**
+ * Where a toast comes and goes, the only way one does: it comes up 8 dp as it appears and fades away. [toast] null takes it
+ * away. [action]: the one thing to press, while it is there.
+ */
 @Composable
-fun ToastHost(toast: AppToast?, modifier: Modifier = Modifier) {
+fun ToastHost(toast: AppToast?, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
     // What it said stays drawn while it leaves.
-    var last by remember { mutableStateOf(toast) }
-    if (toast != null) last = toast
-    AnimatedVisibility(toast != null, modifier, enter = Motion.Appear + slideInVertically(Motion.enter()) { it / 2 }, exit = Motion.Vanish) {
-        last?.let { ToastCard(it) }
+    var last by remember { mutableStateOf(toast to action) }
+    if (toast != null) last = toast to action
+    val rise = with(LocalDensity.current) { 8.dp.roundToPx() }
+    AnimatedVisibility(toast != null, modifier, enter = Motion.rise(rise), exit = Motion.Vanish) {
+        val (said, press) = last
+        said?.let { ToastCard(it, press) { if (toast != null) onAction() } }
     }
+}
+
+/** The bars that stay at the foot of the pages on screen, so the app's toast stands over them and never on their buttons. */
+@Stable
+class FootBars {
+    private val heights = mutableStateMapOf<Any, Int>()
+
+    /** The tallest, in pixels, with whatever room it makes for the phone's own buttons; 0 with none. */
+    val height: Int get() = heights.values.maxOrNull() ?: 0
+
+    fun stands(bar: Any, height: Int) {
+        heights[bar] = height
+    }
+
+    fun gone(bar: Any) {
+        heights.remove(bar)
+    }
+}
+
+val LocalFootBars = staticCompositionLocalOf<FootBars?> { null }
+
+/** On a bar that stays at the foot of its page, first in its modifiers so all its room counts; called only while it is drawn. */
+@Composable
+fun Modifier.footBar(): Modifier {
+    val bars = LocalFootBars.current ?: return this
+    val me = remember { Any() }
+    DisposableEffect(bars) { onDispose { bars.gone(me) } }
+    return onSizeChanged { bars.stands(me, it.height) }
 }

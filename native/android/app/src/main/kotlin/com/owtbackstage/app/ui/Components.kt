@@ -1,6 +1,7 @@
 package com.owtbackstage.app.ui
 
 import android.animation.ValueAnimator
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -99,16 +101,30 @@ fun SheetTitle(text: String, modifier: Modifier = Modifier, hairline: Boolean = 
 
 /** The brand's cyan behind this, with the edge that keeps it apart from a light page. Its words are [BackstageColors.onBrand]. */
 @Composable
-fun Modifier.brandFill(shape: Shape, strength: Float = 1f): Modifier =
-    clip(shape).background(BS.brand.copy(alpha = strength)).border(1.dp, BS.brandEdge.copy(alpha = strength), shape)
+fun Modifier.brandFill(shape: Shape): Modifier = clip(shape).background(BS.brand).border(1.dp, BS.brandEdge, shape)
 
-/** One value among several, chosen or not: the same look for every segment, chip and pill of the app. Its words are [chosenInk]. */
+/**
+ * One value among several, chosen or not: the same look for every segment, chip and pill of the app, and it fades from one
+ * to the other ([settling]). Its words are [chosenInk].
+ */
 @Composable
 fun Modifier.chosen(on: Boolean, shape: Shape = CircleShape): Modifier =
-    if (on) brandFill(shape) else clip(shape).background(BS.ink.copy(alpha = 0.05f)).border(1.dp, BS.ink.copy(alpha = 0.10f), shape)
+    clip(shape)
+        .background(settling(if (on) BS.brand else BS.ink.copy(alpha = 0.05f)))
+        .border(1.dp, settling(if (on) BS.brandEdge else BS.ink.copy(alpha = 0.10f)), shape)
 
 @Composable
-fun chosenInk(on: Boolean): Color = if (on) BS.onBrand else BS.inkMuted
+fun chosenInk(on: Boolean): Color = settling(if (on) BS.onBrand else BS.inkMuted)
+
+/** A colour of what is chosen among several: it goes to [to] with the panels' time, never at once. */
+@Composable
+fun settling(to: Color): Color = animateColorAsState(to, Motion.enter(Motion.SLOW), label = "chosen").value
+
+/**
+ * A control that cannot be pressed now: all of it at half, the same everywhere (`GrammarTest`). A row that says why keeps
+ * that line whole, since it is what is left to read there: the look goes on its other parts.
+ */
+fun Modifier.enabledLook(enabled: Boolean): Modifier = if (enabled) this else alpha(0.5f)
 
 /**
  * The brand's one button: a cyan capsule with dark words in both themes, full width. [busy]: what it asked for is on its
@@ -132,8 +148,9 @@ fun BrandButton(
         modifier
             .then(if (wide) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = 50.dp)
+            .enabledLook(enabled || busy || done != null)
             .clickable(enabled = active, role = Role.Button, onClick = onClick)
-            .brandFill(CircleShape, if (active || busy || done != null) 1f else 0.5f)
+            .brandFill(RoundedCornerShape(25.dp))
             .padding(horizontal = if (wide) 20.dp else 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -145,9 +162,25 @@ fun BrandButton(
         if (busy) CircularProgressIndicator(Modifier.size(if (busyText != null) 18.dp else 22.dp), color = BS.onBrand, strokeWidth = 2.dp)
         else if (icon != null) LineIcon(icon, 15.dp, BS.onBrand)
         (if (busy) busyText else text)?.let {
-            Text(it, style = bsBody(17, BodyWeight.Semibold), color = BS.onBrand, textAlign = TextAlign.Center, maxLines = if (wide) Int.MAX_VALUE else 1, softWrap = wide)
+            Text(it, style = bsBody(17, BodyWeight.Semibold), color = BS.onBrand, textAlign = TextAlign.Center)
         }
     }
+}
+
+/**
+ * The quiet one, for the thing to do where there is nothing to show ([QuietState]): the outline of a chip that is not
+ * chosen, as wide as its words. It never competes with a screen's own [BrandButton].
+ */
+@Composable
+fun QuietButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .defaultMinSize(minHeight = 44.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .chosen(false, RoundedCornerShape(22.dp))
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = bsBody(15, BodyWeight.Semibold), color = BS.ink, textAlign = TextAlign.Center) }
 }
 
 /**
@@ -165,6 +198,7 @@ fun BrandSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, enabled: Boole
                 change(on)
             }
         },
+        modifier = Modifier.enabledLook(enabled),
         enabled = enabled,
         colors = SwitchDefaults.colors(
             checkedThumbColor = Color.White,
@@ -173,6 +207,13 @@ fun BrandSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, enabled: Boole
             uncheckedThumbColor = BS.inkMuted,
             uncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
             uncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
+            // Its own colours when it is off limits too: [enabledLook] is what dims it.
+            disabledCheckedThumbColor = Color.White,
+            disabledCheckedTrackColor = tone ?: BS.brand,
+            disabledCheckedBorderColor = if (tone == null) BS.brandEdge else Color.Transparent,
+            disabledUncheckedThumbColor = BS.inkMuted,
+            disabledUncheckedTrackColor = BS.ink.copy(alpha = 0.08f),
+            disabledUncheckedBorderColor = BS.ink.copy(alpha = 0.2f),
         ),
     )
 }
@@ -182,7 +223,7 @@ fun BrandSwitch(checked: Boolean, onChange: ((Boolean) -> Unit)?, enabled: Boole
 fun DoneWords(text: String, tint: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LineIcon(LineIcons.check, 17.dp, tint)
-        Text(text, style = bsBody(17, BodyWeight.Semibold), color = tint, maxLines = 1, modifier = Modifier.announced())
+        Text(text, style = bsBody(17, BodyWeight.Semibold), color = tint, textAlign = TextAlign.Center, modifier = Modifier.announced())
     }
 }
 

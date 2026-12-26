@@ -41,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
@@ -354,7 +353,7 @@ private fun SongSection(
 private fun SongAddAction(text: String, enabled: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
-            .alpha(if (enabled) 1f else 0.5f)
+            .enabledLook(enabled)
             .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .defaultMinSize(minHeight = 44.dp)
@@ -433,7 +432,7 @@ private fun SongDeleteButton(deleting: Boolean, referenced: Boolean, enabled: Bo
         Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .alpha(if (enabled || deleting) 1f else 0.6f)
+            .enabledLook(enabled || deleting)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(CircleShape)
             .border(1.dp, tone.copy(alpha = 0.5f), CircleShape),
@@ -524,7 +523,7 @@ private fun SongKeyChip(key: String, on: Boolean, onClick: () -> Unit) {
         textAlign = TextAlign.Center,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button, onClick = felt(Haptic.Pick, onClick))
             .clip(CircleShape)
             .background(if (on) BS.key else BS.key.copy(alpha = 0.10f))
             .border(1.dp, BS.key.copy(alpha = 0.35f), CircleShape)

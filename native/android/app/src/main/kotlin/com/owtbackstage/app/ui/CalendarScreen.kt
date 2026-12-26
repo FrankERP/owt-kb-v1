@@ -243,13 +243,14 @@ private fun MonthArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, la
     Box(
         Modifier
             .size(44.dp)
+            .enabledLook(enabled)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button) { move(target) }
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(36.dp).border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
-            LineIcon(icon, 16.dp, BS.ink.copy(alpha = if (enabled) 1f else 0.3f))
+            LineIcon(icon, 16.dp, BS.ink)
         }
     }
 }
@@ -262,19 +263,19 @@ private fun MinistryRow(options: List<CalendarMinistry>, active: CalendarMinistr
     ) {
         options.forEach { option ->
             val on = option == active
-            Text(
-                option.label,
-                style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular),
-                color = if (on) BS.ink else BS.inkMuted,
-                modifier = Modifier
-                    .clickable(role = Role.Tab) { pick(option) }
-                    .clip(CircleShape)
-                    .background(if (on) BS.accent.copy(alpha = 0.14f) else BS.ink.copy(alpha = 0.04f))
-                    .border(1.dp, if (on) BS.accent.copy(alpha = 0.45f) else BS.ink.copy(alpha = 0.12f), CircleShape)
-                    .semantics { selected = on }
-                    .defaultMinSize(minHeight = 34.dp)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
+            SegmentSpot(on, { pick(option) }) {
+                Text(
+                    option.label,
+                    style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular),
+                    color = settling(if (on) BS.ink else BS.inkMuted),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(settling(if (on) BS.accent.copy(alpha = 0.14f) else BS.ink.copy(alpha = 0.04f)))
+                        .border(1.dp, settling(if (on) BS.accent.copy(alpha = 0.45f) else BS.ink.copy(alpha = 0.12f)), CircleShape)
+                        .defaultMinSize(minHeight = 34.dp)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
         }
     }
 }
@@ -513,11 +514,12 @@ private fun YearArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     Box(
         Modifier
             .size(44.dp)
+            .enabledLook(enabled)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { LineIcon(icon, 18.dp, BS.ink.copy(alpha = if (enabled) 1f else 0.3f)) }
+    ) { LineIcon(icon, 18.dp, BS.ink) }
 }
 
 /** What the Calendario's right side shows on a tablet before a service is chosen. */

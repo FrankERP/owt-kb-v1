@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -194,11 +193,11 @@ private fun TonePicker(tones: List<String>, tone: String, missing: String?, pick
                         Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 36.dp)
                             .clip(CircleShape)
-                            .background(if (on) BS.key.copy(alpha = 0.14f) else Color.Transparent)
-                            .border(1.dp, if (on) BS.key.copy(alpha = 0.45f) else BS.ink.copy(alpha = 0.16f), CircleShape)
+                            .background(settling(BS.key.copy(alpha = if (on) 0.14f else 0f)))
+                            .border(1.dp, settling(if (on) BS.key.copy(alpha = 0.45f) else BS.ink.copy(alpha = 0.16f)), CircleShape)
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(Transpose.shown(option), style = bsLabel(15, 0.02f), color = if (on) BS.key else BS.inkMuted) }
+                    ) { Text(Transpose.shown(option), style = bsLabel(15, 0.02f), color = settling(if (on) BS.key else BS.inkMuted)) }
                 }
             }
         }
@@ -490,7 +489,7 @@ fun MixPlayerSheet(now: MixPlayer.State, player: MixPlayer) {
             }
         }
         // A mix that failed has nothing to move through.
-        Column(Modifier.alpha(if (failure != null) 0.4f else 1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.enabledLook(failure == null), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             MixScrubber(track.bars, now, player, height = 56.dp, enabled = failure == null)
             Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
                 Text(Mixes.clock(now.elapsed), style = bsBody(13), color = BS.inkMuted)
@@ -520,7 +519,7 @@ private fun Jump(seconds: Int, label: String, enabled: Boolean, act: () -> Unit)
         Modifier
             .size(52.dp)
             .clip(CircleShape)
-            .alpha(if (enabled) 1f else 0.35f)
+            .enabledLook(enabled)
             .clickable(enabled = enabled, onClick = act)
             .clearAndSetSemantics { contentDescription = label },
         contentAlignment = Alignment.Center,

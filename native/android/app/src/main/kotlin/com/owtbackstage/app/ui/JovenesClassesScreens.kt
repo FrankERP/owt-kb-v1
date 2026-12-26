@@ -192,7 +192,7 @@ private fun ClassesLoaded(body: ClassesBody, state: JovenesClassesState, act: (C
                 val tone = PlannerTone.color(g.id)
                 PlannerPickPill(on, tone, enabled = state.ticking == null && !state.moving, onClick = { act(ClassesAction.Group(g.id)) }, description = g.name) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(tone))
-                    Text(g.name, style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = if (on) BS.ink else BS.inkMuted)
+                    Text(g.name, style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = settling(if (on) BS.ink else BS.inkMuted))
                 }
             }
             if (state.moving) CircularProgressIndicator(Modifier.padding(start = 4.dp).size(18.dp), color = BS.inkMuted, strokeWidth = 2.dp)
@@ -391,7 +391,7 @@ private fun DoneButton(card: ClassCard, enabled: Boolean, running: Boolean, onCl
     HapticOn(if (card.done) 1 else 0, Haptic.Done)
     Row(
         Modifier
-            .alpha(if (enabled || running) 1f else 0.5f)
+            .enabledLook(enabled || running)
             .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, role = Role.Checkbox, onClick = onClick)
             .semantics(mergeDescendants = true) {
@@ -521,7 +521,7 @@ fun ColumnScope.ClassSheetContent(
             ClassTrack.entries.forEach { t ->
                 val on = t == form.track
                 PlannerPickPill(on, tone, enabled = !locked, onClick = { handlers.edit { it.copy(track = t) } }) {
-                    Text(t.label, style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = if (on) BS.ink else BS.inkMuted)
+                    Text(t.label, style = bsBody(15, if (on) BodyWeight.Semibold else BodyWeight.Regular), color = settling(if (on) BS.ink else BS.inkMuted))
                 }
             }
         }

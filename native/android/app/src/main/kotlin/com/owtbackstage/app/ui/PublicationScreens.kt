@@ -397,11 +397,11 @@ fun PublishedContent(result: PublishedResult, done: () -> Unit) {
                     scaleX = 0.8f + 0.2f * arrived.value
                     scaleY = 0.8f + 0.2f * arrived.value
                 }
-                .size(64.dp)
+                .size(56.dp)
                 .clip(CircleShape)
                 .background(BS.positive.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
-        ) { LineIcon(LineIcons.check, 30.dp, BS.positive) }
+        ) { LineIcon(LineIcons.check, 26.dp, BS.positive) }
         Column(
             Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally,

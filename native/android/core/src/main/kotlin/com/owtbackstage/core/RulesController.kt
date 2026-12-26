@@ -713,9 +713,6 @@ object RulesScreen {
         null -> null
     }
 
-    /** «Revisar y guardar» is drawn at full strength while it can save, or while it shows «Revisando…». */
-    fun reviewLit(state: RulesController.State): Boolean = state.canSave || state.checking
-
     /** «Volver a cargar» with a draft asks first. */
     fun reloadQuestion(state: RulesController.State): String = "Se repiten tus ${state.changeCount} cambios sobre las reglas nuevas."
 

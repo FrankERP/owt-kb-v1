@@ -282,7 +282,7 @@ internal fun AdminField(
 internal fun AdminChip(text: String, selected: Boolean, onClick: () -> Unit, removable: Boolean = false, enabled: Boolean = true) {
     Row(
         Modifier
-            .alpha(if (enabled) 1f else 0.5f)
+            .enabledLook(enabled)
             .clickable(enabled = enabled, role = if (removable) Role.Button else Role.Checkbox, onClick = felt(Haptic.Pick, onClick))
             .chosen(selected)
             .semantics(mergeDescendants = true) {
@@ -825,7 +825,7 @@ private fun PersonAction(icon: ImageVector, title: String, tint: Color = BS.ink,
             .fillMaxWidth()
             .defaultMinSize(minHeight = 50.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled || running) 1f else 0.5f)
+            .enabledLook(enabled || running)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
