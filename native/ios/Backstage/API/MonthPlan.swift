@@ -507,8 +507,34 @@ struct MonthPlanForm: Equatable, Sendable {
 
 // MARK: The copy (D6)
 
+/// The order a plan's people come in when its solve lands: each card fills its own rows top to bottom, all the cards at
+/// once, so a long month takes no longer than a short one.
+enum SeatFill {
+    /// The whole of it, the last row's fade included.
+    static let total = 0.55
+    static let fade = 0.2
+
+    static func delay(row: Int, of rows: Int) -> Double {
+        guard rows > 1, row > 0 else { return 0 }
+        return (total - fade) * Double(min(row, rows - 1)) / Double(rows - 1)
+    }
+}
+
 enum MonthPlanCopy {
     // The solve
+    static func elapsed(since start: Date?, now: Date) -> Int {
+        start.map { max(0, Int(now.timeIntervalSince($0))) } ?? 0
+    }
+
+    /// «Generando… 12 s», «Generando… 1 min 5 s».
+    static func solving(_ seconds: Int) -> String {
+        seconds < 60 ? "Generando… \(seconds) s" : "Generando… \(seconds / 60) min \(seconds % 60) s"
+    }
+
+    static func solvingHint(_ seconds: Int) -> String {
+        seconds < 60 ? "Puede tardar hasta un minuto" : "Está tardando más de lo normal"
+    }
+
     static let solveRefused = "No se pudo generar el mes."
     static let solveFailed = "El solver no dio un plan."
     static let solveRetryable = "No se pudo generar esta vez. Intenta de nuevo."
@@ -648,6 +674,8 @@ struct MonthPlanState: Equatable, Sendable {
     /// The solve counter: only the newest answer lands.
     private(set) var solveNumber = 0
     private(set) var solving = false
+    /// When the solve on its way started, for the seconds it shows; nil once it lands.
+    private(set) var solveStarted: Date?
     private(set) var plan: MonthPlanAnswer?
     private(set) var problem: SolveProblem?
     private(set) var create: Create?
@@ -726,10 +754,11 @@ struct MonthPlanState: Equatable, Sendable {
     // The solve
 
     /// Starts a solve; nil when one may not start (one on its way, or a create still owed).
-    mutating func beginSolve() -> (ticket: Int, request: MonthPlanRequest)? {
+    mutating func beginSolve(now: Date = Date()) -> (ticket: Int, request: MonthPlanRequest)? {
         guard canEdit else { return nil }
         solveNumber += 1
         solving = true
+        solveStarted = now
         problem = nil
         return (solveNumber, form.request)
     }
@@ -737,6 +766,7 @@ struct MonthPlanState: Equatable, Sendable {
     mutating func solveLanded(_ outcome: MonthSolveOutcome, ticket: Int) {
         guard ticket == solveNumber else { return }
         solving = false
+        solveStarted = nil
         switch outcome {
         case .plan(let answer):
             plan = answer
