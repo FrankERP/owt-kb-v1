@@ -1,5 +1,6 @@
 package com.owtbackstage.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.owtbackstage.core.AdminFilter
+import com.owtbackstage.core.AdminNextStep
 import com.owtbackstage.core.AdminProposal
 import com.owtbackstage.core.AdminProposalCopy
 import com.owtbackstage.core.AdminProposalReview
@@ -64,8 +66,10 @@ import com.owtbackstage.core.AdminProposalsLoad
 import com.owtbackstage.core.AdminProposalsState
 import com.owtbackstage.core.AdminProposalsStore
 import com.owtbackstage.core.AdminRead
+import com.owtbackstage.core.AppService
 import com.owtbackstage.core.ApprovedHistory
 import com.owtbackstage.core.Catalogue
+import com.owtbackstage.core.DayMath
 import com.owtbackstage.core.DecisionNext
 import com.owtbackstage.core.DecisionSheet
 import com.owtbackstage.core.DraftServicesStore
@@ -238,11 +242,12 @@ fun adminCovers(catalogue: Catalogue): Map<String, String> =
 // MARK: The tab
 
 /**
- * The Admin tab's content under the app's top bar: «ADMIN / PROPUESTAS», «Servicios sin publicar», the folded
+ * The Admin tab's content under the app's top bar: «ADMIN / PROPUESTAS», the next step, «Servicios sin publicar», the folded
  * «Opciones de servicios» (only when [options] is given: the options come in later parts), the queue with its four
  * filters and, under «Aprobadas», the past months. A pull reads the list, the drafts and the history again.
  *
- * [open] pushes a proposal's detail (by id), [openArchived] a past one's, [openDrafts] «Servicios sin publicar».
+ * [open] pushes a proposal's detail (by id), [openArchived] a past one's, [openDrafts] «Servicios sin publicar», [plan]
+ * «Generar mes». [services]: the published ones, for the next step; null while they are not read.
  */
 @Composable
 fun AdminTab(
@@ -254,9 +259,14 @@ fun AdminTab(
     openDrafts: () -> Unit,
     options: (@Composable () -> Unit)? = null,
     optionsAttention: String? = null,
+    services: List<AppService>? = null,
+    plan: () -> Unit = {},
+    today: String = DayMath.cdmxToday(System.currentTimeMillis()),
 ) {
     val state by store.state.collectAsState()
     val draftsState by drafts.state.collectAsState()
+    val unpublished = (draftsState.load as? AdminRead.Loaded)?.value
+    val step = remember(today, unpublished, state.proposals, services) { AdminNextStep.of(today, unpublished, state.proposals, services) }
     var filterName by rememberSaveable { mutableStateOf(AdminFilter.Pending.name) }
     val filter = AdminFilter.entries.firstOrNull { it.name == filterName } ?: AdminFilter.Pending
     var optionsOpen by rememberSaveable { mutableStateOf(false) }
@@ -294,6 +304,18 @@ fun AdminTab(
                     loadOlder = { history.loadOlder() },
                     openArchived = openArchived,
                 ) {
+                    AnimatedVisibility(step != null, enter = Motion.Unfold, exit = Motion.Fold) {
+                        step?.let { next ->
+                            AdminNextStepCard(next) {
+                                when (next) {
+                                    is AdminNextStep.Publish -> openDrafts()
+                                    is AdminNextStep.Review -> open(next.first)
+                                    is AdminNextStep.Plan -> plan()
+                                    AdminNextStep.Done -> Unit
+                                }
+                            }
+                        }
+                    }
                     DraftServicesEntry(draftsState.load, openDrafts)
                     if (options != null) {
                         AdminOptionsFold(optionsOpen, { optionsOpen = !optionsOpen }, optionsAttention) { options() }
@@ -301,6 +323,20 @@ fun AdminTab(
                 }
             }
         }
+    }
+}
+
+/** [AdminNextStep] at the top of the tab: its sentence and its button, or a quiet «Todo al día». */
+@Composable
+fun AdminNextStepCard(step: AdminNextStep, act: () -> Unit) {
+    val action = step.action
+    if (action == null) {
+        AdminLine(step.sentence, LineIcons.check, BS.inkMuted)
+        return
+    }
+    Column(Modifier.cardSurface().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(step.sentence, style = bsBody(19, BodyWeight.Semibold), color = BS.ink)
+        BrandButton(action, act, wide = false)
     }
 }
 

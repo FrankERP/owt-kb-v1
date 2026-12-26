@@ -1220,6 +1220,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                             }
                                         },
                                         optionsAttention = AdminOptionsCopy.attention(monthPlanState.pending, integrityState.entry),
+                                        services = loaded?.services,
+                                        plan = { adminSection = "plan" },
                                     )
                                 }
                             }
