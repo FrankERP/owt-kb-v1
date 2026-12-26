@@ -92,18 +92,58 @@ struct LineIcon: View {
     }
 }
 
-/// «En 4 días»: a quiet outlined chip (`COUNTDOWN_CHIP`).
+/// «En 4 días»: a quiet outlined chip (`COUNTDOWN_CHIP`). The last hour before it starts is in the accent, and «En
+/// curso» in the green of «tú» with its dot. Nothing moves: the words already say it.
 struct CountdownChip: View {
     let text: String
+    var look: ServiceCountdown.Look = .quiet
 
     var body: some View {
-        Text(text.uppercased())
-            .font(.bsLabel(10))
-            .tracking(1)
-            .foregroundStyle(BS.inkMuted)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 3)
-            .overlay(Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
+        HStack(spacing: 5) {
+            if look == .running {
+                Circle().fill(BS.positive).frame(width: 6, height: 6)
+            }
+            Text(text.uppercased())
+                .font(.bsLabel(10))
+                .tracking(1)
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(look == .running ? BS.positive.opacity(0.15) : .clear))
+        .overlay(Capsule().strokeBorder(look == .quiet ? BS.ink.opacity(0.16) : ink.opacity(0.40), lineWidth: 1))
+    }
+
+    private var ink: Color {
+        switch look {
+        case .quiet: BS.inkMuted
+        case .soon: BS.accent
+        case .running: BS.positive
+        }
+    }
+}
+
+/// How soon a day is, handed to whatever draws it. On its own day, with a known hour, the words move by the minute, only
+/// while they show; VoiceOver reads the new ones when it comes back to them and is never interrupted.
+struct CountdownReader<Content: View>: View {
+    let today: String
+    let date: String
+    let time: String?
+    /// The words of any other day, nil for none.
+    let other: String?
+    @ViewBuilder let content: (String?, ServiceCountdown.Look) -> Content
+
+    var body: some View {
+        if ServiceCountdown.ticks(today: today, date: date, time: time, now: Date()) {
+            TimelineView(.everyMinute) { context in
+                content(
+                    ServiceCountdown.words(today: today, date: date, time: time, now: context.date),
+                    ServiceCountdown.look(today: today, date: date, time: time, now: context.date)
+                )
+            }
+        } else {
+            content(other, .quiet)
+        }
     }
 }
 
@@ -321,14 +361,11 @@ struct ServiceHead: View {
                     }
                     .foregroundStyle(BS.inkMuted)
                 }
-                // Its own day: the countdown moves by the minute, only while it shows. VoiceOver reads the new words
-                // when it comes back to the card and is never interrupted by them.
-                if ServiceCountdown.ticks(today: today, date: service.date, time: service.time, now: Date()) {
-                    TimelineView(.everyMinute) { context in
-                        chips(ServiceCountdown.words(today: today, date: service.date, time: service.time, now: context.date))
-                    }
-                } else {
-                    chips(ServiceDay.countdown(from: today, to: service.date))
+                CountdownReader(
+                    today: today, date: service.date, time: service.time,
+                    other: ServiceDay.countdown(from: today, to: service.date)
+                ) { words, look in
+                    chips(words, look)
                 }
             }
         }
@@ -336,10 +373,10 @@ struct ServiceHead: View {
     }
 
     @ViewBuilder
-    private func chips(_ countdown: String?) -> some View {
+    private func chips(_ countdown: String?, _ look: ServiceCountdown.Look) -> some View {
         if countdown != nil || service.isMine {
             ChipRow {
-                if let countdown { CountdownChip(text: countdown) }
+                if let countdown { CountdownChip(text: countdown, look: look) }
                 if service.isMine { MineChip(seats: service.mySeats) }
             }
         }
@@ -401,6 +438,7 @@ struct ServiceFullCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ServiceHead(service: service, today: today)
+                .arrivalPart(.head)
                 .padding(.vertical, 16)
                 .padding(.leading, 20)
                 .padding(.trailing, 16)
@@ -411,11 +449,16 @@ struct ServiceFullCard: View {
                 }
             Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
             VStack(alignment: .leading, spacing: 24) {
-                if let message = service.pastorMessage {
-                    NoteBox(title: "Mensaje del pastor", text: message, symbol: "megaphone", pastor: true)
-                }
-                if let notes = service.teamNotes {
-                    NoteBox(title: "Notas para el equipo", text: notes, symbol: "text.bubble", pastor: false)
+                if service.hasNotes {
+                    VStack(alignment: .leading, spacing: 24) {
+                        if let message = service.pastorMessage {
+                            NoteBox(title: "Mensaje del pastor", text: message, symbol: "megaphone", pastor: true)
+                        }
+                        if let notes = service.teamNotes {
+                            NoteBox(title: "Notas para el equipo", text: notes, symbol: "text.bubble", pastor: false)
+                        }
+                    }
+                    .arrivalPart(.notes)
                 }
                 // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
                 if proposes { ProposeEntry(service: service) }
@@ -1015,9 +1058,10 @@ struct ServiceDetailView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
             }
-            // «Cambió el setlist»: the page goes to the setlist and marks it once.
-            .landsOnArrival(.setlist, serviceId: service.id) {
-                reader.scrollTo(ArrivalPart.setlist, anchor: ArrivalPart.anchor)
+            // «Cambió el setlist», «Mensaje del pastor», «Cambió tu servicio»: the page goes to that part, back to the top
+            // too when it was already open further down, and marks it once.
+            .landsOnArrival(current.hasNotes ? [.head, .notes, .setlist] : [.head, .setlist], serviceId: service.id) { part in
+                reader.scrollTo(part, anchor: ArrivalPart.anchor)
             }
         }
         .background(BS.base.ignoresSafeArea())

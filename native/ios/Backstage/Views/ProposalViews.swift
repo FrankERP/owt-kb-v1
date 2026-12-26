@@ -214,7 +214,7 @@ struct ProposalEditorView: View {
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .bottom, spacing: 0) { actionBar }
                 // «Te pidieron cambios»: the comment is at the top already, so nothing scrolls and it is marked once.
-                .landsOnArrival(.review, serviceId: service.id) {}
+                .landsOnArrival([.review], serviceId: service.id) { _ in }
             }
         }
     }
@@ -850,7 +850,7 @@ struct ReviewCommentBox: View {
                 .frame(width: 32, height: 32)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.warning.opacity(0.14)))
             VStack(alignment: .leading, spacing: 4) {
-                Text((comment.author.map { "\($0) te pidió cambios" } ?? "Te pidieron cambios").uppercased())
+                Text("TE PIDIERON CAMBIOS")
                     .font(.bsLabel(11))
                     .tracking(1.1)
                     .foregroundStyle(BS.warning)
@@ -859,6 +859,9 @@ struct ReviewCommentBox: View {
                     .foregroundStyle(BS.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
+                if let author = comment.author {
+                    Text(author).font(.bsBody(13)).foregroundStyle(BS.inkMuted)
+                }
             }
         }
         .padding(.horizontal, 14)
@@ -880,6 +883,7 @@ extension View {
 
 private struct ShineOnce: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
     let key: String?
     let cornerRadius: CGFloat
     @State private var inView = false
@@ -891,7 +895,9 @@ private struct ShineOnce: ViewModifier {
             .overlay {
                 if running {
                     GeometryReader { geo in
-                        LinearGradient(colors: [.clear, BS.positive.opacity(0.45), .clear], startPoint: .leading, endPoint: .trailing)
+                        // White at every stop: `.clear` is a black at zero, which would darken the edges of the light.
+                        let light = Color.white.opacity(scheme == .dark ? 0.4 : 0.6)
+                        LinearGradient(colors: [.white.opacity(0), light, .white.opacity(0)], startPoint: .leading, endPoint: .trailing)
                             .frame(width: geo.size.width * 0.6)
                             .offset(x: swept ? geo.size.width : -geo.size.width * 0.6)
                     }
@@ -908,12 +914,14 @@ private struct ShineOnce: ViewModifier {
     }
 
     private func shine() async {
-        guard inView, let key, ApprovalShine.firstSight(key), !reduceMotion else { return }
+        guard inView, let key else { return }
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled, ApprovalShine.firstSight(key), !reduceMotion else { return }
         running = true
         // One frame with the light at its start, so it sweeps instead of appearing at the end.
         try? await Task.sleep(for: .milliseconds(30))
-        withAnimation(.easeInOut(duration: 0.7)) { swept = true }
-        try? await Task.sleep(for: .milliseconds(750))
+        withAnimation(.easeInOut(duration: 0.6)) { swept = true }
+        try? await Task.sleep(for: .milliseconds(650))
         running = false
         swept = false
     }
@@ -1220,8 +1228,8 @@ struct MessageBubble: View {
     }
 }
 
-/// The Biblioteca, to pick songs from: search, tap to add. The row's + becomes a ✓ in its place and the line below
-/// counts the list, so the sheet stays open for the whole set. A second tap on a ✓ does nothing: a song is taken off in
+/// The Biblioteca, to pick songs from: search, tap to add. The row's + becomes a ✓ in its place and the line beside
+/// «Listo» counts the list, so the sheet stays open for the whole set. A second tap on a ✓ does nothing: a song is taken off in
 /// the editor, never by accident here.
 struct SongPicker: View {
     @Environment(AppModel.self) private var model
@@ -1294,31 +1302,27 @@ struct SongPicker: View {
                 }
             }
             .background(BS.base.ignoresSafeArea())
-            .safeAreaInset(edge: .bottom, spacing: 0) { counter }
             .navigationTitle("Agregar canciones")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Listo") { dismiss() }
+                    HStack(spacing: 12) {
+                        if !chosen.isEmpty {
+                            Text("\(chosen.count) en la lista")
+                                .font(.bsBody(15, .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(BS.ink)
+                                .contentTransition(.numericText())
+                                .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: chosen.count)
+                                .fixedSize()
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        }
+                        Button("Listo") { dismiss() }
+                    }
                 }
             }
         }
         .sensoryFeedback(.selection, trigger: chosen)
         .task { await model.loadCatalogue() }
-    }
-
-    @ViewBuilder
-    private var counter: some View {
-        if !chosen.isEmpty {
-            Label("\(chosen.count) en la lista", systemImage: "music.note.list")
-                .font(.bsBody(15, .semibold))
-                .monospacedDigit()
-                .foregroundStyle(BS.ink)
-                .contentTransition(.numericText())
-                .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: chosen.count)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(BS.base.opacity(0.6).background(.ultraThinMaterial).ignoresSafeArea(edges: .bottom))
-                .overlay(alignment: .top) { Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1) }
-        }
     }
 }

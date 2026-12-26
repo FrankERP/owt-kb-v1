@@ -199,9 +199,9 @@ final class MonthPlanTests: XCTestCase {
         func words(_ after: TimeInterval) -> String {
             MonthPlanCopy.solving(MonthPlanCopy.elapsed(since: state.solveStarted, now: start.addingTimeInterval(after)))
         }
-        XCTAssertEqual(words(-0.4), "Generando… 0 s", "a tick drawn just before the start")
-        XCTAssertEqual(words(12.9), "Generando… 12 s")
-        XCTAssertEqual(words(65), "Generando… 1 min 5 s")
+        XCTAssertEqual(words(-0.4), "Generando… 0:00", "a tick drawn just before the start")
+        XCTAssertEqual(words(12.9), "Generando… 0:12")
+        XCTAssertEqual(words(65), "Generando… 1:05")
         XCTAssertNotEqual(MonthPlanCopy.solvingHint(59), MonthPlanCopy.solvingHint(60))
         state.solveLanded(.failed, ticket: first.ticket)
         XCTAssertNil(state.solveStarted)

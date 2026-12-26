@@ -211,13 +211,16 @@ private struct MeetingHead: View {
                     }
                 }
                 MeetingMeta(meeting: meeting)
-                ChipRow {
-                    AudienceChips(audience: meeting.audience)
-                    if countdown, let words = JovenesCalendar.countdown(today: today, date: meeting.date) {
-                        JovenesChip(text: words)
-                    }
-                    if meeting.isMine {
-                        JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true)
+                CountdownReader(
+                    today: today, date: meeting.date, time: meeting.time,
+                    other: JovenesCalendar.countdown(today: today, date: meeting.date)
+                ) { words, look in
+                    ChipRow {
+                        AudienceChips(audience: meeting.audience)
+                        if countdown, let words { CountdownChip(text: words, look: look) }
+                        if meeting.isMine {
+                            JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true)
+                        }
                     }
                 }
             }
@@ -534,9 +537,14 @@ private struct TurnsCard: View {
                                 .tracking(0.4)
                                 .foregroundStyle(BS.ink)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Text([JovenesCalendar.countdown(today: today, date: m.date), m.time].compactMap { $0 }.joined(separator: " · "))
-                                .font(.bsBody(14))
-                                .foregroundStyle(BS.inkDim)
+                            CountdownReader(
+                                today: today, date: m.date, time: m.time,
+                                other: JovenesCalendar.countdown(today: today, date: m.date)
+                            ) { words, _ in
+                                Text([words, m.time].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.bsBody(14))
+                                    .foregroundStyle(BS.inkDim)
+                            }
                             ChipRow {
                                 ForEach(m.mine, id: \.self) { label in JovenesChip(text: label, mine: true) }
                             }
@@ -1230,13 +1238,16 @@ struct JovenesMeetingScreen: View {
                 }
             }
             MeetingMeta(meeting: meeting)
-            ChipRow {
-                AudienceChips(audience: meeting.audience)
-                // As the web's page: how soon, only for a meeting still to come.
-                if meeting.date >= today, let words = JovenesCalendar.countdown(today: today, date: meeting.date) {
-                    JovenesChip(text: words)
+            // As the web's page: how soon, only for a meeting still to come.
+            CountdownReader(
+                today: today, date: meeting.date, time: meeting.time,
+                other: meeting.date >= today ? JovenesCalendar.countdown(today: today, date: meeting.date) : nil
+            ) { words, look in
+                ChipRow {
+                    AudienceChips(audience: meeting.audience)
+                    if let words { CountdownChip(text: words, look: look) }
+                    if meeting.isMine { JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true) }
                 }
-                if meeting.isMine { JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true) }
             }
         }
         .padding(.top, 8)

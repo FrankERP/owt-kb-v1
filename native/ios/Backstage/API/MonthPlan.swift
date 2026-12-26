@@ -526,9 +526,9 @@ enum MonthPlanCopy {
         start.map { max(0, Int(now.timeIntervalSince($0))) } ?? 0
     }
 
-    /// «Generando… 12 s», «Generando… 1 min 5 s».
+    /// «Generando… 0:12», «Generando… 1:05».
     static func solving(_ seconds: Int) -> String {
-        seconds < 60 ? "Generando… \(seconds) s" : "Generando… \(seconds / 60) min \(seconds % 60) s"
+        "Generando… \(seconds / 60):" + String(format: "%02d", seconds % 60)
     }
 
     static func solvingHint(_ seconds: Int) -> String {

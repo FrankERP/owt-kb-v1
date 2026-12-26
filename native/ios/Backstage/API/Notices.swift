@@ -14,7 +14,7 @@ struct MemberNotice: Equatable, Sendable, Identifiable {
     /// nil: a ministry this build does not know (no tag; a tap stays in the ministry showing).
     let ministry: AppMinistry?
     /// The push category (`assignments`, `setlist`, `proposals`, `reminders`; more in N-N2), shown as the row's icon
-    /// and colour (`NoticeKind`).
+    /// (`NoticeKind`).
     let kind: String
     let title: String
     let body: String
@@ -204,8 +204,25 @@ struct NoticeDay: Equatable, Identifiable {
     var id: String { items.first?.id ?? title }
 }
 
-/// What an aviso is about, from its push category: the row's icon. It says the subject and never the outcome (one
-/// category holds good and bad news: «Te toca» and «Ya no te toca»), so no kind wears a check.
+/// What an aviso means to its reader, from its words: the row's colour. One category holds good and bad news («Te toca»
+/// and «Ya no te toca»), so the category cannot say it.
+enum NoticeTone: Equatable {
+    case plain, good, attention
+
+    /// Titles that ask for something or take something away, besides the two patterns below.
+    private static let attentions: Set<String> = [
+        "Cambios solicitados", "Propuesta reabierta", "Conflicto de disponibilidad", "Un lugar quedó libre",
+    ]
+
+    static func of(title: String, body: String) -> NoticeTone {
+        if title == "Propuesta aprobada" { return .good }
+        if attentions.contains(title) || title.hasPrefix("Cambió") { return .attention }
+        return title.contains("Ya no ") || body.contains("Ya no ") ? .attention : .plain
+    }
+}
+
+/// What an aviso is about, from its push category: the row's icon. It says the subject and never the outcome
+/// (`NoticeTone` does), so no kind wears a check.
 enum NoticeKind: Equatable {
     case assignment, setlist, proposal, reminder, dates, classes, other
 

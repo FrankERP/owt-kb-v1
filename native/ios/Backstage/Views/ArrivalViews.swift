@@ -18,10 +18,10 @@ extension View {
         modifier(ArrivalOutline(part: part)).id(part)
     }
 
-    /// On the screen itself: takes the arrival once, when it is about this service and the screen has something to
-    /// show (`ready`), then scrolls and outlines the part.
-    func landsOnArrival(_ part: ArrivalPart, serviceId: String, ready: Bool = true, scroll: @escaping () -> Void) -> some View {
-        modifier(ArrivalLanding(part: part, serviceId: serviceId, ready: ready, scroll: scroll))
+    /// On the screen itself: takes the arrival once, when it is about this service and one of the parts it shows now,
+    /// then scrolls to it and outlines it.
+    func landsOnArrival(_ parts: [ArrivalPart], serviceId: String, scroll: @escaping (ArrivalPart) -> Void) -> some View {
+        modifier(ArrivalLanding(parts: parts, serviceId: serviceId, scroll: scroll))
     }
 }
 
@@ -44,29 +44,43 @@ private struct ArrivalOutline: ViewModifier {
 private struct ArrivalLanding: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let part: ArrivalPart
+    @Environment(\.ministryShowing) private var ministryShowing
+    let parts: [ArrivalPart]
     let serviceId: String
-    let ready: Bool
-    let scroll: () -> Void
+    let scroll: (ArrivalPart) -> Void
+    @State private var onScreen = false
     @State private var shown: ArrivalPart?
+
+    private struct Turn: Hashable {
+        let tick: Int
+        let parts: [ArrivalPart]
+        let showing: Bool
+    }
 
     func body(content: Content) -> some View {
         content
             .environment(\.arrivalShown, shown)
-            .task(id: ready ? model.pushTargetTick : -1) { await land() }
+            .onAppear { onScreen = true }
+            .onDisappear { onScreen = false }
+            .task(id: Turn(tick: model.pushTargetTick, parts: parts, showing: onScreen && ministryShowing)) { await land() }
     }
 
     private func land() async {
-        guard ready, model.takeArrival(part, serviceId: serviceId) else { return }
-        // The page finishes coming in first, so the move and the outline are seen.
+        guard onScreen, ministryShowing else { return }
+        // The page finishes coming in first, so the move and the outline are seen. It takes the arrival only after: the
+        // same service left open on the tab being left goes off screen meanwhile, and does not take it.
         try? await Task.sleep(for: .milliseconds(450))
-        guard !Task.isCancelled else { return }
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { scroll() }
+        guard !Task.isCancelled, let part = model.takeArrival(among: parts, serviceId: serviceId) else { return }
+        // From here on it is this page's: a list read again meanwhile does not cut it short.
+        Task { await mark(part) }
+    }
+
+    private func mark(_ part: ArrivalPart) async {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { scroll(part) }
         try? await Task.sleep(for: .milliseconds(300))
-        guard !Task.isCancelled else { return }
-        // In and out in 600 ms; with reduced motion it appears, stays long enough to be seen, and goes.
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { shown = part }
-        try? await Task.sleep(for: .milliseconds(reduceMotion ? 1200 : 300))
-        withAnimation(reduceMotion ? nil : .easeIn(duration: 0.3)) { shown = nil }
+        // 200 ms in, 400 out; with reduced motion it appears, stays long enough to be seen, and goes.
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { shown = part }
+        try? await Task.sleep(for: .milliseconds(reduceMotion ? 1200 : 200))
+        withAnimation(reduceMotion ? nil : .easeIn(duration: 0.4)) { shown = nil }
     }
 }

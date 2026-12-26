@@ -628,6 +628,8 @@ struct ClassSheet: View {
     @State private var opened: ClassForm
     @State private var state = ClassSheetState()
     @State private var confirmDiscard = false
+    /// How a save that made the class visible ended, said in this sheet as a meeting's is.
+    @State private var published: PublishedEnd?
 
     init(controller: JovenesClassesController, body: ClassesBody, form: ClassForm, stored: ClassCard?, token: String) {
         self.controller = controller
@@ -647,6 +649,10 @@ struct ClassSheet: View {
     }
 
     var body: some View {
+        if let published { PublishedEndView(end: published) { dismiss() } } else { editor }
+    }
+
+    private var editor: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -776,7 +782,16 @@ struct ClassSheet: View {
         state.saving = false
         let end = ClassesEnd.sheet(write, created: stored == nil, deleting: false, published: sent.published)
         if case .close = end, case .saved = write { controller.picked = JovenesText.trim(sent.series) }
-        if await state.apply(end, controller: controller, toast: { model.toast = $0 }) { dismiss() }
+        // A save that publishes it says so here, as a meeting's does; any other end keeps its toast.
+        let made = PublishedEnd.lesson(sent, wasPublished: stored?.published == true)
+        var line: AppToast?
+        let closes = await state.apply(end, controller: controller) { line = $0 }
+        if closes, let made, line?.tone == .good {
+            published = made
+        } else {
+            if let line { model.toast = line }
+            if closes { dismiss() }
+        }
     }
 
     private func remove(_ stored: ClassCard) async {

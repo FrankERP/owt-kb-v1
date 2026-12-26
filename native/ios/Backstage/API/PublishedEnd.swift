@@ -18,6 +18,9 @@ struct PublishedEnd: Equatable, Sendable {
         }
     }
 
+    /// Under a number: the server tells them all, and each one's switches decide how it reaches them.
+    var toldNote: String? { told == nil ? nil : "Según los avisos que tenga prendidos cada quien." }
+
     /// An Alabanza service. `assignees` is the confirmation's own count, and only a write the server answered itself
     /// tells them all: one found published by a later read may be another admin's. A day already past stays silent
     /// about it (the server skips those).
@@ -41,7 +44,17 @@ struct PublishedEnd: Equatable, Sendable {
         date: String, time: String, title: String, publishes: Bool, wasPublished: Bool
     ) -> PublishedEnd? {
         guard publishes, !wasPublished else { return nil }
+        return jovenes("Reunión publicada", date: date, time: time, title: title)
+    }
+
+    /// A Jóvenes class whose save made it visible, as a meeting. A day with no class (`track`) publishes nothing.
+    static func lesson(_ form: ClassForm, wasPublished: Bool) -> PublishedEnd? {
+        guard form.published, !wasPublished, form.track != .sinClase else { return nil }
+        return jovenes("Clase publicada", date: form.date, time: form.time, title: form.title)
+    }
+
+    private static func jovenes(_ end: String, date: String, time: String, title: String) -> PublishedEnd {
         let parts = [JovenesText.trim(title), ServiceDay.longLabel(date).capitalizedFirst, JovenesText.trim(time)]
-        return PublishedEnd(title: "Reunión publicada", what: parts.filter { !$0.isEmpty }.joined(separator: " · "), told: nil)
+        return PublishedEnd(title: end, what: parts.filter { !$0.isEmpty }.joined(separator: " · "), told: nil)
     }
 }

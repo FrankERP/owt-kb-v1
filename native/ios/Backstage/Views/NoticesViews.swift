@@ -169,12 +169,12 @@ struct NoticeRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            let kind = NoticeKind(notice.kind)
-            Image(systemName: kind.symbol)
+            let tint = NoticeTone.of(title: notice.title, body: notice.body).color
+            Image(systemName: NoticeKind(notice.kind).symbol)
                 .font(.system(size: 15))
-                .foregroundStyle(kind.color)
+                .foregroundStyle(tint)
                 .frame(width: 36, height: 36)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(kind.color.opacity(0.14)))
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tint.opacity(0.14)))
                 .overlay(alignment: .topTrailing) {
                     if notice.unread {
                         Circle()
@@ -230,15 +230,12 @@ struct NoticeRow: View {
     }
 }
 
-extension NoticeKind {
-    /// Never green (it is «tú») nor rose (the key): the house colours that already name these things. Amber is for a
-    /// proposal, the one kind that may be waiting on the reader.
+extension NoticeTone {
     var color: Color {
         switch self {
-        case .assignment, .dates: BS.accent
-        case .setlist: BS.info
-        case .proposal: BS.warning
-        case .reminder, .classes, .other: BS.inkMuted
+        case .plain: BS.accent
+        case .good: BS.positive
+        case .attention: BS.warning
         }
     }
 }
