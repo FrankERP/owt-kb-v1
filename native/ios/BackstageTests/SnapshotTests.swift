@@ -208,6 +208,7 @@ final class SnapshotTests: XCTestCase {
                     VStack(spacing: 0) {
                         TopBar(me: me) {}
                         AdminProposalList(proposals: .loaded(reviewList), filter: .constant(.pending), open: { _ in }, retry: {}) {
+                            AdminNextStepCard(step: open ? .done : .publish(count: 3, months: ["enero"])) {}
                             DraftServicesEntry(drafts: .loaded(drafts)) {}
                             AdminOptionsFold(open: .constant(open), attention: nil) {
                                 GenerateMonthEntry(pending: false) {}
