@@ -87,6 +87,14 @@ enum PushTarget: Equatable {
     /// Opened by the Jóvenes screen: the meeting when its list holds the token, else Jóvenes' first page.
     case jovenesMeeting(token: String)
 
+    /// The service it opens, for the two targets that open one.
+    var serviceId: String? {
+        switch self {
+        case .service(let service), .proposal(let service): return service.id
+        case .home, .admin, .adminAvailability, .jovenesMeeting: return nil
+        }
+    }
+
     /// Opened from the Admin tab (the others from Inicio).
     var isAdmin: Bool { self == .admin || self == .adminAvailability }
 
@@ -94,6 +102,23 @@ enum PushTarget: Equatable {
     var isJovenes: Bool {
         if case .jovenesMeeting = self { return true }
         return false
+    }
+}
+
+/// The part of a screen a notice is about, when it says so: its push category (`kind`) read together with the screen it
+/// opens. Only the two that name one part for certain: `assignments` may be a new team, a message or a moved date.
+enum ArrivalPart: Hashable, Sendable {
+    /// A service's setlist changed.
+    case setlist
+    /// The answer to a setlist proposal.
+    case review
+
+    static func of(kind: String?, target: PushTarget) -> ArrivalPart? {
+        switch (target, kind) {
+        case (.service, "setlist"): return .setlist
+        case (.proposal, "proposals"): return .review
+        default: return nil
+        }
     }
 }
 
