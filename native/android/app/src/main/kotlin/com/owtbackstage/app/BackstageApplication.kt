@@ -219,6 +219,7 @@ class BackstageApplication : Application() {
                 authorization = { PushPlatform.authorization(this) },
                 fcmToken = { PushPlatform.token() },
                 deleteFcmToken = { PushPlatform.deleteToken() },
+                testSilenced = { PushPlatform.silenced(this, PushChannel.TEST) },
             )
         } else {
             PushRegistrar.Calls.inert

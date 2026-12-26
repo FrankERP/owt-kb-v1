@@ -461,6 +461,25 @@ class MyAvailabilityStoreTest {
         assertEquals(mapOf(sat to "Boda"), r.s.base)
     }
 
+    /** Marking it again would tell the admins again, so there is nothing to press. */
+    @Test fun removingADayTheyServeSavesAndOffersNoUndo() = runBlocking {
+        val r = Rig()
+        ready(r, listOf(day(sat)))
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(listOf(day(sat), day(sun)))))
+        r.store.markNow(sun)
+        r.settle()
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(listOf(day(sun)))))
+        assertTrue(r.store.removeNow(sat, offersUndo = false))
+        r.settle()
+        assertEquals(MyAvailabilityBody(listOf(MyAvailabilityChange(sat, false))), r.sent.last())
+        assertEquals("only the other day can still be undone", listOf(QuickTap(sun, null)), r.s.taps)
+        r.saves.add(MyAvailabilitySaveOutcome.Saved(saved(emptyList())))
+        r.store.undoTaps()
+        r.settle()
+        assertTrue("and its undo leaves this one alone", r.sent.last().changes.none { it.date == sat })
+        assertFalse(r.s.isMarked(sat))
+    }
+
     @Test fun undoNeverErasesAReasonWrittenSomewhereElse() = runBlocking {
         val r = Rig()
         ready(r)

@@ -26,6 +26,9 @@ sealed interface PushTestOutcome {
     /** Nothing went out: the server's reason (`no_device`, `not_configured`…), or the FCM codes. */
     data class NotSent(val problem: String?, val codes: List<String>) : PushTestOutcome
 
+    /** Handed over, but the phone has this one's channel turned off ([name], as its settings list it): nothing shows. */
+    data class Silenced(val name: String) : PushTestOutcome
+
     /** No answer (no network, or the server failed). */
     data object Failed : PushTestOutcome
 
@@ -40,6 +43,7 @@ sealed interface PushTestOutcome {
                 "not_configured" -> PushCopy.NOT_CONFIGURED
                 else -> PushCopy.NOT_SENT
             }
+            is Silenced -> PushCopy.silenced(name)
             Failed -> PushCopy.NOT_SENT
         }
 
@@ -87,6 +91,7 @@ object PushCopy {
     const val NO_DEVICE = "Este teléfono aún no está registrado"
     const val NOT_CONFIGURED = "El servidor aún no tiene las notificaciones configuradas"
     const val NOT_SENT = "No se pudo enviar"
+    fun silenced(channel: String) = "Se envió, pero «$channel» está apagado en los ajustes del teléfono"
 }
 
 /**
@@ -98,6 +103,8 @@ data class PushChannel(val id: String, val name: String, val description: String
     companion object {
         /** The app's first and only channel until the ministries got their own: its id stays, and with it what the person chose. */
         const val MAIN = "avisos"
+        /** Where «Probar notificación» lands: the server sends it with no category (`push.ts`). */
+        const val TEST = MAIN
         const val KIDS = "avisos_kids"
         const val JOVENES = "avisos_jovenes"
         val IDS = listOf(MAIN, KIDS, JOVENES)
@@ -178,6 +185,8 @@ class PushRegistrar(
         val delete: suspend (String) -> Unit,
         val test: suspend () -> PushTestOutcome,
         val now: () -> Long,
+        /** The name of [PushChannel.TEST] when the phone has it turned off, else null. */
+        val testSilenced: () -> String? = { null },
     ) {
         companion object {
             /**
@@ -190,6 +199,7 @@ class PushRegistrar(
                 authorization: suspend () -> PushAuthorization,
                 fcmToken: suspend () -> String,
                 deleteFcmToken: suspend () -> Unit,
+                testSilenced: () -> String?,
             ): Calls = Calls(
                 authorization = authorization,
                 fcmToken = fcmToken,
@@ -199,6 +209,7 @@ class PushRegistrar(
                 delete = { token -> runCatching { api.unregisterPushDevice(token) }.exceptionOrNull()?.let { if (it is CancellationException) throw it } },
                 test = { guarded(app, PushTestOutcome.Failed) { api.pushTest() } },
                 now = { System.currentTimeMillis() },
+                testSilenced = testSilenced,
             )
 
             private suspend fun <T> guarded(app: AppController, failed: T, call: suspend () -> T): T = try {
@@ -256,6 +267,8 @@ class PushRegistrar(
     suspend fun becameActive() {
         retryPendingDelete()
         refreshAuthorization()
+        // «Está apagado» goes once it is no longer true.
+        if (_state.value.testOutcome is PushTestOutcome.Silenced && calls.testSilenced() == null) _state.update { it.copy(testOutcome = null) }
         if (member == null) return
         fetchAndPost(force = false)
     }
@@ -287,7 +300,8 @@ class PushRegistrar(
         if (_state.value.testing) return
         _state.update { it.copy(testing = true, testOutcome = null) }
         val outcome = try {
-            calls.test()
+            val answer = calls.test()
+            calls.testSilenced()?.takeIf { answer.delivered }?.let { PushTestOutcome.Silenced(it) } ?: answer
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

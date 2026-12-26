@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -68,6 +69,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -81,6 +83,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.owtbackstage.app.PrefsKeyValueStore
@@ -102,6 +105,7 @@ import com.owtbackstage.core.ServicePart
 import com.owtbackstage.core.ThreadMessage
 import com.owtbackstage.core.Transpose
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -908,7 +912,9 @@ internal fun ReorderColumn(
                 }
                 Box(
                     Modifier
-                        .onGloballyPositioned { coordinates ->
+                        // Known while the row is being placed, just before the offset under it: in the same frame, so a row
+                        // whose place changed is never drawn there before it starts to glide.
+                        .onPlaced { coordinates ->
                             val top = coordinates.positionInParent().y
                             val before = drag.tops[id]
                             val place = drag.places.put(id, index)
@@ -926,8 +932,8 @@ internal fun ReorderColumn(
                             }
                         }
                         .zIndex(if (drag.last == id) 1f else 0f)
+                        .offset { IntOffset(0, (glide.left + if (dragging) drag.offset else 0f).roundToInt()) }
                         .graphicsLayer {
-                            translationY = glide.left + if (dragging) drag.offset else 0f
                             scaleX = 1f + 0.02f * lift.value
                             scaleY = scaleX
                             rotationZ = tilt
