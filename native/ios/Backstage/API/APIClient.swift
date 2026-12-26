@@ -263,6 +263,11 @@ struct APIClient: Sendable {
     /// The upcoming services that are still drafts, for the Admin tab (amendment A11).
     func draftServices() async throws -> DraftServicesResponse { try await get("/api/app/v1/admin/draft-services") }
 
+    /// «Roles del mes» (2026-12-26): one month's services with everyone who serves, unpublished ones included.
+    func monthRoles(month: String) async throws -> MonthRolesResponse {
+        try await get("/api/app/v1/admin/month-roles?month=\(Self.segment(month))")
+    }
+
     /// One service's pastor's message, team note and conversation with its leads.
     func serviceMessages(roleId: String) async throws -> ServiceMessages {
         try await get(Self.serviceThreadPath(roleId))

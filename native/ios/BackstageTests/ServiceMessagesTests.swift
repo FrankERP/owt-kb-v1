@@ -275,7 +275,7 @@ final class ServiceMessagesTests: XCTestCase {
 
     static let draftsJSON = """
     {"today":"2026-11-28","services":[
-      {"id":"sun-20","kind":"sunday","date":"2026-12-20","time":null,"title":"Domingo","leads":["Luis","Anel"]},
+      {"id":"sun-20","kind":"sunday","date":"2026-12-20","time":null,"title":"Domingo","leads":["Luis","Anel"],"bgvs":["Eva","Omar"],"chorus":["Inés"]},
       {"id":"spc-24","kind":"special","date":"2026-12-24","time":"19:00","title":"Nochebuena","leads":[]}
     ]}
     """
@@ -289,5 +289,9 @@ final class ServiceMessagesTests: XCTestCase {
         XCTAssertEqual(answer.services[0].leads, ["Luis", "Anel"])
         XCTAssertEqual(answer.services[1].time, "19:00")
         XCTAssertEqual(answer.services[1].title, "Nochebuena")
+        XCTAssertEqual(answer.services[0].voices.map(\.names), ["Luis y Anel", "Eva y Omar", "Inés"])
+        // A server that predates the other voices: the row still names who leads.
+        XCTAssertNil(answer.services[1].bgvs)
+        XCTAssertEqual(answer.services[1].voices.map(\.names), ["Sin líder"])
     }
 }

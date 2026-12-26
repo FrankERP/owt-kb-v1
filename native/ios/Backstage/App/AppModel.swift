@@ -893,6 +893,24 @@ final class AppModel {
         }
     }
 
+    /// «Roles del mes». A session that ended goes to sign-in.
+    func loadMonthRoles(month: String) async -> MonthRolesLoad {
+        do {
+            return .loaded(try await api.monthRoles(month: month))
+        } catch APIError.forbidden {
+            return .forbidden
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
     /// The sheet's read. A session that ended goes to sign-in, as anywhere else.
     func loadServiceMessages(roleId: String) async -> ServiceMessagesLoad {
         do {
