@@ -255,7 +255,13 @@ async function deliver(input: DeliverInput): Promise<DeliveryResult> {
             tokens: chunk.map((t) => t.token),
             notification: { title: input.payload.title, body: input.payload.body },
             // `ministry` (N-N2): which ministry's screens a tap opens. A build that does not read it opens Alabanza.
-            data: { path: input.payload.path, ministry: input.category === null ? "worship" : categoryMinistry(input.category) },
+            // `kind`: which part of that screen changed, so the tap lands on it. A build that does not
+            // read it opens the screen at the top, as before.
+            data: {
+              path: input.payload.path,
+              ministry: input.category === null ? "worship" : categoryMinistry(input.category),
+              ...(input.category !== null && { kind: input.category }),
+            },
             apns: { payload: { aps: { sound: "default" } } },
             // Android: high priority so a phone in Doze shows it now, on the app's «Avisos» channel
             // (`PushPlatform.kt`), which carries the sound. The iPhone ignores this block.
