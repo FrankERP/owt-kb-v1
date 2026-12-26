@@ -50,6 +50,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -74,6 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.owtbackstage.app.Metronome
@@ -92,6 +95,7 @@ import com.owtbackstage.core.SongEditFinish
 import com.owtbackstage.core.Transpose
 import com.owtbackstage.core.following
 import com.owtbackstage.core.stage
+import kotlin.math.roundToInt
 
 // A song's page, as the iPhone and the web draw it (ADR-0102): the cover and the facts with play at their end, then the
 // chart under its one row of controls, or the lyric, and «Sigue» when a service's set opened it; then the mixes, the
@@ -579,7 +583,7 @@ internal fun KeyStepper(written: String, semitones: Int, set: (Int) -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (moved) LineIcon(LineIcons.rewind, 13.dp, BS.key)
-                Text(Transpose.shown(sounding), style = bsLabel(19), color = BS.key, maxLines = 1)
+                Text(Transpose.shown(sounding), style = bsLabel(19), color = BS.key, maxLines = 1, modifier = Modifier.seated(bsLabel(19)))
             }
             capoText?.let { Text(it, style = bsBody(12), color = BS.inkMuted, maxLines = 1) }
         }
@@ -610,6 +614,17 @@ fun ChordProView(content: String, semitones: Int, sounding: String?, showChords:
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ChartLines(content, semitones, sounding, showChords, scale)
     }
+}
+
+/**
+ * One line of exactly its style's height, its words always at the same place in it. The brand's faces carry no
+ * ♯ or ♭, and the phone's own face that lends them is taller: without this, a word under «F♯m» sits lower than
+ * the word beside it, and the key's row grows when the key reads «F♯».
+ */
+private fun Modifier.seated(style: TextStyle) = layout { measurable, constraints ->
+    val text = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    val height = style.lineHeight.roundToPx()
+    layout(text.width, height) { text.place(0, (height * 0.8f).roundToInt() - text[FirstBaseline]) }
 }
 
 /** The step the chords take when the key changes: up from below for a higher key, down for a lower one, none at first. */
@@ -668,10 +683,10 @@ internal fun ChartLines(content: String, semitones: Int, sounding: String?, show
                                     style = chordStyle,
                                     color = BS.chord,
                                     softWrap = false,
-                                    modifier = Modifier.padding(end = 6.dp).then(stepping),
+                                    modifier = Modifier.padding(end = 6.dp).seated(chordStyle).then(stepping),
                                 )
                             } else {
-                                Text(" ", style = chordStyle, modifier = Modifier.width(0.dp))
+                                Text(" ", style = chordStyle, modifier = Modifier.width(0.dp).seated(chordStyle))
                             }
                             if (!wordless) {
                                 // A plain space at a word's edge would be trimmed away and close the gap.

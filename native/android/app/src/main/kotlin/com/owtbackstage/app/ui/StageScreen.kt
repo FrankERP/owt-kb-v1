@@ -501,7 +501,7 @@ private fun StageHint(shown: Boolean, modifier: Modifier) {
 private fun StageZone(text: String, under: String?, tint: Float, modifier: Modifier) {
     Column(
         // The page's colour first, so the zone's words are read over the song's.
-        modifier.fillMaxHeight().background(BS.base.copy(alpha = 0.82f)).background(BS.accent.copy(alpha = tint)).padding(12.dp),
+        modifier.fillMaxHeight().background(BS.base.copy(alpha = 0.94f)).background(BS.accent.copy(alpha = tint)).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
