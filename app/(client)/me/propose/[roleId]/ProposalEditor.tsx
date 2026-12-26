@@ -624,7 +624,8 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
           <div>
             <h1 className="font-display text-2xl md:text-3xl font-semibold">Propuesta de Setlist</h1>
             <p className="font-body text-sm text-mono-400 mt-1">
-              {serviceLabel} · {capitalize(formatServiceDate(roleDoc.service_date))}
+              {/* The date already opens with the weekday: only a special has a name to add. */}
+              {roleDoc.service_type === "special" && `${serviceLabel} · `}{capitalize(formatServiceDate(roleDoc.service_date))}
             </p>
           </div>
           {status === "approved" ? (
