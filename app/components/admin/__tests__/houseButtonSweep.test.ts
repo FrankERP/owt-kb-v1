@@ -11,11 +11,11 @@
 //   glyph are what the suites and the admin's eye know them by), the history ×,
 //   «Reintentar». Phase 7 paid down «Recargar reglas» / «Guardar reglas» (house
 //   secondary), the pools' Todos / Ninguno and the unavailable-list fold.
-// PlannerGrid (8): the warning-toned confirmations («Mover / Copiar / Asignar de
+// PlannerGrid (7): the warning-toned confirmations («Mover / Copiar / Asignar de
 //   todos modos», the stranded «Quitar») — the house Button has no warning tone;
 //   a cell's invisible activation overlay; the candidate rows' «Marcar para
-//   mover» (its picked class is asserted by PlannerGrid.test); the row's
-//   «Eliminar» text link; «Copiar a todo el mes» inside a cell.
+//   mover» (its picked class is asserted by PlannerGrid.test);
+//   «Copiar a todo el mes» inside a cell.
 // MonthCalendar (1): the day cells — a grid of toggles, not buttons in the
 //   design's sense.
 //
@@ -26,7 +26,7 @@ import { describe, expect, it } from "vitest";
 
 const BASELINE: Record<string, number> = {
   "MonthGenerator.tsx": 19,
-  "PlannerGrid.tsx": 8,
+  "PlannerGrid.tsx": 7,
   "MonthCalendar.tsx": 1,
   // The Admin pass (2026-10-27): `MonthTab` and «Roles previos» (text tabs under
   // the page title: an underline and no padding, which no `Button` variant is,

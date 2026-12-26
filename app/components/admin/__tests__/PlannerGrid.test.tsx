@@ -859,6 +859,12 @@ describe("PlannerGrid — «Editar mes» keeps row chrome to what is actionable"
     expect(screen.getAllByRole("button", { name: /^Eliminar fila / })).toHaveLength(6);
   });
 
+  it.each(["create", "stored"] as const)("a clean month shows no red (%s): the ✕ is quiet, and red means a conflict", (mode) => {
+    const { container } = render(<PlannerGrid {...baseProps({ mode })} />);
+    expect(screen.getAllByRole("button", { name: /^Eliminar fila / })).toHaveLength(6);
+    expect(container.querySelectorAll('[class*="negative"]')).toHaveLength(0);
+  });
+
   it("folds both add-row forms under «+ Agregar fila»", () => {
     render(<PlannerGrid {...baseProps()} />);
     const toggle = screen.getByRole("button", { name: "+ Agregar fila" });
