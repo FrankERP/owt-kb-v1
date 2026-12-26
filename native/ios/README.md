@@ -51,6 +51,25 @@ Backstage «B» mark, resized from `public/backstage-mark-v2.png`, the same mark
 - **Practising** (`Views/SongPracticeViews.swift`): the tempo pill starts the click; the autoscroll moves the page's
   own `UIScrollView` (`ScrollHandle`, iOS 17 has no way to scroll by the point) and waits while a finger is on it.
 
+## How the app answers
+
+One way for each, so a new screen reuses it:
+
+- **A line over the tabs** is an `AppToast`, and whoever says it names its tone: only `.good` wears the check. Bad news
+  is `.bad`; «ya estaba así» or a part still unknown is `.info`.
+- **A save** is told by the button that was pressed (`SaveButtonLabel`): progress, then «Guardado» for
+  `SaveMoment.hold`, only after the server's answer. Such a save has no toast. The success haptic waits for the answer too.
+- **A publish** ends in the sheet that asked for it (`PublishedEndView`), the same in Alabanza, Kids and Jóvenes. «Se
+  avisa a N personas» only when `PublishedEnd.told` is known: not after a lost answer, not for Jóvenes (the server works
+  out its groups).
+- **A tapped notice** lands on what changed (`landsOnArrival`, `arrivalPart`), outlined once.
+- **The day of the service** counts to its hour (`ServiceCountdown`), on the team's clock.
+- **Reduced motion** keeps every state and drops the movement: no shine on «Aprobada», no seats coming in, a still
+  outline instead of a pulse.
+- **Opening**: the launch screen (`UILaunchScreen` in `project.yml`) is `LaunchBackground` with `LaunchMark` in the
+  middle, and `LaunchView` draws the same two. `LaunchBackground` repeats `BS.base` by hand: change both. The system picks
+  its light or dark, so someone who pinned the other theme in «Tu perfil» sees the system's for that moment.
+
 ## TestFlight
 
 Actions → «iOS TestFlight» → Run workflow on `main` (`.github/workflows/ios-testflight.yml`,
