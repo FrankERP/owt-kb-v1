@@ -147,16 +147,21 @@ async function getScheduleData({ fetchFrom, limit, weekStart }: ScheduleWindow, 
 export default async function SchedulePage({
   searchParams,
 }: {
-  searchParams: Promise<{ m?: string }>;
+  searchParams: Promise<{ m?: string; d?: string }>;
 }) {
   const session = await requireWorshipPage("/schedule");
-  const viewMonth = parseMonthParam((await searchParams).m);
+  const params = await searchParams;
   // ONE `today`: computed here, once, and threaded both into the fetch (which
   // uses it only in the default rolling view — a browsed month's boundary is
   // the window, not `today`) and into `CalendarView` as `todayStr`, so the
   // strip's marker and the agenda's countdowns can never read a different
   // "now" than the data they describe.
   const today = localToday();
+  // `?d=` (Inicio's «Tu próxima fecha») opens the calendar on that day's sheet; a day outside the
+  // rolling window brings its month.
+  const openDay = serviceDayKey(params.d);
+  const outside = !!openDay && (openDay < today || openDay > scheduleWindow(null, today).limit);
+  const viewMonth = parseMonthParam(params.m) ?? (outside ? parseMonthParam(openDay.slice(0, 7)) : null);
   // The page is worship-gated, so a Kids member here is in both ministries: they get
   // the Kids Sundays and the filter. The access read is the 30s-TTL entry the gate
   // just filled.
@@ -286,6 +291,7 @@ export default async function SchedulePage({
         <CalendarView
           activeDays={activeDays}
           viewMonth={viewMonth}
+          openDay={openDay}
           todayStr={today}
           photos={seatPhotos([...(sundays ?? []), ...(saturdays ?? []), ...(Array.isArray(specials) ? specials : [])])}
           viewerTypes={viewer?.memberType ?? null}

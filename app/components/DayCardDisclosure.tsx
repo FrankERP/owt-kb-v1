@@ -36,6 +36,7 @@ import { joinNames } from "@/app/utils/homeGreeting";
 import { plural } from "@/app/utils/plural";
 import { COUNTDOWN_CHIP, MINE_CHIP, SERVICE_TONE } from "@/app/utils/serviceToneStyle";
 import DateTile from "./jovenes/DateTile";
+import ServiceCountdown from "./service/ServiceCountdown";
 import ServiceFacts from "./service/ServiceFacts";
 import SeatIcon from "./service/SeatIcon";
 import { ChevronDownIcon, ClockIcon } from "./ui/icons";
@@ -151,7 +152,11 @@ export default function DayCardDisclosure(props: DayCardProps) {
               instead of pushing anything off the card. */}
           {hasChips && (
             <span className="mt-2 flex flex-wrap items-center gap-1.5">
-              {days !== null && <span className={COUNTDOWN_CHIP}>{formatCountdown(days)}</span>}
+              {props.date && (
+                <span className={COUNTDOWN_CHIP}>
+                  <ServiceCountdown date={props.date} time={clock} />
+                </span>
+              )}
               {seats.length > 0 && (
                 <span className={MINE_CHIP}>
                   <SeatIcon seat={seats[0]} section={seatSectionOf(props, seats[0])} size={11} />

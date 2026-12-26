@@ -55,7 +55,8 @@ import { DayCard } from "./DayCard";
 import { Setlist } from "../utils/interface";
 import { MONTH_NAMES_ES, monthRangeLabel, WINDOW_MONTHS, windowMonths } from "../utils/scheduleMonths";
 import { calendarCountLine, calendarCounts, dayCellLabel, dayTitle, DOW_SHORT, monthStripDays, myNameFromSession, serviceClock, TONE_RAIL, type StripDay } from "../utils/agenda";
-import { daysUntil, formatCountdown } from "../utils/daysUntil";
+import { daysUntil } from "../utils/daysUntil";
+import { useServiceCountdown } from "./service/ServiceCountdown";
 import { SHEET_TITLE } from "../utils/homeHero";
 import AgendaView from "./AgendaView";
 import DayDots, { DAY_CELL_BASE, DAY_CELL_EMPTY, DAY_CELL_LIT, DAY_CELL_LIT_PAST, DAY_CELL_SELECTED, DAY_CELL_TODAY, DAY_CELL_TODAY_ON_FILL } from "./DayDots";
@@ -132,6 +133,8 @@ export type JovenesDayEntry = {
 interface Props {
   activeDays: Record<string, ActiveDay[]>;
   viewMonth?: string | null; // "YYYY-MM" in browse mode; undefined/null = default rolling view
+  /** The day whose sheet is open on arrival (`?d=`); a day with nothing on it opens none. */
+  openDay?: string | null;
   /** "Today" as the SERVER computed it (CDMX) — the same boundary the fetch used. */
   todayStr: string;
   /** The day sheet's faces and default-open sections — the same three viewer
@@ -166,7 +169,7 @@ const LEGEND: ReadonlyArray<readonly [string, string]> = [
 
 // ─── Root component ───────────────────────────────────────────────────────────
 
-export default function CalendarView({ activeDays: allDays, viewMonth, todayStr, photos, viewerTypes, viewerName, viewerIsAdmin, ministryView, ministryExtras = ["kids"] }: Props) {
+export default function CalendarView({ activeDays: allDays, viewMonth, openDay = null, todayStr, photos, viewerTypes, viewerName, viewerIsAdmin, ministryView, ministryExtras = ["kids"] }: Props) {
   const [mode, setMode] = useState<"agenda" | "month">("agenda");
   const [view, setView] = useState<MinistryView>(ministryView ?? "all");
   const pickView = useCallback((v: MinistryView) => {
@@ -188,7 +191,7 @@ export default function CalendarView({ activeDays: allDays, viewMonth, todayStr,
   // crossfade exists for switches only (ImpersonationBanner's `activeAtLoad`
   // precedent, `ImpersonationBanner.tsx`).
   const [switched, setSwitched] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(openDay);
   const panelRef = useRef<HTMLDivElement>(null);
   // Derived once here (F1) so `DayStrip`'s dot and `AgendaView`'s own pill (which
   // reads `useSession` directly, same as `DayCard`) can never disagree on who "you" is.
@@ -231,10 +234,11 @@ export default function CalendarView({ activeDays: allDays, viewMonth, todayStr,
   // the countdown (upcoming days only — `todayStr` is the fetch's boundary, and
   // `formatCountdown` only floors a past date). Two same-day sets keep their own head
   // (leaf, title, clock) on each card instead (`identity`), since they differ by the clock.
-  const selectedDays = selected ? daysUntil(selected) : -1;
+  const selectedClock = selectedEntries.length === 1 ? serviceClock(selectedEntries[0]) : undefined;
+  const selectedCountdown = useServiceCountdown(selected, selectedClock);
   const selectedLine =
     selected && selectedEntries.length === 1
-      ? [serviceClock(selectedEntries[0]), selected >= todayStr && selectedDays >= 0 ? formatCountdown(selectedDays) : null].filter(Boolean).join(" · ")
+      ? [selectedClock, selected >= todayStr && daysUntil(selected) >= 0 ? selectedCountdown : null].filter(Boolean).join(" · ")
       : "";
 
   // A swipe on the strip brings the agenda along: the first row on or after the new

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { daysUntil, formatCountdown } from "../../utils/daysUntil";
+import { daysUntil, formatCountdown, serviceCountdown } from "../../utils/daysUntil";
 
 describe("daysUntil", () => {
   // Fixed reference "now" (local time) so the test is deterministic.
@@ -43,5 +43,44 @@ describe("formatCountdown", () => {
 
   it("counts the days further out", () => {
     expect(formatCountdown(5)).toBe("En 5 días");
+  });
+});
+
+describe("serviceCountdown", () => {
+  // Sunday 2026-07-05 at the given CDMX clock (UTC−6), written as an instant so the runtime's zone is irrelevant.
+  const at = (h: number, m: number) => new Date(Date.UTC(2026, 6, 5, h + 6, m, 30));
+  const say = (h: number, m: number, time: string | null = "18:00") => serviceCountdown("2026-07-05", time, at(h, m));
+
+  it("floors to whole hours from two hours up", () => {
+    expect(say(8, 30)).toBe("Empieza en 9 h");
+    expect(say(15, 1)).toBe("Empieza en 2 h");
+    expect(say(16, 0)).toBe("Empieza en 2 h");
+  });
+
+  it("says the hour and its minutes under two hours", () => {
+    expect(say(16, 1)).toBe("Empieza en 1 h 59 min");
+    expect(say(17, 0)).toBe("Empieza en 1 h");
+  });
+
+  it("counts minutes in the last hour", () => {
+    expect(say(17, 1)).toBe("Empieza en 59 min");
+    expect(say(17, 59)).toBe("Empieza en 1 min");
+  });
+
+  it("is «En curso» from the start for two hours, then «Hoy»", () => {
+    expect(say(18, 0)).toBe("En curso");
+    expect(say(19, 59)).toBe("En curso");
+    expect(say(20, 0)).toBe("Hoy");
+    expect(say(23, 59)).toBe("Hoy");
+  });
+
+  it("stays at «Hoy» with no usable time", () => {
+    expect(say(17, 30, null)).toBe("Hoy");
+    expect(say(17, 30, "6pm")).toBe("Hoy");
+  });
+
+  it("keeps the day's words on every other day, whatever the clock", () => {
+    expect(serviceCountdown("2026-07-06", "00:30", at(23, 50))).toBe("Mañana");
+    expect(serviceCountdown("2026-07-08", "18:00", at(17, 0))).toBe("En 3 días");
   });
 });

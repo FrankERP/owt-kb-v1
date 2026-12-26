@@ -33,13 +33,13 @@ import { ClockIcon, WarningIcon } from "./ui/icons";
 import { agendaRows, conflictLabel, mySeats, myNameFromSession, seatSectionOf, serviceClock, TONE_RAIL } from "../utils/agenda";
 import { COUNTDOWN_CHIP, MINE_CHIP, SERVICE_TONE } from "../utils/serviceToneStyle";
 import DateTile from "./jovenes/DateTile";
+import ServiceCountdown from "./service/ServiceCountdown";
 import ServiceFacts from "./service/ServiceFacts";
 import SeatIcon from "./service/SeatIcon";
 import type { ActiveDay } from "./CalendarView";
 import { daysUntil, formatCountdown } from "../utils/daysUntil";
 import { monthLabel } from "../utils/scheduleMonths";
 import { SHEET_TITLE } from "../utils/homeHero";
-import NumberRoll from "./ui/NumberRoll";
 
 /** Local-noon render, never a bare `new Date(iso)` — the UTC day-flip rule. */
 const fmt = (iso: string, options: Intl.DateTimeFormatOptions) =>
@@ -152,7 +152,7 @@ export default function AgendaView({
                   <span className="flex flex-wrap items-center gap-1.5">
                     {upcoming && (
                       <span className={COUNTDOWN_CHIP}>
-                        <NumberRoll value={countdown} />
+                        <ServiceCountdown date={row.date} time={clock} />
                       </span>
                     )}
                     {/* DayCard's «you» tone — the same positive green its seats take there,

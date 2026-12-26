@@ -26,6 +26,7 @@ import { audienceTone } from "@/app/utils/jovenesGroupStyle";
 import { dayTitle } from "@/app/utils/agenda";
 import { eventHeading } from "@/app/utils/jovenesEventView";
 import { plural } from "@/app/utils/plural";
+import ServiceCountdown from "@/app/components/service/ServiceCountdown";
 import AudienceChips from "./AudienceChips";
 import AudienceRail from "./AudienceRail";
 import DateTile from "./DateTile";
@@ -57,7 +58,7 @@ export default function JovenesMeetingCard({
   entry: JovenesDayEntry;
   /** The reader's seats and program lines on this meeting, as labels. */
   mine: string[];
-  /** «Hoy», «Mañana», «En 3 días». */
+  /** «Hoy», «Mañana», «En 3 días»: what the card is called; its chip keeps itself current. */
   countdown: string;
   /** The next meeting: open at first, larger, lit once. */
   featured?: boolean;
@@ -115,7 +116,11 @@ export default function JovenesMeetingCard({
           <div>
             <div className="flex flex-wrap items-center gap-1.5">
               <AudienceChips audience={e.audience} />
-              {(featured || held) && <span className={COUNTDOWN_CHIP}>{countdown}</span>}
+              {(featured || held) && (
+                <span className={COUNTDOWN_CHIP}>
+                  <ServiceCountdown date={e.date} time={e.time} />
+                </span>
+              )}
               {mine.length > 0 && <span className={MINE_CHIP}>Tú · {mine.join(" · ")}</span>}
             </div>
             {/* Folded, the card still says who is on it and whether there is a program. */}

@@ -316,12 +316,12 @@ describe("AgendaView", () => {
 
 // `DayCard` raises a toast from its quick-actions sheet (F3), so it needs the stack
 // its real host mounts app-wide in `app/utils/Provider.tsx`.
-function mountHost(activeDays: Record<string, ActiveDay[]> = ACTIVE) {
+function mountHost(activeDays: Record<string, ActiveDay[]> = ACTIVE, openDay?: string) {
   render(
     <MotionProvider>
       <ToastProvider>
         <CueDialogProvider>
-          <CalendarView activeDays={activeDays} viewMonth={null} todayStr="2026-09-10" />
+          <CalendarView activeDays={activeDays} viewMonth={null} openDay={openDay} todayStr="2026-09-10" />
         </CueDialogProvider>
       </ToastProvider>
     </MotionProvider>,
@@ -329,6 +329,14 @@ function mountHost(activeDays: Record<string, ActiveDay[]> = ACTIVE) {
 }
 
 describe("CalendarView host", () => {
+  it("opens on the day it was sent to, and on none when that day has nothing", () => {
+    mountHost(ACTIVE, "2026-09-13");
+    expect(screen.getByRole("dialog", { name: /domingo.*13.*septiembre/i })).toBeTruthy();
+    cleanup();
+    mountHost(ACTIVE, "2026-09-14");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("opens in Agenda — rows, no grid, no legend", () => {
     mountHost();
     expect(screen.getByRole("radio", { name: "Agenda" }).getAttribute("aria-checked")).toBe("true");
