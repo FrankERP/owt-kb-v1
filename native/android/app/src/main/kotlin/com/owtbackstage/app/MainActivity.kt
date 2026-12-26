@@ -48,6 +48,7 @@ import com.owtbackstage.core.JovenesClassesController
 import com.owtbackstage.core.PlannedMeeting
 import com.owtbackstage.core.ProgramEditor
 import com.owtbackstage.core.MonthEditController
+import com.owtbackstage.core.MonthRolesStore
 import com.owtbackstage.core.YearSummaryController
 import com.owtbackstage.core.ActivityController
 import com.owtbackstage.core.PeopleController
@@ -217,6 +218,7 @@ class MainActivity : ComponentActivity() {
         }
         override val adminProposals get() = app.adminProposals
         override val draftServices get() = app.draftServices
+        override fun monthRoles(month: String) = MonthRolesStore(month, MonthRolesStore.Calls.live(app.api, app.controller))
         override val serviceAdminTools: ServiceAdminTools by lazy {
             ServiceAdminTools(
                 adminRunner(),

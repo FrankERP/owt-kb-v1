@@ -398,6 +398,9 @@ class ApiClient(
     /** The upcoming services that are still drafts, for «Servicios sin publicar». */
     suspend fun draftServices(): DraftServicesResponse = get("/api/app/v1/admin/draft-services")
 
+    /** «Roles del mes»: one month's services with everyone who serves, unpublished ones included. */
+    suspend fun monthRoles(month: String): MonthRolesResponse = get("/api/app/v1/admin/month-roles?month=${segment(month)}")
+
     /** One service's header, team, verdict and revision, from one server snapshot (404 = gone). */
     suspend fun publication(roleId: String): Publication = get(publicationPath(roleId))
 

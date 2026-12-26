@@ -247,8 +247,8 @@ fun adminCovers(catalogue: Catalogue): Map<String, String> =
  * «Opciones de servicios» (only when [options] is given: the options come in later parts), the queue with its four
  * filters and, under «Aprobadas», the past months. A pull reads the list, the drafts and the history again.
  *
- * [open] pushes a proposal's detail (by id), [openArchived] a past one's, [openDrafts] «Servicios sin publicar», [plan]
- * «Generar mes» on a month. For the next step: [services], the published ones and when they were read (null while they are
+ * [open] pushes a proposal's detail (by id), [openArchived] a past one's, [openDrafts] «Servicios sin publicar»,
+ * [openRoles] «Roles del mes», [plan] «Generar mes» on a month. For the next step: [services], the published ones and when they were read (null while they are
  * not); [clear], whether nothing in the options waits for a look; and [readOthers], those two again if they are old.
  */
 @Composable
@@ -259,6 +259,7 @@ fun AdminTab(
     open: (String) -> Unit,
     openArchived: (AdminProposal) -> Unit,
     openDrafts: () -> Unit,
+    openRoles: (() -> Unit)? = null,
     options: (@Composable () -> Unit)? = null,
     optionsAttention: String? = null,
     services: List<AppService>? = null,
@@ -345,6 +346,8 @@ fun AdminTab(
                     AnimatedVisibility(step !is AdminNextStep.Publish, enter = Motion.Unfold, exit = Motion.Fold) {
                         DraftServicesEntry(draftsState.load, openDrafts)
                     }
+                    // In view, not in the fold: reading who serves is the everyday look, not an option (Frank, 2026-12-26).
+                    openRoles?.let { MonthRolesEntry(it) }
                     if (options != null) {
                         AdminOptionsFold(optionsOpen, { optionsOpen = !optionsOpen }, optionsAttention) { options() }
                     }

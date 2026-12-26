@@ -758,7 +758,11 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   service thread only, the pastor's message with its stamp, the team note with its target).
   **`buildAppDraftServices(rows)`** (same file) shapes `upcomingDraftRolesQuery`'s rows
   ([serviceReadQueries.ts](../app/utils/serviceReadQueries.ts)) into the Admin tab's «Servicios sin publicar»
-  (A-W2 amendment A11): id, kind, day, a special's time, title, lead names.
+  (A-W2 amendment A11): id, kind, day, a special's time, title, and the names of who leads, sings BGV and sings Coro.
+- **`buildAppMonthRoles(rows)`** ([appMonthRoles.ts](../app/utils/appMonthRoles.ts)) — «Roles del
+  mes» for the apps: `monthRolesQuery(from, to)`'s rows as one month's services, unpublished ones marked
+  (`published`), each with its voices, band and booth by name, never a member id. The band comes in the board's
+  seat order; a day's services by weekend kind, then a special's time.
 - **`refuseUnlessFreshAdmin(memberId)`** / **`freshAdminAccess(memberId)`** ([freshAdmin.ts](../app/appAuth/freshAdmin.ts)) (the latter also hands back the fresh access, for A-W4's member-read scope; **`freshManagerAccess`** is the same read admitting a content-editor, for the song doors, N-S1), **`readJsonBody`**,
   **`actorNameOf`** ([appServiceMessagesDoor.ts](../app/utils/appServiceMessagesDoor.ts)) — the A-W2 doors'
   fresh access read (401 / 403 / 503), JSON read (400 `["json"]`) and the author's live name (`""` on a

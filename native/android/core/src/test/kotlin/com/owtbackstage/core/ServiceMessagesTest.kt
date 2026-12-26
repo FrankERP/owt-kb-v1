@@ -34,7 +34,7 @@ private const val READ_JSON = """
 
 private const val DRAFTS_JSON = """
 {"today":"2026-11-28","services":[
-  {"id":"sun-20","kind":"sunday","date":"2026-12-20","time":null,"title":"Domingo","leads":["Luis","Anel"]},
+  {"id":"sun-20","kind":"sunday","date":"2026-12-20","time":null,"title":"Domingo","leads":["Luis","Anel"],"bgvs":["Sara"],"chorus":["Iván","Rebeca"]},
   {"id":"spc-24","kind":"special","date":"2026-12-24","time":"19:00","title":"Nochebuena","leads":[]}
 ]}
 """
@@ -233,6 +233,9 @@ class ServiceMessagesTest {
         assertEquals("1 borrador · revisar y publicar", DraftServicesCopy.entrySubtitle(AdminRead.Loaded(drafts.take(1))))
         assertEquals("Luis y Anel", DraftServicesCopy.rowLeads(drafts[0]))
         assertEquals("Sin líder", DraftServicesCopy.rowLeads(drafts[1]))
+        assertEquals(listOf("Lead" to "Luis y Anel", "BGV" to "Sara", "Coro" to "Iván y Rebeca"), DraftServicesCopy.rowVoices(drafts[0]))
+        // The second has no `bgvs` or `chorus`, as from a server that predates them.
+        assertEquals(listOf("Lead" to "Sin líder"), DraftServicesCopy.rowVoices(drafts[1]))
         val data = read()
         assertEquals("Lo guardó Frank", ServiceMessagesCopy.byline(data.pastorMessage!!))
         assertEquals("Guardado · Editado", ServiceMessagesCopy.byline(data.pastorMessage!!.copy(authorName = null, editedAt = "x")))
@@ -398,6 +401,7 @@ class ServiceMessagesDoorsTest {
         transport.enqueue("$base/pastor-message", ScriptedTransport.Reply(200, """{"pastorMessage":null}"""))
         transport.enqueue("$base/team-notes", ScriptedTransport.Reply(409, """{"error":"stale_revision"}"""))
         transport.enqueue("/api/app/v1/admin/draft-services", ScriptedTransport.Reply(200, DRAFTS_JSON))
+        transport.enqueue("/api/app/v1/admin/month-roles", ScriptedTransport.Reply(200, """{"today":"2026-12-26","month":"2027-01","services":[]}"""))
         val client = api(transport)
         assertEquals("sat-1", client.serviceMessages("sat-1").service.id)
         assertEquals(ServiceWriteOutcome.Done(ServiceThreadAnswer(emptyList())), client.postServiceMessage("sat-1", "Hola"))
@@ -406,6 +410,8 @@ class ServiceMessagesDoorsTest {
         assertEquals(ServiceWriteOutcome.Done(PastorAnswer(null)), client.setPastorMessage("sat-1", PastorMessageBody("", "stamp")))
         assertEquals(ServiceWriteOutcome.Stale, client.saveTeamNotes("sat-1", TeamNotesBody("x", TeamNotesTarget("a", "r"))))
         assertEquals(2, client.draftServices().services.size)
+        assertEquals("2027-01", client.monthRoles("2027-01").month)
+        assertTrue(transport.requests("/api/app/v1/admin/month-roles").single().url.endsWith("/admin/month-roles?month=2027-01"))
         assertEquals("POST", transport.requests("$base/messages").single().method)
         assertEquals(listOf("PATCH", "DELETE"), transport.requests("$base/messages/k1").map { it.method })
         assertNull("a delete sends no body", transport.requests("$base/messages/k1")[1].body)
