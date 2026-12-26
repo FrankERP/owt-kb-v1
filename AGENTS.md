@@ -407,6 +407,7 @@ each one owns, and its rules) and `docs/UTILITIES_AND_COMPONENTS.md`. Most are "
   `practice.ts`, `rehearsalMixes.ts`, `rehearsalQueue.ts` (the setlist run), `themeColour`,
   `songCoverUrl`/`SONG_COVER_GROQ`/`POST_COVER_GROQ` (a song's album cover, `post.albumArt` — never the
   YouTube still; three sizes only, `COVER_SIZE`), `recentSongs` (the Biblioteca's shelf),
+  `servicePath`/`entryPath` (a service's ONE address, its push's path), `adminNextStep`, `shortcutFor`,
   `greetingService`, `SERVICE_TONE` (a service's day colour: rail + date leaf only, ADR-0088),
   `yearInReview.ts` (the year summary's counts; read once in `yearInReviewRead.ts`).
 - **Planner/solver:** `fillSpecialGroup`/`orderGroup`, `collectPins`/`pinRefusal`/
