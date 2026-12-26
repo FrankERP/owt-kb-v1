@@ -161,9 +161,9 @@ token) for private/fresh data.
 [API_REFERENCE.md](API_REFERENCE.md)) on every route except `/` and `/me`, which pass `cue={false}`
 because their own headers already show the countdown.
 
-- **`/`** — `Navbar`, `DayCard` (the next service as a framed card, ADR-0088: `layout="wide"` + `hero` + `lit`; its countdown chip carries the start time and «Mensaje para el equipo» folds to three lines since design pass D, 2026-10-22), `DayCardDisclosure` (every other service, a folded card: date leaf, title, who leads as faces and the set as album covers).
+- **`/`** — `Navbar`, `DayCard` (the next service as a framed card, ADR-0088: `layout="wide"` + `hero` + `lit`; its countdown chip carries the start time and «Mensaje para el equipo» folds to three lines since design pass D, 2026-10-22), `DayCardDisclosure` (every other service, a folded card: date leaf, title, who leads as faces and the set as album covers). When the member has no service left this week, their next published date and seat (`homeNextSeat.ts`, in the same read), linked to that day in the Calendario.
 - **`/schedule`** — `Navbar`, `CalendarView` (composition only: `ScheduleHeader`, `DayStrip`, the
-  Agenda|Mes `SegmentedControl`, `AgendaView` or the month grid, the day sheet `CueDialog`).
+  Agenda|Mes `SegmentedControl`, `AgendaView` or the month grid, the day sheet `CueDialog`). `?m=YYYY-MM` browses from a month; `?d=YYYY-MM-DD` opens on that day's sheet, bringing its month when it is outside the rolling window.
 - **`/biblioteca`** — `Navbar`, `LibraryIndex`.
 - **`/me`** — `Navbar`, `MeHeader` (the identity header: name, Tipo chips, and the one
   countdown line), `DayCard` (the next service as a framed card, `hero`, no `isNext` — the header
@@ -181,7 +181,7 @@ because their own headers already show the countdown.
   Both anchors other pages link to (`#calendario` here, `#tu-cuenta` on `/me`) carry the
   navbar-clearing `UNDER_NAVBAR_SCROLL_MT` (`app/utils/navbarHeight.ts`, beside `NAVBAR_H_CLASS`;
   `LibraryIndex` composes its sticky offset from it too).
-- **`/me/propose/[roleId]`** — `Navbar`, `ProposalEditor` (co-located client component). Since the member design pass (2026-10-22, item 12) every control in it is the house `Button`, keys are shown through `formatKey` («B♭») and stored as typed, and «Agregar canción» opens a `CueDialog` sheet that lists the catalogue and stays open after an add (the added row reads «En lista»).
+- **`/me/propose/[roleId]`** — `Navbar`, `ProposalEditor` (co-located client component). Since the member design pass (2026-10-22, item 12) every control in it is the house `Button`, keys are shown through `formatKey` («B♭») and stored as typed, and «Agregar canción» opens a `CueDialog` sheet that lists the catalogue and stays open after an add (the row's + becomes a ✓ in place and the footer counts the set). Opened with changes requested, it lands on the reviewer's comment.
 - **`/posts/[slug]`** — `Navbar`, `TransposeProvider` (the page's one transposition seat),
   `SongHeroPills` (`KeyDial` + the 12-key drawer, `TempoPill`), `SectionNav` (whose
   `practice` prop renders `PracticeCluster` once the hero scrolls away), `LyricsAutoscroll`,
