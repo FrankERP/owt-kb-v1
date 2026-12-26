@@ -358,7 +358,21 @@ class AdminEditsScreenshotTest {
                         handlers = ProposalHandlers(Inline),
                     )
                 }
-                ProposalActionBar(draft, savedNote = null, canSend = state.canSend, saveDraft = {}, send = {})
+                ProposalActionBar(draft, saved = null, canSend = state.canSend, saveDraft = {}, send = {})
+            }
+        }
+    }
+
+    /** The bar's one result at a time, and the row on the service once the proposal is approved. */
+    @Test fun proposalResults() {
+        val composer = composer()
+        shot("147-propuesta-resultados") {
+            val state = composer.state.value
+            val draft = state.draft!!
+            Column(Modifier.fillMaxWidth().background(BS.base), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                ProposeEntryRow(ProposalStatus.Approved) {}
+                ProposalActionBar(draft, saved = ProposalStatus.Draft, canSend = true, saveDraft = {}, send = {})
+                ProposalActionBar(draft, saved = ProposalStatus.Pending, canSend = true, saveDraft = {}, send = {})
             }
         }
     }

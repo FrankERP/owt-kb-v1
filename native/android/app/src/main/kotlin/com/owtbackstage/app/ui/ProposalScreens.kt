@@ -1,6 +1,15 @@
 package com.owtbackstage.app.ui
 
+import android.animation.ValueAnimator
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,18 +51,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -63,12 +76,15 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.owtbackstage.app.PrefsKeyValueStore
 import com.owtbackstage.core.AppService
+import com.owtbackstage.core.ApprovalSeen
 import com.owtbackstage.core.Catalogue
 import com.owtbackstage.core.DraftSong
 import com.owtbackstage.core.Library
@@ -80,8 +96,10 @@ import com.owtbackstage.core.ProposalCopy
 import com.owtbackstage.core.ProposalDraftState
 import com.owtbackstage.core.ProposalLimits
 import com.owtbackstage.core.ProposalStatus
+import com.owtbackstage.core.ThreadMessage
 import com.owtbackstage.core.Transpose
 import kotlin.math.abs
+import kotlinx.coroutines.flow.first
 
 // «Proponer setlist» (the iPhone's ProposalViews.swift, ADR-0091 W1): a Lead builds the service's shared setlist
 // proposal, the same one the web editor edits, with the same rules. Every answer of a save goes through core's
@@ -98,13 +116,25 @@ import kotlin.math.abs
 
 /** «Proponer setlist», or «Editar propuesta» / «Ver propuesta» with the proposal's status. Presentational. */
 @Composable
-fun ProposeEntryRow(status: ProposalStatus?, onClick: () -> Unit) {
+fun ProposeEntryRow(status: ProposalStatus?, roleId: String? = null, onClick: () -> Unit) {
+    val waitsOnYou = status == ProposalStatus.ChangesRequested
     AdminTintRow(
-        icon = if (status == ProposalStatus.Approved) EditIcons.badgeCheck else LineIcons.list,
-        tint = BS.accent,
+        icon = when (status) {
+            ProposalStatus.Approved -> EditIcons.badgeCheck
+            ProposalStatus.ChangesRequested -> LineIcons.undo
+            else -> LineIcons.list
+        },
+        tint = when (status) {
+            ProposalStatus.Approved -> BS.positive
+            ProposalStatus.ChangesRequested -> BS.warning
+            else -> BS.accent
+        },
         title = ProposalCopy.entryTitle(status),
-        subtitle = ProposalCopy.entrySubtitle(status),
+        // Approved, the stamp says it.
+        subtitle = if (status == ProposalStatus.Approved) null else ProposalCopy.entrySubtitle(status),
+        subtitleColor = if (waitsOnYou) BS.warning else BS.inkDim,
         onClick = onClick,
+        trailing = if (status == ProposalStatus.Approved) ({ ProposalStamp(status, roleId) }) else null,
     )
 }
 
@@ -114,7 +144,7 @@ fun ProposeEntryRow(status: ProposalStatus?, onClick: () -> Unit) {
  */
 @Composable
 fun ProposeEntry(service: AppService, open: () -> Unit) {
-    if (service.mayPropose) ProposeEntryRow(service.proposal, open)
+    if (service.mayPropose) ProposeEntryRow(service.proposal, service.id, open)
 }
 
 // MARK: The composer page
@@ -154,11 +184,11 @@ fun ProposalComposerPage(
         library?.let { runner.act { it.loadCatalogue() } }
     }
     AdminHapticOn(state.saves) { haptics.performHapticFeedback(HapticFeedbackType.Confirm) }
-    // «Propuesta enviada» / «Borrador guardado» for a moment.
-    LaunchedEffect(state.savedNote) {
-        if (state.savedNote != null) {
-            kotlinx.coroutines.delay(SAVED_NOTE_MILLIS)
-            runner.act { composer.clearSavedNote() }
+    // «Guardado» / «Enviada» in the button that was pressed, for a moment.
+    LaunchedEffect(state.saves) {
+        if (composer.state.value.saved != null) {
+            kotlinx.coroutines.delay(DONE_MILLIS)
+            runner.act { composer.clearSaved() }
         }
     }
     // Unsaved work: back goes through the close and its question.
@@ -221,7 +251,7 @@ fun ProposalComposerPage(
                 if (!draft.isApproved) {
                     ProposalActionBar(
                         draft = draft,
-                        savedNote = state.savedNote,
+                        saved = state.saved,
                         canSend = state.canSend,
                         saveDraft = { runner.act { composer.save(ProposalStatus.Draft) } },
                         send = { confirmSend = true },
@@ -274,9 +304,6 @@ fun ProposalComposerPage(
     }
 }
 
-/** How long «Propuesta enviada» / «Borrador guardado» stays over the bar. */
-private const val SAVED_NOTE_MILLIS = 2_500L
-
 @Composable
 private fun EditQuietLine(text: String) {
     Text(text, style = bsBody(16), color = BS.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp))
@@ -295,8 +322,9 @@ class ProposalHandlers(
 )
 
 /**
- * Everything between the close and the action bar: the service as a card, the notices, the pastor's message and the
- * admin's comments, the songs (covers, keys, medleys, reorder by a long press), the notes and the conversation.
+ * Everything between the close and the action bar: the service as a card, the notices, what the reviewer asked for
+ * (first, while it waits on the lead: the page opens on it), the pastor's message and the admin's comments, the songs
+ * (covers, keys, medleys, reorder by a long press), the notes and the conversation.
  */
 @Composable
 fun ProposalComposerContent(
@@ -333,6 +361,7 @@ fun ProposalComposerContent(
             }
         }
         draft.limitProblem?.let { EditBanner(it, LineIcons.warning, BS.warning) }
+        state.requestedChange?.let { RequestedChange(it) }
         editor.serviceThread.pastorMessage?.let { NoteBox(ProposalCopy.PASTOR_TITLE, it, LineIcons.megaphone, pastor = true) }
         editor.proposal?.adminNotes?.let { NoteBox(ProposalCopy.ADMIN_TITLE, it, LineIcons.message, pastor = false) }
 
@@ -430,7 +459,7 @@ private fun ProposalHeadCard(service: AppService, draft: ProposalDraftState, coL
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             EditHeadTitle(ProposalCopy.HEAD_EYEBROW, service.title)
             service.time?.let { ClockLine(it) }
-            ProposalStatusChip(draft.status)
+            ProposalStamp(draft.status, service.id)
             if (coLeads.isNotEmpty()) {
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     LineIcon(LineIcons.users, 13.dp, BS.inkDim, Modifier.padding(top = 2.dp))
@@ -440,6 +469,77 @@ private fun ProposalHeadCard(service: AppService, draft: ProposalDraftState, coL
             if (draft.isApproved) Text(ProposalCopy.APPROVED_READ_ONLY, style = bsBody(13), color = BS.inkDim)
         }
     }
+}
+
+/**
+ * What the reviewer asked for, whole and in the warning tone, over the songs it is about: its place in the conversation
+ * below stays, but the lead should not have to look for it.
+ */
+@Composable
+private fun RequestedChange(message: ThreadMessage) {
+    val shape = RoundedCornerShape(16.dp)
+    val tint = BS.warning
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(tint.copy(alpha = 0.08f))
+            .border(1.dp, tint.copy(alpha = 0.35f), shape)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LineIcon(LineIcons.undo, 16.dp, tint, Modifier.padding(top = 2.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(ProposalCopy.REQUESTED_TITLE.uppercase(), style = bsLabel(11, 0.1f), color = tint)
+            Text(message.body, style = bsBody(16), color = BS.ink)
+            message.authorName?.let { Text(it, style = bsBody(13), color = BS.inkDim) }
+        }
+    }
+}
+
+/**
+ * The status chip on the lead's side. «Aprobada» shines once, the first time this phone shows it approved, and is still
+ * from then on; with the phone's animations off it is only marked as seen. [roleId] null (a drawing test): the chip alone.
+ */
+@Composable
+internal fun ProposalStamp(status: ProposalStatus?, roleId: String?) {
+    val context = LocalContext.current
+    val shine = remember { Animatable(0f) }
+    var onScreen by remember { mutableStateOf(false) }
+    LaunchedEffect(roleId, status) {
+        if (roleId == null || status == null) return@LaunchedEffect
+        val seen = ApprovalSeen(PrefsKeyValueStore(context, "proposals"))
+        if (status != ProposalStatus.Approved) {
+            seen.reopened(roleId)
+            return@LaunchedEffect
+        }
+        // Down the page, it waits to be scrolled to; then for the page to be in place.
+        snapshotFlow { onScreen }.first { it }
+        kotlinx.coroutines.delay(400)
+        if (seen.firstTime(roleId) && ValueAnimator.areAnimatorsEnabled()) {
+            shine.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+            shine.snapTo(0f)
+        }
+    }
+    val light = if (BS.isDark) Color.White.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.85f)
+    Box(
+        Modifier.onGloballyPositioned { onScreen = !it.boundsInWindow().isEmpty }.clip(CircleShape).drawWithContent {
+            drawContent()
+            val at = shine.value
+            if (at > 0f && at < 1f) {
+                val band = size.height * 1.6f
+                val x = -band + (size.width + 2 * band) * at
+                drawRect(
+                    Brush.linearGradient(
+                        listOf(Color.Transparent, light, Color.Transparent),
+                        start = Offset(x - band / 2, 0f),
+                        end = Offset(x + band / 2, size.height),
+                    ),
+                )
+            }
+        },
+    ) { ProposalStatusChip(status) }
 }
 
 @Composable
@@ -504,11 +604,15 @@ private fun ProposalNoteField(title: String, icon: androidx.compose.ui.graphics.
     }
 }
 
-/** The bar under the page: the saved note or «Cambios sin guardar», then «Guardar borrador» and «Enviar». */
+/**
+ * The bar under the page: «Cambios sin guardar», then «Guardar borrador» and «Enviar». The one that was pressed carries
+ * its progress and, once the server says yes ([saved]), «Guardado» or «Enviada» for a moment.
+ */
 @Composable
-fun ProposalActionBar(draft: ProposalDraftState, savedNote: String?, canSend: Boolean, saveDraft: () -> Unit, send: () -> Unit) {
+fun ProposalActionBar(draft: ProposalDraftState, saved: ProposalStatus?, canSend: Boolean, saveDraft: () -> Unit, send: () -> Unit) {
     val saving = draft.saving
-    val enabled = draft.canSave
+    // While one button shows its result the other waits too: a press there would cut it short.
+    val enabled = draft.canSave && saved == null
     Column(Modifier.fillMaxWidth().background(BS.base).navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
         Column(
@@ -516,45 +620,56 @@ fun ProposalActionBar(draft: ProposalDraftState, savedNote: String?, canSend: Bo
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (savedNote != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    LineIcon(LineIcons.check, 14.dp, BS.positive)
-                    Text(savedNote, style = bsBody(14, BodyWeight.Semibold), color = BS.positive)
-                }
-            } else if (draft.isDirty) {
+            if (draft.isDirty && saving == null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(6.dp).clip(CircleShape).background(BS.warning))
                     Text(ProposalCopy.UNSAVED, style = bsBody(13), color = BS.inkDim)
                 }
             }
-            Row(Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    if (saving == ProposalStatus.Draft) ProposalCopy.SAVING else ProposalCopy.SAVE_DRAFT,
-                    style = bsBody(16, BodyWeight.Semibold),
-                    color = BS.accent,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val drafting = saving == ProposalStatus.Draft
+                val drafted = saved == ProposalStatus.Draft
+                Row(
+                    Modifier
                         .weight(1f)
+                        .alpha(if (enabled || drafting || drafted) 1f else 0.5f)
                         .defaultMinSize(minHeight = 50.dp)
                         .clip(CircleShape)
                         .background(BS.accent.copy(alpha = 0.08f))
                         .border(1.dp, BS.accent.copy(alpha = 0.5f), CircleShape)
                         .clickable(enabled = enabled, role = Role.Button, onClick = saveDraft)
                         .padding(vertical = 14.dp),
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                ) {
+                    if (drafted) {
+                        DoneWords(ProposalCopy.DRAFT_NOTE, BS.accent)
+                    } else {
+                        if (drafting) CircularProgressIndicator(Modifier.size(16.dp), color = BS.accent, strokeWidth = 2.dp)
+                        Text(if (drafting) ProposalCopy.SAVING else ProposalCopy.SAVE_DRAFT, style = bsBody(16, BodyWeight.Semibold), color = BS.accent, textAlign = TextAlign.Center)
+                    }
+                }
+                val sending = saving == ProposalStatus.Pending
+                val sent = saved == ProposalStatus.Pending
+                val maySend = canSend && enabled
                 Row(
                     Modifier
                         .weight(1f)
+                        .alpha(if (maySend || sending || sent) 1f else 0.5f)
                         .defaultMinSize(minHeight = 50.dp)
                         .clip(CircleShape)
-                        .background(BS.accent.copy(alpha = if (canSend) 1f else 0.5f))
-                        .clickable(enabled = canSend, role = Role.Button, onClick = send)
+                        .background(BS.accent)
+                        .clickable(enabled = maySend, role = Role.Button, onClick = send)
                         .padding(vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 ) {
-                    LineIcon(AdminIcons.send, 15.dp, BS.base)
-                    Text(if (saving == ProposalStatus.Pending) ProposalCopy.SENDING else ProposalCopy.SEND, style = bsBody(17, BodyWeight.Semibold), color = BS.base)
+                    if (sent) {
+                        DoneWords(ProposalCopy.SENT_NOTE, BS.base)
+                    } else {
+                        if (sending) CircularProgressIndicator(Modifier.size(16.dp), color = BS.base, strokeWidth = 2.dp) else LineIcon(AdminIcons.send, 15.dp, BS.base)
+                        Text(if (sending) ProposalCopy.SENDING else ProposalCopy.SEND, style = bsBody(17, BodyWeight.Semibold), color = BS.base)
+                    }
                 }
             }
         }
@@ -864,8 +979,9 @@ internal fun ReorderColumn(
 }
 
 /**
- * The Biblioteca in a sheet, to pick songs from: search, tap to add; a song already in the list reads «En lista». The
- * sheet stays open so a whole set can be picked in one go; «Listo» closes it.
+ * The Biblioteca in a sheet, to pick songs from: search, tap to add. The row's + turns into a ✓ where it is, and a second
+ * tap does nothing (a song leaves the set from the set). The sheet stays open so a whole one can be picked in one go,
+ * with how many it has by now beside «Listo», which closes it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -883,7 +999,12 @@ fun SongPickerContent(catalogue: Catalogue, chosen: Set<String>, pick: (LibraryS
     var added by remember { mutableStateOf(emptySet<String>()) }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(ProposalCopy.PICKER_TITLE, style = bsBody(18, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(ProposalCopy.PICKER_TITLE, style = bsBody(18, BodyWeight.Semibold), color = BS.ink)
+                // What the tap adds counts at once: the draft follows a moment later, on its worker.
+                val inSet = (chosen + added).size
+                if (inSet > 0) Text(ProposalCopy.pickerCount(inSet), style = bsBody(13), color = BS.positive, modifier = Modifier.announced())
+            }
             AdminTextButton(ProposalCopy.PICKER_DONE, close)
         }
         when (catalogue) {
@@ -917,8 +1038,8 @@ private fun PickerRow(song: LibrarySong, inList: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(enabled = !inList, role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) {}
+            .clickable(enabled = !inList, role = Role.Button, onClickLabel = ProposalCopy.PICKER_ADD, onClick = onClick)
+            .semantics(mergeDescendants = true) { if (inList) stateDescription = ProposalCopy.PICKER_IN_LIST }
             .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -928,10 +1049,16 @@ private fun PickerRow(song: LibrarySong, inList: Boolean, onClick: () -> Unit) {
             Text(song.title, style = bsBody(16, BodyWeight.Semibold), color = BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             song.byline?.let { Text(it, style = bsBody(13), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        when {
-            inList -> Text(ProposalCopy.PICKER_IN_LIST, style = bsLabel(12, 0f), color = BS.positive)
-            song.key != null -> Text(Transpose.shown(song.key.orEmpty()), style = bsLabel(13, 0f), color = BS.inkDim)
-            else -> Spacer(Modifier.width(1.dp))
+        song.key?.let { Text(Transpose.shown(it), style = bsLabel(13, 0f), color = BS.inkDim) }
+        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            AnimatedContent(
+                inList,
+                transitionSpec = { (scaleIn(tween(160), initialScale = 0.6f) + fadeIn(tween(120))) togetherWith fadeOut(tween(80)) },
+                contentAlignment = Alignment.Center,
+                label = "added",
+            ) { added ->
+                LineIcon(if (added) LineIcons.check else EditIcons.plusCircle, 20.dp, if (added) BS.positive else BS.accent)
+            }
         }
     }
 }

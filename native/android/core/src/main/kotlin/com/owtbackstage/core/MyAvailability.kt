@@ -334,11 +334,22 @@ object MyAvailabilityCopy {
     const val SAVED = "Guardado"
     const val READ_FAILED = "No se pudo cargar tu disponibilidad. No sabemos qué días tienes marcados."
     const val JOVENES_NOTICE = "Quien planea en Jóvenes ve estos días, sin tu nota."
-    const val HINT = "Toca un día para marcarlo o verlo. Deslizar solo mueve el calendario."
+    const val HINT = "Toca un día para marcarlo: se guarda solo. Tócalo otra vez para escribir la razón o quitarlo."
     const val TOO_LONG = "Máximo 2 000 caracteres"
 
     fun days(n: Int) = if (n == 1) "1 día marcado" else "$n días marcados"
     fun changes(n: Int) = if (n == 1) "1 cambio sin guardar" else "$n cambios sin guardar"
+    /** The line of a day marked by a tap, while it is on its way and once it is saved. */
+    fun marking(date: String) = "Guardando el ${DayMath.shortLabel(date)}…"
+    fun marked(date: String) = "Marcaste el ${DayMath.shortLabel(date)}"
+
+    /** Tapped days (or their «Deshacer») that could not be saved, and what they went back to. */
+    fun wentBack(marks: List<String>, removals: List<String>): String {
+        fun line(dates: List<String>, one: String, more: String) =
+            if (dates.isEmpty()) null else "${DayMath.listLabel(dates).capitalizedFirst()} ${if (dates.size == 1) one else more}."
+        return listOfNotNull(NOT_SAVED, line(marks, "sigue sin marcar", "siguen sin marcar"), line(removals, "sigue marcado", "siguen marcados")).joinToString(" ")
+    }
+
     fun pastDropped(n: Int) = if (n == 1) "1 cambio era de un día que ya pasó." else "$n cambios eran de días que ya pasaron."
     fun droppedPast(n: Int) =
         if (n == 1) "1 cambio no se aplicó porque ese día ya pasó." else "$n cambios no se aplicaron porque esos días ya pasaron."
