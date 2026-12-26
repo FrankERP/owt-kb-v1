@@ -309,19 +309,20 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   };
 
   // Key picker
-  const [keyPickerIdx, setKeyPickerIdx] = useState<number | null>(null);
+  // Whose picker is open. By song, not by place: a drag moves the row and the picker goes with it.
+  const [keyPickerFor, setKeyPickerFor] = useState<string | null>(null);
   const keyPickerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (keyPickerIdx === null) return;
+    if (keyPickerFor === null) return;
     const handler = (e: MouseEvent) => {
       if (keyPickerRef.current && !keyPickerRef.current.contains(e.target as Node)) {
-        setKeyPickerIdx(null);
+        setKeyPickerFor(null);
       }
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
-  }, [keyPickerIdx]);
+  }, [keyPickerFor]);
 
   // Song search
   const [searchQuery, setSearchQuery]   = useState("");
@@ -380,7 +381,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
   // The catalogue is fetched on mount by the effect above (an empty query), so
   // the sheet opens on songs, not on «Buscando…». Closing resets the query,
   // which fetches the full list again for the next opening.
-  const openSheet = () => { setKeyPickerIdx(null); setLastAdded(null); setSheetOpen(true); };
+  const openSheet = () => { setKeyPickerFor(null); setLastAdded(null); setSheetOpen(true); };
   const closeSheet = () => { setSheetOpen(false); setSearchQuery(""); };
 
   const addSong = (song: SongResult) => {
@@ -401,7 +402,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
 
   const setPlayKey = (idx: number, play_key: string) => {
     setSongs(prev => prev.map((s, i) => i === idx ? { ...s, play_key } : s));
-    setKeyPickerIdx(null);
+    setKeyPickerFor(null);
   };
 
   const save = async (submitStatus: "draft" | "pending") => {
@@ -536,9 +537,9 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
     !isApproved &&
     proposalSnapshot(songs, teamNotes, leadNotes, proposalId, pastorDraft) !== initialSnap;
 
-  // Leaving with unsaved work asks first, in the page's own dialog: «Volver», or any link of the app
-  // (cancelled before the router sees it, and opened from the dialog). Closing the tab or reloading
-  // only allows the browser's own question.
+  // Leaving with unsaved work asks first, in the page's own dialog: «Volver», any link of the app
+  // (cancelled before the router sees it, and opened from the dialog) or the browser's Back (below).
+  // Closing the tab or reloading only allows the browser's own question.
   const [leave, setLeave] = useState({ open: false, to: "/me" });
   useEffect(() => {
     if (!dirty) return;
@@ -546,8 +547,8 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
     const onClick = (e: MouseEvent) => {
       const to = pageLinkOf(e);
       if (to === null) return;
+      // Only that: the press still reaches whatever closes on it (the avatar's menu).
       e.preventDefault();
-      e.stopPropagation();
       setLeave({ open: true, to });
     };
     window.addEventListener("beforeunload", onUnload);
@@ -558,9 +559,40 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
     };
   }, [dirty]);
 
+  // Back cannot be cancelled, so the first unsaved change puts one more history entry for this same page on
+  // top, and Back lands on the page instead of leaving it. There it asks, and «Salir» goes where «Volver»
+  // goes. The entry stays after a save (taking it out is a `back()` that would race the next change): Back
+  // steps over it, and leaving from here replaces it.
+  const spare = useRef(false);
+  const dirtyNow = useRef(dirty);
+  useEffect(() => {
+    dirtyNow.current = dirty;
+    if (!dirty || spare.current) return;
+    spare.current = true;
+    // The router's own state goes with it, or Next reloads the page on the way back.
+    window.history.pushState({ ...window.history.state }, "");
+  }, [dirty]);
+  useEffect(() => {
+    const here = window.location.pathname;
+    const onPop = () => {
+      // Another page (a jump of several entries): it is already gone.
+      if (!spare.current || window.location.pathname !== here) return;
+      if (dirtyNow.current) {
+        window.history.pushState({ ...window.history.state }, "");
+        setLeave({ open: true, to: "/me" });
+      } else {
+        spare.current = false;
+        window.history.back();
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const goTo = (to: string) => (spare.current ? router.replace(to) : router.push(to));
   const leaveEditor = () => {
     if (dirty) setLeave({ open: true, to: "/me" });
-    else router.push("/me");
+    else goTo("/me");
   };
 
   const serviceLabel =
@@ -585,7 +617,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
 
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
-            <h1 className="font-display text-2xl md:text-3xl font-bold">Propuesta de Setlist</h1>
+            <h1 className="font-display text-2xl md:text-3xl font-semibold">Propuesta de Setlist</h1>
             <p className="font-body text-sm text-mono-400 mt-1">
               {serviceLabel} · {capitalize(formatServiceDate(roleDoc.service_date))}
             </p>
@@ -762,26 +794,26 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
             {!isApproved && (
               <div
                 className="relative shrink-0"
-                ref={keyPickerIdx === idx ? keyPickerRef : undefined}
+                ref={keyPickerFor === song.songId ? keyPickerRef : undefined}
               >
                 <Button
                   variant="secondary"
                   size="sm"
-                  aria-expanded={keyPickerIdx === idx}
+                  aria-expanded={keyPickerFor === song.songId}
                   aria-label={`Tono de ${song.title}: ${shownKey}`}
-                  onClick={(e) => { e.stopPropagation(); setKeyPickerIdx(keyPickerIdx === idx ? null : idx); }}
+                  onClick={(e) => { e.stopPropagation(); setKeyPickerFor(keyPickerFor === song.songId ? null : song.songId); }}
                   onMouseDown={e => e.stopPropagation()}
                   className="min-w-[2.75rem]"
                 >
                   {shownKey}
                 </Button>
-                {keyPickerIdx === idx && (
+                {keyPickerFor === song.songId && (
                   // 17rem: four `sm` pills of «C♯m» at 13 px semibold (about 28 px
                   // of glyphs, 24 px padding, 2 px border — 54 px) in 1fr tracks of
-                  // 58 px after the grid's gaps and the popover's padding, with slack
-                  // for «G♭m». 15.5rem fitted the old 11 px tracked uppercase pills.
+                  // 56 px after the grid's gaps and the popover's padding. 36 px pills
+                  // 8 px apart: under a finger each answers 44 and none reaches its neighbour.
                   <div className="absolute right-0 top-full mt-1.5 z-30 bg-surface-overlay-deepest border border-accent/20 rounded-xl shadow-2xl p-2.5 w-[17rem]">
-                    <div className="grid grid-cols-4 gap-1" role="group" aria-label={`Elegir tono de ${song.title}`}>
+                    <div className="grid grid-cols-4 gap-2" role="group" aria-label={`Elegir tono de ${song.title}`}>
                       {keyOptionsFor(song).map(k => (
                         <Button
                           key={k}
@@ -789,6 +821,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
                           size="sm"
                           active={k === song.play_key}
                           onClick={() => setPlayKey(idx, k)}
+                          className="min-h-9"
                         >
                           {formatKey(k)}
                         </Button>
@@ -970,7 +1003,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
 
       {/* Sticky action bar */}
       {!isApproved && (
-        <div className="sticky bottom-0 -mx-6 px-6 py-4 bg-surface-base/95 backdrop-blur-sm border-t border-surface-accent-faint z-10">
+        <div data-screen-foot="" className="sticky bottom-[var(--bottom-nav-h,0px)] -mx-6 px-6 py-4 bg-surface-base/95 backdrop-blur-sm border-t border-surface-accent-faint z-10">
           {dirty && !saving && (
             <p className="mb-2 font-body text-sm font-semibold text-warning-strong">
               Cambios sin guardar
@@ -1083,7 +1116,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
               </ul>
             )}
           </div>
-          <div className="flex items-center justify-between gap-3 border-t border-surface-accent-faint px-5 py-3">
+          <div data-screen-foot="" className="flex items-center justify-between gap-3 border-t border-surface-accent-faint px-5 py-3">
             <p role="status" className="font-body text-[15px] font-semibold text-ink tabular-nums">
               {songs.length > 0 && `${songs.length} en la lista`}
             </p>
@@ -1121,7 +1154,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
           <p className="font-body text-[15px] leading-snug text-ink">Se pierden los cambios que hiciste en esta propuesta.</p>
           <div className="flex gap-3">
             <Button size="lg" variant="primary" className="flex-1" onClick={() => setLeave((l) => ({ ...l, open: false }))}>Seguir editando</Button>
-            <Button size="lg" variant="danger" className="flex-1" onClick={() => router.push(leave.to)}>Salir</Button>
+            <Button size="lg" variant="danger" className="flex-1" onClick={() => goTo(leave.to)}>Salir</Button>
           </div>
         </div>
       </CueDialog>

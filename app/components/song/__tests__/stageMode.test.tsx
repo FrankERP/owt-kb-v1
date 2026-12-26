@@ -283,6 +283,39 @@ describe("closing Atril", () => {
     expect(screen.queryByRole("region")).toBeNull();
   });
 
+  it("reloaded on its entry, it opens again without a second one", async () => {
+    window.history.replaceState({ page: "aquí", owtStage: true }, "");
+    const push = vi.spyOn(window.history, "pushState");
+    await openIt();
+    expect(push).not.toHaveBeenCalled();
+    push.mockRestore();
+  });
+
+  it("closed, it is stepped over the way the person was going", async () => {
+    const nav = Object.assign(new EventTarget(), { currentEntry: { index: 1 }, canGoForward: true });
+    vi.stubGlobal("navigation", nav);
+    mount();
+    window.history.replaceState({ owtStage: true }, "");
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    const forward = vi.spyOn(window.history, "forward").mockImplementation(() => {});
+    const land = (from: number) => {
+      nav.dispatchEvent(Object.assign(new Event("currententrychange"), { from: { index: from } }));
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      const went = [back.mock.calls.length, forward.mock.calls.length];
+      back.mockClear();
+      forward.mockClear();
+      return went;
+    };
+    expect(land(0)).toEqual([0, 1]);
+    expect(land(2)).toEqual([1, 0]);
+    nav.canGoForward = false;
+    expect(land(0)).toEqual([1, 0]);
+    back.mockRestore();
+    forward.mockRestore();
+    vi.unstubAllGlobals();
+    window.history.replaceState(null, "");
+  });
+
   it("closing it by hand takes its entry back out", async () => {
     window.history.replaceState({ page: "aquí" }, "");
     await openIt();

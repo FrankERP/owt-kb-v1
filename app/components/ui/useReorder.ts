@@ -42,8 +42,11 @@ export function reorderShift(rows: readonly RowBox[], from: number, to: number, 
 /** The lean, in degrees: 2 at a fast drag (1.2 px/ms), never more. */
 export const reorderTilt = (velocity: number): number => Math.max(-2, Math.min(2, (velocity / 1.2) * 2));
 
-/** Within this many px of the scroller's edge, the list scrolls under the held row. */
+/** Within this many px of the scroller's edge, the list scrolls under the held row, at this many px per ms. */
 const EDGE = 56;
+const SCROLL_SPEED = 0.48;
+/** A press that moved less than this is a press: it neither scrolls nor moves anything. */
+const SLOP = 6;
 
 function scrollerOf(node: HTMLElement): HTMLElement {
   for (let el = node.parentElement; el; el = el.parentElement) {
@@ -85,10 +88,12 @@ export function useReorder(onMove: (from: number, to: number) => void) {
     const glide = calm ? "none" : `translate ${MS.base}ms var(--ease-out), scale ${MS.fast}ms var(--ease-out), box-shadow ${MS.fast}ms var(--ease-out)`;
 
     let y = e.clientY;
+    let moved = false;
     let to = from;
     let frame = 0;
     let settling: ReturnType<typeof setTimeout> | undefined;
-    let last = { at: performance.now(), dy: 0 };
+    let frameAt = performance.now();
+    let last = { at: frameAt, dy: 0 };
     let tilt = 0;
 
     host.dataset.reordering = "";
@@ -98,7 +103,13 @@ export function useReorder(onMove: (from: number, to: number) => void) {
     if (!calm) row.style.scale = "1.02";
     rows.forEach((r, i) => { if (i !== from) r.style.transition = glide; });
 
-    const travel = () => y - e.clientY + scroller.scrollTop - scroll0;
+    // From the first row's top to the last one's bottom, no further: past it a held row would make the scroller
+    // taller, and the scroll at the edge would never reach an end.
+    const end = boxes[boxes.length - 1];
+    const least = boxes[0].top - boxes[from].top;
+    const most = end.top + end.height - boxes[from].top - boxes[from].height;
+    const pull = () => (moved ? y - e.clientY + scroller.scrollTop - scroll0 : 0);
+    const travel = () => Math.min(most, Math.max(least, pull()));
     const place = () => {
       const dy = travel();
       row.style.translate = `0 ${dy}px`;
@@ -110,8 +121,11 @@ export function useReorder(onMove: (from: number, to: number) => void) {
     const tick = (now: number) => {
       const isPage = scroller === document.scrollingElement || scroller === document.documentElement;
       const box = isPage ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
-      if (y < box.top + EDGE) scroller.scrollTop -= 8;
-      else if (y > box.bottom - EDGE) scroller.scrollTop += 8;
+      // By the clock, not by the frame: a 120 Hz screen would scroll twice as fast.
+      const step = Math.min(50, Math.max(0, now - frameAt)) * SCROLL_SPEED;
+      frameAt = now;
+      if (moved && y < box.top + EDGE && pull() > least) scroller.scrollTop -= step;
+      else if (moved && y > box.bottom - EDGE && pull() < most) scroller.scrollTop += step;
       place();
       if (!calm) {
         const dy = travel();
@@ -152,7 +166,11 @@ export function useReorder(onMove: (from: number, to: number) => void) {
       if (at === from) rows.forEach((r, i) => { if (i !== from) r.style.translate = "0 0"; });
       settling = setTimeout(done, MS.base);
     };
-    const onPointerMove = (m: PointerEvent) => { if (m.pointerId === pointer) y = m.clientY; };
+    const onPointerMove = (m: PointerEvent) => {
+      if (m.pointerId !== pointer) return;
+      y = m.clientY;
+      if (Math.abs(y - e.clientY) >= SLOP) moved = true;
+    };
     const release = () => {
       handle.removeEventListener("pointermove", onPointerMove);
       handle.removeEventListener("pointerup", onUp);

@@ -18,11 +18,11 @@
 // that mistake and passes here.
 
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, render, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 
-const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+const nav = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: nav.push, refresh: nav.refresh, replace: vi.fn() }),
+  useRouter: () => ({ push: nav.push, refresh: nav.refresh, replace: nav.replace }),
 }));
 
 import ProposalEditor, { proposalSnapshot } from "../ProposalEditor";
@@ -33,6 +33,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   nav.push.mockReset();
+  nav.replace.mockReset();
   nav.refresh.mockReset();
 });
 
@@ -141,6 +142,7 @@ describe("proposal editor — leaving with unsaved work", () => {
     fireEvent.click(volver());
     fireEvent.click(within(leaving()!).getByRole("button", { name: "Seguir editando" }));
     expect(nav.push).not.toHaveBeenCalled();
+    expect(nav.replace).not.toHaveBeenCalled();
     expect(leaving()).toBeNull();
     expect(unsaved()).not.toBeNull();
   });
@@ -153,7 +155,7 @@ describe("proposal editor — leaving with unsaved work", () => {
     });
     fireEvent.click(volver());
     fireEvent.click(within(leaving()!).getByRole("button", { name: "Salir" }));
-    expect(nav.push).toHaveBeenCalledWith("/me");
+    expect(nav.replace).toHaveBeenCalledWith("/me");
   });
 
   it("asks at any link of the app too, and opens that page from its own dialog", () => {
@@ -162,8 +164,54 @@ describe("proposal editor — leaving with unsaved work", () => {
     fireEvent.change(screen.getByLabelText(/mensaje para el equipo/i), { target: { value: "Salmo 100" } });
     expect(fireEvent.click(link)).toBe(false); // cancelled before any router sees it
     fireEvent.click(within(leaving()!).getByRole("button", { name: "Salir" }));
-    expect(nav.push).toHaveBeenCalledWith("/biblioteca?q=a");
+    expect(nav.replace).toHaveBeenCalledWith("/biblioteca?q=a");
     link.remove();
+  });
+
+  it("cancels the link and nothing else: the menu it was pressed in still closes", () => {
+    const close = vi.fn();
+    renderEditor({ roleDoc, proposal, currentUserId: "member-1" });
+    const link = document.body.appendChild(Object.assign(document.createElement("a"), { href: "/biblioteca" }));
+    link.addEventListener("click", close);
+    fireEvent.change(screen.getByLabelText(/mensaje para el equipo/i), { target: { value: "Salmo 100" } });
+    fireEvent.click(link);
+    expect(leaving()).not.toBeNull();
+    expect(close).toHaveBeenCalledTimes(1);
+    link.remove();
+  });
+
+  it("asks at the browser's Back, every time, and stays on the page meanwhile", async () => {
+    const depth = window.history.length;
+    renderEditor({ roleDoc, proposal, currentUserId: "member-1" });
+    const message = screen.getByLabelText(/mensaje para el equipo/i);
+    fireEvent.change(message, { target: { value: "Salmo 100" } });
+    fireEvent.change(message, { target: { value: "" } });
+    fireEvent.change(message, { target: { value: "Salmo 101" } });
+    expect(window.history.length).toBe(depth + 1); // one entry, however often it changes
+
+    for (let i = 0; i < 2; i++) {
+      act(() => window.history.back());
+      await waitFor(() => expect(leaving()).not.toBeNull());
+      fireEvent.click(within(leaving()!).getByRole("button", { name: "Seguir editando" }));
+      expect(unsaved()).not.toBeNull();
+    }
+    act(() => window.history.back());
+    await waitFor(() => expect(leaving()).not.toBeNull());
+    fireEvent.click(within(leaving()!).getByRole("button", { name: "Salir" }));
+    expect(nav.replace).toHaveBeenCalledWith("/me");
+  });
+
+  it("with everything saved, Back leaves in one press", async () => {
+    mockApi({ _id: "proposal-1", status: "draft", _rev: "rev-2" });
+    window.history.replaceState({ at: "before" }, "");
+    window.history.pushState({ at: "editor" }, "");
+    renderEditor({ roleDoc, proposal, currentUserId: "member-1" });
+    fireEvent.change(screen.getByLabelText(/mensaje para el equipo/i), { target: { value: "Salmo 100" } });
+    fireEvent.click(screen.getByRole("button", { name: /guardar borrador/i }));
+    await waitFor(() => expect(unsaved()).toBeNull());
+    act(() => window.history.back());
+    await waitFor(() => expect(window.history.state).toEqual({ at: "before" }));
+    expect(leaving()).toBeNull();
   });
 
   it("re-seeds clean after a save, so it does not nag about work already stored", async () => {
@@ -212,6 +260,7 @@ describe("proposal editor — leaving with unsaved work", () => {
     fireEvent.click(volver());
     fireEvent.click(within(leaving()!).getByRole("button", { name: "Seguir editando" }));
     expect(nav.push).not.toHaveBeenCalled();
+    expect(nav.replace).not.toHaveBeenCalled();
     expect(leaving()).toBeNull();
     expect(unsaved()).not.toBeNull();
   });
