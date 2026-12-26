@@ -362,6 +362,43 @@ final class AdminProposalTests: XCTestCase {
         )
         XCTAssertEqual(p.conversation.map(\.key), ["before", "early", "undated", "late"])
     }
+
+    // MARK: The next step
+
+    func testTheNextStepIsTheFirstThatApplies() {
+        func draft(_ date: String) -> DraftService {
+            DraftService(id: date, kind: .sunday, date: date, time: nil, title: "Domingo", leads: [])
+        }
+        func service(_ date: String) -> AppService {
+            AppService(
+                id: date, kind: .sunday, date: date, time: nil, title: "Domingo", worshipNight: false, seated: false,
+                mySeats: [], sections: [], songs: [], teamNotes: nil, pastorMessage: nil
+            )
+        }
+        func step(
+            _ today: String, drafts: [String] = [], proposals: [AdminProposal] = [], services: [String]? = []
+        ) -> AdminNextStep? {
+            AdminNextStep.of(today: today, drafts: drafts.map(draft), proposals: proposals, services: services?.map(service))
+        }
+        let waiting = [Self.proposal(id: "b", date: "2099-01-18"), Self.proposal(id: "a", date: "2099-01-11"),
+                       Self.proposal(id: "c", status: "approved", date: "2099-01-04")]
+
+        // Fourteen days ahead count, the fifteenth does not; they come before the proposals.
+        XCTAssertEqual(step("2099-01-01", drafts: ["2099-01-04", "2099-01-15", "2099-01-16"], proposals: waiting),
+                       .publish(count: 2, months: ["enero"]))
+        XCTAssertEqual(step("2099-01-25", drafts: ["2099-02-01", "2099-01-25"])?.sentence, "Faltan por publicar 2 servicios de enero y febrero")
+        XCTAssertEqual(step("2099-01-25", drafts: ["2099-02-01"])?.sentence, "Falta por publicar 1 servicio de febrero")
+        XCTAssertEqual(step("2099-01-01", drafts: ["2099-01-16"], proposals: waiting), .review(count: 2, first: "a"))
+        // An empty next month from the 15th on; one draft or one service there is a month already begun.
+        XCTAssertEqual(step("2099-12-15"), .plan(month: "Enero"))
+        XCTAssertEqual(step("2099-12-14"), .done)
+        XCTAssertEqual(step("2099-12-15", services: ["2100-01-03"]), .done)
+        XCTAssertEqual(step("2099-12-15", drafts: ["2100-01-31"]), .done)
+        XCTAssertNil(step("2099-12-15", services: nil), "services nobody read are not «todo al día»")
+        XCTAssertNil(AdminNextStep.done.action)
+        XCTAssertEqual(AdminNextStep.review(count: 1, first: "a").sentence, "1 propuesta espera tu revisión")
+    }
+
     // MARK: «Anteriores» (the approved history)
 
     func testAnArchivedProposalNeitherDecidesNorPosts() {

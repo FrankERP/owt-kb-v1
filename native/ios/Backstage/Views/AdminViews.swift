@@ -60,6 +60,9 @@ struct AdminTab: View {
                     loadOlder: { Task { await loadOlderMonth() } },
                     openArchived: { archived = ArchivedOpen(proposal: $0) }
                 ) {
+                    if let nextStep {
+                        AdminNextStepCard(step: nextStep) { take(nextStep) }
+                    }
                     // The drafts stay in view; the other options fold under one row, closed on
                     // each new tab (Frank, 2026-12-10: eight open rows pushed the drafts and the
                     // queue off the screen, «parece como que no hay dónde revisarlos»).
@@ -170,6 +173,25 @@ struct AdminTab: View {
             if case .loaded = drafts, draftsSeen == model.publicationChanges { return }
             let changes = model.publicationChanges
             if await loadDrafts() { draftsSeen = changes }
+        }
+    }
+
+    /// Nil until the drafts and the proposals are read.
+    private var nextStep: AdminNextStep? {
+        guard case .loaded(let unpublished) = drafts, case .loaded(let proposals) = model.adminProposals else { return nil }
+        var published: [AppService]?
+        if case .loaded(_, let list) = model.services { published = list }
+        return .of(
+            today: CalendarController.cdmxToday(Date()), drafts: unpublished, proposals: proposals, services: published
+        )
+    }
+
+    private func take(_ step: AdminNextStep) {
+        switch step {
+        case .publish: showDrafts = true
+        case .review(_, let first): path.append(first)
+        case .plan: showGenerate = true
+        case .done: break
         }
     }
 
@@ -302,6 +324,34 @@ enum AdminFilter: String, CaseIterable, Identifiable {
         case .changesRequested: "Ninguna propuesta espera cambios."
         case .approved: "No hay propuestas aprobadas de hoy en adelante."
         case .draft: "No hay borradores de aquí en adelante."
+        }
+    }
+}
+
+// MARK: The next step
+
+/// `AdminNextStep` at the top of the tab: its sentence and its button, or a quiet «Todo al día».
+struct AdminNextStepCard: View {
+    let step: AdminNextStep
+    let act: () -> Void
+
+    var body: some View {
+        if let action = step.action {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(step.sentence)
+                    .font(.bsBody(19, .semibold))
+                    .foregroundStyle(BS.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(action, action: act)
+                    .buttonStyle(BrandButtonStyle(hugs: true))
+            }
+            .padding(16)
+            .cardSurface()
+        } else {
+            Label(step.sentence, systemImage: "checkmark.circle")
+                .font(.bsBody(15, .semibold))
+                .foregroundStyle(BS.inkMuted)
+                .padding(.vertical, 2)
         }
     }
 }
