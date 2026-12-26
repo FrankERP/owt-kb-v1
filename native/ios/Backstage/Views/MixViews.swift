@@ -302,7 +302,7 @@ struct MixPractice: View {
             Button {
                 if repeating { player.clearLoop() } else { player.markLoop() }
             } label: {
-                pill(words(loop), symbol: repeating ? "xmark" : "repeat", on: loop != nil)
+                pill(words(loop), symbol: repeating ? nil : "repeat", closes: repeating, on: loop != nil)
             }
             .accessibilityHint(repeating ? "Toca para dejar de repetir" : "")
             if loop != nil, !repeating {
@@ -316,11 +316,12 @@ struct MixPractice: View {
 
     private func words(_ loop: MixLoop?) -> String {
         guard let loop else { return "Repetir una parte" }
-        guard let end = loop.end else { return "Desde \(Mixes.clock(loop.start)): toca al final" }
-        return "Repitiendo \(Mixes.clock(loop.start)) a \(Mixes.clock(end))"
+        guard let end = loop.end else { return "Inicio \(Mixes.clock(loop.start)) · marca el final" }
+        return "Repite \(Mixes.clock(loop.start)) a \(Mixes.clock(end))"
     }
 
-    private func pill(_ words: String, symbol: String? = nil, on: Bool) -> some View {
+    /// `closes`: a tap takes it away, said by the × at its end.
+    private func pill(_ words: String, symbol: String? = nil, closes: Bool = false, on: Bool) -> some View {
         HStack(spacing: 6) {
             if let symbol {
                 Image(systemName: symbol)
@@ -329,6 +330,11 @@ struct MixPractice: View {
             }
             Text(words)
                 .font(.bsBody(14, .semibold))
+            if closes {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
         }
         .foregroundStyle(on ? BS.accent : BS.ink)
         .padding(.horizontal, 14)

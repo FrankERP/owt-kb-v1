@@ -141,9 +141,8 @@ final class MixPlayer {
     }
 
     private func move(to target: Double) {
-        guard let player else { return }
         elapsed = target
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        player?.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         publishNowPlaying()
     }
 
@@ -352,6 +351,10 @@ final class MixPlayer {
     // MARK: The phone's side: the audio session, the lock screen
 
     private func activateSession() {
+        SoundSession.mixSounds = { [weak self] in
+            guard let self, let player = self.player else { return false }
+            return player.timeControlStatus != .paused
+        }
         SoundSession.hold(.mix)
     }
 

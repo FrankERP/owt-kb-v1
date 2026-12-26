@@ -9,15 +9,20 @@ enum SoundSession {
 
     private(set) static var holders: Set<Holder> = []
 
-    /// The click alone sounds over whatever the phone was playing (a song from another app to practise to); a mix takes
-    /// the phone for itself, as it always has.
-    static var options: AVAudioSession.CategoryOptions { holders.contains(.mix) ? [] : .mixWithOthers }
+    /// Whether a mix is being heard, answered by the player itself.
+    static var mixSounds: @MainActor () -> Bool = { false }
+
+    /// The click sounds over whatever the phone was playing (a song from another app to practise to); a mix takes the
+    /// phone for itself, as it always has. A mix left paused has no say: it would cut the other app for nothing.
+    nonisolated static func options(for holder: Holder, mixSounds: Bool) -> AVAudioSession.CategoryOptions {
+        holder == .mix || mixSounds ? [] : .mixWithOthers
+    }
 
     static func hold(_ holder: Holder) {
         holders.insert(holder)
         let session = AVAudioSession.sharedInstance()
         // `.playback`: sounds with the ring switch on silent and with the screen locked.
-        try? session.setCategory(.playback, mode: .default, options: options)
+        try? session.setCategory(.playback, mode: .default, options: options(for: holder, mixSounds: mixSounds()))
         try? session.setActive(true)
     }
 
