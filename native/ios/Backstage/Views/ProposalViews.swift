@@ -179,15 +179,11 @@ struct ProposalEditorView: View {
         case .loading:
             ProgressView().tint(BS.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .unavailable:
-            message("Ya no puedes proponer para este servicio.")
+            QuietState("Ya no puedes proponer para este servicio.", .closed)
+                .frame(maxHeight: .infinity)
         case .failed(let text):
-            VStack(spacing: 16) {
-                message(text)
-                Button("Intentar de nuevo") { Task { phase = .loading; await load() } }
-                    .buttonStyle(BrandButtonStyle())
-                    .padding(.horizontal, 40)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            QuietState(text, .failed) { Task { phase = .loading; await load() } }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .ready:
             if let editor, let bound = Binding($draft) {
                 ScrollView {
@@ -217,15 +213,6 @@ struct ProposalEditorView: View {
                 .landsOnArrival([.review], serviceId: service.id) { _ in }
             }
         }
-    }
-
-    private func message(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(16))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .padding(32)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// Song id → its album cover, from the Biblioteca (empty until it loads: the rows show notes).
@@ -677,36 +664,18 @@ struct ProposalEditorContent: View {
         }
     }
 
+    @ViewBuilder
     private func emptySongs(approved: Bool) -> some View {
-        VStack(spacing: 14) {
-            Image(systemName: "music.note.list")
-                .font(.system(size: 22))
-                .foregroundStyle(BS.accent)
-                .frame(width: 52, height: 52)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(BS.accent.opacity(0.12)))
-            Text(approved ? "Esta propuesta no tiene canciones." : "Todavía no hay canciones")
-                .font(.bsBody(16, .semibold))
-                .foregroundStyle(BS.ink)
-            if !approved {
-                Text("Elige de la Biblioteca las que propones para este servicio.")
-                    .font(.bsBody(14))
-                    .foregroundStyle(BS.inkMuted)
-                    .multilineTextAlignment(.center)
-                Button(action: addSongs) {
-                    Label("Agregar canciones", systemImage: "plus")
-                }
-                .buttonStyle(BrandButtonStyle())
-                .padding(.horizontal, 24)
-                .padding(.top, 4)
-            }
+        if approved {
+            QuietState("Esta propuesta no tiene canciones.", .icon("music.note.list"))
+        } else {
+            QuietState(
+                "Elige de la Biblioteca las canciones que propones para este servicio.",
+                .icon("music.note.list"),
+                action: "Agregar canciones",
+                run: addSongs
+            )
         }
-        .padding(.vertical, 24)
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity)
-        .overlay(
-            RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                .strokeBorder(BS.ink.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-        )
     }
 
     private var addButton: some View {
@@ -1255,13 +1224,9 @@ struct SongPicker: View {
                 case .idle, .loading:
                     ProgressView().tint(BS.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .notInWorship:
-                    Text("La Biblioteca es del equipo de Alabanza.").font(.bsBody(15)).foregroundStyle(BS.inkDim)
+                    QuietState("La Biblioteca es del equipo de Alabanza.", .closed)
                 case .failed(let text):
-                    VStack(spacing: 12) {
-                        Text(text).font(.bsBody(15)).foregroundStyle(BS.inkDim).multilineTextAlignment(.center)
-                        Button("Intentar de nuevo") { Task { await model.loadCatalogue(force: true) } }.buttonStyle(WordButtonStyle(tone: BS.accent))
-                    }
-                    .padding(24)
+                    QuietState(text, .failed) { Task { await model.loadCatalogue(force: true) } }
                 case .loaded(let songs):
                     List(Library.search(songs, query)) { song in
                         let inList = chosen.contains(song.id)

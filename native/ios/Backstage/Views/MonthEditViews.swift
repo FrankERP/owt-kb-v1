@@ -196,7 +196,7 @@ struct EditMonthScreen: View {
     @ViewBuilder
     private var content: some View {
         if state.forbidden {
-            quiet(MonthEditCopy.forbidden)
+            QuietState(MonthEditCopy.forbidden, .closed)
         } else if let board = state.shown?.board {
             if board.services.isEmpty {
                 MonthEmpty(controller: controller)
@@ -208,12 +208,7 @@ struct EditMonthScreen: View {
                 }
             }
         } else if state.openFailed {
-            VStack(spacing: 14) {
-                quiet(state.notice ?? MonthEditCopy.loadFailed)
-                Button("Intentar de nuevo") { Task { await controller.check(state.steps) } }
-                    .buttonStyle(BrandButtonStyle())
-                    .padding(.horizontal, 40)
-            }
+            QuietState(state.notice ?? MonthEditCopy.loadFailed, .failed) { Task { await controller.check(state.steps) } }
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Cargando \(controller.monthLabel(controller.month).lowercased())")
@@ -224,15 +219,6 @@ struct EditMonthScreen: View {
                 }
             }
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(16))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .padding(32)
-            .frame(maxWidth: .infinity)
     }
 }
 
@@ -362,15 +348,12 @@ private struct MonthEmpty: View {
     @Bindable var controller: MonthEditController
 
     var body: some View {
-        VStack(spacing: 14) {
-            Text("\(controller.monthLabel(controller.month)) no tiene servicios guardados.")
-                .font(.bsBody(16))
-                .foregroundStyle(BS.inkMuted)
-                .multilineTextAlignment(.center)
-                .padding(.top, 24)
-            Button("Nuevo servicio") { controller.present(.create) }
-                .buttonStyle(BrandButtonStyle())
-                .padding(.horizontal, 40)
+        VStack(spacing: 0) {
+            QuietState(
+                "\(controller.monthLabel(controller.month)) no tiene servicios guardados.",
+                .icon("calendar"),
+                action: "Nuevo servicio"
+            ) { controller.present(.create) }
             Text("Para planear el mes completo, usa «Generar mes» en Admin.")
                 .font(.bsBody(13))
                 .foregroundStyle(BS.inkDim)
@@ -775,10 +758,10 @@ private struct MonthPlacesLens: View {
                     Text("\(missing)")
                         .font(.bsBody(12, .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(BS.warning)
+                        .foregroundStyle(on ? BS.onBrand : BS.warning)
                         .padding(.horizontal, 6)
                         .frame(minWidth: 20, minHeight: 20)
-                        .background(Capsule().fill(BS.warning.opacity(0.16)))
+                        .background(Capsule().fill(on ? BS.onBrand.opacity(0.14) : BS.warning.opacity(0.16)))
                 }
             }
             .padding(.horizontal, 14)

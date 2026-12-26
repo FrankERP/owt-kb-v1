@@ -430,13 +430,9 @@ struct LibraryScreen: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Cargando canciones")
             case .notInWorship:
-                quiet("La Biblioteca aparece aquí cuando formas parte del equipo de Alabanza.")
+                QuietState("La Biblioteca aparece aquí cuando formas parte del equipo de Alabanza.", .closed)
             case .failed(let message):
-                VStack(alignment: .leading, spacing: 16) {
-                    quiet(message)
-                    Button("Intentar de nuevo", action: retry)
-                        .buttonStyle(BrandButtonStyle())
-                }
+                QuietState(message, .failed, run: retry)
             case .loaded(let songs):
                 loaded(songs)
             }
@@ -479,7 +475,7 @@ struct LibraryScreen: View {
                 .padding(.top, 28)
                 .padding(.bottom, 6)
             if songs.isEmpty {
-                quiet("Ninguna canción tiene esos filtros.")
+                QuietState("Ninguna canción tiene esos filtros.", .noMatch)
             }
             rows(songs.sorted(by: Library.byTitle))
         } else if searching {
@@ -488,7 +484,7 @@ struct LibraryScreen: View {
                 .padding(.top, 28)
                 .padding(.bottom, 6)
             if found.isEmpty {
-                quiet("Ninguna canción coincide con «\(query.trimmingCharacters(in: .whitespaces))».")
+                QuietState("Ninguna canción coincide con «\(query.trimmingCharacters(in: .whitespaces))».", .noMatch)
             }
             rows(found)
         } else {
@@ -531,14 +527,6 @@ struct LibraryScreen: View {
                     .zoomSource(id: origin, in: zoom)
             }
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -864,14 +852,10 @@ struct SongPage: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Cargando la canción")
                 case .missing:
-                    quiet("Esta canción ya no está en la Biblioteca.")
+                    QuietState("Esta canción ya no está en la Biblioteca.")
                 case .failed(let message):
                     if !message.isEmpty {
-                        VStack(alignment: .leading, spacing: 16) {
-                            quiet(message)
-                            Button("Intentar de nuevo", action: retry)
-                                .buttonStyle(BrandButtonStyle())
-                        }
+                        QuietState(message, .failed, run: retry)
                     }
                 case .loaded(let detail):
                     // The words first (ADR-0102); play stands in the head, a tap away.
@@ -891,7 +875,7 @@ struct SongPage: View {
                     } else if let lyrics = detail.lyrics {
                         LyricSection(lyrics: lyrics, bpm: detail.song.bpm, stage: stage, autoscroll: autoscroll)
                     } else if detail.mixes.isEmpty {
-                        quiet("Esta canción todavía no tiene letra ni acordes.")
+                        QuietState("Esta canción todavía no tiene letra ni acordes.", .icon("music.note"))
                     }
                 }
                 // Whatever this song's own read said: on Sunday there is one right answer to «what now».
@@ -1037,13 +1021,6 @@ struct SongPage: View {
                     .foregroundStyle(BS.inkMuted)
             }
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -1466,11 +1443,11 @@ private struct ChordName: View {
             } keyframes: { _ in
                 KeyframeTrack(\.lift) {
                     MoveKeyframe(rising ? 6.0 : -6.0)
-                    CubicKeyframe(0.0, duration: 0.2)
+                    CubicKeyframe(0.0, duration: Motion.base)
                 }
                 KeyframeTrack(\.ink) {
                     MoveKeyframe(0.0)
-                    LinearKeyframe(1.0, duration: 0.2)
+                    LinearKeyframe(1.0, duration: Motion.base)
                 }
             }
         }

@@ -324,9 +324,9 @@ struct TeamEditSheet: View {
     @ViewBuilder
     private var content: some View {
         if state.gone {
-            quiet(state.target.isProposal ? ProposalEditCopy.serviceGone : TeamEditCopy.gone)
+            QuietState(state.target.isProposal ? ProposalEditCopy.serviceGone : TeamEditCopy.gone)
         } else if state.forbidden {
-            quiet(TeamEditCopy.forbidden)
+            QuietState(TeamEditCopy.forbidden, .closed)
         } else if state.board != nil {
             VStack(alignment: .leading, spacing: 14) {
                 saveResult
@@ -348,12 +348,7 @@ struct TeamEditSheet: View {
                 .allowsHitTesting(canEdit)
             }
         } else if state.openFailed {
-            VStack(spacing: 14) {
-                quiet(state.notice ?? TeamEditCopy.checkFailed)
-                Button("Intentar de nuevo") { Task { await check(state.edits) } }
-                    .buttonStyle(BrandButtonStyle())
-                    .padding(.horizontal, 40)
-            }
+            QuietState(state.notice ?? TeamEditCopy.checkFailed, .failed) { Task { await check(state.edits) } }
         } else if state.pending != nil {
             // Re-opened over a save whose answer was lost: only the same body again settles it.
             VStack(spacing: 14) {
@@ -408,15 +403,6 @@ struct TeamEditSheet: View {
                 }
             }
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(16))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .padding(32)
-            .frame(maxWidth: .infinity)
     }
 
     private func action(_ title: String, _ run: @escaping () async -> Void) -> some View {

@@ -345,7 +345,11 @@ private struct StageSong: View {
     var body: some View {
         switch load {
         case nil:
-            quiet("Cargando la canción…")
+            Text("Cargando la canción…")
+                .font(.bsBody(17))
+                .foregroundStyle(BS.inkMuted)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 40)
         case .missing:
             trouble("Esta canción ya no está en la Biblioteca.")
         case .failed(let message):
@@ -356,7 +360,7 @@ private struct StageSong: View {
             } else if let lyrics = detail.lyrics {
                 LyricLines(lines: LyricsView.lines(lyrics), scale: scale)
             } else {
-                quiet("Esta canción todavía no tiene letra ni acordes.")
+                QuietState("Esta canción todavía no tiene letra ni acordes.", .icon("music.note"))
             }
         }
     }
@@ -412,24 +416,9 @@ private struct StageSong: View {
         )
     }
 
-    private func quiet(_ words: String) -> some View {
-        Text(words)
-            .font(.bsBody(17))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
-    }
-
     /// It never holds the set back: a tap or a pedal still goes on to the next song.
     private func trouble(_ words: String) -> some View {
-        VStack(spacing: 0) {
-            quiet(words)
-            Button("Intentar de nuevo", action: retry)
-                .buttonStyle(BrandButtonStyle())
-                .frame(maxWidth: 260)
-        }
-        .frame(maxWidth: .infinity)
+        QuietState(words, .failed, run: retry)
     }
 }
 

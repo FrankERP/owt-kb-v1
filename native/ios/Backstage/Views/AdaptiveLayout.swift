@@ -83,22 +83,9 @@ struct AdaptiveCardStack<Content: View>: View {
 /// What the Biblioteca's right side shows before a song is chosen (iPad).
 struct LibraryEmptyDetail: View {
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "music.note.list")
-                .font(.system(size: 34, weight: .regular))
-                .foregroundStyle(BS.inkDim)
-                .accessibilityHidden(true)
-            Text("Elige una canción")
-                .font(.bsBody(17, .semibold))
-                .foregroundStyle(BS.ink)
-            Text("Su letra, acordes y mezclas aparecen aquí.")
-                .font(.bsBody(15))
-                .foregroundStyle(BS.inkDim)
-                .multilineTextAlignment(.center)
-        }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(BS.base.ignoresSafeArea())
+        QuietState("Elige una canción para ver aquí su letra, acordes y mezclas.", .icon("music.note.list"))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(BS.base.ignoresSafeArea())
     }
 }
 

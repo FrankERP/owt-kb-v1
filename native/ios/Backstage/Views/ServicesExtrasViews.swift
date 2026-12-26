@@ -143,27 +143,17 @@ struct BandCopySheet: View {
             }
             .refreshable { if !state.busy { await self.read(clearing: true) } }
         } else if let problem = state.problem {
-            VStack(spacing: 16) {
-                quiet(line(for: problem))
+            Group {
                 if problem == .failed {
-                    Button(BandCopyCopy.retry) { Task { await read(clearing: true) } }
-                        .buttonStyle(BrandButtonStyle())
-                        .padding(.horizontal, 40)
+                    QuietState(line(for: problem), .failed) { Task { await read(clearing: true) } }
+                } else {
+                    QuietState(line(for: problem))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ProgressView().tint(BS.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(16))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .padding(32)
-            .frame(maxWidth: .infinity)
     }
 
     private func line(for problem: BandCopyState.Problem) -> String {
@@ -298,11 +288,7 @@ struct BandCopyContent: View {
         VStack(alignment: .leading, spacing: 10) {
             SheetTitle(text: state.direction == .take ? "Copiar a" : "Copiar de", hairline: true, count: rows.count)
             if rows.isEmpty {
-                Text(state.direction == .take ? BandCopyCopy.noneTake : BandCopyCopy.noneBring)
-                    .font(.bsBody(15))
-                    .foregroundStyle(BS.inkMuted)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 24)
+                QuietState(state.direction == .take ? BandCopyCopy.noneTake : BandCopyCopy.noneBring, .icon("calendar"))
             } else {
                 ForEach(BandCopyWeeks.group(rows)) { week in
                     Text(week.label)
@@ -531,12 +517,9 @@ struct ServiceIntegrityList: View {
             case .none:
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
             case .forbidden:
-                quiet(IntegrityCopy.forbidden)
+                QuietState(IntegrityCopy.forbidden, .closed)
             case .failed:
-                VStack(spacing: 12) {
-                    quiet(IntegrityCopy.failed)
-                    Button(IntegrityCopy.retry, action: retry).buttonStyle(BrandButtonStyle()).padding(.horizontal, 40)
-                }
+                QuietState(IntegrityCopy.failed, .failed, action: IntegrityCopy.retry, run: retry)
             case .loaded(let answer):
                 if answer.incomplete {
                     VStack(alignment: .leading, spacing: 10) {
@@ -591,15 +574,6 @@ struct ServiceIntegrityList: View {
     private func copy(_ ids: [String]) {
         UIPasteboard.general.string = ids.joined(separator: "\n")
         model.toast = .good(IntegrityCopy.copied)
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 40)
     }
 }
 

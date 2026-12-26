@@ -848,15 +848,11 @@ struct HomeScreen: View {
             case .notInWorship:
                 greetingBlock(HomeGreeting(hello: helloLine, lead: "Bienvenido", day: "", sub: nil, serviceID: nil), hideLead: false)
                 availabilityRow
-                quiet("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.")
+                QuietState("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.", .closed)
             case .failed(let message):
                 greetingBlock(HomeGreeting(hello: helloLine, lead: "Hola", day: "", sub: nil, serviceID: nil), hideLead: true)
                 availabilityRow
-                VStack(alignment: .leading, spacing: 16) {
-                    quiet(message)
-                    Button("Intentar de nuevo", action: retry)
-                        .buttonStyle(BrandButtonStyle())
-                }
+                QuietState(message, .failed, run: retry)
             case .loaded(let today, let list):
                 loaded(today: today, list: list)
             }
@@ -929,9 +925,12 @@ struct HomeScreen: View {
             .padding(.top, 40)
             .padding(.bottom, 4)
             if rest.isEmpty {
-                quiet(onlyMine
-                    ? "No tienes más servicios asignados en los próximos tres meses."
-                    : "No hay más servicios publicados en los próximos tres meses.")
+                QuietState(
+                    onlyMine
+                        ? "No tienes más servicios asignados en los próximos tres meses."
+                        : "No hay más servicios publicados en los próximos tres meses.",
+                    .icon("calendar")
+                )
             }
             ForEach(ServiceMonth.group(rest)) { month in
                 SheetTitle(text: month.title, count: month.services.count)
@@ -950,7 +949,7 @@ struct HomeScreen: View {
                 }
             }
         } else {
-            quiet("Todavía no hay servicios publicados para los próximos tres meses.")
+            QuietState("Todavía no hay servicios publicados para los próximos tres meses.", .icon("calendar"))
         }
     }
 
@@ -978,14 +977,6 @@ struct HomeScreen: View {
         }
         .padding(.top, 28)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -1285,25 +1276,8 @@ struct OfflineView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "wifi.slash")
-                .font(.system(size: 32))
-                .foregroundStyle(BS.inkDim)
-            Text("SIN CONEXIÓN")
-                .font(.bsLabel(13))
-                .tracking(13 * 0.22)
-                .foregroundStyle(BS.sheetTitle)
-            Text(model.banner ?? "No pudimos conectar con Backstage.")
-                .font(.bsBody(17))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(BS.inkMuted)
-            Button("Intentar de nuevo") { Task { await model.reconnect() } }
-                .buttonStyle(BrandButtonStyle())
-                .padding(.top, 8)
-        }
-        .padding(32)
-        .frame(maxWidth: 480)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(BS.base.ignoresSafeArea())
+        QuietState(model.banner ?? "No pudimos conectar con Backstage.", .offline) { Task { await model.reconnect() } }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(BS.base.ignoresSafeArea())
     }
 }

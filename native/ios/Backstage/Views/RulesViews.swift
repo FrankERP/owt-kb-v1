@@ -149,11 +149,11 @@ struct RulesScreen: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed:
-            RulesMessage(title: controller.readOnly ?? RulesCopy.loadFailed, detail: nil, action: RulesCopy.retry) {
-                Task { await controller.load() }
-            }
+            QuietState(controller.readOnly ?? RulesCopy.loadFailed, .failed) { Task { await controller.load() } }
+                .frame(maxHeight: .infinity)
         case .absent:
-            RulesMessage(title: RulesCopy.absent, detail: RulesCopy.absentHint, action: nil) {}
+            QuietState(RulesCopy.absent)
+                .frame(maxHeight: .infinity)
         case .ready:
             if let base = controller.base {
                 ScrollView {
@@ -853,30 +853,6 @@ private struct RulesEmpty: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .cardSurface()
-    }
-}
-
-private struct RulesMessage: View {
-    let title: String
-    let detail: String?
-    let action: String?
-    let run: () -> Void
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Text(title)
-                .font(.bsBody(17, .semibold))
-                .foregroundStyle(BS.ink)
-                .multilineTextAlignment(.center)
-            if let detail {
-                Text(detail).font(.bsBody(15)).foregroundStyle(BS.inkDim).multilineTextAlignment(.center)
-            }
-            if let action {
-                Button(action, action: run).buttonStyle(RulesQuietStyle())
-            }
-        }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

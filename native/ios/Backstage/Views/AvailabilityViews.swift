@@ -115,7 +115,11 @@ struct AvailabilityScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .combine)
         case .failed(let line):
-            AvailabilityNoData(detail: line) { Task { await controller.load() } }
+            // Level 1 of UX §9: nothing below the header, never «sin conflictos».
+            QuietState(line.flatMap { $0.isEmpty ? nil : $0 } ?? AvailabilityCopy.loadFailed, .failed) {
+                Task { await controller.load() }
+            }
+            .frame(maxHeight: .infinity)
         case .ready:
             if let answer = controller.answer {
                 ScrollView {
@@ -137,35 +141,6 @@ struct AvailabilityScreen: View {
                 }
             }
         }
-    }
-}
-
-/// Level 1 of UX §9: nothing below the header, never «sin conflictos».
-private struct AvailabilityNoData: View {
-    let detail: String?
-    let retry: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(AvailabilityCopy.noData)
-                .font(.bsDisplay(26))
-                .foregroundStyle(BS.negative)
-            Text(AvailabilityCopy.loadFailed)
-                .font(.bsBody(16))
-                .foregroundStyle(BS.ink)
-            if let detail, !detail.isEmpty, detail != AvailabilityCopy.loadFailed {
-                Text(detail).font(.bsBody(14)).foregroundStyle(BS.inkDim)
-            }
-            Button(AvailabilityCopy.retry, action: retry)
-                .buttonStyle(BrandButtonStyle())
-                .padding(.top, 4)
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.card))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.negative.opacity(0.5), lineWidth: 1))
-        .padding(16)
-        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -769,7 +744,7 @@ private struct AvailabilityDatesLens: View {
 
     var body: some View {
         if answer.overview.services.isEmpty {
-            Text(AvailabilityCopy.noServices).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+            QuietState(AvailabilityCopy.noServices, .icon("calendar"))
         } else {
             BrandSegments(
                 segments: [
@@ -900,8 +875,7 @@ private struct AvailabilityPeopleLens: View {
 
     var body: some View {
         if answer.overview.people.isEmpty {
-            Text(answer.overview.services.isEmpty ? AvailabilityCopy.noServices : AvailabilityCopy.noPeople)
-                .font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+            QuietState(answer.overview.services.isEmpty ? AvailabilityCopy.noServices : AvailabilityCopy.noPeople, .icon("calendar"))
         } else {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(BS.inkDim)

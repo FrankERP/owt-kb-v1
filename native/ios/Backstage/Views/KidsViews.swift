@@ -127,12 +127,9 @@ struct KidsHomeScreen: View {
             case .loading:
                 ServicesSkeleton(title: "Próximos domingos", whole: false).accessibilityLabel("Cargando domingos")
             case .unavailable:
-                quiet(KidsCopy.unavailable)
+                QuietState(KidsCopy.unavailable, .closed)
             case .failed:
-                VStack(alignment: .leading, spacing: 16) {
-                    quiet(KidsCopy.failed)
-                    Button("Intentar de nuevo", action: retry).buttonStyle(BrandButtonStyle())
-                }
+                QuietState(KidsCopy.failed, .failed, run: retry)
             case .loaded(let body):
                 loaded(body)
             }
@@ -159,20 +156,7 @@ struct KidsHomeScreen: View {
             .padding(.top, 28)
             .padding(.bottom, 12)
         if body.sundays.isEmpty {
-            VStack(spacing: 12) {
-                Image(systemName: "calendar.badge.exclamationmark").font(.system(size: 26)).foregroundStyle(BS.inkDim)
-                Text(KidsCopy.noSundays)
-                    .font(.bsBody(16))
-                    .foregroundStyle(BS.inkMuted)
-                    .multilineTextAlignment(.center)
-            }
-            .padding(.vertical, 44)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                    .strokeBorder(BS.ink.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-            )
+            QuietState(KidsCopy.noSundays, .icon("calendar"))
         } else {
             VStack(spacing: 12) {
                 ForEach(body.sundays) { sunday in
@@ -180,14 +164,6 @@ struct KidsHomeScreen: View {
                 }
             }
         }
-    }
-
-    private func quiet(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15))
-            .foregroundStyle(BS.inkMuted)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
