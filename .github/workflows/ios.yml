@@ -34,7 +34,8 @@ permissions:
 jobs:
   build-and-test:
     runs-on: xcode-27
-    timeout-minutes: 40
+    # The last runs took 34 to 39 minutes (2026-12-27) and one was cut at the old 40: twice the measured time, as ci.yml's.
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
       - name: Use the newest Xcode 27
