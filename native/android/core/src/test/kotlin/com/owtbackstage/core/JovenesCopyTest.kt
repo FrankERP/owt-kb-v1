@@ -11,7 +11,7 @@ class JovenesCopyTest {
     }
 
     @Test fun theReadersOwnSeatSaysTu() {
-        assertEquals("Tú · Ana", JovenesCopy.person("Ana", mine = true))
+        assertEquals("Tú · Iván", JovenesCopy.person("Iván", mine = true))
         assertEquals("Tú · ", JovenesCopy.person(null, mine = true))
         assertEquals("Beto", JovenesCopy.person("Beto", mine = false))
         assertEquals("Sin asignar", JovenesCopy.person(null, mine = false))

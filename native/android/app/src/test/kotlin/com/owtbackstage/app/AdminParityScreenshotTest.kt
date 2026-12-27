@@ -113,7 +113,7 @@ class AdminParityScreenshotTest {
         rev = "r2",
         status = "pending",
         service = AdminProposal.Service(ServiceKind.Sunday, "2027-01-10", "Domingo"),
-        leadName = "Daniela",
+        leadName = "Mara Quintero",
         songs = listOf(
             AdminProposal.Song(songId = "s1", title = "Gracia sin fin", author = "Equipo Oasis", key = "A", playKey = "G"),
             AdminProposal.Song(songId = "s4", title = "Mi refugio", author = "Casa de Luz", key = "Bb", playKey = "Bb"),
