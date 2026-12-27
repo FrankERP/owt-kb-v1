@@ -7,7 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// «Hay una versión nueva de Backstage» (ADR-0107): the /android page's JSON against the running build, once a day.
+// «Hay una versión nueva de Backstage» (ADR-0105): the /android page's JSON against the running build, once a day.
 class AppUpdateTest {
     private val config = AppConfig("https://owt-backstage.vercel.app")
     private val path = AppUpdate.LATEST_PATH

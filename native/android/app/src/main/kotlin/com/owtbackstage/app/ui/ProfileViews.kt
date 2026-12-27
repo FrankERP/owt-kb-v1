@@ -737,7 +737,7 @@ fun LegalBlock(privacyUrl: String, supportUrl: String, version: String = appVers
         ProfileDivider()
         ProfileRow(ProfileCopy.SUPPORT, ProfileCopy.SUPPORT_DETAIL, icon = LineIcons.help, onClick = { runCatching { uri.openUri(supportUrl) } })
     }
-    // «Versión 1.1.0 (12)»: what to answer when someone asks which APK you have (ADR-0107).
+    // «Versión 1.1.0 (12)»: what to answer when someone asks which APK you have (ADR-0105).
     Text(version, style = bsBody(12), color = BS.inkDim, modifier = Modifier.padding(start = 4.dp))
 }
 

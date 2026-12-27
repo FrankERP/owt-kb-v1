@@ -5,7 +5,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 
-// «Hay una versión nueva de Backstage» (ADR-0107). The APK is not in a store: the release workflow puts each one on
+// «Hay una versión nueva de Backstage» (ADR-0105). The APK is not in a store: the release workflow puts each one on
 // the repository's GitHub Releases and the web's /android page hands it out. The page's /android/latest.json says
 // which build that is, and this compares it with the one running. It only ever suggests: the hard stop is still the
 // server's 426 (`AppUpgrade`), which asks for the minimum build and nothing else.

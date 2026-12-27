@@ -444,7 +444,7 @@ fun SignInScreen(notice: String?, busy: Boolean, onSignIn: () -> Unit) {
     }
 }
 
-/** «Actualiza Backstage»: the server's line, and how to get the new APK (the /android page, ADR-0107). */
+/** «Actualiza Backstage»: the server's line, and how to get the new APK (the /android page, ADR-0105). */
 @Composable
 fun UpgradeScreen(message: String) {
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {

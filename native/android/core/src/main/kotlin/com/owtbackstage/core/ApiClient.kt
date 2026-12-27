@@ -36,7 +36,7 @@ object AppUpgrade {
     const val MESSAGE = "Hay una versión nueva de Backstage. Actualízala para seguir usándola."
 
     /**
-     * The APK is not in a store: the web's /android page hands it out (README «Distribution», ADR-0107). The screen says
+     * The APK is not in a store: the web's /android page hands it out (README «Distribution», ADR-0105). The screen says
      * so and its button ([DOWNLOAD]) opens that page; the new APK installs over this one and keeps the session.
      */
     const val HOW = "Se instala encima de esta y no pierdes nada."

@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Getting the new APK (ADR-0107), drawn to PNG (Roborazzi on Robolectric): the strip under the top bar when a newer
+ * Getting the new APK (ADR-0105), drawn to PNG (Roborazzi on Robolectric): the strip under the top bar when a newer
  * build is out, «Actualiza Backstage» with its download button, and the version at the foot of Perfil.
  */
 @RunWith(RobolectricTestRunner::class)

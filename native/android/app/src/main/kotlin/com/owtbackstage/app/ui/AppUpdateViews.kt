@@ -42,7 +42,7 @@ import com.owtbackstage.core.OkHttpTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// The APK lives outside any store (ADR-0107): the web's /android page hands it out. Two ways in: a quiet strip when a
+// The APK lives outside any store (ADR-0105): the web's /android page hands it out. Two ways in: a quiet strip when a
 // newer build is out (the app looks at most once a day, `AppUpdateChecker`), and the button on «Actualiza Backstage»
 // when the server says this build is too old. Both open the page in the browser; Android itself then installs the new
 // APK over this one, keeping the session and everything kept on the phone.
