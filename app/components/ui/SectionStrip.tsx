@@ -86,9 +86,10 @@ function PartsItem({ section, active, parts, name, onPick }: {
     >
       {parts.list.map((part, i) => (
         <MenuItem key={i} selected={i === parts.active} onSelect={() => parts.onPick(i)}>
-          <span className="min-w-0 max-w-[18rem]">
-            <span className="block font-semibold">{part.name}</span>
-            {part.first && <span className="block truncate text-[13px] text-ink-muted">{part.first}</span>}
+          {/* One line each: two filled the panel at exactly five parts, and nothing said that a sixth was below. */}
+          <span className="flex min-w-0 max-w-[17rem] items-baseline gap-3">
+            <span className={`max-w-[9.5rem] shrink-0 truncate font-semibold ${i === parts.active ? "text-accent" : "text-ink"}`}>{part.name}</span>
+            {part.first && <span className="truncate text-[13px] text-ink-muted">{part.first}</span>}
           </span>
         </MenuItem>
       ))}
