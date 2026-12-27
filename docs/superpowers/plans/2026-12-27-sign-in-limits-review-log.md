@@ -29,3 +29,10 @@ Non-blocking, adopted: strings only; `finally`; the two admin routes branch on t
 `server-only`; retries only on 409 and 429, with jitter; a 429 case in the tests; a scheduled check that the leak
 service still answers; the accepted leaks written down in ADR-0108; `/privacidad`. Not adopted: more buckets (the
 document cap), excluding the type from the nightly copy (it holds nothing personal).
+
+## Code review of the diff (2026-12-27)
+
+`CHANGES REQUIRED`, one finding to fix before the merge: reading the account's lock before the network's let a
+used-up network ask for free which emails lock (reproduced on the fake lake). **Fixed:** both read at once, the
+network's answer first, with that test. Also fixed: longer waits on a 429 and the measured numbers in the ADR, the
+type in the Studio's protected lists, retries in the weekly check, cost 12 in `dev-verify-rotate.mjs`.

@@ -1,7 +1,5 @@
 import { defineType } from "sanity";
 
-import { SIGN_IN_ATTEMPTS_TYPE } from "../../app/utils/signInAttemptsType";
-
 /**
  * Internal: the sign-in counters (ADR-0108), a FIXED set of at most 640 documents, reused for ever:
  * `signInAttempts.net-<bucket>-<0|1>` counts one 15-minute window of a share of the networks (`window`,
@@ -12,7 +10,7 @@ import { SIGN_IN_ATTEMPTS_TYPE } from "../../app/utils/signInAttemptsType";
  * NOT editable content: hidden and read-only in the Studio.
  */
 export const signInAttempts = defineType({
-  name: SIGN_IN_ATTEMPTS_TYPE,
+  name: "signInAttempts",
   title: "Sign-in attempts (internal)",
   type: "document",
   hidden: true,

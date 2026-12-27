@@ -36,7 +36,7 @@ import { commitMemberGuarded, commitMemberUnguarded } from "@/app/utils/memberPr
 export const MAX_ATTEMPTS = 5;
 export const WINDOW_MS = 15 * 60 * 1000;
 const RESERVE_TRIES = 3;
-const BUSY_TRIES = 5;
+const BUSY_TRIES = 9;
 /** Sanity takes 25 writes a second from one server address: a whole team signing in at once can pass it. */
 const BUSY_WAIT_MS = 200;
 export const PASSWORD_ATTEMPTS_TYPE = "passwordAttempts";
@@ -175,17 +175,6 @@ export async function reserveOn(target: CounterTarget, now: () => Date): Promise
     }
   }
   return { ok: false, outcome: refuse(503, PASSWORD_ERROR.unavailable) };
-}
-
-/** Read only: has this counter already used up its window? A failed read says no; the reservation decides. */
-export async function isLockedOn(_id: string, now: () => Date): Promise<boolean> {
-  if (!hasReadToken()) return false;
-  try {
-    const stored = await serverClient.fetch<StoredCounter | null>(`*[_id == $id][0] { _rev, count, windowStart }`, { id: _id });
-    return !nextReservation(stored, now()).ok;
-  } catch {
-    return false;
-  }
 }
 
 /** After a committed change: the count back to 0, under the reservation's revision. Never fails the change. */

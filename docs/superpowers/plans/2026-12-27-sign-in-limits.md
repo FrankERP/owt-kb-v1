@@ -47,8 +47,9 @@ so a crowd does not lose races against itself, and judge the returned document (
 again after about 40 ms; a 429 waits about 300 ms, then 600, and so on, with jitter. A window's document is only reset two windows later, so a
 late settle never touches another window's counts.
 
-**A3b The account's own lock is read first.** Before a place is taken, one read of the account's (or shadow's)
-counter: already used up → `TooManyAttempts`, with no write at all. Without it, insisting on a locked account
+**A3b Both limits are read first, in one read.** Network used up → `TooManyFromNetwork`; account (or shadow) used
+up → `TooManyAttempts`; in that order and with no write at all. The network goes first so that, once it is used up,
+it hears the same about every email (code review, 2026-12-27). Without it, insisting on a locked account
 would write twice per try, without limit and at no cost, and fill `pending` for everyone on the same network. The
 reservation stays the authority for whatever changes in between.
 
@@ -73,9 +74,8 @@ client cannot cause it. Google sign-in and open sessions are untouched. The apps
 a real account, on a shadow counter picked from 128 (`signInAttempts.none-<HMAC("sign-in-account:" +
 lower(trim(email))) mod 128>`) and a constant cost-12 hash of a discarded random value; never a success. Same
 answers, same I/O, same compare time. Accepted: strangers sharing a shadow counter may see «demasiados intentos»
-early. Filling all 128 takes about 640 wrong tries
-from some 22 networks; until those windows end, an email nobody has then answers «demasiados intentos» at the
-first try and a real one does not. Far better than today, when the first answer already told. `reserveAttempt`/`resetAttempts` keep their
+early, and ADR-0108 says what that still tells and
+to whom. `reserveAttempt`/`resetAttempts` keep their
 signatures and documents; their body becomes `reserveOn(target, now)`, shared, which also waits and retries on 429.
 
 **A8 Input.** Email and password must be strings (NextAuth accepts a JSON body), checked before any read.

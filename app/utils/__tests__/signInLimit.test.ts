@@ -154,6 +154,20 @@ describe("someone guessing", () => {
 });
 
 describe("an email nobody has", () => {
+  it("a used-up network hears the same about every email, real or not, and writes nothing", async () => {
+    const ask = async (first: () => Promise<unknown>) => {
+      L().reset();
+      for (let i = 0; i < MAX_ATTEMPTS; i++) await first();
+      for (let i = MAX_ATTEMPTS; i < MAX_FAILED; i++) await nobody(`filler${i}@example.com`);
+      const before = L().writes.length;
+      const heard = await Promise.all([first(), ...Array.from({ length: 300 }, (_, i) => nobody(`probe${i}@example.com`))]);
+      expect(L().writes.length).toBe(before);
+      return new Set(heard.map((r) => (r as { reason: string }).reason));
+    };
+    expect(await ask(() => wrong(1))).toEqual(new Set(["too_many_network"]));
+    expect(await ask(() => nobody("x@example.com"))).toEqual(new Set(["too_many_network"]));
+  });
+
   it("gives the same answers, reads, writes and compares as a real one", async () => {
     const trace = async (attempt: () => Promise<unknown>) => {
       L().reset();
@@ -175,10 +189,10 @@ describe("an email nobody has", () => {
 
 describe("what is stored", () => {
   it("a fixed number of documents, with no address and no email", async () => {
-    // A thousand networks and emails, over three windows, in waves so the test stays short.
-    for (let wave = 0; wave < 10; wave++) {
+    // 600 networks and 600 emails over three windows. In small waves: the crowd is tested above.
+    for (let wave = 0; wave < 60; wave++) {
       const at = () => new Date(NOW.getTime() + (wave % 3) * SIGN_IN_WINDOW_MS);
-      await Promise.all(Array.from({ length: 100 }, (_, i) => nobody(`x${wave}-${i}@example.com`, from(`10.${wave}.0.${i}`), at)));
+      await Promise.all(Array.from({ length: 10 }, (_, i) => nobody(`x${wave}-${i}@example.com`, from(`10.${wave}.0.${i}`), at)));
     }
     expect(counters().length).toBeLessThanOrEqual(2 * NETWORK_BUCKETS + SHADOW_BUCKETS);
     expect(new Set(counters().flatMap((d) => Object.keys(d)))).toEqual(

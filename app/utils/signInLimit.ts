@@ -6,8 +6,7 @@ import { isIP } from "node:net";
 import { serverClient, writeClient } from "@/sanity/lib/serverClient";
 import { hasReadToken } from "@/app/utils/calendarFeedToken";
 import { checkPasswordLimited, type LimitedCheck } from "@/app/utils/accountStepUp";
-import { isBusy, isConflict, isLockedOn, passwordAttemptsDocId, pause, reserveOn } from "@/app/utils/memberPasswordCommit";
-import { SIGN_IN_ATTEMPTS_ID_PREFIX, SIGN_IN_ATTEMPTS_TYPE } from "@/app/utils/signInAttemptsType";
+import { isBusy, isConflict, nextReservation, passwordAttemptsDocId, pause, reserveOn } from "@/app/utils/memberPasswordCommit";
 
 /**
  * How many sign-ins one network may get wrong (ADR-0108). The other limit, five per member, is
@@ -24,6 +23,9 @@ import { SIGN_IN_ATTEMPTS_ID_PREFIX, SIGN_IN_ATTEMPTS_TYPE } from "@/app/utils/s
  * the dataset. The only writer of the `signInAttempts` type. Never logs an address or an email.
  */
 
+const SIGN_IN_ATTEMPTS_TYPE = "signInAttempts";
+/** Dotted, so private: only a token reads it (the dataset is public, ADR-0095). */
+const SIGN_IN_ATTEMPTS_ID_PREFIX = "signInAttempts.";
 export const SIGN_IN_WINDOW_MS = 15 * 60 * 1000;
 /** Six people would have to use up their own five tries in the same window. */
 export const MAX_FAILED = 30;
@@ -31,7 +33,8 @@ export const MAX_FAILED = 30;
 export const BUDGET = 2 * MAX_FAILED;
 export const NETWORK_BUCKETS = 256;
 export const SHADOW_BUCKETS = 128;
-const TRIES = 6;
+/** Sanity takes 25 writes a second from one server: a crowd arriving in one second waits its turn, not «try again». */
+const TRIES = 10;
 const BUSY_WAIT_MS = 300;
 const CONFLICT_WAIT_MS = 40;
 
@@ -96,20 +99,27 @@ export async function reserveNetwork(headers: HeaderBag, now: () => Date = () =>
     if (process.env.VERCEL) console.error("[sign-in] no usable client address: the limit per network is off");
     return FREE_PLACE;
   }
-  const reserved = await takePlace(network, Math.floor(now().getTime() / SIGN_IN_WINDOW_MS));
+  const _id = networkCounterId(network, windowAt(now()));
+  // An untokened read of a dotted id answers «no record» with no error.
+  const reserved: NetworkPlace = _id && hasReadToken() ? await takePlace(_id, windowAt(now())) : { ok: false, reason: "unavailable" };
   // A local checkout without Sanity tokens cannot count; there, sign-in works as it always did.
   if (!reserved.ok && reserved.reason === "unavailable" && process.env.NODE_ENV === "development") return FREE_PLACE;
   return reserved;
 }
 
-async function takePlace(network: string, window: number): Promise<NetworkPlace> {
-  // The window is part of the draw: two networks that share a counter part ways in the next one.
+const windowAt = (at: Date): number => Math.floor(at.getTime() / SIGN_IN_WINDOW_MS);
+
+/**
+ * The window is part of the draw: two networks that share a counter part ways in the next one. Even and odd
+ * windows live apart, so a counter starts over a whole window after its own ended and a late `settle` cannot
+ * touch another window's numbers.
+ */
+function networkCounterId(network: string, window: number): string | null {
   const bucket = bucketOf("sign-in-network", `${window}:${network}`, NETWORK_BUCKETS);
-  // An untokened read of a dotted id answers «no record» with no error.
-  if (bucket === null || !hasReadToken()) return { ok: false, reason: "unavailable" };
-  // Even and odd windows live apart, so a counter starts over a whole window after its own ended and a late
-  // `settle` cannot touch another window's numbers.
-  const _id = `${SIGN_IN_ATTEMPTS_ID_PREFIX}net-${bucket}-${window % 2}`;
+  return bucket === null ? null : `${SIGN_IN_ATTEMPTS_ID_PREFIX}net-${bucket}-${window % 2}`;
+}
+
+async function takePlace(_id: string, window: number): Promise<NetworkPlace> {
   const settle = (wrong: boolean) => settleNetwork(_id, wrong);
 
   for (let attempt = 0; attempt < TRIES; attempt++) {
@@ -157,7 +167,7 @@ async function settleNetwork(_id: string, wrong: boolean): Promise<void> {
   console.warn("[sign-in] network counter not settled");
 }
 
-/** bcrypt, cost 12 like every stored one, of a random value that was thrown away: it matches nothing. */
+/** bcrypt, cost 12 like every member's, of a random value that was thrown away: it matches nothing. */
 const NOBODYS_HASH = "$2b$12$Pz1INBAldyXhqHveUpQpgOWPzFNWQ3lOHsG7a1yXARlTw7K97uAtW";
 
 /** The shared counter an email nobody has falls on; null without the secret. */
@@ -181,21 +191,42 @@ async function checkUnknownAccount(email: string, password: string, now: () => D
   return { ok: false, reason: "wrong" };
 }
 
+/** Read only, one read. A failed one says neither; the reservations decide. */
+async function limitUsedUp(accountCounter: string | null, headers: HeaderBag, at: Date): Promise<"too_many_network" | "too_many" | null> {
+  const network = networkOf(headers);
+  if (!accountCounter || !hasReadToken()) return null;
+  try {
+    const seen = await serverClient.fetch<{
+      network: NetworkCounter | null;
+      account: { count: unknown; windowStart: unknown } | null;
+    }>(
+      `{ "network": *[_id == $network][0] { window, failed }, "account": *[_id == $account][0] { count, windowStart } }`,
+      { network: (network && networkCounterId(network, windowAt(at))) ?? "", account: accountCounter },
+    );
+    if (seen.network?.window === windowAt(at) && num(seen.network.failed) >= MAX_FAILED) return "too_many_network";
+    return nextReservation(seen.account, at).ok ? null : "too_many";
+  } catch {
+    return null;
+  }
+}
+
 export type SignInCheck = { ok: true } | { ok: false; reason: "wrong" | "too_many" | "too_many_network" | "unavailable" };
 
 /**
  * One password sign-in under both limits. `account` is null for an email nobody has, or one with no password.
  *
- * The account's own lock is read FIRST, and answers without writing anything: otherwise whoever insists on a
- * locked account would write to the dataset on every try, for free, and fill the network's places.
+ * Both limits are READ first, and one already used up answers without writing anything: otherwise whoever insists
+ * on a locked account would write to the dataset on every try, for free, and fill the network's places. The
+ * network goes before the account: a network that is used up must hear the same about every email, or it could
+ * ask for free which ones lock, and only a real one keeps a lock of its own.
  */
 export async function checkSignIn(
   account: { _id: string; passwordHash: string } | null,
   given: { email: string; password: string; headers: HeaderBag },
   now: () => Date = () => new Date(),
 ): Promise<SignInCheck> {
-  const counter = account ? passwordAttemptsDocId(account._id) : shadowCounterId(given.email);
-  if (counter && (await isLockedOn(counter, now))) return { ok: false, reason: "too_many" };
+  const usedUp = await limitUsedUp(account ? passwordAttemptsDocId(account._id) : shadowCounterId(given.email), given.headers, now());
+  if (usedUp) return { ok: false, reason: usedUp };
 
   const place = await reserveNetwork(given.headers, now);
   if (!place.ok) return { ok: false, reason: place.reason === "too_many" ? "too_many_network" : "unavailable" };
