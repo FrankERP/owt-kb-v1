@@ -243,7 +243,9 @@ final class SnapshotTests: XCTestCase {
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/20d-ipad-roles-del-mes-\(suffix).png"
             )
             try render(
-                MonthRolesContent(month: "2027-01", load: roles, move: { _ in }, open: { _ in }, retry: {}).dynamicTypeSize(TextSize.cap),
+                // The top of it: the whole month in the largest letters is so tall that it was drawn black (2026-12-27).
+                MonthRolesContent(month: "2027-01", load: roles, move: { _ in }, open: { _ in }, retry: {})
+                    .dynamicTypeSize(TextSize.cap).frame(height: 1_600, alignment: .top).clipped(),
                 scheme: scheme, to: "\(dir)/20e-roles-del-mes-letra-grande-\(suffix).png"
             )
             // «Publicar / despublicar» (A-W3): the draft's page in its three verdicts, then the
