@@ -21,7 +21,8 @@ one carrier address, at the same time.
   through an HMAC under `NEXTAUTH_SECRET`. No address is stored, not even coded: nothing personal, nothing to expire.
 - **An email nobody has does the same work and gets the same answers** as a real one, on 128 shared counters.
 - **Both limits are read first, the network's before the account's**, and one already used up answers without
-  writing. A used-up network hears the same about every email.
+  writing. A network that is used up, or has no place free, hears the same about
+  every email.
 - The address comes from `x-vercel-forwarded-for` or `x-real-ip`, which Vercel writes over whatever the visitor
   sent. IPv6 counts by its /64.
 
@@ -42,11 +43,12 @@ one carrier address, at the same time.
   addresses could lock a good part of the counters, and someone on the church wifi can lock its passwords for one
   window. Google sign-in and open sessions do not pass through here.
 - Fixed windows: two budgets back to back around a boundary.
-- The shared counters lock together and a real account locks alone, so someone who spends their wrong tries on it can
-  still learn whether one email has an account. It takes several networks to be sure (one has 30 tries for 128
-  counters). Before, the first answer already told.
+- **It is still possible to learn whether one given email has an account,** by locking it and asking about many
+  made-up ones at the same instant: the shared counters lock together and a real account locks alone. It costs a
+  burst, and a good part of a window, per email. Before, the first answer already told, for free and without limit. Closing it
+  would take one document per made-up email (see Rejected).
 - A counter that cannot be read or written refuses the sign-in («Intenta de nuevo»), like the member's. A missing
   address on Vercel does not: it is let through under the member's limit, and mails (ADR-0099).
-- A good sign-in makes two more writes and three more reads. Sanity takes 25 writes a second from one server, so a
+- A good sign-in makes two more writes and two more reads. Sanity takes 25 writes a second from one server, so a
   crowd in the same second waits its turn. Simulated against that limit (2026-12-27, not measured in production):
   40 people at once all get in, the last after 8.5 s; 60, after 12 s; 60 spread over 10 s, 4 s at worst.

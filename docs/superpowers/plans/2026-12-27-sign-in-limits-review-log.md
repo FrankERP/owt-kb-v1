@@ -36,3 +36,8 @@ document cap), excluding the type from the nightly copy (it holds nothing person
 used-up network ask for free which emails lock (reproduced on the fake lake). **Fixed:** both read at once, the
 network's answer first, with that test. Also fixed: longer waits on a 429 and the measured numbers in the ADR, the
 type in the Studio's protected lists, retries in the weekly check, cost 12 in `dev-verify-rotate.mjs`.
+
+**Scoped re-review of that fix:** the same question was still open while the network had no place free
+(`pending` full, `failed` under 30), reproduced. **Fixed:** that answers first too, with its test, and the ADR now says
+plainly what can still be learned with a burst. No further review: a third round needs Frank; the author re-read the
+fix and every gate ran again.

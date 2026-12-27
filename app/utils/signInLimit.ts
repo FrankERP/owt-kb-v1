@@ -71,7 +71,7 @@ function bucketOf(purpose: string, value: string, n: number): number | null {
 }
 
 interface NetworkCounter {
-  _rev: string;
+  _rev?: string;
   window?: unknown;
   failed?: unknown;
   pending?: unknown;
@@ -99,9 +99,10 @@ export async function reserveNetwork(headers: HeaderBag, now: () => Date = () =>
     if (process.env.VERCEL) console.error("[sign-in] no usable client address: the limit per network is off");
     return FREE_PLACE;
   }
-  const _id = networkCounterId(network, windowAt(now()));
+  const window = windowAt(now());
+  const _id = networkCounterId(network, window);
   // An untokened read of a dotted id answers «no record» with no error.
-  const reserved: NetworkPlace = _id && hasReadToken() ? await takePlace(_id, windowAt(now())) : { ok: false, reason: "unavailable" };
+  const reserved: NetworkPlace = _id && hasReadToken() ? await takePlace(_id, window) : { ok: false, reason: "unavailable" };
   // A local checkout without Sanity tokens cannot count; there, sign-in works as it always did.
   if (!reserved.ok && reserved.reason === "unavailable" && process.env.NODE_ENV === "development") return FREE_PLACE;
   return reserved;
@@ -130,7 +131,7 @@ async function takePlace(_id: string, window: number): Promise<NetworkPlace> {
         return { ok: true, settle };
       }
       if (stored.window !== window) {
-        await writeClient.patch(_id).ifRevisionId(stored._rev).set({ window, failed: 0, pending: 1 }).commit();
+        await writeClient.patch(_id).ifRevisionId(stored._rev!).set({ window, failed: 0, pending: 1 }).commit();
         return { ok: true, settle };
       }
       if (num(stored.failed) >= MAX_FAILED) return { ok: false, reason: "too_many" };
@@ -192,7 +193,11 @@ async function checkUnknownAccount(email: string, password: string, now: () => D
 }
 
 /** Read only, one read. A failed one says neither; the reservations decide. */
-async function limitUsedUp(accountCounter: string | null, headers: HeaderBag, at: Date): Promise<"too_many_network" | "too_many" | null> {
+async function limitUsedUp(
+  accountCounter: string | null,
+  headers: HeaderBag,
+  at: Date,
+): Promise<"too_many_network" | "too_many" | "unavailable" | null> {
   const network = networkOf(headers);
   if (!accountCounter || !hasReadToken()) return null;
   try {
@@ -200,10 +205,13 @@ async function limitUsedUp(accountCounter: string | null, headers: HeaderBag, at
       network: NetworkCounter | null;
       account: { count: unknown; windowStart: unknown } | null;
     }>(
-      `{ "network": *[_id == $network][0] { window, failed }, "account": *[_id == $account][0] { count, windowStart } }`,
+      `{ "network": *[_id == $network][0] { window, failed, pending }, "account": *[_id == $account][0] { count, windowStart } }`,
       { network: (network && networkCounterId(network, windowAt(at))) ?? "", account: accountCounter },
     );
-    if (seen.network?.window === windowAt(at) && num(seen.network.failed) >= MAX_FAILED) return "too_many_network";
+    if (seen.network?.window === windowAt(at)) {
+      if (num(seen.network.failed) >= MAX_FAILED) return "too_many_network";
+      if (weight(seen.network) < 1) return "unavailable";
+    }
     return nextReservation(seen.account, at).ok ? null : "too_many";
   } catch {
     return null;
@@ -217,7 +225,7 @@ export type SignInCheck = { ok: true } | { ok: false; reason: "wrong" | "too_man
  *
  * Both limits are READ first, and one already used up answers without writing anything: otherwise whoever insists
  * on a locked account would write to the dataset on every try, for free, and fill the network's places. The
- * network goes before the account: a network that is used up must hear the same about every email, or it could
+ * network goes before the account: one that is used up, or has no place free right now, must hear the same about every email, or it could
  * ask for free which ones lock, and only a real one keeps a lock of its own.
  */
 export async function checkSignIn(

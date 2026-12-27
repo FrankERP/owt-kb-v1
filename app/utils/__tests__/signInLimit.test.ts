@@ -179,6 +179,21 @@ describe("an email nobody has", () => {
     expect(await trace(() => nobody("nobody@example.com"))).toEqual(await trace(() => wrong(1)));
   });
 
+  it("so does a network with no place free right now", async () => {
+    const ask = async (first: () => Promise<unknown>) => {
+      L().reset();
+      for (let i = 0; i < MAX_ATTEMPTS; i++) await first();
+      const counter = net()[0];
+      L().docs.set(counter._id, { ...counter, pending: BUDGET - 2 * MAX_ATTEMPTS });
+      const before = L().writes.length;
+      const heard = await Promise.all([first(), ...Array.from({ length: 300 }, (_, i) => nobody(`probe${i}@example.com`))]);
+      expect(L().writes.length).toBe(before);
+      return new Set(heard.map((r) => (r as { reason: string }).reason));
+    };
+    expect(await ask(() => wrong(1))).toEqual(new Set(["unavailable"]));
+    expect(await ask(() => nobody("x@example.com"))).toEqual(new Set(["unavailable"]));
+  });
+
   it("counts by email whatever its case and spaces, and opens again after its window", async () => {
     for (let i = 0; i < MAX_ATTEMPTS; i++) await nobody(i % 2 ? "Who@Example.com" : " who@example.com ");
     expect(await nobody("who@example.com")).toEqual({ ok: false, reason: "too_many" });

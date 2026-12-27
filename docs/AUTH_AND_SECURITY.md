@@ -49,7 +49,7 @@ The native apps sign in through their own OAuth door ([ADR-0091](adr/0091-native
 | Per network | 30 wrong per 15 minutes; a right one neither spends nor clears it | «Demasiados intentos desde esta conexión…» | `signInAttempts.net-*` ([ADR-0108](adr/0108-wrong-sign-ins-are-limited-per-network-on-a-fixed-set-of-counters.md)) |
 
 No address is stored or logged. An email with no account, or an account with no password, does the same work and
-gets the same answers. A counter that fails refuses the sign-in. Google sign-in does not pass through either.
+gets the same answers (ADR-0108 says what can still be learned). A counter that fails refuses the sign-in. Google sign-in does not pass through either.
 
 **A new password** has 8 characters or more and must not be in a known leak (`leakedPassword.ts`, asked when it is
 set or changed, never at sign-in; accepted when the service does not answer,
