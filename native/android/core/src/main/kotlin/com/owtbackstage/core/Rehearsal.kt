@@ -118,6 +118,7 @@ object RehearsalCopy {
         return listOfNotNull(state.run?.place, track.label).joinToString(" · ")
     }
 
-    /** In the full player: «2 de 6 · Banda completa · Banda Prueba». */
-    fun fullCaption(state: MixPlayer.State): String = listOfNotNull(caption(state), state.track?.artist).joinToString(" · ")
+    /** In the full player: a mix on its own also says whose song it is; in a run the place takes that room. */
+    fun fullCaption(state: MixPlayer.State): String =
+        listOfNotNull(caption(state), state.track?.artist?.takeIf { state.run == null }).joinToString(" · ")
 }

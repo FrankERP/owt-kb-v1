@@ -38,7 +38,8 @@ class RehearsalTest {
         val tracks = set.full.tracks.map { it.mix() }
         val now = MixPlayer.State(track = tracks[1], run = MixPlayer.Run(tracks, 1))
         assertEquals("2 de 3 · Banda completa", RehearsalCopy.caption(now))
-        assertEquals("2 de 3 · Banda completa · Banda Prueba", RehearsalCopy.fullCaption(now))
+        assertEquals("2 de 3 · Banda completa", RehearsalCopy.fullCaption(now))
+        assertEquals("Banda completa · Banda Prueba", RehearsalCopy.fullCaption(now.copy(run = null)))
         assertEquals("Banda completa", RehearsalCopy.caption(now.copy(run = null)))
     }
 }

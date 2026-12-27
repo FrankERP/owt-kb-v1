@@ -699,7 +699,8 @@ struct MixPlayerSheet: View {
 
     private func caption(_ track: MixPlayer.Track) -> String {
         if case .failed(let message) = player.status { return message }
-        return [RehearsalCopy.caption(track, in: player.run), track.artist].compactMap { $0 }.joined(separator: " · ")
+        // In a run the place takes the artist's room.
+        return [RehearsalCopy.caption(track, in: player.run), player.run == nil ? track.artist : nil].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func jump(_ seconds: Double, symbol: String, label: String) -> some View {
