@@ -317,10 +317,66 @@ data class CalendarWindow(
     }
 }
 
+/**
+ * What was chosen in a tablet's Calendario, to stand beside the list (the iPhone's `CalendarPick`): a day of «Mes», or
+ * one entry by its [CalendarEntry.id]. [wire] keeps it in the saved state across a rotation.
+ */
+sealed interface CalendarPick {
+    data class Day(val date: String) : CalendarPick
+    data class Entry(val id: String) : CalendarPick
+
+    val wire: String
+        get() = when (this) {
+            is Day -> "d:$date"
+            is Entry -> "e:$id"
+        }
+
+    companion object {
+        /** A service's entry, or a Jóvenes meeting's, by the same id the list gives it ([CalendarEntry.id]). */
+        fun service(roleId: String): CalendarPick = Entry("s-$roleId")
+        fun meeting(token: String): CalendarPick = Entry("j-$token")
+
+        fun from(wire: String?): CalendarPick? = when {
+            wire == null -> null
+            wire.startsWith("d:") && wire.length > 2 -> Day(wire.drop(2))
+            wire.startsWith("e:") && wire.length > 2 -> Entry(wire.drop(2))
+            else -> null
+        }
+    }
+}
+
 object CalendarMath {
     const val WINDOW_MONTHS = 3
     const val MIN_YEAR = 2000
     const val MAX_YEAR = 2100
+
+    /**
+     * The entries beside the list (the iPhone's `CalendarMath.beside`): the chosen one, the chosen day's, or, with nothing
+     * chosen (or nothing left of it in this window and filter), the next day that has any; past the last one, that one.
+     * Never what the list does not hold.
+     */
+    fun beside(pick: CalendarPick?, entries: List<CalendarEntry>, today: String): List<CalendarEntry> {
+        when (pick) {
+            is CalendarPick.Entry -> entries.firstOrNull { it.id == pick.id }?.let { return listOf(it) }
+            is CalendarPick.Day -> entries.filter { it.date == pick.date }.takeIf { it.isNotEmpty() }?.let { return it }
+            null -> Unit
+        }
+        val next = entries.firstOrNull { it.date >= today } ?: entries.lastOrNull() ?: return emptyList()
+        return entries.filter { it.date == next.date }
+    }
+
+    /**
+     * Whether what [beside] answered counts as opened («Quién ya lo vio»): it was chosen, or it is what comes next from
+     * today. What another month shows by itself was opened by nobody.
+     */
+    fun opened(pick: CalendarPick?, shown: List<CalendarEntry>, window: CalendarWindow): Boolean {
+        val first = shown.firstOrNull() ?: return false
+        return when {
+            pick is CalendarPick.Entry && pick.id == first.id -> true
+            pick is CalendarPick.Day && pick.date == first.date -> true
+            else -> window.month == window.today.take(7) && first.date >= window.today
+        }
+    }
 
     val monthNames = listOf(
         "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",

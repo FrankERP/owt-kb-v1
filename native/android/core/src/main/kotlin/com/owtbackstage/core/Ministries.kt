@@ -94,8 +94,19 @@ object MainDestinations {
 object MinistryCopy {
     const val MENU_TITLE = "Ministerio"
 
-    fun row(ministry: AppMinistry, unread: Int): String =
-        if (unread <= 0) ministry.label else "${ministry.label} · $unread ${if (unread == 1) "aviso" else "avisos"}"
+    /**
+     * «Alabanza · 2 avisos · 3 propuestas», «Alabanza · 3 propuestas», «Alabanza · 1 aviso», or «Alabanza» (the iPhone's
+     * `MinistrySwitch.row`): each count with its own word, a part at zero left out, so a number never mixes the two.
+     */
+    fun row(ministry: AppMinistry, unread: Int, proposals: Int = 0): String = buildList {
+        add(ministry.label)
+        if (unread > 0) add(if (unread == 1) "1 aviso" else "$unread avisos")
+        if (proposals > 0) add(if (proposals == 1) "1 propuesta" else "$proposals propuestas")
+    }.joinToString(" · ")
+
+    /** Proposals still to review per ministry: Alabanza's, for someone who reviews them; none is an empty map. */
+    fun proposals(reviews: Boolean, pending: Int): Map<AppMinistry, Int> =
+        if (reviews && pending > 0) mapOf(AppMinistry.Worship to pending) else emptyMap()
 }
 
 /** The ministry showing, kept per person across launches (the iPhone's `main.ministry.<id>`). */

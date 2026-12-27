@@ -85,12 +85,19 @@ fun AppMinistry.icon() = when (this) {
 
 /**
  * The top bar's title for someone in more than one ministry: the one showing, in capitals, with a chevron. A dot marks
- * avisos waiting in another ministry; the menu lists each with its count.
+ * avisos, or [proposals] to review, waiting in another ministry; the menu lists each with its counts, each with its own
+ * word («Alabanza · 2 avisos · 3 propuestas»), as on the iPhone.
  */
 @Composable
-fun MinistryMenu(options: List<AppMinistry>, showing: AppMinistry, unread: NoticeUnread, choose: (AppMinistry) -> Unit) {
+fun MinistryMenu(
+    options: List<AppMinistry>,
+    showing: AppMinistry,
+    unread: NoticeUnread,
+    choose: (AppMinistry) -> Unit,
+    proposals: Map<AppMinistry, Int> = emptyMap(),
+) {
     var open by remember { mutableStateOf(false) }
-    val othersPending = options.any { it != showing && unread[it] > 0 }
+    val othersPending = options.any { it != showing && (unread[it] > 0 || (proposals[it] ?: 0) > 0) }
     Box {
         Row(
             Modifier
@@ -116,7 +123,7 @@ fun MinistryMenu(options: List<AppMinistry>, showing: AppMinistry, unread: Notic
                 DropdownMenuItem(
                     text = {
                         Text(
-                            MinistryCopy.row(ministry, unread[ministry]),
+                            MinistryCopy.row(ministry, unread[ministry], proposals[ministry] ?: 0),
                             style = bsBody(16, if (ministry == showing) BodyWeight.Semibold else BodyWeight.Regular),
                             color = if (ministry == showing) BS.accent else BS.ink,
                         )

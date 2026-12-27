@@ -730,13 +730,15 @@ fun DevicesBlock(state: ProfileState, handlers: ProfileHandlers) {
 // Privacidad y ayuda (the App Store's Guideline 5.1.1(i), kept the same on Android)
 
 @Composable
-fun LegalBlock(privacyUrl: String, supportUrl: String) {
+fun LegalBlock(privacyUrl: String, supportUrl: String, version: String = appVersionLine()) {
     val uri = LocalUriHandler.current
     ProfileCard {
         ProfileRow(ProfileCopy.PRIVACY, ProfileCopy.PRIVACY_DETAIL, icon = LineIcons.shield, onClick = { runCatching { uri.openUri(privacyUrl) } })
         ProfileDivider()
         ProfileRow(ProfileCopy.SUPPORT, ProfileCopy.SUPPORT_DETAIL, icon = LineIcons.help, onClick = { runCatching { uri.openUri(supportUrl) } })
     }
+    // «Versión 1.1.0 (12)»: what to answer when someone asks which APK you have (ADR-0107).
+    Text(version, style = bsBody(12), color = BS.inkDim, modifier = Modifier.padding(start = 4.dp))
 }
 
 @Composable

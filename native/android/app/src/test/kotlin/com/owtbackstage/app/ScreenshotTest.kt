@@ -299,7 +299,8 @@ class ScreenshotTest {
         restoring.setContent {
             BackstageTheme(dark = true) { BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Calendar) }
         }
-        compose.onNodeWithText("Elige un servicio para ver aquí su setlist y su equipo.").assertExists()
+        // With nothing chosen the next day already stands beside the list (iOS 1.1.0), so the side is never empty.
+        compose.onNodeWithText("Elige un día para verlo aquí.").assertDoesNotExist()
         compose.onNodeWithText("NOCHEBUENA").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("EQUIPO").assertExists()

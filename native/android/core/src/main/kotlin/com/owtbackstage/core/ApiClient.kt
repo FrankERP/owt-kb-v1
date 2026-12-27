@@ -35,8 +35,12 @@ object AppUpgrade {
     const val TITLE = "Actualiza Backstage"
     const val MESSAGE = "Hay una versión nueva de Backstage. Actualízala para seguir usándola."
 
-    /** The APK is handed out by hand (no store yet, README «Distribution»), so the screen says whom to ask. */
-    const val HOW = "Pídele a Frank la versión nueva de la app."
+    /**
+     * The APK is not in a store: the web's /android page hands it out (README «Distribution», ADR-0107). The screen says
+     * so and its button ([DOWNLOAD]) opens that page; the new APK installs over this one and keeps the session.
+     */
+    const val HOW = "Se instala encima de esta y no pierdes nada."
+    const val DOWNLOAD = "Descargar la versión nueva"
 
     /**
      * Only the server's own `code: upgrade_required` counts (as on iOS): a 426 from a proxy or a captive portal
