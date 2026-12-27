@@ -36,15 +36,12 @@ about the clean-up after a good copy; it is tried again the next night.
 
 ## Getting a copy
 
-On a computer linked to the Vercel project (`vercel link`, then `vercel env pull` once for a fresh token):
+Vercel → Storage → `backstage-respaldos` → `sanity/production/` → the copy's **⋯** menu → Download. The browser
+may ask where to save it. **The file holds every member's data and password hash:** keep it off shared folders
+and delete it when done, every copy the browser made included.
 
-```bash
-npx vercel blob list --prefix sanity/production/2 --limit 100
-npx vercel blob get sanity/production/<name>.ndjson.gz --access private --output copy.ndjson.gz
-```
-
-Or Vercel → Storage → the store → Browser. **The file holds every member's data and password hash:** keep it
-off shared folders and delete it when done.
+Not with the CLI: the store is connected to Production only, so a plain `vercel env pull` (development) gets no
+access to it, and pulling Production's variables would write its secrets to disk.
 
 ## One document came out wrong
 
@@ -93,4 +90,4 @@ Do it after changing anything in `sanityBackup.ts`, and a couple of times a year
 
 | Date | Copy | Result |
 |---|---|---|
-| — | none yet on a real copy | The format is proven through Sanity's importer in `scripts/__tests__/sanityRestore.test.ts`. |
+| 2026-12-27 | `2026-12-26T234934Z` (6,657 documents) | Same 6,657. Missing, different, extra: 0. About a minute. |
