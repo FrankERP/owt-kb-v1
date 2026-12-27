@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -199,7 +200,8 @@ class TabletParityScreenshotTest {
         compose.onNode(hasText("Mes")).performClick()
         compose.onNode(hasContentDescription("20 de diciembre", substring = true)).performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Domingo 20 de diciembre").assertExists()
+        // The day's long date heads the side; Kids' Sunday card under it says the same date, so the heading is the one.
+        compose.onNode(hasText("Domingo 20 de diciembre") and isHeading()).assertExists()
         compose.onNodeWithText("Abrir la reunión").assertExists()
         compose.onNodeWithText("Abrir el servicio").assertExists()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/203-tablet-calendario-dia.png")

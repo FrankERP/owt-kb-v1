@@ -465,7 +465,7 @@ internal fun SongSectionTitle(text: String, icon: androidx.compose.ui.graphics.v
  * columns where there is room ([SongColumns]); [auto] is told, since it only moves one.
  */
 @Composable
-fun LyricsView(text: String, scale: Float = 1f, auto: Autoscroll? = null) {
+internal fun LyricsView(text: String, scale: Float = 1f, auto: Autoscroll? = null) {
     val lines = remember(text) { lyricLines(text) }
     SelectionContainer {
         SongColumns(lines, scale, auto) { column, before ->
@@ -728,7 +728,7 @@ private fun Step(icon: androidx.compose.ui.graphics.vector.ImageVector, label: S
  * chords still over them. [sounding]: the key it is heard in, which names every moved chord (ADR-0101).
  */
 @Composable
-fun ChordProView(content: String, semitones: Int, sounding: String?, showChords: Boolean = true, scale: Float = 1f, auto: Autoscroll? = null) {
+internal fun ChordProView(content: String, semitones: Int, sounding: String?, showChords: Boolean = true, scale: Float = 1f, auto: Autoscroll? = null) {
     val lines = remember(content, showChords) { ChordPro.lines(content, showChords) }
     // One step for both columns: their chords move together.
     val step = rememberChordStep(content, semitones)

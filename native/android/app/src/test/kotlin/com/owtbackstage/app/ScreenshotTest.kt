@@ -764,16 +764,16 @@ class ScreenshotTest {
         }
         // The day with nothing stored is there and is no button.
         compose.onNode(hasContentDescription("6 de septiembre de 2026", substring = true)).assertHasNoClickAction()
-        compose.onNodeWithText("SET COMPLETO").assertDoesNotExist()
+        compose.onNodeWithText("Set completo").assertDoesNotExist()
         compose.onNode(hasContentDescription("29 de noviembre de 2026", substring = true)).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("SET COMPLETO").assertExists()
+        compose.onNodeWithText("Set completo").assertExists()
         compose.onNodeWithText("Esta canción").assertExists()
         compose.onNodeWithText("Ven a reinar").performClick()
         compose.waitForIdle()
         assertEquals("ven-a-reinar", opened?.slug)
         assertEquals("D", opened?.serviceKey)
-        compose.onNodeWithText("SET COMPLETO").assertDoesNotExist()
+        compose.onNodeWithText("Set completo").assertDoesNotExist()
     }
 
     /** Kids through the whole app, so its margin is the phone's and not the test's. */
