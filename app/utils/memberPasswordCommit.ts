@@ -3,6 +3,7 @@ import "server-only";
 import bcrypt from "bcryptjs";
 import { serverClient, writeClient } from "@/sanity/lib/serverClient";
 import { hasReadToken } from "@/app/utils/calendarFeedToken";
+import { checkLeakedPassword, LEAKED_PASSWORD_ERROR } from "@/app/utils/leakedPassword";
 import { priv } from "@/app/utils/memberPrivateGroq";
 import { commitMemberGuarded, commitMemberUnguarded } from "@/app/utils/memberPrivateWrite";
 
@@ -27,12 +28,17 @@ import { commitMemberGuarded, commitMemberUnguarded } from "@/app/utils/memberPr
  *   re-read and `current` RE-COMPARED against the re-read hash (no second reservation); a second
  *   conflict answers 409.
  *
+ * - ADR-0109: a new password found in a known leak is refused (400), asked before anything is reserved.
+ *
  * Sends nothing; listed in `DELIVERY_CAPABLE_IMPORTS` only because every `*Commit` is.
  */
 
 export const MAX_ATTEMPTS = 5;
 export const WINDOW_MS = 15 * 60 * 1000;
 const RESERVE_TRIES = 3;
+const BUSY_TRIES = 9;
+/** Sanity takes 25 writes a second from one server address: a whole team signing in at once can pass it. */
+const BUSY_WAIT_MS = 200;
 export const PASSWORD_ATTEMPTS_TYPE = "passwordAttempts";
 
 export function passwordAttemptsDocId(memberId: string): string {
@@ -47,6 +53,7 @@ export const PASSWORD_ERROR = {
   unavailable: "No se pudo cambiar la contraseña. Intenta de nuevo.",
   changed: "Tu cuenta cambió mientras guardabas. Intenta de nuevo.",
   notFound: "Miembro no encontrado.",
+  leaked: LEAKED_PASSWORD_ERROR,
 } as const;
 
 export interface PasswordOutcome {
@@ -67,10 +74,19 @@ interface StoredCounter {
 
 const refuse = (status: number, error: string): PasswordOutcome => ({ status, body: { error } });
 
-function isConflict(err: unknown): boolean {
+export function isConflict(err: unknown): boolean {
   const e = err as { statusCode?: unknown; response?: { statusCode?: unknown } } | null;
   return e?.statusCode === 409 || e?.response?.statusCode === 409;
 }
+
+/** «Too many requests»: nothing was written, so the same write may be sent again after a pause. */
+export function isBusy(err: unknown): boolean {
+  const e = err as { statusCode?: unknown; response?: { statusCode?: unknown } } | null;
+  return e?.statusCode === 429 || e?.response?.statusCode === 429;
+}
+
+/** A pause with jitter, so a crowd that was refused together does not come back together. */
+export const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms * (0.5 + Math.random())));
 
 async function readMember(memberId: string): Promise<StoredMember | null> {
   return serverClient.fetch<StoredMember | null>(
@@ -99,11 +115,31 @@ export function nextReservation(
 
 type Reserved = { ok: true; rev: string } | { ok: false; outcome: PasswordOutcome };
 
+/** The document a counter lives on, and what its first write carries beside the count. */
+export interface CounterTarget {
+  _id: string;
+  seed: { _type: string } & Record<string, unknown>;
+}
+
+const memberCounter = (memberId: string): CounterTarget => ({
+  _id: passwordAttemptsDocId(memberId),
+  seed: { _type: PASSWORD_ATTEMPTS_TYPE, member: { _type: "reference", _ref: memberId, _weak: true } },
+});
+
 /** D4 step 1–3: one committed reservation, or the refusal that stops the compare. */
 export async function reserveAttempt(memberId: string, now: () => Date): Promise<Reserved> {
+  return reserveOn(memberCounter(memberId), now);
+}
+
+/**
+ * The one implementation of «five per window, reserved before the compare»: a member's counter, and the
+ * shadow counter of an email nobody has (`signInLimit.ts`), which must behave exactly the same.
+ */
+export async function reserveOn(target: CounterTarget, now: () => Date): Promise<Reserved> {
   // An untokened read of a dotted id answers «no record» with no error: the limit would never fire.
   if (!hasReadToken()) return { ok: false, outcome: refuse(503, PASSWORD_ERROR.unavailable) };
-  const _id = passwordAttemptsDocId(memberId);
+  const { _id, seed } = target;
+  let busy = 0;
   for (let attempt = 0; attempt < RESERVE_TRIES; attempt++) {
     let stored: StoredCounter | null;
     try {
@@ -123,17 +159,18 @@ export async function reserveAttempt(memberId: string, now: () => Date): Promise
             .ifRevisionId(stored._rev)
             .set({ count: next.count, windowStart: next.windowStart })
             .commit()
-        : await writeClient.create({
-            _id,
-            _type: PASSWORD_ATTEMPTS_TYPE,
-            member: { _type: "reference", _ref: memberId, _weak: true },
-            count: next.count,
-            windowStart: next.windowStart,
-          });
+        : await writeClient.create({ _id, ...seed, count: next.count, windowStart: next.windowStart });
       return { ok: true, rev: (written as { _rev: string })._rev };
     } catch (err) {
       // A lost race (a revision conflict, or «already exists» for the first create): read again.
       if (isConflict(err)) continue;
+      // Not a lost race: it does not use up one of the three.
+      if (isBusy(err) && busy < BUSY_TRIES) {
+        busy += 1;
+        attempt -= 1;
+        await pause(BUSY_WAIT_MS * busy);
+        continue;
+      }
       return { ok: false, outcome: refuse(503, PASSWORD_ERROR.unavailable) };
     }
   }
@@ -165,6 +202,8 @@ export async function setOwnPassword(
   if (typeof newPassword !== "string" || newPassword.length < 8) {
     return refuse(400, PASSWORD_ERROR.tooShort);
   }
+  // Before the reservation: a refused NEW password must not spend one of the five tries at the current one.
+  if ((await checkLeakedPassword(newPassword)) === "leaked") return refuse(400, PASSWORD_ERROR.leaked);
   const current = typeof currentPassword === "string" ? currentPassword : "";
 
   let reservation: { rev: string } | null = null;
@@ -205,12 +244,14 @@ export async function setOwnPassword(
  * `POST /api/admin/set-password`; called by that route and by the native app's
  * `POST /api/app/v1/admin/people/[token]/password` (which requires a recent sign-in first, D7).
  * The callers authorize and check the shape (a string of at least 8); no attempt counter: there is no
- * compare to guess against. W9 (ADR-0081): a password goes on a member only; any other id is `not_found`.
+ * compare to guess against. A password found in a known leak is refused here, for both doors (`leaked`,
+ * ADR-0109). W9 (ADR-0081): a password goes on a member only; any other id is `not_found`.
  */
 export async function setMemberPasswordAsAdmin(
   memberId: string,
   password: string,
-): Promise<{ ok: true } | { ok: false; code: "not_found" }> {
+): Promise<{ ok: true } | { ok: false; code: "not_found" | "leaked" }> {
+  if ((await checkLeakedPassword(password)) === "leaked") return { ok: false, code: "leaked" };
   const hash = await bcrypt.hash(password, 12);
   // A member only (W9): the helper answers not_found for any id that is not a `teamMembers`.
   const res = await commitMemberUnguarded(memberId, () => ({ set: { passwordHash: hash } }));

@@ -7,6 +7,7 @@ import { requireAppSession } from "@/app/appAuth/requireAppSession";
 import { requireRecentSignIn } from "@/app/appAuth/recentSignIn";
 import { jsonNoStore } from "@/app/appAuth/responses";
 import { PEOPLE_WORDS, freshSuperAdmin, personGone, resolvePersonToken, unknownOutcome } from "@/app/utils/appPeopleDoor";
+import { LEAKED_PASSWORD_ERROR } from "@/app/utils/leakedPassword";
 import { setMemberPasswordAsAdmin } from "@/app/utils/memberPasswordCommit";
 import { endOtherSessions } from "@/app/utils/accountStepUp";
 import { MemberDeletedError } from "@/app/utils/memberPrivateWrite";
@@ -35,6 +36,9 @@ async function postHandler(request: Request, { params }: { params: Promise<{ tok
   if (!target.ok) return target.response;
   try {
     const outcome = await setMemberPasswordAsAdmin(target.id, password);
+    if (!outcome.ok && outcome.code === "leaked") {
+      return jsonNoStore({ error: LEAKED_PASSWORD_ERROR, code: "leaked_password" }, 400);
+    }
     if (!outcome.ok) return personGone();
   } catch (err) {
     // AD1 D4: a deleted account's placeholder never gets a password back (it would sign in again). The

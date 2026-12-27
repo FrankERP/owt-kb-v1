@@ -314,7 +314,9 @@ looks wrong** — several exist to stop a plausible-looking change.
   a Lead's shared setlist proposal in `proposalSaveCommit.ts`, called by `POST /api/me/proposals`
   and the native app's `POST /api/app/v1/proposals` (a fresh access read first; ADR-0091 addendum);
   a member's OWN settings in `notifPrefsCommit.ts`, `themePrefCommit.ts`, `calendarFeedCommit.ts`,
-  `memberPhotoCommit.ts` and `memberPasswordCommit.ts` (5 attempts per 15 min, counted BEFORE the compare),
+  `memberPhotoCommit.ts` and `memberPasswordCommit.ts` (5 attempts per 15 min, counted BEFORE the compare; a leaked
+  new password refused inside it, ADR-0109; password SIGN-IN only through `checkSignIn`, which adds the limit per
+  network on a FIXED set of counters, never a document per address or email, ADR-0108),
   each called by its `/api/me/*` route and the app's door under `/api/app/v1/me/*` (N-PF1), plus `deleteOwnFeed` and
   `deletePasswordAttempts`, called only by `memberSelfDeleteCommit.ts` (AD1); the admin's
   versions of the last two (`setMemberPhoto`, `setMemberPasswordAsAdmin`) by the web's admin photo and

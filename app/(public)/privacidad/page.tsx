@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   description: "Qué datos guarda Backstage, para qué y cómo pedir que se borren.",
 };
 
-const UPDATED = "26 de diciembre de 2026";
+const UPDATED = "27 de diciembre de 2026";
 
 export default function PrivacyPage() {
   return (
@@ -88,6 +88,12 @@ export default function PrivacyPage() {
           suscribes al calendario o descargas tus servicios, tu app de calendario (como la de Google o la de Apple)
           guarda una copia de los servicios y reuniones que ya puedes ver en Backstage, con los nombres de quienes
           sirven.
+        </p>
+        <p>
+          Cuando alguien pone una contraseña nueva, Backstage le pregunta al servicio Have I Been Pwned si ya apareció en
+          filtraciones de otros sitios. Solo le manda cinco caracteres de un código que se saca de la contraseña: nunca la
+          contraseña, ni tu nombre, ni tu correo. Para frenar a quien intente adivinar contraseñas, contamos los intentos
+          fallidos que llegan desde una misma conexión, sin guardar la dirección de esa conexión.
         </p>
         <p>
           Estas empresas guardan los datos en servidores fuera de México, en Estados Unidos y en Europa. Al usar

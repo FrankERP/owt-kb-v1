@@ -3,7 +3,8 @@ import GoogleProvider from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { serverClient, writeClient } from "./sanity/lib/serverClient";
 import { isMemberActive, getMemberAccess, fetchMemberAccessFresh } from "@/app/utils/memberAccess";
-import { checkPasswordLimited, sessionEndedByPasswordChange, verifySessionProof } from "@/app/utils/accountStepUp";
+import { sessionEndedByPasswordChange, verifySessionProof } from "@/app/utils/accountStepUp";
+import { checkSignIn } from "@/app/utils/signInLimit";
 import { normalizeMinistries, isMinistryId } from "@/app/ministries";
 import { createLoginEvent, resolveVerificationOwnership } from "@/app/utils/srVerificationLoginEvent";
 import { MEMBER_PHOTO, memberFields, priv, type RawMemberPhoto } from "@/app/utils/memberPrivateGroq";
@@ -50,21 +51,25 @@ export const authOptions: NextAuthOptions = {
         password: { label: "Contraseña", type: "password" },
       },
       async authorize(credentials, req) {
-        if (!credentials?.email || !credentials?.password) return null;
+        const email = credentials?.email;
+        const password = credentials?.password;
+        // Strings, whatever the body was: NextAuth also takes JSON.
+        if (typeof email !== "string" || typeof password !== "string" || !email || !password) return null;
 
-        const member = await getMemberByEmail(credentials.email);
-        if (!member?.passwordHash) return null;
-
-        // Counted like the change-password form: five wrong answers per 15 minutes per member,
-        // reserved before the compare (Fable review 2026-12-23). Before, anyone who knew a
-        // member's email could guess without limit. The thrown messages reach the sign-in page
-        // as `error`, which says which of the two it was.
-        const checked = await checkPasswordLimited(member._id, credentials.password, member.passwordHash);
+        // Two limits, both taken before the compare (`signInLimit.ts`): wrong answers per network (30 per
+        // 15 minutes, ADR-0108) and per member (5, Fable review 2026-12-23). An email with no account, or an
+        // account with no password, goes through the same work: the answer never says who is on the team.
+        // The thrown messages reach the sign-in page as `error`, which says which one it was.
+        const member = await getMemberByEmail(email);
+        const account = member?.passwordHash ? { _id: member._id, passwordHash: member.passwordHash } : null;
+        const checked = await checkSignIn(account, { email, password, headers: req?.headers });
         if (!checked.ok) {
           if (checked.reason === "too_many") throw new Error("TooManyAttempts");
+          if (checked.reason === "too_many_network") throw new Error("TooManyFromNetwork");
           if (checked.reason === "unavailable") throw new Error("Unavailable");
           return null;
         }
+        if (!member) return null;
 
         if (!(await isMemberActive(member._id))) return null;
 
@@ -79,7 +84,7 @@ export const authOptions: NextAuthOptions = {
         return {
           id:       member._id,
           name:     member.member_name,
-          email:    credentials.email,
+          email,
           // Attach the member's photo so the navbar avatar shows on credentials
           // login too. NextAuth maps user.image → token.picture → session.user.image.
           // A stable path, not a signed URL: the session outlives a URL's expiry.

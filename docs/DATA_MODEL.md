@@ -712,6 +712,15 @@ long ids already removed), `route` (empty for a logged one), `count`, `firstAt`,
 
 ---
 
+## `signInAttempts` — the sign-in counters (ADR-0108)
+
+A fixed set of at most 640 documents, reused for ever, never deleted (dotted: private):
+`signInAttempts.net-<0-255>-<0|1>` (`window`, `failed`, `pending`: one 15-minute window of a share of the
+networks) and `signInAttempts.none-<0-127>` (`count`, `windowStart`: tries at emails nobody has). No address, no
+email, no member. Written only by `app/utils/signInLimit.ts`. Hidden and read-only in the Studio.
+
+---
+
 ## Inline object types (get a `_type` when written)
 
 | `_type` | Shape | Used in |

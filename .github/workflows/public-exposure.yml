@@ -47,6 +47,7 @@ jobs:
           ask "memberActivity docs"       'count(*[_type == "memberActivity"])'
           ask "calendarFeed docs"         'count(*[_type == "calendarFeed"])'
           ask "passwordAttempts docs"     'count(*[_type == "passwordAttempts"])'
+          ask "signInAttempts docs"       'count(*[_type == "signInAttempts"])'
           ask "loginEvent docs"           'count(*[_type == "loginEvent"])'
           ask "memberPrivate docs"        'count(*[_type == "memberPrivate"])'
           ask "memberPhoto docs"          'count(*[_type == "memberPhoto"])'

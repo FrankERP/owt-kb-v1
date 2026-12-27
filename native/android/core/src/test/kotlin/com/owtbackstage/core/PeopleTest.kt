@@ -92,6 +92,7 @@ class PeopleWireTest {
         assertTrue(refs.offerRetire)
         assertFalse(refs.deleted)
         assertTrue((outcome("cleanupFailed") as PeopleWrite.Refused).refusal.deleted)
+        assertTrue((outcome("passwordLeaked") as PeopleWrite.Refused).refusal.text.startsWith("Esa contraseña ya apareció en filtraciones"))
         assertEquals("No puedes eliminarte a ti mismo.", (outcome("selfDelete") as PeopleWrite.Refused).refusal.text)
         assertEquals("email_taken", (outcome("writerRefusal") as PeopleWrite.Refused).refusal.code)
         assertEquals(PeopleWrite.Failed, PeopleWrite.from(503, """{"error":"temporarily_unavailable"}""".encodeToByteArray()) { })

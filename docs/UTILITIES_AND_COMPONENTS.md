@@ -1216,7 +1216,9 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   ([calendarFeedCommit.ts](../app/utils/calendarFeedCommit.ts)), `setOwnPhoto`
   ([memberPhotoCommit.ts](../app/utils/memberPhotoCommit.ts), `PHOTO_MAX_BYTES`, `hasImageMagicBytes`),
   `setOwnPassword` ([memberPasswordCommit.ts](../app/utils/memberPasswordCommit.ts): 5 attempts per 15 min,
-  reserved before the compare; `nextReservation` is the pure step), `revokeOwnGrant`
+  reserved before the compare; `nextReservation` is the pure step, `reserveOn` the one implementation, shared with
+  the unknown-email counters of [signInLimit.ts](../app/utils/signInLimit.ts), whose `checkSignIn` is the only
+  password sign-in; a new password goes through `checkLeakedPassword`, [leakedPassword.ts](../app/utils/leakedPassword.ts)), `revokeOwnGrant`
   ([appGrantRevoke.ts](../app/appAuth/appGrantRevoke.ts)), and `resolvedEmailPrefs`
   ([notifyPrefs.ts](../app/utils/notifyPrefs.ts), the five switches through `wantsNotification`).
 - **`normalizeMinistryRoles(raw, ministries)`**, **`isGroupId(ministry, x)`**,

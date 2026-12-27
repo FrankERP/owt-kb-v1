@@ -432,6 +432,13 @@
         "code": "bad_request"
       }
     },
+    "passwordLeaked": {
+      "status": 400,
+      "body": {
+        "error": "Esa contraseña ya apareció en filtraciones de otros sitios y es fácil de adivinar. Elige otra.",
+        "code": "leaked_password"
+      }
+    },
     "hasReferences": {
       "status": 409,
       "body": {

@@ -40,6 +40,21 @@ The Capacitor wrap's `"google-native"` provider (a Google ID token from the app)
 2026-12-13 with the wrap; its old `loginEvent`s still read «Google (app anterior)» in Actividad.
 The native apps sign in through their own OAuth door ([ADR-0091](adr/0091-native-apps-sign-in-through-their-own-first-party-oauth-door.md)).
 
+**Password sign-in has two limits**, both taken before the compare (`checkSignIn` in
+[`signInLimit.ts`](../app/utils/signInLimit.ts)):
+
+| Limit | Allows | Past it, the page says | Record |
+|---|---|---|---|
+| Per member | 5 wrong per 15 minutes; a right one resets it | «Demasiados intentos con esta cuenta…» | `passwordAttempts.<memberId>`, shared with the change-password form |
+| Per network | 30 wrong per 15 minutes; a right one neither spends nor clears it | «Demasiados intentos desde esta conexión…» | `signInAttempts.net-*` ([ADR-0108](adr/0108-wrong-sign-ins-are-limited-per-network-on-a-fixed-set-of-counters.md)) |
+
+No address is stored or logged. An email with no account, or an account with no password, does the same work and
+gets the same answers (ADR-0108 says what can still be learned). A counter that fails refuses the sign-in. Google sign-in does not pass through either.
+
+**A new password** has 8 characters or more and must not be in a known leak (`leakedPassword.ts`, asked when it is
+set or changed, never at sign-in; accepted when the service does not answer,
+[ADR-0109](adr/0109-a-leaked-password-is-refused-when-it-is-set.md)).
+
 Both attach `role`, `sanityId`, `alias` to the user, and reject non-members / disabled
 members (`isMemberActive`).
 
@@ -344,7 +359,7 @@ Full list (names only — never print values; `.env.local` is git/claude-ignored
 
 | Variable | Purpose |
 |----------|---------|
-| `NEXTAUTH_SECRET` | JWT signing secret |
+| `NEXTAUTH_SECRET` | JWT signing secret; also keys the session proof and the choice of sign-in counter (rotating it only reshuffles the counters) |
 | `NEXTAUTH_URL` | Auth/email base URL (may be unset in prod — Vercel var covers it) |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google web OAuth |
 | `NEXT_PUBLIC_SANITY_PROJECT_ID` / `NEXT_PUBLIC_SANITY_DATASET` / `NEXT_PUBLIC_SANITY_API_VERSION` | Sanity project |

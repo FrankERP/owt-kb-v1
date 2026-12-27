@@ -1024,7 +1024,7 @@ export default function MembersPanel({ role }: { role: OWTRole }) {
         body: JSON.stringify({ sanityMemberId: modalMember._id, password }),
       });
       if (res.ok) { setModalOpen(false); setModalError(null); fetchMembers(); showToast("Contraseña establecida."); }
-      else setModalError("Error al establecer contraseña.");
+      else setModalError(await serverError(res, "Error al establecer contraseña."));
     } catch {
       setModalError("Error de conexión.");
     } finally {

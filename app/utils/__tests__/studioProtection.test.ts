@@ -96,6 +96,7 @@ describe("studio protection policy", () => {
       "calendarFeed",
       // A member's password-change attempt counter (N-PF1 D4): written only by memberPasswordCommit.ts.
       "passwordAttempts",
+      "signInAttempts",
       // The admin assistant's monthly spend counter (ADR-0060): written only by the chat route.
       "adminChatUsage",
       // The MCP month proposal (P4 on solver v3, D6): written only by proposalStore.ts.
@@ -137,6 +138,7 @@ describe("studio protection policy", () => {
       "appAuthCodeRedemption",
       "calendarFeed",
       "passwordAttempts",
+      "signInAttempts",
       "adminChatUsage",
       "mcpProposal",
       "serviceThread",
@@ -230,6 +232,7 @@ describe("studio protection policy", () => {
       "appAuthCodeRedemption",
       "calendarFeed",
       "passwordAttempts",
+      "signInAttempts",
       "adminChatUsage",
       "mcpProposal",
       "availabilityConflict",
@@ -567,6 +570,7 @@ describe("studio config installs the policy", () => {
       appAuthCodeRedemption: "sanity/schemas/appAuthCodeRedemption.ts",
       calendarFeed: "sanity/schemas/calendarFeed.ts",
       passwordAttempts: "sanity/schemas/passwordAttempts.ts",
+      signInAttempts: "sanity/schemas/signInAttempts.ts",
       adminChatUsage: "sanity/schemas/adminChatUsage.ts",
       mcpProposal: "sanity/schemas/mcpProposal.ts",
       serviceThread: "sanity/schemas/serviceThread.ts",
@@ -657,6 +661,7 @@ describe("studio config installs the policy", () => {
         "appAuthCodeRedemption",
         "calendarFeed",
         "passwordAttempts",
+        "signInAttempts",
         "adminChatUsage",
         "mcpProposal",
         "availabilityConflict",
