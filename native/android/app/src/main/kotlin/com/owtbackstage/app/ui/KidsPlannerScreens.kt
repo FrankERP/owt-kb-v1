@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -45,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
@@ -123,6 +126,10 @@ fun KidsPlannerScreen(
     var picking by remember(controller) { mutableStateOf<KidsPick?>(null) }
     var pairSheet by remember(controller) { mutableStateOf<KidsPairSheet?>(null) }
     var confirmPublished by remember(controller) { mutableStateOf(false) }
+    /** The Sunday whose «Publicar» sheet is open (who is on it, who hears about it, then how it ended). */
+    var publishing by remember(controller) { mutableStateOf<String?>(null) }
+    /** The Sunday whose «Despublicar» waits for a yes. */
+    var takingBack by remember(controller) { mutableStateOf<String?>(null) }
     var leaving by remember(controller) { mutableStateOf<KidsLeave?>(null) }
     var left by remember(controller) { mutableStateOf(false) }
 
@@ -142,6 +149,8 @@ fun KidsPlannerScreen(
             left = true
             picking = null
             pairSheet = null
+            publishing = null
+            takingBack = null
             toast(AppToast.bad(KidsCopy.LOST_ACCESS))
             lostAccess()
             leave?.invoke()
@@ -180,7 +189,8 @@ fun KidsPlannerScreen(
             KidsPlannerAction.Retry -> runner.act { controller.retry() }
             is KidsPlannerAction.Generate -> runner.act { controller.generate(action.fresh) }
             is KidsPlannerAction.Seat -> picking = KidsPick(action.date, action.seat)
-            is KidsPlannerAction.Publish -> runner.act { controller.publish(action.date, action.next) }
+            // Both ask first and say who hears about it (since 2026-12-21 a Kids Sunday pushes).
+            is KidsPlannerAction.Publish -> if (action.next) publishing = action.date else takingBack = action.date
             KidsPlannerAction.NewPair -> pairSheet = KidsPairSheet(controller, null)
             is KidsPlannerAction.EditPair -> pairSheet = KidsPairSheet(controller, action.pair)
         }
@@ -224,7 +234,34 @@ fun KidsPlannerScreen(
         }
     }
 
-    state.published?.let { PublishedSheet(it) { controller.resultSeen() } }
+    val asked = publishing
+    if (asked != null && board != null) {
+        KidsPublishSheet(
+            date = asked,
+            board = board,
+            state = state,
+            publish = { runner.act { controller.publish(asked, true) } },
+            close = {
+                if (controller.state.value.published != null) controller.resultSeen()
+                publishing = null
+            },
+        )
+    } else {
+        state.published?.let { PublishedSheet(it) { controller.resultSeen() } }
+    }
+    takingBack?.let { date ->
+        EditConfirmDialog(
+            title = KidsCopy.askPublish(date, next = false),
+            message = KidsCopy.publishNotice(date, next = false, today = DayMath.cdmxToday(System.currentTimeMillis())),
+            confirm = "Despublicar",
+            cancel = "Cancelar",
+            onConfirm = {
+                takingBack = null
+                runner.act { controller.publish(date, false) }
+            },
+            onDismiss = { takingBack = null },
+        )
+    }
 
     val pick = picking
     if (pick != null && board != null && view != null) {
@@ -267,6 +304,96 @@ fun KidsPlannerScreen(
     }
     if (away.switchTo != null && board != null) {
         PlannerDiscardDialog(onDiscard = { availability.confirmSwitch(board.body.people) }, onDismiss = { availability.cancelSwitch() })
+    }
+}
+
+/**
+ * «¿Publicar el domingo 13 de diciembre?» (the iPhone's `KidsPublishSheet`): who is in each room and who hears about it,
+ * the button that publishes («Publicando…»), and in the same sheet how it ended. It cannot be swiped away while the
+ * answer is on its way: it is the one that tells it. A refusal stays in the sheet, under the question.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun KidsPublishSheet(date: String, board: KidsBoard, state: KidsPlannerState, publish: () -> Unit, close: () -> Unit) {
+    val waits = state.publishing == date
+    var started by remember(date) { mutableStateOf(false) }
+    var problem by remember(date) { mutableStateOf<String?>(null) }
+    val latest by rememberUpdatedState(state)
+    // The write ended: a landing shows its result here ([KidsPlannerState.published]); anything else says why.
+    LaunchedEffect(waits) {
+        if (!waits && started) {
+            started = false
+            if (latest.published == null) problem = latest.message ?: KidsCopy.NOT_SAVED
+        }
+    }
+    val waitsNow by rememberUpdatedState(waits)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden || !waitsNow },
+    )
+    BrandSheet(onDismissRequest = { if (!waits) close() }, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
+            val result = state.published
+            if (result != null) {
+                Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) { PublishedContent(result, close) }
+            } else {
+                KidsPublishQuestion(
+                    date = date,
+                    board = board,
+                    today = DayMath.cdmxToday(System.currentTimeMillis()),
+                    waits = waits,
+                    enabled = !state.busy || waits,
+                    problem = problem,
+                    publish = {
+                        problem = null
+                        started = true
+                        publish()
+                    },
+                    cancel = close,
+                )
+            }
+        }
+    }
+}
+
+/** The question itself, apart from the controller so a test can draw it. [today]: Mexico City's day. */
+@Composable
+fun KidsPublishQuestion(
+    date: String,
+    board: KidsBoard,
+    today: String,
+    waits: Boolean,
+    enabled: Boolean,
+    problem: String?,
+    publish: () -> Unit,
+    cancel: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(
+            KidsCopy.askPublish(date, next = true),
+            style = bsDisplay(26),
+            color = BS.ink,
+            modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+        )
+        val placed = board.seats(date)
+        Column(Modifier.fillMaxWidth().cardSurface(ServiceKind.Sunday).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            KidsSeat.entries.forEach { seat ->
+                val pair = placed[seat.wire]
+                if (pair != null) {
+                    Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(seat.label, style = bsBody(14, BodyWeight.Semibold), color = BS.inkDim, modifier = Modifier.width(110.dp))
+                        Text(board.pairName(pair), style = bsBody(15), color = BS.ink, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        Text(KidsCopy.publishNotice(date, next = true, today = today), style = bsBody(15), color = BS.inkMuted)
+        problem?.let { PlannerMessage(it, BS.negative) }
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            BrandButton("Publicar", publish, busy = waits, enabled = enabled, busyText = "Publicando…")
+            // Its place stays while the write runs, so the button does not move under the finger.
+            AdminTextButton("Cancelar", cancel, fill = true, enabled = !waits)
+        }
     }
 }
 

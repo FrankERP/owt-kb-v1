@@ -1075,7 +1075,8 @@ private fun PickerRow(song: LibrarySong, inList: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(enabled = !inList, role = Role.Button, onClickLabel = ProposalCopy.PICKER_ADD, onClick = onClick)
+            // The iPhone's hint «La agrega a la lista».
+            .clickable(enabled = !inList, role = Role.Button, onClickLabel = "Agregarla a la lista", onClick = onClick)
             .semantics(mergeDescendants = true) { if (inList) stateDescription = ProposalCopy.PICKER_IN_LIST }
             .padding(vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

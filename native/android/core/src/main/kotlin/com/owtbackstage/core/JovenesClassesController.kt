@@ -326,12 +326,12 @@ class ClassSheet(
         _state.update { it.copy(status = it.status.copy(saving = true, message = null)) }
         val write = controller.write(request)
         _state.update { it.copy(status = it.status.copy(saving = false)) }
-        val end = ClassesEnd.sheet(write, created = stored == null, deleting = false)
+        val end = ClassesEnd.sheet(write, created = stored == null, deleting = false, published = sent.published)
         if (end is PlannerSheetEnd.Close && write is PlannerWrite.Saved) controller.showRoster(JovenesText.trim(sent.series))
-        val publishes = write is PlannerWrite.Saved && sent.published && stored?.published != true
-        // A class tells its responsable, unless that is who publishes it, which the phone does not know.
-        val told = if (sent.responsable.member == null) 0 else null
-        apply(end, if (publishes) PublishedResult.meeting("Clase publicada", sent.title, "Clase", sent.date, told) else null)
+        // A day with no class publishes nothing (the iPhone's `PublishedEnd.lesson`); who hears about it is the server's
+        // to work out, so no number.
+        val publishes = write is PlannerWrite.Saved && sent.published && stored?.published != true && sent.track != ClassTrack.SinClase
+        apply(end, if (publishes) PublishedResult.meeting("Clase publicada", sent.title, sent.date, sent.time) else null)
     }
 
     /** «Sí, borrar»: J2a's meeting DELETE. */

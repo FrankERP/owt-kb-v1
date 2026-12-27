@@ -180,15 +180,25 @@ sealed interface ProposalDecisionOutcome {
             else -> Failed
         }
 
-        /** What the detail says after a decision that landed (the web's toasts). */
-        fun doneText(answer: ProposalDecisionResponse, action: ProposalAction): String {
+        /** What an approval left behind. The songs are on the service either way, but nobody sees a draft's. */
+        fun approvedText(published: Boolean?): String = when (published) {
+            true -> "Setlist publicado"
+            false -> "Setlist guardado en el servicio, que sigue en borrador: todavía no lo ve nadie."
+            null -> "Setlist aprobado"
+        }
+
+        /**
+         * What the detail says after a decision that landed (the web's toasts). [published]: whether the team already
+         * sees the service; null when the app cannot tell.
+         */
+        fun doneText(answer: ProposalDecisionResponse, action: ProposalAction, published: Boolean? = null): String {
             if (answer.idempotent) return "Ya estaba aplicado."
             return when (action) {
                 ProposalAction.Approve -> when (answer.pastorMessage) {
                     "copied" -> "Aprobada. El mensaje del pastor quedó en el servicio."
                     "kept_existing" -> "Aprobada. El servicio ya tenía otro mensaje del pastor; no se cambió (revísalo en la web)."
                     "failed" -> "Aprobada, pero no se pudo pasar el mensaje del pastor. Pásalo desde la web."
-                    else -> "Setlist publicado."
+                    else -> approvedText(published) + if (published == false) "" else "."
                 }
                 ProposalAction.RequestChanges -> "Cambios solicitados."
                 ProposalAction.Reopen -> "Propuesta reabierta."
@@ -543,7 +553,6 @@ object AdminProposalCopy {
     const val APPROVE = "Aprobar"
     const val NO_SONGS_NO_APPROVAL = "Sin canciones no se puede aprobar."
     const val REQUEST_CHANGES = "Pedir cambios"
-    const val PUBLISHED = "Setlist publicado"
     const val REOPEN = "Reabrir para ajustes"
     const val DRAFT_WAITING = "El líder todavía no la envía."
     const val ARCHIVED_NOTE = "Este servicio ya pasó: la propuesta queda solo para consulta."
@@ -552,9 +561,9 @@ object AdminProposalCopy {
     const val HISTORY_FAILED = "No se pudo cargar."
     const val CANCEL = "Cancelar"
 
-    /** The sheet's title. */
-    fun sheetTitle(action: ProposalAction): String = when (action) {
-        ProposalAction.Approve -> "¿Aprobar y publicar este setlist?"
+    /** The sheet's title. [published]: whether the team already sees the service; null when the app cannot tell. */
+    fun sheetTitle(action: ProposalAction, published: Boolean? = null): String = when (action) {
+        ProposalAction.Approve -> if (published == false) "¿Aprobar este setlist?" else "¿Aprobar y publicar este setlist?"
         ProposalAction.RequestChanges -> "Pedir cambios"
         ProposalAction.Reopen -> "Reabrir para ajustes"
     }
@@ -569,8 +578,22 @@ object AdminProposalCopy {
     fun notePlaceholder(action: ProposalAction): String =
         if (action == ProposalAction.RequestChanges) "Explica qué debe cambiar el líder…" else "¿Qué debe ajustarse? (opcional)"
 
-    const val APPROVE_EXPLAINER =
-        "El setlist del servicio se reemplaza por esta propuesta y se avisa al líder y a quienes editaron la propuesta. Si el servicio está publicado, el equipo recibe el aviso del setlist."
+    /** Under the approval's songs: a draft's team sees nothing until it is published. */
+    fun approveExplainer(published: Boolean? = null): String =
+        "El setlist del servicio se reemplaza por esta propuesta y se avisa al líder y a quienes editaron la propuesta. " +
+            if (published == false) "El servicio sigue en borrador: el equipo lo ve cuando lo publiques." else "Si el servicio está publicado, el equipo recibe el aviso del setlist."
+
+    /**
+     * Whether the team already sees a service (the iPhone's AppModel `isPublished`): every published one of the next
+     * three months is in Inicio's list. Null when the list cannot say (not loaded, another ministry's admin, a day
+     * outside it, an older server's proposal with no service id).
+     */
+    fun servicePublished(serviceId: String?, date: String, services: ServicesState): Boolean? {
+        if (serviceId == null || services !is ServicesState.Loaded) return null
+        if (services.services.any { it.id == serviceId }) return true
+        val days = ServiceDay.daysBetween(services.today, date) ?: return null
+        return if (days in 0..90) false else null
+    }
     const val NOTE_HINT = "El líder lo ve en la conversación y recibe un aviso."
     val noteTooLong: String = "Una nota puede tener hasta ${ProposalLimits.NOTES_MAX} caracteres."
 
@@ -649,6 +672,10 @@ class AdminProposalsStore(private val calls: Calls, private val now: () -> Long 
         val history: suspend (month: String) -> AdminRead<List<AdminProposal>>,
         val decide: suspend (proposalId: String, body: ProposalDecisionBody) -> ProposalDecisionOutcome,
         val postMessage: suspend (proposalId: String, body: String) -> ProposalMessageOutcome,
+        /** Whether the team already sees a service, from Inicio's list ([AdminProposalCopy.servicePublished]). */
+        val published: (serviceId: String?, date: String) -> Boolean? = { _, _ -> null },
+        /** Reads Inicio's list again: an approval just changed a setlist, and the line after it says who sees it. */
+        val reloadServices: suspend () -> Unit = {},
     ) {
         companion object {
             fun live(api: ApiClient, app: AppController): Calls = Calls(
@@ -656,6 +683,8 @@ class AdminProposalsStore(private val calls: Calls, private val now: () -> Long 
                 history = { month -> adminRead(app) { api.approvedHistory(month).proposals } },
                 decide = { id, body -> adminGuarded(app, ProposalDecisionOutcome.Failed) { api.decideProposal(id, body) } },
                 postMessage = { id, text -> adminGuarded(app, ProposalMessageOutcome.Failed) { api.postAdminProposalMessage(id, text) } },
+                published = { id, date -> AdminProposalCopy.servicePublished(id, date, app.state.value.services) },
+                reloadServices = { app.loadServices() },
             )
         }
     }
@@ -717,6 +746,11 @@ class AdminProposalsStore(private val calls: Calls, private val now: () -> Long 
 
     suspend fun postMessage(proposalId: String, body: String): ProposalMessageOutcome = calls.postMessage(proposalId, body)
 
+    /** Whether the team already sees [proposal]'s service; null when the app cannot tell. */
+    fun published(proposal: AdminProposal): Boolean? = calls.published(proposal.serviceId, proposal.service.date)
+
+    suspend fun reloadServices() = calls.reloadServices()
+
     /** Signed out, or no longer an admin: nothing shown, and a read on its way can no longer land. */
     fun reset() {
         reads++
@@ -740,6 +774,8 @@ class AdminProposalReview(private val proposalId: String, private val store: Adm
         val keptNotes: Map<ProposalAction, String> = emptyMap(),
         /** Bumped by each decision that landed (the success haptic). */
         val decisions: Int = 0,
+        /** Whether the team already sees the service; null when the app cannot tell (the sheet and the approved line). */
+        val published: Boolean? = null,
     ) {
         val reloading: Boolean get() = reloads > 0
     }
@@ -749,7 +785,7 @@ class AdminProposalReview(private val proposalId: String, private val store: Adm
     private var review: ProposalReviewState? = null
 
     private fun publish(update: (State) -> State = { it }) {
-        _state.value = update(_state.value).copy(review = review?.copy())
+        _state.value = update(_state.value).copy(review = review?.copy(), published = review?.proposal?.let(store::published))
     }
 
     /** The detail opened: the row from the list the store holds, with every read so far passed over. */
@@ -818,8 +854,12 @@ class AdminProposalReview(private val proposalId: String, private val store: Adm
                 publish()
                 when (outcome) {
                     is ProposalDecisionOutcome.Done -> {
-                        publish { it.copy(note = ProposalDecisionOutcome.doneText(outcome.answer, sheet.action), decisions = it.decisions + 1) }
+                        publish { it.copy(decisions = it.decisions + 1) }
                         passOverReadsSoFar()
+                        // Inicio's setlist just changed; and the line needs to know whether anyone sees the service.
+                        if (sheet.action == ProposalAction.Approve) store.reloadServices()
+                        val published = review?.proposal?.let(store::published)
+                        publish { it.copy(note = ProposalDecisionOutcome.doneText(outcome.answer, sheet.action, published)) }
                         reload()
                         DecisionNext.Close
                     }

@@ -249,7 +249,7 @@ class KidsPlannerController(
                 stillFailed = failed.filter { board?.isDirty(it) ?: true }
             }
             if (stillFailed.isEmpty()) {
-                calls.toast(AppToast.good(KidsCopy.saved(savedCount)))
+                calls.toast(AppToast.good(KidsCopy.saved(savedCount, published = start.dirtyPublished.isNotEmpty())))
             } else {
                 val lines = mutableListOf(KidsCopy.notSavedSundays(stillFailed))
                 for (w in words) if (w !in lines) lines.add(w)

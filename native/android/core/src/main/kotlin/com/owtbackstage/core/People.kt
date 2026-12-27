@@ -737,8 +737,11 @@ class PeopleController(private val calls: Calls) {
         /** «Guardar» waits on an untouched edit (and on a save in flight). */
         val canSaveForm: Boolean get() = form?.let { !it.saving && (it.original == null || pendingBody?.isNotEmpty() == true) } ?: false
 
-        /** The form cannot be swiped away while saving or with an edit typed. */
-        val formLocked: Boolean get() = form?.let { it.saving || (it.original != null && pendingBody?.isNotEmpty() == true) } ?: false
+        /** Something typed or ticked that closing would lose: on «Agregar», anything at all; on an edit, a change. */
+        val formDirty: Boolean get() = form?.let { if (it.original == null) it.draft != PersonDraft() else pendingBody?.isNotEmpty() == true } ?: false
+
+        /** The form cannot be swiped away while saving or with anything typed; «Cancelar» asks first ([formDirty]). */
+        val formLocked: Boolean get() = form?.let { it.saving || formDirty } ?: false
     }
 
     private val _state = MutableStateFlow(State())

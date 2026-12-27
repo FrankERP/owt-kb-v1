@@ -245,14 +245,24 @@ abstract class PlannerMeetingSheet<F>(
 
     protected fun refuse(line: String) = _state.update { it.copy(status = it.status.copy(message = line)) }
 
-    /** Sends, then acts on D5's table. [publishes]: what the sheet says when this save makes the meeting public. */
-    protected suspend fun run(request: PlannerWriteRequest, created: Boolean, deleting: Boolean, date: String, publishes: PublishedResult? = null) {
+    /**
+     * Sends, then acts on D5's table. [publishes]: what the sheet says when this save makes the meeting public;
+     * [published]: the form's «Publicada», so a draft's toast says nobody sees it yet.
+     */
+    protected suspend fun run(
+        request: PlannerWriteRequest,
+        created: Boolean,
+        deleting: Boolean,
+        date: String,
+        publishes: PublishedResult? = null,
+        published: Boolean = true,
+    ) {
         val s = _state.value.status
         val month = controller.body?.month ?: return
         if (s.saving) return
         _state.update { it.copy(status = it.status.copy(saving = true, message = null)) }
         val write = controller.write(request)
-        val end = PlannerSheetEnd.of(write, created, deleting, date, month)
+        val end = PlannerSheetEnd.of(write, created, deleting, date, month, published)
         val published = publishes?.takeIf { write is PlannerWrite.Saved }
         _state.update { it.copy(status = it.status.copy(saving = false)) }
         when (end) {
@@ -319,8 +329,8 @@ class PlannerSaturdaySheet(
             PlannerWriteRequest.Create(PlannerCreateBody(token, PlannerForm.Saturday(trimmed)))
         }
         // The program is not in this sheet, and one that asks Alabanza for music tells its admins too: no number.
-        val publishes = if (form.published && stored?.published != true) PublishedResult.meeting("Reunión publicada", form.title, "Reunión", form.date, told = null) else null
-        run(request, created = stored == null, deleting = false, date = form.date, publishes)
+        val publishes = if (form.published && stored?.published != true) PublishedResult.meeting("Reunión publicada", form.title, form.date, form.time) else null
+        run(request, created = stored == null, deleting = false, date = form.date, publishes = publishes, published = form.published)
     }
 }
 
@@ -360,9 +370,9 @@ class PlannerGroupSheet(
         } else {
             PlannerWriteRequest.Create(PlannerCreateBody(token, PlannerForm.Group(sent)))
         }
-        // A group's meeting tells nobody (`ministryEventNotices.ts`).
-        val publishes = if (form.published && stored?.published != true) PublishedResult.meeting("Reunión publicada", form.title, "Reunión de grupo", form.date, told = 0) else null
-        run(request, created = stored == null, deleting = false, date = form.date, publishes)
+        // Who hears about it is the server's to work out from its groups, so no number (the iPhone's `PublishedEnd.meeting`).
+        val publishes = if (form.published && stored?.published != true) PublishedResult.meeting("Reunión publicada", form.title, form.date, form.time) else null
+        run(request, created = stored == null, deleting = false, date = form.date, publishes = publishes, published = form.published)
     }
 }
 
