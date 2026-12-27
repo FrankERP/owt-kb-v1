@@ -14,7 +14,7 @@
         "op": "place",
         "service": "sun15",
         "row": "lead",
-        "member": "6846Dh98wFZRF_zp45dKbw",
+        "member": "DDCZ5OAK_vjf-Ocljj9Ltw",
         "force": true
       },
       {
@@ -91,7 +91,7 @@
         "op": "place",
         "service": "sun15",
         "row": "lead",
-        "member": "6846Dh98wFZRF_zp45dKbw",
+        "member": "DDCZ5OAK_vjf-Ocljj9Ltw",
         "force": true
       },
       {
@@ -276,7 +276,7 @@
             "target": 3,
             "members": [
               {
-                "token": "6846Dh98wFZRF_zp45dKbw",
+                "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
                 "name": "Anel",
                 "unavailable": false,
                 "tipoMismatch": false,
@@ -362,7 +362,7 @@
             "target": 3,
             "members": [
               {
-                "token": "6846Dh98wFZRF_zp45dKbw",
+                "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
                 "name": "Anel",
                 "unavailable": false,
                 "tipoMismatch": false,
@@ -447,7 +447,7 @@
                 "unknown": false
               },
               {
-                "token": "6846Dh98wFZRF_zp45dKbw",
+                "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
                 "name": "Anel",
                 "unavailable": false,
                 "tipoMismatch": false,
@@ -642,7 +642,7 @@
           {
             "service": "sun15",
             "row": "lead",
-            "member": "6846Dh98wFZRF_zp45dKbw",
+            "member": "DDCZ5OAK_vjf-Ocljj9Ltw",
             "unavailable": false
           }
         ],
@@ -772,7 +772,7 @@
             "FLCKAlwCjVHYzoHlL8NnTQ"
           ],
           "bgvs": [
-            "6846Dh98wFZRF_zp45dKbw"
+            "DDCZ5OAK_vjf-Ocljj9Ltw"
           ],
           "chorus": [],
           "instruments": [],
@@ -782,7 +782,7 @@
           "removed": [],
           "added": []
         },
-        "mac": "q-1AZ1WxOr5Lgv_oyT3GKS-GPggl7ioEzlFOG2N7q94",
+        "mac": "4gghjQYaF8K3HkUuW_Rzd15bpTit6mOqn7LAZvWc82Y",
         "unit": [
           "sat7"
         ],
@@ -803,7 +803,7 @@
           "countsForFairness": true,
           "leads": [
             "I9w7JmLeRc6Q7R89AjMb7A",
-            "6846Dh98wFZRF_zp45dKbw"
+            "DDCZ5OAK_vjf-Ocljj9Ltw"
           ],
           "bgvs": [
             "FLCKAlwCjVHYzoHlL8NnTQ"
@@ -830,11 +830,11 @@
             },
             {
               "row": "lead",
-              "member": "6846Dh98wFZRF_zp45dKbw"
+              "member": "DDCZ5OAK_vjf-Ocljj9Ltw"
             }
           ]
         },
-        "mac": "b7IS8N0qiiBobeEkDACkcLzga_EYi0Yiix9il5jNlF4",
+        "mac": "Sg-BxmaaJLC_F5-_MwVPiK2mQylIVtHl91wp9WF2-qQ",
         "unit": [
           "sun1",
           "sun15",
@@ -847,7 +847,7 @@
           "domingo 15 nov · Lead: Regla: excluido de Sun.Lead (asignado de todos modos)."
         ],
         "waivers": [
-          "mqOX0x9Mp7IhJPOSb5rvRQ"
+          "wE2pe3p6ubsKtPugNZzKKQ"
         ]
       },
       {
@@ -921,7 +921,7 @@
     "participation": {
       "people": [
         {
-          "token": "6846Dh98wFZRF_zp45dKbw",
+          "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
           "name": "Anel",
           "sunLead": 1,
           "satLead": 0,
@@ -988,7 +988,7 @@
       ],
       "weekendPeople": [
         {
-          "token": "6846Dh98wFZRF_zp45dKbw",
+          "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
           "name": "Anel",
           "sunLead": 1,
           "satLead": 0,
@@ -1046,13 +1046,13 @@
           "services": 1
         },
         {
-          "token": "6846Dh98wFZRF_zp45dKbw",
+          "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
           "services": 1
         }
       ],
       "pool": [
         {
-          "token": "6846Dh98wFZRF_zp45dKbw",
+          "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
           "name": "Anel",
           "voces": true,
           "instrumentos": false,
@@ -1111,7 +1111,7 @@
         "service": "sun15",
         "row": "lead",
         "members": [
-          "6846Dh98wFZRF_zp45dKbw"
+          "DDCZ5OAK_vjf-Ocljj9Ltw"
         ],
         "sentence": "Regla: excluido de Sun.Lead",
         "waived": true
@@ -1192,7 +1192,7 @@
             "FLCKAlwCjVHYzoHlL8NnTQ"
           ],
           "bgvs": [
-            "6846Dh98wFZRF_zp45dKbw"
+            "DDCZ5OAK_vjf-Ocljj9Ltw"
           ],
           "chorus": [],
           "instruments": [],
@@ -1202,7 +1202,7 @@
           "removed": [],
           "added": []
         },
-        "mac": "q-1AZ1WxOr5Lgv_oyT3GKS-GPggl7ioEzlFOG2N7q94",
+        "mac": "4gghjQYaF8K3HkUuW_Rzd15bpTit6mOqn7LAZvWc82Y",
         "unit": [
           "sat7"
         ],
@@ -1223,7 +1223,7 @@
           "countsForFairness": true,
           "leads": [
             "I9w7JmLeRc6Q7R89AjMb7A",
-            "6846Dh98wFZRF_zp45dKbw"
+            "DDCZ5OAK_vjf-Ocljj9Ltw"
           ],
           "bgvs": [
             "FLCKAlwCjVHYzoHlL8NnTQ"
@@ -1250,11 +1250,11 @@
             },
             {
               "row": "lead",
-              "member": "6846Dh98wFZRF_zp45dKbw"
+              "member": "DDCZ5OAK_vjf-Ocljj9Ltw"
             }
           ]
         },
-        "mac": "b7IS8N0qiiBobeEkDACkcLzga_EYi0Yiix9il5jNlF4",
+        "mac": "Sg-BxmaaJLC_F5-_MwVPiK2mQylIVtHl91wp9WF2-qQ",
         "unit": [
           "sun1",
           "sun15",
@@ -1267,7 +1267,7 @@
           "domingo 15 nov · Lead: Regla: excluido de Sun.Lead (asignado de todos modos)."
         ],
         "waivers": [
-          "mqOX0x9Mp7IhJPOSb5rvRQ"
+          "wE2pe3p6ubsKtPugNZzKKQ"
         ]
       },
       {
@@ -1362,7 +1362,7 @@
             ]
           },
           {
-            "token": "6846Dh98wFZRF_zp45dKbw",
+            "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
             "name": "Anel",
             "available": true,
             "alreadyAssigned": false,
@@ -1491,7 +1491,7 @@
               "op": "place",
               "service": "esp18",
               "row": "lead",
-              "member": "6846Dh98wFZRF_zp45dKbw"
+              "member": "DDCZ5OAK_vjf-Ocljj9Ltw"
             },
             {
               "op": "place",
@@ -1606,7 +1606,7 @@
                 "FLCKAlwCjVHYzoHlL8NnTQ"
               ],
               "bgvs": [
-                "6846Dh98wFZRF_zp45dKbw"
+                "DDCZ5OAK_vjf-Ocljj9Ltw"
               ],
               "chorus": [],
               "instruments": [],
@@ -1616,7 +1616,7 @@
               "removed": [],
               "added": []
             },
-            "mac": "q-1AZ1WxOr5Lgv_oyT3GKS-GPggl7ioEzlFOG2N7q94",
+            "mac": "4gghjQYaF8K3HkUuW_Rzd15bpTit6mOqn7LAZvWc82Y",
             "unit": [
               "sat7"
             ],
@@ -1741,7 +1741,7 @@
             "balance": 5
           },
           {
-            "token": "6846Dh98wFZRF_zp45dKbw",
+            "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
             "name": "Anel",
             "leTocaba": "1.5",
             "tuvo": 1,
@@ -1772,7 +1772,7 @@
         "rows": [],
         "out": [
           {
-            "token": "6846Dh98wFZRF_zp45dKbw",
+            "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
             "name": "Anel",
             "leTocaba": "—",
             "tuvo": 0,
@@ -1812,7 +1812,7 @@
         "rows": [],
         "out": [
           {
-            "token": "6846Dh98wFZRF_zp45dKbw",
+            "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
             "name": "Anel",
             "leTocaba": "—",
             "tuvo": 0,
@@ -1852,7 +1852,7 @@
         "rows": [],
         "out": [
           {
-            "token": "6846Dh98wFZRF_zp45dKbw",
+            "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
             "name": "Anel",
             "leTocaba": "—",
             "tuvo": 0,
@@ -1892,7 +1892,7 @@
         "rows": [],
         "out": [
           {
-            "token": "6846Dh98wFZRF_zp45dKbw",
+            "token": "DDCZ5OAK_vjf-Ocljj9Ltw",
             "name": "Anel",
             "leTocaba": "—",
             "tuvo": 0,

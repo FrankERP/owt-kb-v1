@@ -1,7 +1,7 @@
 {
   "_about": "K spec D7. GET /api/app/v1/kids, GET …/kids/planner, POST …/kids/generate, PUT …/kids/sundays/{date}, POST …/kids/pairs, PATCH …/kids/pairs/{id}, POST …/kids/people/{token}/availability. Built by app/appAuth/__tests__/kidsDoors.test.ts from the real door functions with a fixed test key. Regenerate with UPDATE_KIDS_CONTRACT=1.",
   "tokens": {
-    "anel": "3r-MnnKTv0iJg8b4rr_2LQ",
+    "anel": "Xx6eOcnsLxOSx1YsNn3l0w",
     "luis": "oTkoUkjNaMpeb-3zxCKfDw",
     "vane": "-sdrSe5dKNa-zHEA8hFAnw"
   },
@@ -85,7 +85,7 @@
         "order": 1,
         "members": [
           "-sdrSe5dKNa-zHEA8hFAnw",
-          "3r-MnnKTv0iJg8b4rr_2LQ"
+          "Xx6eOcnsLxOSx1YsNn3l0w"
         ]
       },
       {
@@ -102,7 +102,7 @@
     ],
     "people": [
       {
-        "token": "3r-MnnKTv0iJg8b4rr_2LQ",
+        "token": "Xx6eOcnsLxOSx1YsNn3l0w",
         "name": "Anita",
         "away": [
           "2026-12-20"
@@ -135,7 +135,7 @@
         "date": "2026-12-06",
         "seat": "ensenanza",
         "pairId": "aB2",
-        "member": "3r-MnnKTv0iJg8b4rr_2LQ"
+        "member": "Xx6eOcnsLxOSx1YsNn3l0w"
       },
       {
         "date": "2026-12-06",
