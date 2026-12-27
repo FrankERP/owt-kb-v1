@@ -4,7 +4,7 @@
 #   describe-release-apk.sh <app-release.apk> <expected versionCode> [out-dir]
 #
 # Fails unless:
-#   - the APK's signature verifies and it has exactly one signer;
+#   - the APK's signature verifies and exactly one certificate signed it;
 #   - that signer's certificate SHA-256 is one the server already trusts, i.e. one listed in
 #     app/appAuth/androidAssetLinks.ts (the same value /.well-known/assetlinks.json serves). An APK signed with any
 #     other key would not get the sign-in back from Chrome, and must never reach the download page;
@@ -31,12 +31,15 @@ die() { echo "::error::$*" >&2; exit 1; }
 [ -f "$links" ] || die "No $links"
 build_tools="$(ls -d "${ANDROID_HOME:?ANDROID_HOME is not set}"/build-tools/*/ | sort -V | tail -n 1)"
 
-# 1. The signature and its one certificate. apksigner prints the digest as lowercase hex without colons.
+# 1. The signature and its one certificate. apksigner prints the digest as lowercase hex without colons, on a line whose
+# start depends on its version: «Signer #1 certificate …» up to build-tools 36, «V2 Signer: certificate …» after (the
+# first release run failed on that, 2026-12-27), once per signature scheme. So what is counted is the certificates.
 certs="$("${build_tools}apksigner" verify --print-certs "$apk")" || die "The APK's signature does not verify"
-signers="$(printf '%s\n' "$certs" | grep -c '^Signer #[0-9]* certificate SHA-256 digest:' || true)"
-[ "$signers" = "1" ] || die "Expected exactly one signer, found $signers"
-cert="$(printf '%s\n' "$certs" | sed -n 's/^Signer #1 certificate SHA-256 digest: *\([0-9a-fA-F]\{64\}\)$/\1/p' | tr 'A-F' 'a-f')"
-[ -n "$cert" ] || die "Could not read the signer's SHA-256 digest"
+cert="$(printf '%s\n' "$certs" |
+  sed -nE 's/^(V[0-9.]+ )?Signer( #[0-9]+| \([^)]*\))?:? certificate SHA-256 digest: *([0-9a-fA-F]{64})$/\3/p' |
+  tr 'A-F' 'a-f' | sort -u)"
+signers="$(printf '%s' "$cert" | grep -c . || true)"
+[ "$signers" = "1" ] || die "Expected exactly one signing certificate, found $signers"
 
 # 2. The fingerprints the server trusts: every "AA:BB:…" (32 bytes) in androidAssetLinks.ts.
 trusted="$(grep -oE '"([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}"' "$links" | tr -d '":' | tr 'A-F' 'a-f')"
