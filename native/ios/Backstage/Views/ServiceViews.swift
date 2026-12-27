@@ -459,7 +459,8 @@ struct ServiceFullCard: View {
                 }
                 // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
                 if proposes { ProposeEntry(service: service) }
-                SetlistSection(songs: service.songs)
+                // Not in a sheet either: the player's bar would sound behind it, out of reach.
+                SetlistSection(songs: service.songs, rehearse: proposes ? service : nil)
                     .arrivalPart(.setlist)
                 if !service.sections.isEmpty {
                     let admin = model.map { ServiceAdminActions.shown($0) } ?? false
@@ -557,10 +558,13 @@ struct SetlistSection: View {
     /// A service's own set, whose songs open with the rest behind them («Sigue», «Atril»). A past day's is only looked
     /// at: a song picked in it opens in that day's key, alone, and «Sigue» never leads through a set nobody is playing.
     let live: Bool
+    /// The service whose set can be rehearsed from here («Ensayar el setlist»); nil draws no button.
+    let rehearse: AppService?
 
-    init(songs: [AppSong], live: Bool = true) {
+    init(songs: [AppSong], live: Bool = true, rehearse: AppService? = nil) {
         self.songs = songs
         self.live = live
+        self.rehearse = rehearse
     }
 
     var body: some View {
@@ -582,6 +586,11 @@ struct SetlistSection: View {
                     Spacer(minLength: 8)
                     StageButton(place: SetPlace(run: set, index: 0))
                 }
+            }
+            // The card's one filled button, as on the web's.
+            if let rehearse, !songs.isEmpty {
+                RehearseButton(service: rehearse)
+                    .padding(.bottom, 6)
             }
             if songs.isEmpty {
                 HStack(spacing: 12) {

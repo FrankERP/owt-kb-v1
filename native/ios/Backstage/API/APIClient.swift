@@ -168,6 +168,12 @@ struct APIClient: Sendable {
         return try await get("/api/app/v1/songs/\(song)/mixes/\(mix)")
     }
 
+    /// «Ensayar el setlist»: a service's mixes in order and its YouTube lists (`404` = no longer published on that day).
+    func rehearsal(serviceId: String, date: String) async throws -> Rehearsal {
+        let answer: RehearsalResponse = try await get("/api/app/v1/services/\(Self.segment(serviceId))/rehearsal?date=\(Self.segment(date))")
+        return answer.rehearsal
+    }
+
     /// The setlist-proposal editor for a service the caller leads (`404` when they do not).
     func proposalEditor(roleId: String) async throws -> ProposalEditorResponse {
         try await get("/api/app/v1/proposals/\(Self.segment(roleId))")

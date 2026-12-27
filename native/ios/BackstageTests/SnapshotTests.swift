@@ -720,6 +720,30 @@ final class SnapshotTests: XCTestCase {
             let practising = MixPlayer.fixture(
                 track: Fixture.playingTrack, status: .playing, elapsed: 42, duration: 251, speed: 0.75, loop: MixLoop(start: 36, end: 58)
             )
+            // «Ensayar el setlist»: the sheet, with nothing to hear, and the run in the full player and its bar.
+            let rehearsal = try RehearsalTests.answer()
+            for (load, name) in [
+                (RehearsalLoad.loaded(rehearsal), "10f-ensayar"),
+                (.loaded(Rehearsal(songs: 2, full: RehearsalRun(tracks: [], skipped: ["Alba", "Río de gracia"]), mine: nil, letras: nil, musica: nil)), "10g-ensayar-sin-nada"),
+                (.failed("Sin conexión. Revisa tu internet."), "10h-ensayar-sin-senal"),
+            ] {
+                try render(
+                    RehearsalContent(service: services[1], load: load, play: { _ in }, openList: { _ in }, retry: {}).padding(20).background(BS.card),
+                    scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
+                )
+            }
+            let runTracks = (rehearsal.mine?.tracks ?? []).map(\.mix)
+            let rehearsing = MixPlayer.fixture(
+                track: runTracks[1], status: .playing, elapsed: 42, duration: 251, run: MixPlayer.Run(tracks: runTracks, index: 1, missed: [0])
+            )
+            try render(
+                MixPlayerSheet(player: rehearsing).frame(height: 620).background(BS.card),
+                scheme: scheme, to: "\(dir)/10i-reproductor-de-corrido-\(suffix).png"
+            )
+            try render(
+                MiniPlayerBar(player: rehearsing, track: runTracks[1], expand: {}).padding(12),
+                scheme: scheme, to: "\(dir)/10j-barra-de-corrido-\(suffix).png"
+            )
             try render(
                 MixPlayerSheet(player: practising).frame(height: 360).background(BS.card),
                 scheme: scheme, to: "\(dir)/74-reproductor-repetir-\(suffix).png"
