@@ -34,10 +34,13 @@ const LEAF: Record<OverviewColumn["type"], string> = {
   special_role: "bg-info-fg/[0.16] text-info-fg",
 };
 
-/** A fifth of a phone holds about eight letters at the body size: a longer word is written smaller, never cut in two. */
-function nameSize(name: string): string {
-  const longest = Math.max(...name.split(/\s+/).map((word) => word.length));
-  return longest <= 8 ? "text-sm" : longest <= 10 ? "text-xs" : "text-[10.5px]";
+/**
+ * A fifth of a card is narrow (59 px on a phone): a word that would not fit its seat is written smaller instead of cut in
+ * two. The seat is the query container, and a letter of this face is about 0.6 em wide.
+ */
+function fitted(text: string, rem: number, extra = 0) {
+  const letters = Math.max(...text.split(/\s+/).map((word) => word.length)) + extra;
+  return { fontSize: `clamp(9px, ${(100 / (letters * 0.6)).toFixed(1)}cqi, ${rem}rem)` };
 }
 
 function monthTitle(ym: string): string {
@@ -123,10 +126,10 @@ function ServiceCard({
       type="button"
       data-roles-service={column.id}
       onClick={() => onOpen(column.id)}
-      className="brand-surface relative h-full w-full overflow-hidden rounded-[var(--brand-radius-panel)] py-3 pl-4 pr-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+      className="brand-surface relative flex h-full w-full flex-col overflow-hidden rounded-[var(--brand-radius-panel)] py-3 pl-4 pr-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
     >
       <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${CARD_RAIL[column.type]}`} />
-      <span className="flex items-start gap-3">
+      <span className="flex w-full items-start gap-3">
         <span className="flex w-[3.25rem] shrink-0 flex-col items-center">
           <span className="w-full overflow-hidden rounded-xl border border-ink/[0.12] bg-surface-base/60 text-center">
             <span className={`block py-0.5 font-label text-[11px] uppercase tracking-widest ${LEAF[column.type]}`}>
@@ -141,7 +144,7 @@ function ServiceCard({
           )}
         </span>
         <span className="min-w-0 flex-1 space-y-1.5">
-          {title && <span className={`block font-body text-sm font-semibold text-ink ${CARD_STYLE.longText}`}>{title}</span>}
+          {title && <span className={`block font-body text-sm font-semibold ${column.type === "special_role" ? "text-info-fg" : "text-ink"} ${CARD_STYLE.longText}`}>{title}</span>}
           {VOICES.map((voice) => {
             const people = model.people(column.id, voice.id);
             if (people === null) return null;
@@ -160,15 +163,15 @@ function ServiceCard({
           })}
         </span>
       </span>
-      <span className="mt-3 grid grid-cols-5 gap-x-1.5 gap-y-2 border-t border-ink/[0.08] pt-2">
+      <span className="mt-3 grid w-full grid-cols-5 gap-x-1.5 gap-y-2 border-t border-ink/[0.08] pt-2">
         {seats.map((seat) => (
-          <span key={seat.id} data-roles-seat={seat.label} className={`min-w-0 font-body ${CARD_STYLE.longText}`}>
-            <span className="block text-xs text-ink-dim">{seat.label}</span>
+          <span key={seat.id} data-roles-seat={seat.label} className={`min-w-0 font-body [container-type:inline-size] ${CARD_STYLE.longText}`}>
+            <span className="block text-xs text-ink-dim" style={fitted(seat.label, 0.75)}>{seat.label}</span>
             {seat.people.length === 0 ? (
               <span className="block text-sm font-semibold text-warning-strong">Falta</span>
             ) : (
               seat.people.map((p, i) => (
-                <span key={`${p.name}-${i}`} data-roles-mine={p.mine ? "" : undefined} className={`block ${nameSize(p.name)} font-semibold ${p.mine ? "text-positive-fg" : "text-ink"}`}>
+                <span key={`${p.name}-${i}`} data-roles-mine={p.mine ? "" : undefined} className={`block text-sm font-semibold ${p.mine ? "text-positive-fg" : "text-ink"}`} style={fitted(p.name, 0.875, p.away ? 2 : 0)}>
                   {p.name}
                   <Marks person={p} />
                 </span>
