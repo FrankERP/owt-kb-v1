@@ -8,28 +8,28 @@
     "An unrecognised disposition is an error, not a silent inclusion."
   ],
   "summary": {
-    "literalRows": 344,
+    "literalRows": 347,
     "filesScanned": 991,
-    "filesWithColour": 76,
+    "filesWithColour": 77,
     "byCategory": {
       "2": 2,
-      "4": 75,
+      "4": 77,
       "5": 2,
       "8": 79,
       "9": 10,
-      "11": 22,
+      "11": 23,
       "12": 154
     },
     "byDisposition": {
       "exempt": 63,
-      "keep": 271,
-      "B": 124,
+      "keep": 275,
+      "B": 125,
       "C": 7,
       "D": 13
     },
     "compositingClasses": 23,
     "compositingSelectorOccurrences": 62,
-    "compositingClassNameOccurrences": 64,
+    "compositingClassNameOccurrences": 66,
     "compositingRuleBodies": 54,
     "lightCounterpartClasses": 13,
     "pairs": 3,
@@ -2828,9 +2828,45 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 2159,
+      "line": 2160,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
+    },
+    {
+      "file": "app/components/admin/ServicesRolesSheet.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "border-transparent",
+      "alpha": null,
+      "utility": "border",
+      "carrier": null,
+      "line": 18,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
+    },
+    {
+      "file": "app/components/admin/ServicesRolesSheet.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "border-transparent",
+      "alpha": null,
+      "utility": "border",
+      "carrier": null,
+      "line": 19,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
+    },
+    {
+      "file": "app/components/admin/ServicesRolesSheet.tsx",
+      "category": 11,
+      "categoryName": "arbitrary-value-var-brand",
+      "value": "[var(--brand-radius-panel)]",
+      "alpha": null,
+      "utility": null,
+      "carrier": null,
+      "line": 118,
+      "disposition": "B",
+      "reason": null
     },
     {
       "file": "app/components/admin/SetlistEditor.tsx",
@@ -4586,6 +4622,22 @@
       "file": "app/components/admin/ServiceReadinessCard.tsx",
       "kind": "className",
       "class": "service-card-body",
+      "count": 1,
+      "disposition": "keep",
+      "reason": "Usage site of a compositing class"
+    },
+    {
+      "file": "app/components/admin/ServicesRolesSheet.tsx",
+      "kind": "className",
+      "class": "edge",
+      "count": 1,
+      "disposition": "keep",
+      "reason": "Usage site of a compositing class"
+    },
+    {
+      "file": "app/components/admin/ServicesRolesSheet.tsx",
+      "kind": "className",
+      "class": "surface",
       "count": 1,
       "disposition": "keep",
       "reason": "Usage site of a compositing class"
