@@ -59,7 +59,7 @@ class MonthRolesTest {
     @Test fun aCardHasEveryVoiceAndTheBandInItsOrder() {
         val (sunday, saturday, special) = roles().services
         assertEquals(mapOf("Líderes" to listOf("Daniela", "Marcos"), "BGVs" to listOf("Susana"), "Coro" to listOf("Iván", "Rebeca")), names(sunday.singers))
-        assertEquals(listOf("Batería", "Bajo", "Eléctrica", "Acústica", "Teclas", "Sax", "Console"), sunday.players.map { it.label })
+        assertEquals(listOf("Batería", "Bajo", "Eléctrica", "Acústica", "Keys", "Sax", "Console"), sunday.players.map { it.label })
         assertEquals(listOf("Tomás", "Daniela"), names(sunday.players)["Eléctrica"])
         assertEquals("nobody is «Falta», not hidden", emptyList<String>(), names(sunday.players)["Acústica"])
         assertEquals("a Saturday has no Coro", listOf("Líderes", "BGVs"), saturday.singers.map { it.label })
@@ -82,7 +82,7 @@ class MonthRolesTest {
         assertEquals("Noche de alabanza · 19:30", special.heading)
         assertEquals(
             "Domingo 3 de enero. Líderes: Daniela (tú) y Marcos. BGVs: Susana (marcó que no puede). Coro: Iván y Rebeca. " +
-                "Batería: Luis. Bajo: Pablo (marcó que no puede). Eléctrica: Tomás y Daniela (tú). Acústica: falta. Teclas: Elena. Sax: Bruno. Console: Rafa",
+                "Batería: Luis. Bajo: Pablo (marcó que no puede). Eléctrica: Tomás y Daniela (tú). Acústica: falta. Keys: Elena. Sax: Bruno. Console: Rafa",
             sunday.spoken,
         )
         assertEquals("Sábado 9 de enero, sin publicar. Líderes: Marcos. BGVs: falta. Banda: falta", saturday.spoken)

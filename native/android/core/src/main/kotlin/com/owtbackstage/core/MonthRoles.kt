@@ -99,7 +99,7 @@ data class MonthRolesService(
 
     private companion object {
         /** The band every service is read against, in the order it is said, so whoever is missing shows. */
-        val BAND = linkedMapOf("Drums" to "Batería", "Bass" to "Bajo", "EG" to "Eléctrica", "AG" to "Acústica", "Keys" to "Teclas")
+        val BAND = linkedMapOf("Drums" to "Batería", "Bass" to "Bajo", "EG" to "Eléctrica", "AG" to "Acústica", "Keys" to "Keys")
     }
 }
 

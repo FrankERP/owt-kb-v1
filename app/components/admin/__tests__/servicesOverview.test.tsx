@@ -314,7 +314,7 @@ describe("the cards of «Roles del mes»", () => {
 
   it("says the band on the same card: two on one seat, «Falta» where nobody is, the booth once it has someone", async () => {
     await open();
-    expect(Object.keys(seats("role-a"))).toEqual(["Batería", "Bajo", "Eléctrica", "Acústica", "Teclas", "Console"]);
+    expect(Object.keys(seats("role-a"))).toEqual(["Batería", "Bajo", "Eléctrica", "Acústica", "Keys", "Console"]);
     expect(seats("role-a")["Eléctrica"]).toMatch(/Xime.*Fabián/);
     expect(seats("role-a")["Batería"]).toBe("BateríaFalta");
     expect(seats("role-a")["Console"]).toContain("Gus");
