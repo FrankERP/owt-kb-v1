@@ -17,7 +17,10 @@ The app uses **five route groups**, each with its own root `<html>`/`<body>` lay
 - **`app/(public)/`** — the signed-out pages the App Store listing links to: `/privacidad` (the privacy
   notice) and `/soporte` (support and contact). Both `force-static`; the root layout imports the brand
   fonts and CSS only, no session, cookie, network or env (`publicPagesStatic.test.ts`). The contact
-  address lives in `app/(public)/publicContact.ts`. The matcher opens these two exact paths only.
+  address lives in `app/(public)/publicContact.ts`. Also `/android` (the Android APK's download page) and
+  `/android/latest.json` (what the app reads to offer an update), ADR-0107: their one read is the latest GitHub
+  release's public `backstage.json`, through Next's data cache every five minutes (`android/androidRelease.ts`, the
+  only fetch the guard allows). The matcher opens these four exact paths only.
 
 Route groups in parentheses **do not** contribute to the URL. There is no top-level
 `app/layout.tsx` or `app/page.tsx`; each group supplies its own root layout. Access control is
@@ -73,6 +76,8 @@ Legend: **S** = server component (async unless noted; e.g. the Studio page is sy
 | `/auth/signin` | `(client)/auth/signin/page.tsx` | C | Public | — | Google SSO (web + native) + email/password. |
 | `/privacidad` | `(public)/privacidad/page.tsx` | S | **Public** | SSG (force-static) | Aviso de privacidad, the App Store listing's privacy policy URL (docs/MOBILE.md «Native apps — App Store»). Own root layout, fixed text, nothing that reads a session, env or Sanity (`publicPagesStatic.test.ts`). |
 | `/soporte` | `(public)/soporte/page.tsx` | S | **Public** | SSG (force-static) | Soporte, the App Store listing's support URL. Same rules as `/privacidad`. |
+| `/android` | `(public)/android/page.tsx` | S | **Public** | ISR (force-static, revalidate 300) | Backstage para Android: the APK's download button, steps and hashes (ADR-0107). Not indexed. Reads only GitHub's public `backstage.json`. |
+| `/android/latest.json` | `(public)/android/latest.json/route.ts` | S | **Public** | ISR (force-static, revalidate 300) | `{versionCode, versionName, url}` of the latest APK, or 204; read by the Android app once a day (ADR-0107). |
 | `/auth/not-a-member` | `(client)/auth/not-a-member/page.tsx` | C | Public | — | For authenticated Google users not in `teamMembers`. |
 | `/super-admin` | `(client)/super-admin/page.tsx` | S | **super-admin** (session role; closed while impersonating) | dynamic | «Personas»: every member of every ministry, their ministries and Jóvenes level (`SuperAdminPanel` → `MembersPanel` behind `next/dynamic`). Moved out of `/admin` (Alabanza's admin) on 2026-10-29, ADR-0075; `/admin?tab=members` redirects a super-admin here. |
 | `/studio`, `/studio/*` | `(admin)/studio/[[...tool]]/page.tsx` | S | **admin+** | `force-static` | Embedded Sanity Studio (`NextStudio`). |

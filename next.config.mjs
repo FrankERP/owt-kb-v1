@@ -86,6 +86,11 @@ const nextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
         ],
       })),
+      // The Android APK's page and its JSON (ADR-0107): public, shared by link, never indexed.
+      ...["/android", "/android/latest.json"].map((source) => ({
+        source,
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      })),
     ];
   },
 

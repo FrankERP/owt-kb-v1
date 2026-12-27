@@ -278,22 +278,42 @@ a `PendingIntent` number of its own (`GrammarTest`). Android's own `RemoteViews`
 Every API call sends `X-App-Build` with the APK's `versionCode` (the release workflow's run number). When
 the server's `APP_MIN_BUILD_ANDROID` is above it, session-gated doors answer `426 upgrade_required` and the
 app shows «Actualiza Backstage» over everything, without signing out (`AppUpgrade` in `core/ApiClient.kt`).
-There is no store link yet, so the screen says to ask Frank for the new version.
+Its «Descargar la versión nueva» button opens the web's `/android` page (below, ADR-0107); the new APK installs
+over the old one and keeps the session.
+
+**«Hay una versión nueva de Backstage»** is the soft side: `AppUpdateChecker` (`core/AppUpdate.kt`) asks
+`/android/latest.json` at most once a day (silent on failure, never on a debug build), compares its `versionCode`
+with the APK's own, and the strip under the top bar (`ui/AppUpdateViews.kt`, `AppUpdateStrip`) offers «Descargar»,
+which opens the page on the app's own origin (never a link from the answer), or «Ahora no», which hides that release
+until a newer one. Perfil's foot says «Versión 1.1.0 (12)» (`LegalBlock`).
 
 ## Distribution
 
-Planned as a signed APK outside the Play Store, delivered with Firebase App Distribution; the Play
-Store stays optional with the same code.
+A signed APK outside the Play Store, handed out by a web page (ADR-0107): **https://owt-backstage.vercel.app/android**,
+the link Frank shares by WhatsApp. Anyone with it may download; nothing opens without an Oasis account.
 
 - **Release key:** made once on Frank's Mac with `scripts/make-release-key.sh`. It generates a random
   password that goes straight into the macOS Keychain and GitHub's secrets (never printed), keeps the
   key in `~/Documents/Backstage llave Android` as the backup, creates the `android-release`
   environment (only `main`) and prints the certificate SHA-256. Made on the Mac, not in a cloud
   session, so the password never passes through a chat or a shared folder.
-- **Signed APK:** Actions -> «Android release» (`.github/workflows/android-release.yml`), from `main`.
+- **Signed APK:** Actions -> «Android release» (`.github/workflows/android-release.yml`), from `main`. The build
+  job tests, signs and uploads the artifact; the `publish` job (the only one that may write) checks the APK again
+  and makes it the repository's latest GitHub release, `android-v<versionName>-<run>`, with `backstage.apk` and
+  `backstage.json` (versionCode, versionName, sha256, size, certSha256, publishedAt). Both run
+  `scripts/describe-release-apk.sh`, which refuses an APK whose certificate is not the one `androidAssetLinks.ts`
+  lists, or whose package or versionCode is off. Nothing else in the repository makes releases, so
+  `/releases/latest/download/backstage.apk` is always the newest.
+- **The page:** `/android` (`app/(public)/android/page.tsx`): the download button (straight to GitHub's latest
+  asset), version and date, the four steps with «Instalar apps desconocidas», the update promise, the App Store link
+  for an iPhone, and both SHA-256 for anyone who wants to check. It reads `backstage.json` every five minutes at
+  most; with no release it still offers the button. Not indexed.
+- **The app's question:** `/android/latest.json` (`{versionCode, versionName, url}`, or 204), read by
+  `AppUpdateChecker` (above).
 - **App Link:** `/.well-known/assetlinks.json` comes from `app/appAuth/androidAssetLinks.ts`, whose
   `ANDROID_RELEASE_CERT_SHA256` holds the release key's SHA-256 (made 2026-12-16). Only APKs signed
-  with that key get the production callback; debug builds use the local one.
+  with that key get the production callback; debug builds use the local one. The page's `ANDROID_CERT_SHA256`
+  is the same value (a test keeps them equal).
 
-Still to do:
-- Firebase App Distribution (or a store), then a real link on «Actualiza Backstage».
+To ship: run «Android release» from `main`; within five minutes the page shows the new version and, within a day,
+every phone that opens Backstage shows the strip.

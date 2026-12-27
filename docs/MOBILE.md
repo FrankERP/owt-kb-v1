@@ -7,8 +7,9 @@ Android (`native/android`) — over a server API (`/api/app/v1/*`). This doc is 
 > v1. Plan: Frank's «apps nativas» doc; sign-in: [ADR-0091](adr/0091-native-apps-sign-in-through-their-own-first-party-oauth-door.md).
 >
 > **Android status (2026-12-13):** `native/android` holds the Kotlin/Compose app, phase 1 (member
-> screens); build, test and run notes in `native/android/README.md`. Distribution is planned as a
-> signed APK outside the Play Store (Firebase App Distribution), the Play Store optional later.
+> screens); build, test and run notes in `native/android/README.md`. Distribution (2026-12-27, ADR-0107): a
+> signed APK outside the Play Store, made the latest GitHub release by the release workflow and handed out by the
+> public page https://owt-backstage.vercel.app/android; the app offers each new one by itself. Play optional later.
 > Signed builds: `.github/workflows/android-release.yml`, with the key Frank makes once on his Mac
 > (`native/android/scripts/make-release-key.sh`). `/.well-known/assetlinks.json` is served from
 > `app/appAuth/androidAssetLinks.ts`, which names that key's SHA-256 (made 2026-12-16).
@@ -118,6 +119,10 @@ which signs them out without that line (ADR-0096, P10).
   half a screen».
 - Android, the home screen's «Tu próximo servicio» widget (2026-12-26): reads the launch copy and nothing else, so the
   launch copy's rules are its own. `native/android/README.md`, «The widget».
+- Android, getting a new APK (2026-12-27, ADR-0107): the `/android` page with the download button (shared by link, not
+  indexed), «Hay una versión nueva de Backstage» once a day from `/android/latest.json`, «Descargar la versión nueva» on
+  «Actualiza Backstage», and «Versión 1.1.0 (12)» in Perfil. iOS has none of this: the App Store updates it.
+  `native/android/README.md`, «Distribution» and «Build number and «Actualiza Backstage»».
 - Both: ignore any callback without a matching pending `state` and verifier; never retry the token
   POST automatically (OkHttp `retryOnConnectionFailure` off for that call; URLSession without
   automatic retry) — a silent retry of a refresh is a reuse, and a reuse revokes the session.
@@ -137,7 +142,8 @@ which signs them out without that line (ADR-0096, P10).
   successor. The MCP connector has no grace.
 - **«Actualiza la app» (2026-12-23).** Every request sends `X-App-Build` (the build number). When
   Vercel's `APP_MIN_BUILD_IOS` / `APP_MIN_BUILD_ANDROID` is set and the build is lower, every
-  session-gated route answers 426 `upgrade_required` and the app shows «Actualiza Backstage». A
+  session-gated route answers 426 `upgrade_required` and the app shows «Actualiza Backstage» (on
+  Android with «Descargar la versión nueva», which opens `/android`, ADR-0107). A
   request without the header is never refused. The lists that would break a whole screen on one
   unknown row (services, songs) now drop the row instead, and an unknown service kind reads as
   special.

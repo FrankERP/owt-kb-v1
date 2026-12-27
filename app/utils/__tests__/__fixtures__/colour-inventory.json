@@ -9,7 +9,7 @@
   ],
   "summary": {
     "literalRows": 343,
-    "filesScanned": 972,
+    "filesScanned": 975,
     "filesWithColour": 75,
     "byCategory": {
       "2": 2,
@@ -22,14 +22,14 @@
     },
     "byDisposition": {
       "exempt": 63,
-      "keep": 269,
+      "keep": 270,
       "B": 124,
       "C": 7,
       "D": 13
     },
     "compositingClasses": 23,
     "compositingSelectorOccurrences": 62,
-    "compositingClassNameOccurrences": 63,
+    "compositingClassNameOccurrences": 64,
     "compositingRuleBodies": 54,
     "lightCounterpartClasses": 13,
     "pairs": 3,
@@ -4422,6 +4422,14 @@
       "file": "app/(client)/schedule/loading.tsx",
       "kind": "className",
       "class": "surface",
+      "count": 1,
+      "disposition": "keep",
+      "reason": "Usage site of a compositing class"
+    },
+    {
+      "file": "app/(public)/android/page.tsx",
+      "kind": "className",
+      "class": "edge",
       "count": 1,
       "disposition": "keep",
       "reason": "Usage site of a compositing class"

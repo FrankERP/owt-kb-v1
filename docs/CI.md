@@ -320,8 +320,13 @@ commit it with the runner image it came from.
 - **The signed Android APK** comes from `.github/workflows/android-release.yml`, run by hand from `main`
   only (Actions -> «Android release»). It reads the release key from the `android-release` environment,
   which admits only `main` (docs/SECRETS.md), builds `assembleRelease` with versionCode = the run
-  number, checks the signature with `apksigner`, writes the certificate SHA-256 into the run summary and
-  uploads the APK as an artifact. Not in `gates`, like the rest of Android.
+  number, checks the signature with `apksigner`, writes the certificate SHA-256 into the run summary,
+  refuses an APK whose certificate is not the one `app/appAuth/androidAssetLinks.ts` lists
+  (`native/android/scripts/describe-release-apk.sh`) and uploads the APK as an artifact. Its second job,
+  `publish`, the only one with `contents: write` (and no access to the key), checks the APK again and makes
+  it the repository's latest GitHub release with `backstage.apk` and `backstage.json`, which the web's
+  `/android` page and the app read (ADR-0107). It uses the workflow's own `GITHUB_TOKEN`; no secret. Not
+  in `gates`, like the rest of Android.
 
 ### Secrets
 
