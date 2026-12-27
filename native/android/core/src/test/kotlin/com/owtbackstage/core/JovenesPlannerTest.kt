@@ -199,6 +199,7 @@ class JovenesPlannerTest {
         val program = goldenProgram()
         val sent = obj(PlannerProgramBody("rev-sat", program.date, program.lines).encoded())
         assertEquals(setOf("rev", "seenDate", "lines"), sent.keys)
+        assertEquals(setOf("rev", "seenDate", "lines", "order"), obj(PlannerProgramBody("rev-sat", program.date, program.lines, ProgramOrder.opened(program)).encoded()).keys)
         val lines = sent["lines"]!!.jsonArray.map { it.jsonObject }
         assertEquals(4, lines.size)
         assertEquals(setOf("key", "label", "part", "member", "member2", "note", "music", "helpers", "storedName", "storedName2"), lines[2].keys)
@@ -273,11 +274,14 @@ class JovenesPlannerTest {
         assertNull(PlannerChecks.twice(listOf(line("Oración", part = "oracion"))))
     }
 
-    @Test fun onlyFreeLinesMove() {
-        val lines = listOf(line("Oración", part = "oracion"), line("Bienvenida"), line("Anuncios"))
-        assertEquals(listOf("Oración", "Anuncios", "Bienvenida"), PlannerChecks.move(lines, 1, 1).map { it.label })
-        assertEquals("a part keeps its place", listOf("Oración", "Bienvenida", "Anuncios"), PlannerChecks.move(lines, 1, -1).map { it.label })
-        assertEquals(listOf("Oración", "Bienvenida", "Anuncios"), PlannerChecks.move(lines, 2, 1).map { it.label })
+    @Test fun theOrderMovesAsOnTheWeb() {
+        fun kotlinx.serialization.json.JsonObject.list(key: String) = this[key]!!.jsonArray.map { it.text()!! }
+        fun kotlinx.serialization.json.JsonObject.int(key: String) = this[key].toString().toInt()
+        for (c in plannerCases["moveStep"]!!.jsonArray.map { it.jsonObject }) {
+            assertEquals("$c", c.list("moved"), ProgramOrder.move(c.list("order"), c.int("from"), c.int("to")))
+        }
+        for (c in plannerCases["addLineStep"]!!.jsonArray.map { it.jsonObject }) assertEquals(c.list("added"), ProgramOrder.adding(c.int("line"), c.list("order")))
+        for (c in plannerCases["removeLineStep"]!!.jsonArray.map { it.jsonObject }) assertEquals("$c", c.list("left"), ProgramOrder.removing(c.int("line"), c.list("order")))
     }
 
     @Test fun words() {
@@ -522,8 +526,15 @@ class JovenesPlannerControllerTest {
         assertFalse(s.dirty)
         r.editor.addLine()
         r.editor.setLabel(4, "Anuncios")
-        r.editor.move(4, -1)
-        assertEquals("Anuncios", r.editor.state.value.lines[3].label)
+        assertEquals(listOf("part-alabanza", "part-oracion", "part-dinamica1", "part-dinamica2", "part-platica", "line-3", "line-4"), r.editor.state.value.order)
+        // The welcome of the picture: from the end to the first place, past parts and lines alike.
+        repeat(6) { r.editor.step("line-4", -1) }
+        r.editor.step("line-4", -1)
+        r.editor.moveStep("line-3", "part-dinamica1")
+        val order = listOf("line-4", "part-alabanza", "part-oracion", "line-3", "part-dinamica1", "part-dinamica2", "part-platica")
+        assertEquals(order, r.editor.state.value.order)
+        assertEquals("the forms follow the order", listOf(4, 3), r.editor.state.value.freeIndices)
+        assertEquals(PlannerStep("line-4", "Anuncios"), r.editor.state.value.steps.first())
         r.editor.pick(1, PlannerChoice.Member("x"))
         r.editor.pickSecond(1, PlannerChoice.Member("x"))
         r.editor.save()
@@ -534,10 +545,33 @@ class JovenesPlannerControllerTest {
         val sent = (r.writes.single() as PlannerWriteRequest.Program).body
         assertEquals("rev-sat", sent.rev)
         assertEquals(5, sent.lines.size)
+        assertEquals(order, sent.order)
         assertEquals(listOf(AppToast.good(PlannerCopy.PROGRAM_SAVED)), r.toasts)
         assertTrue(r.editor.state.value.closed)
         r.launched.single().invoke()
         assertEquals(1, r.after)
+    }
+
+    @Test fun onlyMovingAStepIsAChangeAndRemovingALineTakesItsStep() = runBlocking {
+        val r = EditorRig()
+        r.editor.load()
+        r.editor.step("line-3", -1)
+        assertEquals(SheetClose.AskDiscard, r.editor.close())
+        r.editor.step("line-3", 1)
+        assertEquals("back where it was", SheetClose.Close, r.editor.close())
+        r.editor.addLine()
+        r.editor.removeLine(3)
+        assertEquals("line-3", r.editor.state.value.order.last())
+        assertEquals(6, r.editor.state.value.order.size)
+    }
+
+    @Test fun aServerWithoutTheOrderShowsNoneAndIsSentNone() = runBlocking {
+        val r = EditorRig(load = PlannerRead.Loaded(goldenProgram().copy(steps = null)))
+        r.editor.load()
+        assertEquals(emptyList<PlannerStep>(), r.editor.state.value.steps)
+        assertEquals("its lines keep their forms", listOf(3), r.editor.state.value.freeIndices)
+        r.editor.save()
+        assertNull((r.writes.single() as PlannerWriteRequest.Program).body.order)
     }
 
     @Test fun anUnknownSaveSettlesAndAGoneProgramCloses() = runBlocking {

@@ -657,7 +657,7 @@ export function adminRolesQuery(): BoundQuery {
  * The worship services still in DRAFT (`published == false`) between `$from` and `$to`, for the
  * native app's admin list «Servicios sin publicar» (A-W2, Frank's decision 2026-11-28): each opens that
  * service's «Mensajes del servicio». Drafts only, by design — the published ones are on the
- * member's own list. Names only for the leads; behind an admin check (`/api/app/v1/admin/draft-services`).
+ * member's own list. Names only, for the three voice seats; behind an admin check (`/api/app/v1/admin/draft-services`).
  */
 export function upcomingDraftRolesQuery(from: string, to: string): BoundQuery {
   return {
@@ -667,7 +667,35 @@ export function upcomingDraftRolesQuery(from: string, to: string): BoundQuery {
     | order(coalesce(week, date) asc, time asc) {
       _id, _type, service_name, time,
       "date": coalesce(week, date),
-      "leads": Lead[defined(@->)]{ "name": @->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v }
+      "leads": Lead[defined(@->)]{ "name": @->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
+      "bgvs": BGVs[defined(@->)]{ "name": @->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
+      "chorus": Chorus[defined(@->)]{ "name": @->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v }
+    }
+  `,
+    params: { from, to },
+  };
+}
+
+/**
+ * The native app's «Roles del mes» (Frank 2026-12-26: «quiero ver los integrantes de voces de cada
+ * servicio y poder ver al menos un mes completo»): every service of a month, published or not, with
+ * who holds each seat. Drafts are deliberate and each row says which it is; names only, behind the
+ * admin check of `/api/app/v1/admin/month-roles`.
+ */
+export function monthRolesQuery(from: string, to: string): BoundQuery {
+  return {
+    query: `
+    *[_type in ["sunday_role", "saturday_role", "special_role"]
+      && coalesce(week, date) >= $from && coalesce(week, date) <= $to]
+    | order(coalesce(week, date) asc, time asc) {
+      _id, _type, service_name, time,
+      "date": coalesce(week, date),
+      "published": coalesce(published, true),
+      "leads": Lead[defined(@->)]{ "name": @->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
+      "bgvs": BGVs[defined(@->)]{ "name": @->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
+      "chorus": Chorus[defined(@->)]{ "name": @->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
+      "band": instruments[]{ "seat": instrument, "name": person->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
+      "booth": foh_team[]{ "seat": role, "name": person->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v }
     }
   `,
     params: { from, to },

@@ -221,6 +221,15 @@ describe("jovenesActiveDay", () => {
       ]);
     });
 
+    it("a meeting with an order of its own shows its steps in it, parts and free lines alike (ADR-0104)", () => {
+      const e = sat({
+        program: [{ ...PLAIN, _key: "f1", label: "Bienvenida" }, { ...PLAIN, _key: "f2", label: "Anuncios" }],
+        programOrder: ["f1", "part-alabanza", "part-oracion", "f2", "part-dinamica1", "part-dinamica2", "part-platica"],
+      });
+      expect(jovenesActiveDay(e)!.jovenes!.program.map((l) => l.label)).toEqual([
+        "Bienvenida", "Alabanza", "Oración", "Anuncios", "Dinámica 1", "Dinámica 2", "Plática",
+      ]);
+    });
     it("Alabanza's songs are three states: not read, read and none, or that Saturday's list", () => {
       const step = (songs?: Parameters<typeof jovenesActiveDay>[1]) => jovenesActiveDay(sat(), songs)!.jovenes!.program[0];
       expect("songs" in step()).toBe(false);

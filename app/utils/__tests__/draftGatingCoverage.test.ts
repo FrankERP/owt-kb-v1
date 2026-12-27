@@ -107,6 +107,8 @@ const MAY_SEE_DRAFTS: Record<string, string> = {
     "(an admin may write before the month is published; ADR-0065), and " +
     "`upcomingDraftRolesQuery`, the native app's «Servicios sin publicar» list (ADR-0091 " +
     "A-W2 A11; behind the admin-only `/api/app/v1/admin/draft-services`), and " +
+    "`monthRolesQuery`, the native app's «Roles del mes» (2026-12-26; behind the admin-only " +
+    "`/api/app/v1/admin/month-roles`, whose rows say which services are drafts), and " +
     "`appAvailabilityRolesQuery`/`appAvailabilityRoleQuery`, the native app's «Disponibilidad» " +
     "overview and its apply/keep role check (A-M5; behind the admin-only " +
     "`/api/app/v1/admin/availability` doors — a conflict on a draft is part of the feature). " +

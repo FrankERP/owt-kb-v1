@@ -44,7 +44,10 @@ vi.mock("@/sanity/lib/operationalClient", () => ({
   operationalClient: { fetch: (...a: unknown[]) => h.operationalFetch(...a) },
 }));
 vi.mock("@/app/utils/authGuards", () => ({ requireActiveSession: () => h.requireActiveSession() }));
-vi.mock("@/app/utils/memberAccess", () => ({ getMemberAccess: (id: string) => h.getMemberAccess(id) }));
+vi.mock("@/app/utils/memberAccess", async (original) => ({
+  ...(await original<typeof import("@/app/utils/memberAccess")>()),
+  getMemberAccess: (id: string) => h.getMemberAccess(id),
+}));
 
 const { GET } = await import("@/app/api/calendar/[memberId]/[generation]/[token]/route");
 const { POST } = await import("@/app/api/me/calendar-feed/route");
@@ -90,7 +93,7 @@ beforeEach(() => {
   h.serverFetch.mockReset();
   h.operationalFetch.mockReset();
   h.requireActiveSession.mockReset();
-  h.getMemberAccess.mockReset().mockResolvedValue({ active: true, role: "member", ministries: ["worship"], managesMinistries: [] });
+  h.getMemberAccess.mockReset().mockResolvedValue({ active: true, role: "member", ministries: ["worship"], managesMinistries: [], ministryRoles: [] });
   h.commit.mockReset();
   h.txOps.length = 0;
 });
@@ -190,9 +193,7 @@ describe("GET /api/calendar — after the signature", () => {
   for (const [name, gate] of [
     ["an unknown member", { member: null, generation: null }],
     ["a disabled member", { member: { disabled: true }, generation: null }],
-    ["a kids-only member", { member: { disabled: false, ministries: ["kids"] }, generation: null }],
-    // ADR-0075: under code that predates the jovenes entry this member read as worship.
-    ["a Jóvenes-only member", { member: { disabled: false, ministries: ["jovenes"] }, generation: null }],
+    ["a deleted account", { member: { accountDeletedAt: "2026-12-01T00:00:00Z" }, generation: null }],
   ] as const) {
     it(`404s ${name} with the same body, before the schedule read`, async () => {
       stubAll({ gate });
@@ -241,11 +242,22 @@ describe("POST /api/me/calendar-feed", () => {
     expect(h.commit).not.toHaveBeenCalled();
   });
 
-  it("403s a kids-only member", async () => {
+  it("403s a member with no ministry the feed carries, and writes nothing", async () => {
     h.requireActiveSession.mockResolvedValue(SESSION);
-    h.getMemberAccess.mockResolvedValue({ active: true, role: "member", ministries: ["kids"], managesMinistries: [] });
+    h.getMemberAccess.mockResolvedValue({ active: false, role: null, ministries: [], managesMinistries: [], ministryRoles: [] });
     expect((await POST()).status).toBe(403);
     expect(h.commit).not.toHaveBeenCalled();
+  });
+
+  it.each([[["kids"], "Oasis Kids"], [["jovenes"], "Jóvenes"]])("a member of %j alone rotates too, and is told what the link carries", async (ministries, name) => {
+    h.requireActiveSession.mockResolvedValue(SESSION);
+    h.getMemberAccess.mockResolvedValue({ active: true, role: "member", ministries, managesMinistries: [], ministryRoles: [] });
+    h.commit.mockResolvedValue([{ _id: `calendarFeed.${MEMBER}`, generation: 1 }]);
+    const res = await POST();
+    expect(res.status).toBe(200);
+    const { intro } = await res.json();
+    expect(intro).toContain(name);
+    expect(intro).not.toContain("Alabanza");
   });
 
   it("503s without the secret", async () => {

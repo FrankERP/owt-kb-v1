@@ -154,14 +154,14 @@ describe("buildAppDraftServices (A-W2 amendment A11)", () => {
   it("names each draft as the app names a service: title, special time, lead names", () => {
     expect(
       buildAppDraftServices([
-        { _id: "r1", _type: "sunday_role", date: "2099-01-04", time: "11:00", service_name: "x", leads: [{ name: "Luis" }, null, { name: " " }] },
+        { _id: "r1", _type: "sunday_role", date: "2099-01-04", time: "11:00", service_name: "x", leads: [{ name: "Luis" }, null, { name: " " }], bgvs: [{ name: "Anel" }, { name: "Eva" }], chorus: [null] },
         { _id: "r2", _type: "special_role", date: "2099-01-06T00:00:00Z", time: "19:30", service_name: "  Noche   de alabanza ", leads: null },
         { _id: "r3", _type: "special_role", date: "2099-01-07", time: "7pm", service_name: null, leads: [] },
       ]),
     ).toEqual([
-      { id: "r1", kind: "sunday", date: "2099-01-04", time: null, title: "Domingo", leads: ["Luis"] },
-      { id: "r2", kind: "special", date: "2099-01-06", time: "19:30", title: "Noche de alabanza", leads: [] },
-      { id: "r3", kind: "special", date: "2099-01-07", time: null, title: expect.any(String), leads: [] },
+      { id: "r1", kind: "sunday", date: "2099-01-04", time: null, title: "Domingo", leads: ["Luis"], bgvs: ["Anel", "Eva"], chorus: [] },
+      { id: "r2", kind: "special", date: "2099-01-06", time: "19:30", title: "Noche de alabanza", leads: [], bgvs: [], chorus: [] },
+      { id: "r3", kind: "special", date: "2099-01-07", time: null, title: expect.any(String), leads: [], bgvs: [], chorus: [] },
     ]);
   });
 

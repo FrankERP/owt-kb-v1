@@ -1,9 +1,8 @@
 // Minimal iCalendar (.ics) builder (RFC 5545) for service events.
 //
-// Three callers, all timed by `serviceStartTime` (`calendarFeed.ts`): the one-shot downloads on
-// `/me` (`DownloadCalendarRow`, the whole list) and on a `DayCardDisclosure` row (one service, both through
-// `icsDownload.ts`), and
-// the member calendar feed (`app/api/calendar/[memberId]/[generation]/[token]/route.ts`). Weekends
+// Two callers, worship timed in both by `serviceStartTime` (`calendarFeed.ts`): a `DayCardDisclosure` row
+// (one service, through `icsDownload.ts`) and `readFeedICS` (`calendarFeedRead.ts`), which writes the member
+// calendar feed and both whole-list downloads. Weekends
 // take the standing start times, a special its own; a special without a valid time stays all-day. NEUTRAL module — no "use client", no imports — so both a client component and
 // a route handler may call it.
 
@@ -18,6 +17,8 @@ export interface ICSEvent {
   /** Length of a timed event, in minutes (default 120). Ignored for all-day events. */
   durationMinutes?: number;
   url?: string;
+  /** Where it happens, as people wrote it. */
+  location?: string;
 }
 
 export interface ICSOptions {
@@ -126,6 +127,7 @@ export function buildICS(events: ICSEvent[], calName = "Oasis Worship Team", opt
     }
     lines.push(`SUMMARY:${esc(e.title)}`);
     if (e.description) lines.push(`DESCRIPTION:${esc(e.description)}`);
+    if (e.location) lines.push(`LOCATION:${esc(e.location)}`);
     if (e.url) lines.push(`URL:${e.url}`);
     lines.push("END:VEVENT");
   }

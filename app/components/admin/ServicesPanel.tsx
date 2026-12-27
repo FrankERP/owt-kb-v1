@@ -245,6 +245,18 @@ export default function ServicesPanel({
   // «Pantalla completa»: the visible services as a read-only grid (ServicesOverview).
   const [overviewOpen, setOverviewOpen] = useState(false);
   const closeOverview = useCallback(() => setOverviewOpen(false), []);
+  /** From «Roles del mes» on a phone: back on the board, at that service's card, which takes the focus. */
+  const openFromOverview = useCallback((serviceId: string) => {
+    setOverviewOpen(false);
+    // After the layer has left and handed the page its scroll back.
+    requestAnimationFrame(() => {
+      const card = Array.from(document.querySelectorAll<HTMLElement>("[data-card-id]")).find((el) => el.dataset.cardId === serviceId);
+      if (!card) return;
+      card.scrollIntoView({ block: "start" });
+      card.setAttribute("tabindex", "-1");
+      card.focus({ preventScroll: true });
+    });
+  }, []);
   const { toast } = useToast();
   const showToast = useCallback((message: string, tone: ToastTone = "ok") => toast({ message, tone }), [toast]);
   /** What was done; with a list that did not reload behind it, that, and not as good news. */
@@ -1445,7 +1457,7 @@ export default function ServicesPanel({
                 Editar mes
               </MenuItem>
               <MenuItem disabled={view !== "cards"} onSelect={() => setOverviewOpen(true)}>
-                Pantalla completa
+                Roles del mes
               </MenuItem>
             </Menu>
           </div>
@@ -1569,6 +1581,7 @@ export default function ServicesPanel({
           roles={visibleRoles}
           title={monthLabel}
           onClose={closeOverview}
+          onOpenService={openFromOverview}
         />
       )}
 

@@ -17,6 +17,8 @@
 //  • Pairwise conflicts   — `A !with B on <pattern>`   (E14, scoped by pattern)
 //  • Person exclusions    — `A !in <pattern>`          (E15)
 //  • Week exclusions      — `A !in week N <pattern>`   (E7, weekend columns only)
+//  • Instrument bars      — an instrument rule's `never` (ADR-0103, weekend columns only).
+//    Not a pattern: patterns stay voice-only (`ROWS_FOR_ROLE` below).
 //
 // ─── What is NOT, deliberately ───────────────────────────────────────────────
 //
@@ -50,6 +52,8 @@
 // exported, mandatory part of this module's contract rather than a nicety.
 
 import type { AssignedSeat, RankMember } from "./candidateRanking";
+import { instrumentRuleFor } from "./instrumentRules";
+import { instrumentBarSentence } from "./ruleCopy";
 import {
   memberIdToName,
   resolveToMemberName,
@@ -245,6 +249,7 @@ export function unresolvedRuleNames(
     check(c.personB);
   }
   for (const p of presence) for (const n of p.persons) check(n);
+  for (const r of config.instrumentRules ?? []) for (const n of [...r.first, ...r.never]) check(n);
   return out;
 }
 
@@ -313,8 +318,8 @@ export interface EvaluateInput {
 /**
  * Whether a hard rule refuses ADDING `member` to (`row`, `column`).
  *
- * Order of checks: person exclusions, then week exclusions, then conflicts.
- * All three are hard, so the order decides only WHICH Spanish reason is shown;
+ * Order of checks: person exclusions, then week exclusions, then conflicts, then instrument
+ * bars. All are hard, so the order decides only WHICH Spanish reason is shown;
  * it is fixed here so the string is deterministic in tests and in the UI.
  *
  * **The self-exemption is load-bearing** (E6) **and belongs to the manual picker
@@ -334,13 +339,13 @@ export function evaluate(input: EvaluateInput): RuleVerdict {
 /**
  * Which rule refuses a pick, by IDENTITY: its kind and its ordinals in the config arrays —
  * `restriction[i].pattern[k]` (a person exclusion), `restriction[i].week[j]` (a week exclusion),
- * `conflict[i]` (a pair). Name-free by construction (C6 KH-1: a config `_key` may spell a first
+ * `conflict[i]` (a pair), `instrument[i].never[k]` (an instrument bar). Name-free by construction (C6 KH-1: a config `_key` may spell a first
  * name, so no identity here ever copies one), and stable for as long as the config is: the MCP
  * proposal editor binds a whole lineage to one rules revision, so an ordinal means the same rule
  * from the first revision to the last. The `sentence` is display only and never identity — two
  * rules with the same wording stay two rules.
  */
-export type RuleRefusalKind = "exclusion" | "week_exclusion" | "pair";
+export type RuleRefusalKind = "exclusion" | "week_exclusion" | "pair" | "instrument";
 
 export interface RuleRefusal {
   kind: RuleRefusalKind;
@@ -443,6 +448,16 @@ function blockingReasons(input: EvaluateInput): RuleRefusal[] {
         sentence: `Regla: no puede coincidir con ${a === me ? c.personB : c.personA}`,
       });
     }
+  });
+
+  // 4. Instrument bars (ADR-0103): this person does not play this instrument on this weekend day.
+  const instrument = instrumentRuleFor(config, column, row.id);
+  instrument?.rule.never.forEach((name, ni) => {
+    if (canonical(name) !== me) return;
+    out.push({
+      kind: "instrument", ruleId: `instrument[${instrument.index}].never[${ni}]`, members: [member._id],
+      sentence: `Regla: ${instrumentBarSentence(instrument.rule)}`,
+    });
   });
 
   return out;

@@ -307,7 +307,8 @@ describe("POST — the config version guard (C3 T4)", () => {
     ["null", { configVersion: null }, null],
     ['the string "2"', { configVersion: "2" }, "2"],
     ["1 (a pre-C3 shape)", { configVersion: 1 }, 1],
-    ["3 (a newer shape)", { configVersion: 3 }, 3],
+    ["2 (before instrument rules, ADR-0103)", { configVersion: 2 }, 2],
+    ["4 (a newer shape)", { configVersion: 4 }, 4],
   ];
   for (const [label, version, received] of cases) {
     it(`refuses a configVersion that is ${label}, reading and writing nothing`, async () => {

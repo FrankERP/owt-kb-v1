@@ -38,7 +38,9 @@ const urls = {
   googleMine: "https://calendar.google.com/calendar/r?cid=mine",
 };
 
-function mount(initial: CalendarFeedState = { kind: "ready", urls }) {
+const intro = "Suscríbete y en el calendario de tu teléfono aparecen los domingos de Oasis Kids.";
+
+function mount(initial: CalendarFeedState = { kind: "ready", urls, intro }) {
   return render(
     <MotionProvider>
       <ToastProvider>
@@ -87,7 +89,7 @@ describe("CalendarFeedPanel", () => {
   });
 
   it("keeps the dev warning in the open — it says a button will NOT work here", () => {
-    mount({ kind: "ready", urls, preview: true });
+    mount({ kind: "ready", urls, preview: true, intro });
     expect(screen.getByText(/Estás en dev/)).toBeTruthy();
   });
 
@@ -99,9 +101,31 @@ describe("CalendarFeedPanel", () => {
     expect(link.querySelector('[data-icon="download"]')).toBeNull();
   });
 
+  it("opens with the server's sentence, and keeps it when the link is replaced", async () => {
+    const next = { ...urls, all: "https://owt.test/api/calendar/nuevo" };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ urls: next }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    try {
+      mount();
+      expect(screen.getByText(intro)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Generar un enlace nuevo" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Generar enlace nuevo" }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await screen.findAllByText(/Suscríbete otra vez/);
+      // The page behind comes back once the dialog has gone.
+      fireEvent.click(await screen.findByRole("button", { name: /Copiar enlace/ }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith(next.all));
+      expect(screen.getByText(intro)).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("renders only the message when the feed is unavailable", () => {
-    mount({ kind: "unavailable", message: "Solo para el equipo de alabanza." });
-    expect(screen.getByText("Solo para el equipo de alabanza.")).toBeTruthy();
+    mount({ kind: "unavailable", message: "El calendario no está disponible en este momento." });
+    expect(screen.getByText("El calendario no está disponible en este momento.")).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
   });

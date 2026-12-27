@@ -203,7 +203,8 @@ describe("Atril and the page share one key", () => {
   const page = () => (
     <TransposeProvider nativeKey="G" initialSemitones={9} place={keyPlace("uno", "E")}>
       <Hero />
-      <ChordChart charts={two.chords} defaultKey="E" songKey="G" place={keyPlace("uno", "E")} toolbarEnd={<StageButton song={run.songs[0]} />} />
+      <ChordChart charts={two.chords} defaultKey="E" songKey="G" place={keyPlace("uno", "E")} />
+      <StageButton song={run.songs[0]} />
     </TransposeProvider>
   );
   const inside = (root: Element | null, name: string) =>

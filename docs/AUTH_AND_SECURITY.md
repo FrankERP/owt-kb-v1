@@ -132,10 +132,12 @@ Next.js 16 renamed `middleware.ts` → **`proxy.ts`**. It wraps the app in NextA
 **Matcher** — protects everything except a small public allow-list (`/auth*`, `/api/auth*`,
 `/api/cron*`, `/api/calendar*`, `/api/service-readiness-verification/identity`, `/theme-gallery*`, `/api/mcp*`,
 `/api/oauth/register`, `/api/oauth/token`, `/.well-known/*`, `/api/app/v1*`, `/app/callback/ios`,
-`/app/callback/android`, `/privacidad`, `/soporte` (exact paths only), `_next/static`, `_next/image`,
+`/app/callback/android`, `/privacidad`, `/soporte`, `/android`, `/android/latest.json` (exact paths only), `_next/static`, `_next/image`,
 `favicon.ico`, `LogoOasis.png`, `/icons`, `manifest.webmanifest`).
 The two `(public)` pages are `force-static` and import nothing that reads a session, cookie,
-network or env (`publicPagesStatic.test.ts`); they exist for the App Store listing. The cron routes authenticate with `Bearer CRON_SECRET` in-handler; the identity route fails
+network or env (`publicPagesStatic.test.ts`); they exist for the App Store listing. `/android` and
+`/android/latest.json` (ADR-0105) follow the same rules except one pinned read: the latest GitHub release's public
+`backstage.json`, with no credential. The cron routes authenticate with `Bearer CRON_SECRET` in-handler; the identity route fails
 closed with a 404; the theme gallery is prerendered and reads nothing (ADR-0017); the MCP/OAuth
 routes read no session — the discovery documents are public by design, registration only signs
 allowlisted redirect URIs into a client id, the token endpoint needs a signed code plus its PKCE
@@ -152,8 +154,10 @@ in `callbackUrl`. `/app/authorize` and its POST stay gated.
 The member calendar feed (`/api/calendar/<memberId>/<generation>/<token>.ics`)
 is fetched by calendar apps with no session; its handler verifies an HMAC under
 `CALENDAR_FEED_SECRET` over the member id and generation with zero I/O before any read, then
-checks the member is active, in worship, and that the generation is current (ADR-0057). Its
-rotate route, `POST /api/me/calendar-feed`, stays session-gated.
+checks the member is active, has a ministry the feed carries (`feedMinistries`, the Calendario's own
+rule) and that the generation is current (ADR-0057). A Jóvenes meeting reaches it only through
+`readMinistryEvents` in `member` mode (ADR-0081). Its rotate route, `POST /api/me/calendar-feed`, and
+the download, `GET /api/me/calendar.ics`, stay session-gated.
 
 > **Invariant:** the matcher string is inlined in `proxy.ts` (Next requires a statically
 > analyzable literal) but must stay **byte-for-byte equal** to `MIDDLEWARE_MATCHER` in

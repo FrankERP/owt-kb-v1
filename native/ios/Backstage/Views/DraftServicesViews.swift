@@ -66,10 +66,13 @@ struct DraftServicesScreen: View {
     /// True when a read landed (the pull's "done" tap); a kept-stale failure shows the banner.
     let reload: () async -> Bool
     @State private var opened: DraftService?
+    @State private var showRoles = false
 
     var body: some View {
         ScrollView {
-            DraftServicesList(drafts: drafts, open: { opened = $0 }, retry: { Task { _ = await reload() } })
+            DraftServicesList(
+                drafts: drafts, open: { opened = $0 }, retry: { Task { _ = await reload() } }, openMonth: { showRoles = true }
+            )
         }
         .background(BS.base.ignoresSafeArea())
         .navigationTitle("Sin publicar")
@@ -82,6 +85,14 @@ struct DraftServicesScreen: View {
         .navigationDestination(item: $opened) { service in
             DraftServiceDetail(row: service)
         }
+        .navigationDestination(isPresented: $showRoles) {
+            MonthRolesScreen(month: MonthRolesController.start(drafts: list, today: CalendarController.cdmxToday(Date())))
+        }
+    }
+
+    private var list: [DraftService]? {
+        if case .loaded(let list) = drafts { return list }
+        return nil
     }
 }
 
@@ -90,6 +101,7 @@ struct DraftServicesList: View {
     let drafts: AppModel.DraftServicesLoad?
     let open: (DraftService) -> Void
     let retry: () -> Void
+    var openMonth: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -118,6 +130,7 @@ struct DraftServicesList: View {
             case .loaded(let list) where list.isEmpty:
                 QuietState("Todos los servicios de los próximos meses ya están publicados.", .icon("calendar"))
             case .loaded(let list):
+                MonthRolesEntry(open: openMonth)
                 VStack(spacing: 12) {
                     ForEach(list) { service in
                         Button { open(service) } label: { DraftServiceRow(service: service) }
@@ -148,12 +161,14 @@ struct DraftServiceRow: View {
                         .font(.bsLabel(12))
                         .foregroundStyle(BS.inkDim)
                 }
-                Text(service.leads.isEmpty ? "Sin líder" : joinNames(service.leads))
-                    .font(.bsBody(14))
-                    .foregroundStyle(BS.inkMuted)
-                Label("Revisar y publicar", systemImage: "paperplane")
-                    .font(.bsLabel(12))
-                    .foregroundStyle(BS.accent)
+                // Every voice, so the list is read without opening each service (Frank, 2026-12-26).
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(service.voices) { line in
+                        (Text("\(line.seat)  ").font(.bsLabel(12)).foregroundColor(BS.inkDim)
+                            + Text(line.names).font(.bsBody(14, line.leads ? .semibold : .regular)).foregroundColor(line.leads ? BS.ink : BS.inkMuted))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
             Spacer(minLength: 0)
             Image(systemName: "chevron.right")
@@ -167,5 +182,6 @@ struct DraftServiceRow: View {
         .cardSurface(tone: ServiceTone(service.kind))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .accessibilityHint("Revisar y publicar")
     }
 }

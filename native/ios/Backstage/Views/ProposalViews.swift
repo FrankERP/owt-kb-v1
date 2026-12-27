@@ -1047,12 +1047,13 @@ struct MedleyLink: View {
 }
 
 /// Long-press a row and drag it: the row under the finger gives up its place at once.
-struct SongReorder<Preview: View>: ViewModifier {
+/// `ID`: a song's own id, or a step's ref in «Orden del programa».
+struct SongReorder<ID: Hashable, Preview: View>: ViewModifier {
     let enabled: Bool
-    let id: UUID
-    @Binding var dragging: UUID?
+    let id: ID
+    @Binding var dragging: ID?
     let preview: Preview
-    let move: (UUID, UUID) -> Void
+    let move: (ID, ID) -> Void
     /// The row's own, so what is lifted is as wide as what was there (an iPad, a split screen, a small phone).
     @State private var width: CGFloat?
 
@@ -1066,7 +1067,7 @@ struct SongReorder<Preview: View>: ViewModifier {
                     // Only this app's own rows read this type, and only inside this app: nothing
                     // takes the row as text (a notes field would paste its id).
                     let provider = NSItemProvider()
-                    let payload = Data(id.uuidString.utf8)
+                    let payload = Data(String(describing: id).utf8)
                     provider.registerDataRepresentation(forTypeIdentifier: UTType.setlistRow.identifier, visibility: .ownProcess) { done in
                         done(payload, nil)
                         return nil
@@ -1082,10 +1083,10 @@ struct SongReorder<Preview: View>: ViewModifier {
     }
 }
 
-private struct SongDropDelegate: DropDelegate {
-    let target: UUID
-    @Binding var dragging: UUID?
-    let move: (UUID, UUID) -> Void
+private struct SongDropDelegate<ID: Hashable>: DropDelegate {
+    let target: ID
+    @Binding var dragging: ID?
+    let move: (ID, ID) -> Void
 
     func dropEntered(info: DropInfo) {
         guard let dragging, dragging != target else { return }

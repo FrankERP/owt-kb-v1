@@ -70,6 +70,17 @@ data class JovenesStep(
 ) {
     /** The reader is one of this fixed part's people. */
     val isMyPart: Boolean get() = part != null && people.any { it.mine }
+
+    /**
+     * Everyone the step names. The server fills `people` for a part or for several people; one person on a free line
+     * comes only as the step's own `name`.
+     */
+    val everyone: List<JovenesPerson>
+        get() = when {
+            people.isNotEmpty() -> people
+            part == null && name != null -> listOf(JovenesPerson(name, photo, mine))
+            else -> emptyList()
+        }
 }
 
 /** A part the reader may fill: their own, or (an editor of the program) anyone's. */

@@ -12,6 +12,15 @@
 # versionCode = the run number, so every APK installs over the last one (Android refuses a lower or
 # equal code). The run number belongs to this file: renaming it restarts at 1, so bump versionName in
 # app/build.gradle.kts if you ever do. Not part of ci.yml's `gates`, like android.yml (docs/CI.md).
+#
+# Where people get it (ADR-0105): the `publish` job puts the APK on this public repository's GitHub
+# Releases as the LATEST release, tagged `android-v<versionName>-<run number>`, with two assets:
+# `backstage.apk` and `backstage.json` ({versionCode, versionName, sha256, size, certSha256, publishedAt}).
+# The web's /android page links to `/releases/latest/download/backstage.apk` and reads backstage.json;
+# the app reads it through /android/latest.json to offer the update. Nothing else in this repository
+# makes a release, so «latest» is always this APK. Both jobs refuse an APK whose certificate is not the
+# one app/appAuth/androidAssetLinks.ts lists (native/android/scripts/describe-release-apk.sh). Only
+# `publish` may write (contents: write, for the release); the job that holds the signing key reads only.
 name: Android release
 
 on:
@@ -84,6 +93,9 @@ jobs:
           grep -q "SHA-256 digest" certs.txt
           echo "### Release certificate" >> "$GITHUB_STEP_SUMMARY"
           grep "SHA-256 digest" certs.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Refuse an APK the server does not trust
+        # Before anything is uploaded: an APK signed with another key must never reach the download page.
+        run: native/android/scripts/describe-release-apk.sh native/android/app/build/outputs/apk/release/app-release.apk "${{ github.run_number }}"
       - name: Remove the release key from the runner
         if: always()
         run: rm -f "$RUNNER_TEMP/release.p12"
@@ -94,3 +106,51 @@ jobs:
           path: native/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
+
+  publish:
+    needs: release-apk
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the release and its tag; nothing else
+    steps:
+      # Only the script and the file it checks against; the APK comes from the build job's artifact.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            native/android/scripts
+            app/appAuth
+      - uses: actions/download-artifact@v4
+        with:
+          name: backstage-${{ github.run_number }}.apk
+          path: apk
+      - name: Check the APK again and describe it
+        id: describe
+        run: native/android/scripts/describe-release-apk.sh apk/app-release.apk "${{ github.run_number }}" release >> "$GITHUB_OUTPUT"
+      - name: Publish it as the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.describe.outputs.version_name }}
+          RUN: ${{ github.run_number }}
+        run: |
+          sha="$(jq -r .sha256 release/backstage.json)"
+          cert="$(jq -r .certSha256 release/backstage.json)"
+          notes="$(printf '%s\n' \
+            "Backstage para Android $VERSION_NAME, build $RUN." \
+            "" \
+            "Para instalarla abre https://owt-backstage.vercel.app/android en el teléfono." \
+            "" \
+            "SHA-256 de backstage.apk: \`$sha\`" \
+            "SHA-256 del certificado: \`$cert\`")"
+          gh release create "android-v$VERSION_NAME-$RUN" release/backstage.apk release/backstage.json \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Backstage para Android $VERSION_NAME ($RUN)" \
+            --notes "$notes" \
+            --latest
+          {
+            echo "### Published"
+            echo "Backstage para Android $VERSION_NAME ($RUN): https://github.com/$GITHUB_REPOSITORY/releases/tag/android-v$VERSION_NAME-$RUN"
+            echo "Page: https://owt-backstage.vercel.app/android (shows it within five minutes)"
+          } >> "$GITHUB_STEP_SUMMARY"

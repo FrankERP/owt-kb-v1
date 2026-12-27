@@ -17,6 +17,7 @@ import { rolloutAllows } from "@/app/utils/rollout";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { SONG_COVER_GROQ } from "@/app/utils/songCover";
 import { serviceStartTime } from "@/app/utils/calendarFeed";
+import { feedMinistries } from "@/app/utils/calendarFeedMinistries";
 import { UNDER_NAVBAR_SCROLL_MT } from "@/app/utils/navbarHeight";
 import { Setlist, SetlistSong, ProposalStatus } from "@/app/utils/interface";
 import { describeContributors } from "@/app/utils/proposalContributors";
@@ -108,6 +109,8 @@ export default async function MePage() {
   const showYear = inWorship && rolloutAllows("yearInReviewMember", access);
   const yearLabel = new Date().toLocaleDateString("sv", { timeZone: "America/Mexico_City" }).slice(0, 4);
   const inKids = ministries.includes("kids");
+  // Whether this person has a calendar to subscribe to or download at all: the feed's one rule.
+  const hasCalendar = feedMinistries(access).length > 0;
 
   // What this page still needs, and nothing else. `unavailableDates` survives the
   // F3 split for ONE reason: the count on the link to `/me/disponibilidad`. The
@@ -332,7 +335,7 @@ export default async function MePage() {
   // `start` is the service's clock by the feed's ONE rule (`serviceStartTime`): a
   // weekend at the team's standing hour, a special at its own valid `time`, else
   // all-day. Computed once here because three readers below must agree on it —
-  // the sort, the header's pill and the `.ics` rows (design pass D, 2026-10-22).
+  // the sort and the header's pill, and the calendar file must match both (design pass D, 2026-10-22).
   const asAssignment = (dateValue: unknown, day: string, doc: RoleDoc, kind: "weekend" | "special") => {
     const dateKey = serviceDayKey(dateValue);
     return dateKey ? { dateKey, day, doc, kind, start: serviceStartTime(kind, day, doc.time) } : null;
@@ -408,26 +411,10 @@ export default async function MePage() {
   // precisely so this Server Component may call them (ADR-0028) — `MeHeader` is a
   // client module and receives the result as data, never a function.
   // The header's countdown carries the start time (D, 2026-10-22) by the same rule
-  // the `.ics` rows below use, so «En 3 días · 11:00» and the calendar agree.
+  // the calendar feed uses, so «En 3 días · 11:00» and the calendar agree.
   const nextSeat = nextSeatLine(
     visibleAssignments.map(({ dateKey, day, doc, start }) => ({ dateKey, day, seat: seatLabel(doc), time: start })),
   );
-
-  // Timed by the feed's one rule (`serviceStartTime`): a weekend at the team's
-  // standing start time, a special at its own valid `time`, else all-day. Until
-  // 2026-10-22 this download was all-day for every service while the feed already
-  // said 18:00 / 11:00 — the same Saturday landed at two different times
-  // depending on which button you pressed.
-  const calendarServices = visibleAssignments.map(({ dateKey, day, doc, start }) => {
-    const role = seatLabel(doc);
-    return {
-      uid: doc._id,
-      date: dateKey,
-      time: start,
-      title: role ? `${day} · Oasis Worship (${role})` : `${day} · Oasis Worship`,
-      description: role ? `Tu rol: ${role}` : undefined,
-    };
-  });
 
   // "compartida · con Anel" — a persistent cue that a co-lead is in the same
   // shared setlist. Rendered under the CTA (or standalone on an approved card).
@@ -595,8 +582,7 @@ export default async function MePage() {
 
         {/* «Tu cuenta» — where a member goes about themselves (design pass C,
             2026-10-22): Disponibilidad with its count as the answer to "did I
-            already tell them?", the one-shot `.ics` download (worship only — it
-            exports the assignments this page read), Calendario (the subscription,
+            already tell them?", the one-shot `.ics` download, Calendario (the subscription,
             which lives under Ajustes because it is ministry-neutral), Ajustes.
             Before this the page ended on one bordered «Disponibilidad» link and
             the rest was only in the avatar menu. Rendered by a Server Component,
@@ -640,12 +626,10 @@ export default async function MePage() {
                 }
               />
             )}
-            {/* Both calendar rows are worship's: the download exports the
-                assignments this page read, and the subscription panel answers a
-                kids-only member «solo para el equipo de alabanza»
-                (`calendarFeedState`) — a row promising it would lead nowhere. */}
-            {inWorship && <DownloadCalendarRow services={calendarServices} />}
-            {inWorship && (
+            {/* Both calendar rows carry every ministry of the reader's (2026-12-26),
+                so they show to whoever the feed serves (`feedMinistries`). */}
+            {hasCalendar && <DownloadCalendarRow />}
+            {hasCalendar && (
               <AccountLinkRow
                 href="/me/ajustes#calendario"
                 icon={<CalendarIcon size={17} />}

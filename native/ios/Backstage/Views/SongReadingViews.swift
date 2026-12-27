@@ -72,29 +72,37 @@ struct SongTextSizeControl: View {
     }
 }
 
-/// The head of a song's words: what they are, «Aa», which opens what a person sets once (the letter's size and whether
-/// the chords show), and what a player reaches for every time (`tools`). What «Aa» holds stays on the device, so neither
-/// takes a row of its own over the first chord.
-struct SongReadingHeader<Tools: View>: View {
+/// The head of a song's words: what they are, what a player reaches for every time (`tools`: «Atril»), and «Aa», which
+/// opens the rest: the letter's size, whether the chords show and what a few use now and then (`folded`: the
+/// autoscroll). None of it takes a row of its own over the first chord.
+struct SongReadingHeader<Tools: View, Folded: View>: View {
     private let title: String
     private let symbol: String
     /// The song has a chart whose chords can be hidden.
     private let chords: Bool
+    /// The page's menu right above already says the title.
+    private let named: Bool
     private let tools: Tools
+    private let folded: Folded
     @State private var open = false
     @AppStorage(SongChordsSwitch.storageKey) private var showChords = true
 
-    init(title: String, symbol: String, chords: Bool = false, @ViewBuilder tools: () -> Tools) {
+    init(title: String, symbol: String, chords: Bool = false, named: Bool = false, @ViewBuilder tools: () -> Tools, @ViewBuilder folded: () -> Folded) {
         self.title = title
         self.symbol = symbol
         self.chords = chords
+        self.named = named
         self.tools = tools()
+        self.folded = folded()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                SongSectionTitle(text: title, symbol: symbol)
+                // `tools` keeps its one place in both: Atril hangs from its button, and moving it would close it.
+                if !named { SongSectionTitle(text: title, symbol: symbol) }
+                tools
+                if named { Spacer(minLength: 0) }
                 Button {
                     withAnimation(Motion.move) { open.toggle() }
                 } label: {
@@ -108,19 +116,21 @@ struct SongReadingHeader<Tools: View>: View {
                 .buttonStyle(PressStyle())
                 .accessibilityLabel(chords ? "Tamaño de letra y acordes" : "Tamaño de letra")
                 .accessibilityValue(open ? "Abierto" : "Cerrado")
-                tools
             }
             if open {
-                HStack(spacing: 16) {
-                    SongTextSizeControl()
-                    Spacer(minLength: 0)
-                    if chords {
-                        Toggle("Acordes", isOn: $showChords.animation(Motion.move))
-                            .font(.bsBody(15, .semibold))
-                            .foregroundStyle(BS.ink)
-                            .toggleStyle(BrandToggleStyle())
-                            .fixedSize()
+                VStack(spacing: 8) {
+                    HStack(spacing: 16) {
+                        SongTextSizeControl()
+                        Spacer(minLength: 0)
+                        if chords {
+                            Toggle("Acordes", isOn: $showChords.animation(Motion.move))
+                                .font(.bsBody(15, .semibold))
+                                .foregroundStyle(BS.ink)
+                                .toggleStyle(BrandToggleStyle())
+                                .fixedSize()
+                        }
                     }
+                    folded
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -274,9 +284,10 @@ struct SongColumns<Column: View>: View {
     @ScaledMetric(relativeTo: .body) private var phoneWidth: CGFloat = 330
     let lines: [ChartLine]
     let scale: Double
-    private let column: ([ChartLine]) -> Column
+    /// A column's lines, and how many of the words' parts (named headings) stand before it.
+    private let column: ([ChartLine], Int) -> Column
 
-    init(lines: [ChartLine], scale: Double, @ViewBuilder column: @escaping ([ChartLine]) -> Column) {
+    init(lines: [ChartLine], scale: Double, @ViewBuilder column: @escaping ([ChartLine], Int) -> Column) {
         self.lines = lines
         self.scale = scale
         self.column = column
@@ -287,17 +298,32 @@ struct SongColumns<Column: View>: View {
             let width = phoneWidth * CGFloat(scale)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 36) {
-                    column(Array(lines[..<cut]))
+                    column(Array(lines[..<cut]), 0)
                         .frame(minWidth: width, idealWidth: width, maxWidth: .infinity, alignment: .leading)
-                    column(Array(lines[cut...]))
+                    column(Array(lines[cut...]), SongPartIndex.count(lines[..<cut]))
                         .frame(minWidth: width, idealWidth: width, maxWidth: .infinity, alignment: .leading)
                 }
                 .preference(key: SongInTwoColumns.self, value: true)
-                column(lines)
+                column(lines, 0)
             }
         } else {
-            column(lines)
+            column(lines, 0)
         }
+    }
+}
+
+/// Which of the words' parts (`SongPart`) a line opens.
+enum SongPartIndex {
+    static func isPart(_ line: ChartLine) -> Bool {
+        if case .heading(let name) = line { return !name.trimmingCharacters(in: .whitespaces).isEmpty }
+        return false
+    }
+
+    static func count(_ lines: some Sequence<ChartLine>) -> Int { lines.reduce(0) { $0 + (isPart($1) ? 1 : 0) } }
+
+    /// Nil for a line that opens none. `before`: the parts in an earlier column.
+    static func at(_ index: Int, in lines: [ChartLine], before: Int) -> Int? {
+        isPart(lines[index]) ? before + count(lines[..<index]) : nil
     }
 }
 

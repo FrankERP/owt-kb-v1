@@ -209,8 +209,12 @@ export type DraftRoleRow = {
   service_name?: unknown;
   time?: unknown;
   date?: unknown;
-  leads?: Array<{ name?: unknown } | null> | null;
+  leads?: NameRow[] | null;
+  bgvs?: NameRow[] | null;
+  chorus?: NameRow[] | null;
 };
+
+type NameRow = { name?: unknown } | null;
 
 export type AppDraftService = {
   id: string;
@@ -221,22 +225,34 @@ export type AppDraftService = {
   title: string;
   /** Names only. */
   leads: string[];
+  bgvs: string[];
+  chorus: string[];
 };
+
+/** The names of a seat's rows, in stored order; a row with no name is not a person. */
+export function seatNames(rows: ReadonlyArray<{ name?: unknown } | null> | null | undefined): string[] {
+  return (Array.isArray(rows) ? rows : []).map((r) => text(r?.name)).filter((n): n is string => !!n);
+}
 
 /**
  * The admin's «Servicios sin publicar» list (A-W2): the draft services in the window, as the app names them.
  * A row with no id, no known type or no day is left out, as the services list leaves it out.
  */
 export function buildAppDraftServices(rows: DraftRoleRow[] | null | undefined): AppDraftService[] {
-  const out: AppDraftService[] = [];
-  for (const row of Array.isArray(rows) ? rows : []) {
-    const id = typeof row?._id === "string" ? row._id : null;
-    const kind = typeof row?._type === "string" ? KINDS[row._type] : undefined;
-    const date = text(row?.date)?.slice(0, 10) ?? null;
-    if (!id || !kind || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-    const time = kind === "special" && isServiceTime(row.time) ? row.time : null;
-    const leads = (Array.isArray(row.leads) ? row.leads : []).map((l) => text(l?.name)).filter((n): n is string => !!n);
-    out.push({ id, kind, date, time, title: appServiceTitle(kind, row.service_name), leads });
-  }
-  return out;
+  return (Array.isArray(rows) ? rows : []).flatMap((row) => {
+    const head = serviceHeadOf(row);
+    return head ? [{ ...head, leads: seatNames(row.leads), bgvs: seatNames(row.bgvs), chorus: seatNames(row.chorus) }] : [];
+  });
+}
+
+/** What names one admin row's service («Sin publicar», «Roles del mes»); null for a row the app cannot place. */
+export function serviceHeadOf(
+  row: Pick<DraftRoleRow, "_id" | "_type" | "service_name" | "time" | "date"> | null | undefined,
+): Pick<AppDraftService, "id" | "kind" | "date" | "time" | "title"> | null {
+  const id = typeof row?._id === "string" ? row._id : null;
+  const kind = typeof row?._type === "string" ? KINDS[row._type] : undefined;
+  const date = text(row?.date)?.slice(0, 10) ?? null;
+  if (!row || !id || !kind || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const time = kind === "special" && isServiceTime(row.time) ? row.time : null;
+  return { id, kind, date, time, title: appServiceTitle(kind, row.service_name) };
 }

@@ -41,10 +41,11 @@ final class ProfileContractTests: XCTestCase {
         XCTAssertEqual(settings.themePref, .dark)
         XCTAssertEqual(settings.emailPrefs["emailAssigned"], false)
         XCTAssertEqual(settings.emailPrefs["emailSetlist"], true)
-        guard case .ready(let urls, let preview)? = settings.calendar else { return XCTFail("calendar") }
+        guard case .ready(let urls, let preview, let intro)? = settings.calendar else { return XCTFail("calendar") }
         XCTAssertFalse(preview)
         XCTAssertTrue(urls.webcalMine.hasPrefix("webcal://"))
         XCTAssertTrue(urls.googleAll.hasPrefix("https://calendar.google.com/"))
+        XCTAssertEqual(intro?.hasPrefix("Suscríbete"), true)
         XCTAssertEqual(settings.devices?.count, 2)
         XCTAssertEqual(settings.currentDeviceId, "appAuthGrant.3b241101-e2bb-4255-8caf-4136c566a962")
         XCTAssertNil(settings.devices?[0].lastUsedAt)
@@ -83,8 +84,9 @@ final class ProfileContractTests: XCTestCase {
         let rotated = ProfileWrite<CalendarFeed>.from(status: feed.status, data: feed.body) {
             try? JSONDecoder().decode(CalendarFeed.self, from: $0)
         }
-        guard case .saved(let answer) = rotated, case .ready(_, let preview) = answer else { return XCTFail("feed") }
+        guard case .saved(let answer) = rotated, case .ready(_, let preview, let intro) = answer else { return XCTFail("feed") }
         XCTAssertFalse(preview)
+        XCTAssertEqual(intro?.hasPrefix("Suscríbete"), true, "the new links keep their sentence")
     }
 
     func testReauthAndRefusalsAreTold() throws {
@@ -233,6 +235,7 @@ final class ProfileStoreTests: XCTestCase {
 
     private func calls(
         settings: ProfileSettings,
+        ics: Data? = nil,
         prefs: @escaping ([String: Bool]) -> ProfileWrite<[String: Bool]> = { _ in .failed },
         push: @escaping ([String: Bool]) -> ProfileWrite<[String: Bool]> = { _ in .failed },
         theme: @escaping (ThemePref) -> ProfileWrite<ThemePref> = { _ in .failed },
@@ -248,7 +251,7 @@ final class ProfileStoreTests: XCTestCase {
             savePushPrefs: { push($0) },
             saveTheme: { theme($0) },
             rotateFeed: { .failed },
-            calendarICS: { nil },
+            calendarICS: { ics },
             revokeDevice: { id in revoked(id); return revoke(id) },
             landed: { _, _ in }
         )
@@ -341,6 +344,20 @@ final class ProfileStoreTests: XCTestCase {
         XCTAssertEqual(store.themeLine, ProfileCopy.notSaved)
         let next = ProfileStore(calls: .inert, defaults: defaults)
         XCTAssertEqual(next.theme, .dark, "a launch starts from the cached copy")
+    }
+
+    func testTheCalendarFileIsSharedOnlyWithSomethingInIt() async throws {
+        let fixture = try settings()
+        func outcome(_ body: String?) async -> ICSDownload {
+            await ProfileStore(calls: calls(settings: fixture, ics: body.map { Data($0.utf8) }), defaults: defaults).downloadICS()
+        }
+        let full = await outcome("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR")
+        XCTAssertEqual(full, .file(ProfileStore.icsFile))
+        let nothing = await outcome("BEGIN:VCALENDAR\r\nEND:VCALENDAR")
+        XCTAssertEqual(nothing, .empty)
+        let failed = await outcome(nil)
+        XCTAssertEqual(failed, .failed)
+        try? FileManager.default.removeItem(at: ProfileStore.icsFile)
     }
 
     func testSignOutClearsThemeAndTextSize() async throws {

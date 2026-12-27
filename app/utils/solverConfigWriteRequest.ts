@@ -48,14 +48,19 @@ import { isAccountDeleted } from "./accountDeleted";
 // "use client", no `server-only` — and does not import this module, so the
 // route, the seed script (`npx tsx`) and the client all load it.
 import {
+  INSTRUMENT_RULE_DAYS,
   rolesOfPattern,
   type ConflictRule,
+  type InstrumentRule,
+  type InstrumentRuleDay,
   type PersonRestriction,
   type PresenceRule,
   type RestrictionCap,
   type SolverConfig,
   type WeekExclusion,
 } from "@/app/components/admin/plannerModel";
+import { INSTRUMENT_SEATS_MAX, INSTRUMENT_SEATS_MIN } from "@/app/components/admin/instrumentRules";
+import { isKnownInstrument, normalizeSeatName } from "@/app/components/admin/seatModel";
 
 /**
  * The singleton document's LEGACY id. Deterministic on purpose: "the route may only
@@ -119,7 +124,7 @@ export const SOLVER_CONFIG_TYPE = "solverConfig";
  * `solverConfigVersion.test.ts` pins the key set at every level and the accepted
  * values of `sundayCadence`, `fairness` and cap `op` for each version.
  */
-export const SOLVER_CONFIG_VERSION = 2;
+export const SOLVER_CONFIG_VERSION = 3;
 
 /**
  * The accepted values of the three enumerated fields. Exported for the version
@@ -131,6 +136,10 @@ export const FAIRNESS_VALUES = ["none", "exempt", "slack"] as const;
 export const CAP_OPS = ["<=", ">=", "=="] as const;
 /** «Mes por medio». Absence is «Normal»; «Normal» is never a stored value (C3 §6.1). */
 export const SUNDAY_CADENCE_VALUES = ["alternate"] as const;
+
+const isInstrumentDay = (v: unknown): v is InstrumentRuleDay => (INSTRUMENT_RULE_DAYS as readonly unknown[]).includes(v);
+const isInstrumentSeats = (v: unknown): v is number =>
+  Number.isInteger(v) && (v as number) >= INSTRUMENT_SEATS_MIN && (v as number) <= INSTRUMENT_SEATS_MAX;
 
 export type SolverConfigWriteFields = Record<string, unknown>;
 
@@ -332,6 +341,32 @@ export function parseSolverConfigWrite(body: unknown): ParsedSolverConfigWrite {
     return { id, persons, pattern };
   });
 
+  // ADR-0103: one rule per instrument and weekend day. A second one for the same pair, or a person
+  // both first and barred, is nothing the panel can produce and has no one meaning, so it is refused.
+  const seenInstrumentDays = new Set<string>();
+  const instrumentRules = mapItems<InstrumentRule>(body.instrumentRules, "instrumentRules", issues, (item, id, p) => {
+    const known = isKnownInstrument(item.instrument);
+    if (!known) issues.push(`${p}.instrument`);
+    if (!isInstrumentDay(item.day)) issues.push(`${p}.day`);
+    if (!isInstrumentSeats(item.seats)) issues.push(`${p}.seats`);
+    if (!known || !isInstrumentDay(item.day) || !isInstrumentSeats(item.seats)) return null;
+    const instrument = normalizeSeatName(item.instrument);
+    const pair = `${item.day}.${instrument}`;
+    if (seenInstrumentDays.has(pair)) {
+      issues.push(`${p}:duplicate_instrument_day`);
+      return null;
+    }
+    seenInstrumentDays.add(pair);
+    const first = stringArray(item.first);
+    const never = stringArray(item.never);
+    const barred = new Set(never.map((n) => n.toLowerCase()));
+    if (first.some((n) => barred.has(n.toLowerCase()))) {
+      issues.push(`${p}:first_and_never`);
+      return null;
+    }
+    return { id, instrument, day: item.day, seats: item.seats, first, never };
+  });
+
   if (issues.length) return { ok: false, issues };
 
   // Parent A38: one exact count per person per role. Run ONLY after the early
@@ -352,6 +387,8 @@ export function parseSolverConfigWrite(body: unknown): ParsedSolverConfigWrite {
     restrictions,
     conflicts,
     presence,
+    // Absent stays absent: a rule set that never had one keeps writing exactly what it wrote before.
+    ...(body.instrumentRules === undefined || body.instrumentRules === null ? {} : { instrumentRules }),
   };
   return { ok: true, value: { config, fields: solverConfigFields(config) } };
 }
@@ -473,6 +510,22 @@ export function solverConfigFields(config: SolverConfig): SolverConfigWriteField
       persons: [...p.persons],
       pattern: p.pattern,
     })),
+    // An empty list IS written: a patch's `set` leaves an absent field as it was stored, so removing
+    // the last rule has to say so.
+    ...(config.instrumentRules
+      ? {
+          instrumentRules: config.instrumentRules.map((r) => ({
+            _type: "solverInstrumentRule",
+            _key: r.id,
+            id: r.id,
+            instrument: r.instrument,
+            day: r.day,
+            seats: r.seats,
+            first: [...r.first],
+            never: [...r.never],
+          })),
+        }
+      : {}),
   };
 }
 
@@ -583,6 +636,21 @@ export function solverConfigFromDocument(doc: unknown): SolverConfig {
     presence.push({ id, persons, pattern });
   }
 
+  const instrumentRules: InstrumentRule[] = [];
+  for (const item of Array.isArray(d.instrumentRules) ? d.instrumentRules : []) {
+    if (!isObj(item)) continue;
+    const id = storedId(item);
+    if (id === null || !isKnownInstrument(item.instrument) || !isInstrumentDay(item.day) || !isInstrumentSeats(item.seats)) continue;
+    instrumentRules.push({
+      id,
+      instrument: normalizeSeatName(item.instrument),
+      day: item.day,
+      seats: item.seats,
+      first: stringArray(item.first),
+      never: stringArray(item.never),
+    });
+  }
+
   return {
     sundayLeads: stringArray(d.sundayLeads),
     saturdayLeads: stringArray(d.saturdayLeads),
@@ -590,6 +658,7 @@ export function solverConfigFromDocument(doc: unknown): SolverConfig {
     restrictions,
     conflicts,
     presence,
+    ...(Array.isArray(d.instrumentRules) ? { instrumentRules } : {}),
   };
 }
 
@@ -606,8 +675,8 @@ function storedId(item: Record<string, unknown>): string | null {
 
 // ─── C1: rule people are member ids in storage, names everywhere else (ADR-0092) ───
 //
-// The four person fields (`restrictions[].person`, `conflicts[].personA/personB`,
-// `presence[].persons[]`) hold a member's `_id` once the document carries
+// The person fields (`restrictions[].person`, `conflicts[].personA/personB`, `presence[].persons[]`,
+// `instrumentRules[].first[]/never[]`) hold a member's `_id` once the document carries
 // `personTokens: "id"`, which only the consented script `scripts/rekey-solver-rule-people.ts`
 // sets. Exactly two functions translate, and nothing else ever sees an id:
 //
@@ -654,7 +723,7 @@ export function isGoneRulePerson(person: string): boolean {
   return person.startsWith(RULE_PERSON_GONE);
 }
 
-/** The four person fields of a config, mapped with their issue paths (the parser's own paths). */
+/** Every person field of a config, mapped with their issue paths (the parser's own paths). */
 function mapRulePeople(config: SolverConfig, f: (token: string, path: string) => string): SolverConfig {
   return {
     ...config,
@@ -665,6 +734,15 @@ function mapRulePeople(config: SolverConfig, f: (token: string, path: string) =>
       personB: f(c.personB, `conflicts[${i}].personB`),
     })),
     presence: config.presence.map((p, i) => ({ ...p, persons: p.persons.map((t, j) => f(t, `presence[${i}].persons[${j}]`)) })),
+    ...(config.instrumentRules
+      ? {
+          instrumentRules: config.instrumentRules.map((r, i) => ({
+            ...r,
+            first: r.first.map((t, j) => f(t, `instrumentRules[${i}].first[${j}]`)),
+            never: r.never.map((t, j) => f(t, `instrumentRules[${i}].never[${j}]`)),
+          })),
+        }
+      : {}),
   };
 }
 
@@ -864,7 +942,20 @@ export function rulePeopleToIds(
   });
   if (refusal) return { ok: false, refusal };
 
-  const deduped: SolverConfig = { ...keyed, presence: keyed.presence.map((p) => ({ ...p, persons: [...new Set(p.persons)] })) };
+  const deduped: SolverConfig = {
+    ...keyed,
+    presence: keyed.presence.map((p) => ({ ...p, persons: [...new Set(p.persons)] })),
+    ...(keyed.instrumentRules
+      ? {
+          // Two spellings of one member, one in each list, are now one id: barred wins, as it does when read.
+          instrumentRules: keyed.instrumentRules.map((r) => ({
+            ...r,
+            first: [...new Set(r.first)].filter((id) => !r.never.includes(id)),
+            never: [...new Set(r.never)],
+          })),
+        }
+      : {}),
+  };
   const overlap = exactCapOverlaps(deduped, (id) => id)[0];
   if (overlap) {
     return {

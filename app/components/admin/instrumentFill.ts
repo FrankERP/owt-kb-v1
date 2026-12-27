@@ -30,6 +30,18 @@
 //     version that vacated inside the column loop: stale picks in later columns
 //     counted as seats held while earlier columns were filled, and the same
 //     inputs produced two different rosters.
+//
+// INSTRUMENT RULES (ADR-0103). A weekend row may carry a rule: how many people it
+// takes, who goes first, who never plays it there. With none, this does what it
+// did before rules existed. Each part lands in one place:
+//  - `never` is not read for the pick at all: `rankCandidates` already refuses it
+//    (`ruleBlockedReason`, through `evaluate`), so Auto, the picker, the drag gate
+//    and the chat cannot disagree.
+//  - `first` runs as its own pass BEFORE the thinnest-pool order. Someone who
+//    declares two instruments would otherwise be taken by the thinner row a moment
+//    before the row that asked for them.
+//  - `seats` is the row's target. A seat nobody can take stays empty and is
+//    reported, one entry per seat; the filler never relaxes a rule to fill it.
 
 import type { ParticipantRole } from "@/app/utils/computeParticipation";
 import { rankCandidates, type RankedCandidate, type RankMember } from "./candidateRanking";
@@ -44,6 +56,7 @@ import {
   type GridRow,
   type SolverConfig,
 } from "./plannerModel";
+import { instrumentRuleFor, instrumentSeatsFor, ruleMemberIds } from "./instrumentRules";
 import { instrumentSeatDef, isKnownInstrument } from "./seatModel";
 
 export const INSTRUMENT_ROW_PREFIX = "instrumento:";
@@ -68,7 +81,7 @@ export interface FillInstrumentsInput {
   members: RankMember[];
   /** `rankCandidates` needs it; the ORDER below ignores it (D2: in-month only). */
   savedWindow: ParticipantRole[];
-  /** `rankCandidates` needs it for rule blocks; no rule form names an instrument. */
+  /** `rankCandidates` needs it for rule blocks; `instrumentRules` sets seats and who goes first. */
   config?: SolverConfig;
 }
 
@@ -155,44 +168,77 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
   // with no marker, exactly like a zero-declarer row.
   const instrumentRows = rows.filter(isFillableInstrumentRow);
 
+  /**
+   * Seat one more person on the row, ranked against `working` — the state as of THIS placement —
+   * and never someone already in the cell (`rankCandidates` exempts the seat's own occupants so a
+   * human can toggle them off). `only` narrows the pool to a rule's `first`. False = nobody can.
+   */
+  const placeOne = (column: GridColumn, row: GridRow, previousColumnId: string | null, only?: ReadonlySet<string>): boolean => {
+    const existing = working.find((c) => c.columnId === column.columnId && c.rowId === row.id);
+    const seated = (existing?.occupants ?? []).map((o) => o.memberId);
+    const windowRoles = [...savedWindow, ...cellsToParticipantRoles(working, columns, members)];
+    const assigned = assignedForColumn(working, rows, column.columnId);
+    const pool = rankCandidates({
+      seat: seatDefForRow(row), date: column.date, members, windowRoles, assigned, column, config,
+    }).filter((c) => c.eligible && !c.undeclared && !seated.includes(c.id) && (!only || only.has(c.id)));
+    if (pool.length === 0) return false;
+    const playedPrevious = previousColumnId ? instrumentalistsOn(working, previousColumnId) : new Set<string>();
+    const pick = orderForFill(pool, seatCounts(working), playedPrevious)[0];
+    working = withAutoCell(working, column.columnId, row.id, [...seated, pick.id]);
+    // A cell a human started stays theirs: `vacateAutoInstrumentCells` empties whole cells, so
+    // marking a topped-up one "auto" would drop the human's pick on the next Auto.
+    if (existing && existing.occupants.length > 0 && existing.origin !== "auto") {
+      working = working.map((c) =>
+        c.columnId === column.columnId && c.rowId === row.id ? { ...c, origin: existing.origin } : c,
+      );
+    }
+    return true;
+  };
+  const seatedOn = (column: GridColumn, row: GridRow) =>
+    working.find((c) => c.columnId === column.columnId && c.rowId === row.id)?.occupants.length ?? 0;
+
   let previousColumnId: string | null = null;
   for (const column of targets) {
     // Declarer count per row, through `rankCandidates` (never a direct read of
     // `instruments`): Tipo filter applied, `undeclared` computed. Rows with
     // zero declarers are skipped; the rest go thinnest pool first, then `rows`
-    // order, so equal pools resolve deterministically.
+    // order, so equal pools resolve deterministically. Someone a rule bars from
+    // the row does not thicken its pool, but still counts as a declarer: a row
+    // whose every player is barred is an empty seat to report, not a row nobody plays.
     const candidateRows = instrumentRows
       .filter((row) => rowAppliesTo(row, column))
-      .map((row, index) => ({
-        row,
-        index,
-        declarers: rankCandidates({
+      .map((row, index) => {
+        const declarers = rankCandidates({
           seat: seatDefForRow(row), date: column.date, members, windowRoles: [], assigned: [],
-        }).filter((c) => !c.undeclared).length,
-      }))
+        }).filter((c) => !c.undeclared);
+        const rule = instrumentRuleFor(config, column, row.id)?.rule;
+        const barred = ruleMemberIds(rule?.never ?? [], members);
+        return {
+          row,
+          index,
+          declarers: declarers.length,
+          players: declarers.filter((c) => !barred.has(c.id)).length,
+          first: ruleMemberIds(rule?.first ?? [], members),
+          seats: instrumentSeatsFor(config, column, row.id),
+        };
+      })
       .filter((x) => x.declarers > 0)
-      .sort((a, b) => a.declarers - b.declarers || a.index - b.index);
+      .sort((a, b) => a.players - b.players || a.index - b.index);
 
-    for (const { row } of candidateRows) {
-      const existing = working.find((c) => c.columnId === column.columnId && c.rowId === row.id);
-      if (existing && existing.occupants.length > 0) continue; // not empty — never touched
-
-      // Re-ranked against `working`, the state as of THIS placement.
-      const windowRoles = [...savedWindow, ...cellsToParticipantRoles(working, columns, members)];
-      const assigned = assignedForColumn(working, rows, column.columnId);
-      const pool = rankCandidates({
-        seat: seatDefForRow(row), date: column.date, members, windowRoles, assigned, column, config,
-      }).filter((c) => c.eligible && !c.undeclared);
-
-      if (pool.length === 0) {
-        unfilled.push({ columnId: column.columnId, rowId: row.id });
-        continue;
+    // Pass 1: whoever a rule puts first, before any thinner row can take them.
+    for (const { row, first, seats } of candidateRows) {
+      if (first.size === 0) continue;
+      while (seatedOn(column, row) < seats && placeOne(column, row, previousColumnId, first));
+    }
+    // Pass 2: every seat still open, by balance.
+    for (const { row, seats } of candidateRows) {
+      while (seatedOn(column, row) < seats) {
+        if (placeOne(column, row, previousColumnId)) continue;
+        for (let open = seats - seatedOn(column, row); open > 0; open--) {
+          unfilled.push({ columnId: column.columnId, rowId: row.id });
+        }
+        break;
       }
-
-      const counts = seatCounts(working);
-      const playedPrevious = previousColumnId ? instrumentalistsOn(working, previousColumnId) : new Set<string>();
-      const pick = orderForFill(pool, counts, playedPrevious)[0];
-      working = withAutoCell(working, column.columnId, row.id, [pick.id]);
     }
     previousColumnId = column.columnId;
   }
@@ -222,14 +268,30 @@ export function orderForFill(
 
 /**
  * The render-time gate (§6.3), SCOPED to instrument rows: an instrument entry
- * whose cell now has an occupant (a human filled it after Auto) is dropped.
+ * whose seat a human filled after Auto is dropped. `seatsOf` is how many people
+ * the row takes there (an instrument rule may ask for two, ADR-0103), so a row
+ * with one of its two seats taken still shows the one missing.
  * Voice and special entries are one per missing SLOT — a Coro with one of three
  * seated has two entries and a non-empty cell — so they pass through untouched.
  * The `unfilled` STATE and its merge rules are not modified; only what renders.
  */
-export function renderableUnfilled(unfilled: Seat[], cells: GridCell[]): Seat[] {
-  const occupied = new Set(
-    cells.filter((c) => isInstrumentRowId(c.rowId) && c.occupants.length > 0).map((c) => `${c.columnId}|${c.rowId}`),
+export function renderableUnfilled(
+  unfilled: Seat[],
+  cells: GridCell[],
+  seatsOf: (columnId: string, rowId: string) => number = () => 1,
+): Seat[] {
+  const key = (x: Seat) => `${x.columnId}|${x.rowId}`;
+  const occupied = new Map(
+    cells.filter((c) => isInstrumentRowId(c.rowId) && c.occupants.length > 0).map((c) => [key(c), c.occupants.length]),
   );
-  return unfilled.filter((u) => !(isInstrumentRowId(u.rowId) && occupied.has(`${u.columnId}|${u.rowId}`)));
+  const shown = new Map<string, number>();
+  return unfilled.filter((u) => {
+    if (!isInstrumentRowId(u.rowId)) return true;
+    const taken = occupied.get(key(u)) ?? 0;
+    if (taken === 0) return true;
+    const already = shown.get(key(u)) ?? 0;
+    if (already >= seatsOf(u.columnId, u.rowId) - taken) return false;
+    shown.set(key(u), already + 1);
+    return true;
+  });
 }

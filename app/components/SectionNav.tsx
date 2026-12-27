@@ -1,53 +1,36 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import SlidingIndicator, { useActiveIntoView } from "./ui/SlidingIndicator";
 import Presence from "./ui/Presence";
+import SectionStrip, { type StripSection } from "./ui/SectionStrip";
+import { useActiveSection } from "./ui/useActiveSection";
+import { useSongParts, type SongWords } from "./song/useSongParts";
 import PracticeCluster, { type PracticeInfo } from "./song/PracticeCluster";
-import { SCROLL_FADE_RIGHT, useScrollableRight } from "./ui/useScrollableRight";
 
 export type { PracticeInfo };
 
-interface Section {
-  id: string;
-  label: string;
-}
+/** Where the bar's lower edge stands once it is stuck. */
+const stuckBottom = (bar: HTMLElement | null) => (bar ? (parseFloat(getComputedStyle(bar).top) || 0) + bar.getBoundingClientRect().height : 0);
 
-function Item({ id, label, active }: { id: string; label: string; active: boolean }) {
-  const ref = useActiveIntoView(active);
-  return (
-    <a
-      ref={ref}
-      href={`#${id}`}
-      aria-current={active ? "location" : undefined}
-      className={`relative font-body text-[15px] px-4 py-3 transition-colors whitespace-nowrap shrink-0 ${
-        active ? "font-semibold text-accent" : "font-normal text-mono-500 dark:text-mono-400 hover:text-accent dark:hover:text-accent"
-      }`}
-    >
-      {/* As wide as in semibold whether it is or not: the section changes while the page scrolls, and the
-          labels after it must not shift. */}
-      <span data-label={label} className="flex flex-col after:invisible after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-label)]">
-        {label}
-      </span>
-      {active && <SlidingIndicator id="section-nav" variant="underline" />}
-    </a>
-  );
-}
-
-export default function SectionNav({ sections, practice }: { sections: Section[]; practice?: PracticeInfo }) {
-  const [active, setActive] = useState(sections[0]?.id ?? "");
+export default function SectionNav({ sections, practice, words }: {
+  sections: StripSection[];
+  practice?: PracticeInfo;
+  /** What «Letra» holds, for the jumps to its parts. */
+  words?: SongWords;
+}) {
+  const { active, pick } = useActiveSection(sections.map((s) => s.id));
   // The bar picks up the hero's practice controls exactly when the hero stops
   // carrying them (R4, ruling 1) — one observer on `#song-hero`, threshold 0.
   const [heroGone, setHeroGone] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
-  // The strip's right edge fades while there is more to the right (design pass
-  // E, 2026-10-22): on a phone «Historial» was cut mid-word with nothing saying
-  // the row scrolls. MEASURED, not assumed — a desktop strip that fits would
-  // otherwise dim its last tab for nothing — through the hook `AdminRail`'s
-  // phone strip already uses, and as a MASK on the strip (see the hook's
-  // module for why a painted overlay cannot work over `.brand-atmosphere`).
-  const stripRef = useRef<HTMLDivElement>(null);
-  const moreRight = useScrollableRight(stripRef, sections.length);
+  const parts = useSongParts("letra", words, { under: () => stuckBottom(barRef.current) });
+  /** The tab with the list is a button, so it has no `#letra` of its own to follow. */
+  const go = (id: string) => {
+    pick(id);
+    if (id !== parts?.of) return;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(id)?.scrollIntoView?.({ behavior: still ? "auto" : "smooth", block: "start" });
+  };
 
   useEffect(() => {
     const hero = document.getElementById("song-hero");
@@ -63,9 +46,7 @@ export default function SectionNav({ sections, practice }: { sections: Section[]
     // still in flow BELOW the hero, so that bottom is most of the hero's height:
     // the root would shrink past the hero entirely and `heroGone` would latch
     // true from load, showing the cluster over a hero that is still on screen.
-    const bar = barRef.current;
-    const stickyTop = bar ? parseFloat(getComputedStyle(bar).top) || 0 : 0;
-    const barBottom = stickyTop + (bar?.getBoundingClientRect().height ?? 0);
+    const barBottom = stuckBottom(barRef.current);
     const obs = new IntersectionObserver(
       ([entry]) => setHeroGone(!entry.isIntersecting),
       { threshold: 0, rootMargin: `-${Math.round(barBottom)}px 0px 0px 0px` }
@@ -74,33 +55,10 @@ export default function SectionNav({ sections, practice }: { sections: Section[]
     return () => obs.disconnect();
   }, []);
 
-  useEffect(() => {
-    const observers: IntersectionObserver[] = [];
-    sections.forEach(({ id }) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const obs = new IntersectionObserver(
-        ([entry]) => { if (entry.isIntersecting) setActive(id); },
-        { rootMargin: "-25% 0px -65% 0px" }
-      );
-      obs.observe(el);
-      observers.push(obs);
-    });
-    return () => observers.forEach(o => o.disconnect());
-  }, [sections]);
-
   return (
     <div ref={barRef} className="sticky top-[calc(5rem+env(safe-area-inset-top)+var(--impersonation-offset))] lg:top-[calc(4rem+env(safe-area-inset-top)+var(--impersonation-offset))] z-40 bg-surface-base/90 backdrop-blur-sm border-b border-edge-accent-subtle">
       <div className="max-w-7xl mx-auto px-6 flex items-center">
-        <div
-          ref={stripRef}
-          data-section-nav-fade={moreRight ? "" : undefined}
-          className={`flex gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] ${moreRight ? SCROLL_FADE_RIGHT : ""}`}
-        >
-          {sections.map((s) => (
-            <Item key={s.id} id={s.id} label={s.label} active={active === s.id} />
-          ))}
-        </div>
+        <SectionStrip sections={sections} active={active} onPick={go} name="section-nav" links parts={parts} />
         {/* Always rendered, so the bar's height never changes when the cluster
             fades in — motion must not shift the layout under a reader's thumb. */}
         <div className="ml-auto flex shrink-0 items-center gap-2 pl-3 min-h-[44px]">

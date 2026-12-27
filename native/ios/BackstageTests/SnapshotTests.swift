@@ -211,6 +211,7 @@ final class SnapshotTests: XCTestCase {
                             AdminNextStepCard(step: open ? .done : .publish(count: 3, months: ["enero"])) {}
                             // The sentence stands for this row while it is about it.
                             if open { DraftServicesEntry(drafts: .loaded([])) {} }
+                            MonthRolesEntry {}
                             AdminOptionsFold(open: .constant(open), attention: nil) {
                                 GenerateMonthEntry(pending: false) {}
                                 EditMonthEntry {}
@@ -228,6 +229,22 @@ final class SnapshotTests: XCTestCase {
             try render(
                 DraftServicesList(drafts: .loaded(drafts), open: { _ in }, retry: {}),
                 scheme: scheme, to: "\(dir)/20-admin-sin-publicar-\(suffix).png"
+            )
+            // «Roles del mes» (2026-12-26): the voices, the band, and an iPad's width with both.
+            let roles = MonthRolesLoad.loaded(try MonthRolesTests.january())
+            for (group, name) in [(MonthRolesContent.Seats.voices, "20b-roles-del-mes-voces"), (.players, "20c-roles-del-mes-banda")] {
+                try render(
+                    MonthRolesContent(month: "2027-01", load: roles, group: group, move: { _ in }, open: { _ in }, retry: {}),
+                    scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
+                )
+            }
+            try render(
+                MonthRolesContent(month: "2027-01", load: roles, move: { _ in }, open: { _ in }, retry: {}).readableColumn(),
+                scheme: scheme, width: 1_180, regular: true, to: "\(dir)/20d-ipad-roles-del-mes-\(suffix).png"
+            )
+            try render(
+                MonthRolesContent(month: "2027-01", load: roles, move: { _ in }, open: { _ in }, retry: {}).dynamicTypeSize(TextSize.cap),
+                scheme: scheme, to: "\(dir)/20e-roles-del-mes-letra-grande-\(suffix).png"
             )
             // «Publicar / despublicar» (A-W3): the draft's page in its three verdicts, then the
             // publish, override and unpublish confirmations, each drawn from its own read.

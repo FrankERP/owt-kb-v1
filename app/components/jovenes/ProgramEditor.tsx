@@ -6,15 +6,17 @@ import { useRouter } from "next/navigation";
 import Button from "@/app/components/ui/Button";
 import CueDialog from "@/app/components/ui/CueDialog";
 import CueDialogStatus from "@/app/components/ui/CueDialogStatus";
-import { ChevronDownIcon, ChevronUpIcon, CloseIcon } from "@/app/components/ui/icons";
+import { CloseIcon } from "@/app/components/ui/icons";
 import { useToast } from "@/app/components/ui/Toast";
 import { HAIRLINE_INPUT_CLASS, HAIRLINE_LABEL_CLASS } from "@/app/components/ui/hairlineField";
 import type { MinistryEventView } from "@/app/utils/ministryEventReads";
-import { PROGRAM_MAX_LINES, PROGRAM_MAX_OTHERS, programBody, programForm, type LineForm } from "@/app/utils/jovenesPlannerModel";
+import { PROGRAM_MAX_LINES, PROGRAM_MAX_OTHERS, programForm, programSave, programSteps, type LineForm, type ProgramStep } from "@/app/utils/jovenesPlannerModel";
+import { addLineStep, moveStep, refLine, removeLineStep } from "@/app/utils/programOrder";
 import { PLATICA_SEAT, hasFixedProgram, musicChip, partSpec } from "@/app/utils/ministryParts";
 import { meetingPath } from "@/app/utils/jovenesPartView";
 import { dayTitle } from "@/app/utils/agenda";
 import { audienceLabel, eventDayLabel, eventName } from "@/app/utils/jovenesEventView";
+import ProgramOrder from "./ProgramOrder";
 import PersonSelect, { type JovenesPerson } from "./PersonSelect";
 import { programUrl, sendEventWrite } from "./eventWrite";
 import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGuard";
@@ -31,7 +33,10 @@ import { confirmLeaveIfUnsaved, useUnsavedGuard } from "@/app/utils/useUnsavedGu
  * rides along in the form untouched and is shown, read-only, under their names: it is theirs to
  * fill («Mi parte»), and saving people must never clear it. Plática takes no person here; whoever
  * holds «Comparte» gives it. THE OTHER MOMENTS are the free lines, as before: a numbered list
- * between hairlines, order and removal as icon buttons at the side (2026-11-10).
+ * between hairlines, removal as an icon button at the side (2026-11-10).
+ *
+ * THE ORDER is one list on top with every step, parts and free lines alike (ADR-0104). The number beside
+ * a free line is its place there.
  */
 export default function ProgramEditor({
   event,
@@ -48,6 +53,9 @@ export default function ProgramEditor({
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [lines, setLines] = useState<LineForm[]>([]);
+  // Every step, by ref: a fixed part's name or a free line's place in `lines`.
+  const [order, setOrder] = useState<string[]>([]);
+  const [fixedLabels, setFixedLabels] = useState<ReadonlyMap<string, string>>(new Map());
   // The lines as they opened, so closing asks only when something was changed.
   const [base, setBase] = useState("");
   // The revision the lines were opened FROM, held with them: a refresh that brings a newer event
@@ -65,7 +73,7 @@ export default function ProgramEditor({
   }
   const speakers = event.seats.filter((s) => s.role === PLATICA_SEAT && s.name).map((s) => s.name as string);
 
-  const dirty = open && JSON.stringify(lines) !== base;
+  const dirty = open && JSON.stringify([lines, order]) !== base;
   useUnsavedGuard(dirty && !saving);
   /** The backdrop, Escape, a pull on the sheet and «Cancelar»: all ask before losing the lines. */
   function dismiss() {
@@ -75,8 +83,12 @@ export default function ProgramEditor({
 
   function openEditor() {
     const fresh = programForm(event.program, hasFixedProgram(event));
+    const steps = programSteps(event, fresh);
+    const refs = steps.map((s) => s.ref);
     setLines(fresh);
-    setBase(JSON.stringify(fresh));
+    setOrder(refs);
+    setFixedLabels(new Map(steps.filter((s) => refLine(s.ref) === null).map((s) => [s.ref, s.label])));
+    setBase(JSON.stringify([fresh, refs]));
     setRev(event.rev);
     setError(null);
     setOpen(true);
@@ -86,15 +98,14 @@ export default function ProgramEditor({
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   }
 
-  /** Swap a free line with the free line before or after it; the parts keep their place. */
-  function move(i: number, by: -1 | 1) {
-    setLines((ls) => {
-      const j = i + by;
-      if (j < 0 || j >= ls.length || ls[i].part || ls[j].part) return ls;
-      const next = [...ls];
-      [next[i], next[j]] = [next[j], next[i]];
-      return next;
-    });
+  function addLine() {
+    setOrder((o) => addLineStep(o, lines.length));
+    setLines((ls) => [...ls, { key: null, label: "", part: null, member: null, member2: null, others: [], note: "", music: null, helpers: "" }]);
+  }
+
+  function removeLine(i: number) {
+    setOrder((o) => removeLineStep(o, i));
+    setLines((ls) => ls.filter((_, j) => j !== i));
   }
 
   async function save() {
@@ -122,7 +133,7 @@ export default function ProgramEditor({
     try {
       const r = await sendEventWrite("PATCH", programUrl(event.ministry, event._id), {
         _rev: rev,
-        program: programBody(lines),
+        ...programSave(lines, order),
       });
       if (!r.ok) {
         if (r.stale) {
@@ -147,9 +158,12 @@ export default function ProgramEditor({
 
   // Indexes into `lines`, so both blocks edit the one array the body is built from.
   const parts = lines.map((l, i) => ({ l, i })).filter((x) => x.l.part);
-  const free = lines.map((l, i) => ({ l, i })).filter((x) => !x.l.part);
-  const firstFree = free[0]?.i ?? -1;
-  const lastFree = free[free.length - 1]?.i ?? -1;
+  // The free lines in the order they are drawn, each with its place in the whole program.
+  const free = order.flatMap((ref, at) => {
+    const i = refLine(ref);
+    return i !== null && lines[i] ? [{ l: lines[i], i, place: at + 1 }] : [];
+  });
+  const steps: ProgramStep[] = order.map((ref) => ({ ref, label: fixedLabels.get(ref) ?? lines[refLine(ref) ?? -1]?.label ?? "" }));
 
   return (
     <>
@@ -174,6 +188,16 @@ export default function ProgramEditor({
           <p className="font-body text-[17px] leading-snug text-ink-dim">
             {dayTitle(event.date)} · <span className="text-ink">{eventName(event) ?? audienceLabel(event.audience)}</span>
           </p>
+
+          {steps.length > 1 && (
+            <section aria-labelledby="program-order" className="space-y-1">
+              <h3 id="program-order" className={HAIRLINE_LABEL_CLASS}>
+                Orden del programa
+              </h3>
+              <p className="font-body text-[15px] leading-snug text-ink-muted">Arrastra cada punto o usa las flechas.</p>
+              <ProgramOrder steps={steps} disabled={saving} onMove={(from, to) => setOrder((o) => moveStep(o, from, to))} />
+            </section>
+          )}
 
           {parts.length > 0 && (
             <section aria-labelledby="program-parts" className="space-y-1">
@@ -266,13 +290,13 @@ export default function ProgramEditor({
               </p>
             ) : (
               <ol className="divide-y divide-ink/[0.10] border-y border-ink/[0.10]">
-                {free.map(({ l, i }, n) => (
+                {free.map(({ l, i, place }) => (
                   <li key={l.key ?? `new-${i}`} className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] gap-x-3 py-4">
                     <span aria-hidden="true" className="pt-5 font-display text-[22px] font-semibold leading-none tabular-nums text-ink">
-                      {n + 1}
+                      {place}
                     </span>
                     <fieldset className="min-w-0 space-y-4">
-                      <legend className="sr-only">Línea {n + 1}</legend>
+                      <legend className="sr-only">Línea {place}</legend>
                       <label className="block">
                         <span className={HAIRLINE_LABEL_CLASS}>Qué</span>
                         <input
@@ -289,7 +313,7 @@ export default function ProgramEditor({
                           Quién
                         </span>
                         <PersonSelect
-                          ariaLabel={`Quién — línea ${n + 1}`}
+                          ariaLabel={`Quién — línea ${place}`}
                           value={l.member}
                           people={people}
                           date={event.date}
@@ -301,7 +325,7 @@ export default function ProgramEditor({
                           <div key={k} className="flex items-center gap-2">
                             <div className="min-w-0 flex-1">
                               <PersonSelect
-                                ariaLabel={`Persona ${k + 2} — línea ${n + 1}`}
+                                ariaLabel={`Persona ${k + 2} — línea ${place}`}
                                 value={other || null}
                                 people={people}
                                 date={event.date}
@@ -315,7 +339,7 @@ export default function ProgramEditor({
                               variant="icon"
                               size="lg"
                               tone="danger"
-                              aria-label={`Quitar persona ${k + 2} de la línea ${n + 1}`}
+                              aria-label={`Quitar persona ${k + 2} de la línea ${place}`}
                               onClick={() => edit(i, { others: (l.others ?? []).filter((_, j) => j !== k) })}
                             >
                               <CloseIcon size={16} />
@@ -340,18 +364,12 @@ export default function ProgramEditor({
                       </label>
                     </fieldset>
                     <div className="-mr-2 flex flex-col">
-                      <Button variant="icon" size="lg" aria-label={`Subir línea ${n + 1}`} onClick={() => move(i, -1)} disabled={i === firstFree}>
-                        <ChevronUpIcon size={16} />
-                      </Button>
-                      <Button variant="icon" size="lg" aria-label={`Bajar línea ${n + 1}`} onClick={() => move(i, 1)} disabled={i === lastFree}>
-                        <ChevronDownIcon size={16} />
-                      </Button>
                       <Button
                         variant="icon"
                         size="lg"
                         tone="danger"
-                        aria-label={`Quitar línea ${n + 1}`}
-                        onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+                        aria-label={`Quitar línea ${place}`}
+                        onClick={() => removeLine(i)}
                       >
                         <CloseIcon size={16} />
                       </Button>
@@ -364,9 +382,7 @@ export default function ProgramEditor({
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() =>
-                  setLines((ls) => [...ls, { key: null, label: "", part: null, member: null, member2: null, others: [], note: "", music: null, helpers: "" }])
-                }
+                onClick={addLine}
               >
                 Agregar línea
               </Button>

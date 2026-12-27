@@ -24,6 +24,7 @@ import {
 } from "../solverConfigWriteRequest";
 import type {
   ConflictRule,
+  InstrumentRule,
   PersonRestriction,
   PresenceRule,
   RestrictionCap,
@@ -32,8 +33,8 @@ import type {
 } from "@/app/components/admin/plannerModel";
 
 const SHAPES: Record<number, {
-  keys: Record<"document" | "restriction" | "weekExclusion" | "cap" | "conflict" | "presence", string[]>;
-  values: Record<"sundayCadence" | "fairness" | "capOp", string[]>;
+  keys: Record<"document" | "restriction" | "weekExclusion" | "cap" | "conflict" | "presence", string[]> & { instrumentRule?: string[] };
+  values: Record<"sundayCadence" | "fairness" | "capOp", string[]> & { instrument?: string[]; instrumentDay?: string[]; instrumentSeats?: string[] };
 }> = {
   2: {
     keys: {
@@ -51,6 +52,29 @@ const SHAPES: Record<number, {
       sundayCadence: ["alternate"],
       fairness: ["exempt", "none", "slack"],
       capOp: ["<=", "==", ">="],
+    },
+  },
+  // ADR-0103: instrument rules by weekend day.
+  3: {
+    keys: {
+      document: ["conflicts", "instrumentRules", "presence", "restrictions", "saturdayLeads", "sundayLeads", "support"],
+      restriction: [
+        "_key", "_type", "caps", "excludedPatterns", "fairness", "fairnessSlack", "id", "person",
+        "sundayCadence", "weekExclusions",
+      ],
+      weekExclusion: ["_key", "_type", "id", "pattern", "week"],
+      cap: ["_key", "_type", "id", "op", "pattern", "relOffset", "relative", "value"],
+      conflict: ["_key", "_type", "id", "pattern", "personA", "personB"],
+      presence: ["_key", "_type", "id", "pattern", "persons"],
+      instrumentRule: ["_key", "_type", "day", "first", "id", "instrument", "never", "seats"],
+    },
+    values: {
+      sundayCadence: ["alternate"],
+      fairness: ["exempt", "none", "slack"],
+      capOp: ["<=", "==", ">="],
+      instrument: ["AG", "Bass", "Drums", "EG", "Keys"],
+      instrumentDay: ["Sat", "Sun"],
+      instrumentSeats: ["1", "2", "3", "4"],
     },
   },
 };
@@ -77,6 +101,9 @@ const CONFLICT: Required<ConflictRule> = {
 const PRESENCE: Required<PresenceRule> = {
   id: "p-1", persons: ["Bruno", "Carla"], pattern: "Sun.BGV",
 };
+const INSTRUMENT_RULE: Required<InstrumentRule> = {
+  id: "in-1", instrument: "EG", day: "Sat", seats: 2, first: ["Ana"], never: ["Bruno"],
+};
 const EVERYTHING: Required<SolverConfig> = {
   sundayLeads: ["m-anel"],
   saturdayLeads: ["m-bruno"],
@@ -84,6 +111,7 @@ const EVERYTHING: Required<SolverConfig> = {
   restrictions: [RESTRICTION],
   conflicts: [CONFLICT],
   presence: [PRESENCE],
+  instrumentRules: [INSTRUMENT_RULE],
 };
 
 const sortedKeys = (o: unknown) => Object.keys(o as Record<string, unknown>).sort();
@@ -98,6 +126,7 @@ function liveKeys() {
     cap: sortedKeys((r.caps as unknown[])[0]),
     conflict: sortedKeys((f.conflicts as unknown[])[0]),
     presence: sortedKeys((f.presence as unknown[])[0]),
+    instrumentRule: sortedKeys((f.instrumentRules as unknown[])[0]),
   };
 }
 
@@ -112,7 +141,7 @@ const withRestriction = (patch: Record<string, unknown>) => ({
 describe("SOLVER_CONFIG_VERSION tripwire (C3 §6.2, T7)", () => {
   it("is the newest pinned shape", () => {
     expect(Math.max(...Object.keys(SHAPES).map(Number))).toBe(SOLVER_CONFIG_VERSION);
-    expect(SOLVER_CONFIG_VERSION).toBe(2);
+    expect(SOLVER_CONFIG_VERSION).toBe(3);
   });
 
   it("pins the exact key set `solverConfigFields` emits at every level", () => {
@@ -137,5 +166,14 @@ describe("SOLVER_CONFIG_VERSION tripwire (C3 §6.2, T7)", () => {
       ["<=", ">=", "==", "!=", "<", ">", "=", "==="],
       (v) => withRestriction({ caps: [{ id: "c-1", pattern: "Sun.BGV", op: v, value: 1 }] }),
     )).toEqual(pinned.capOp);
+    const withInstrument = (patch: Record<string, unknown>) => ({
+      instrumentRules: [{ id: "in-1", instrument: "EG", day: "Sat", seats: 1, first: [], never: [], ...patch }],
+    });
+    expect(accepted(
+      ["Bass", "Keys", "Drums", "EG", "AG", "Console", "Sax", "", null],
+      (v) => withInstrument({ instrument: v }),
+    )).toEqual(pinned.instrument);
+    expect(accepted(["Sat", "Sun", "*", "sat", "", null], (v) => withInstrument({ day: v }))).toEqual(pinned.instrumentDay);
+    expect(accepted([0, 1, 2, 3, 4, 5, 1.5, "2", null], (v) => withInstrument({ seats: v }))).toEqual(pinned.instrumentSeats);
   });
 });

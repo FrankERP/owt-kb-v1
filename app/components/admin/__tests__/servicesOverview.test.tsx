@@ -13,6 +13,8 @@
 //  4. It is a real full-screen layer: Escape typed inside it and the visible
 //     button close it (an Escape from a layer above it does not), and focus
 //     returns to the button that opened it.
+//  5. On a phone the same services go down, one row each with its voices
+//     (`ServicesRolesSheet`), and a row leads to that service's card.
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -217,5 +219,76 @@ describe("«Pantalla completa» on the Servicios board", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /pantalla completa/ })).toBeNull());
     expect(document.body.style.overflow).toBe("");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /Pantalla completa/ }));
+  });
+});
+
+describe("«Roles del mes» on a phone", () => {
+  const cell = (id: string) => document.querySelector<HTMLElement>(`[data-roles-service="${id}"]`)!;
+
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 639px)",
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    PAYLOAD[SOURCE_ENDPOINTS.roles] = [
+      role("role-a", "sunday_role", `${MONTH_A}-01`, {
+        leads: [m("x", "Xime")],
+        bgvs: [m("b", "Beto"), m("c", "Caro")],
+        chorus: [m("d", "Dani")],
+        instruments: [{ _key: "k1", instrument: "Bass", person: m("e", "Emi") }],
+      }),
+      role("role-s", "saturday_role", `${MONTH_A}-07`, { published: false, leads: [m("y", "Yael")] }),
+      role("role-b", "sunday_role", `${MONTH_B}-05`),
+    ];
+  });
+  afterEach(() => {
+    PAYLOAD[SOURCE_ENDPOINTS.roles] = ROLES;
+  });
+
+  const open = async () => {
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(3));
+    fireEvent.click(screen.getByRole("button", { name: /Pantalla completa/ }));
+    return screen.getByRole("dialog", { name: /Roles del mes · Próximos/ });
+  };
+
+  it("names every voice of every service, by month, and marks the draft", async () => {
+    const dialog = await open();
+    expect(dialog.querySelectorAll("[data-roles-month]").length).toBe(2);
+    for (const name of ["Xime", "Beto", "Caro", "Dani"]) expect(within(cell("role-a")).getByText(name)).toBeTruthy();
+    expect(cell("role-a").querySelector("[data-roles-draft]")).toBeNull();
+    expect(cell("role-s").querySelector("[data-roles-draft]")).toBeTruthy();
+    // A Saturday has no Coro; its empty BGV is somebody still missing.
+    expect(cell("role-s").textContent).toContain("no lleva");
+    expect(cell("role-s").textContent).toContain("Sin asignar");
+    expect(overviewColumns()).toEqual([]);
+  });
+
+  it("«Banda y cabina» shows the instruments instead", async () => {
+    const dialog = await open();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Banda y cabina" }));
+    expect(cell("role-a").textContent).toContain("Bass Emi");
+    expect(cell("role-a").textContent).not.toContain("Xime");
+    expect(cell("role-b").textContent).toContain("Sin asignar");
+  });
+
+  it("a row closes the view on that service's card", async () => {
+    const seen: Array<string | undefined> = [];
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      seen.push(this.dataset.cardId);
+    };
+    try {
+      await open();
+      fireEvent.click(cell("role-s"));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: /Roles del mes/ })).toBeNull());
+      await waitFor(() => expect(seen).toContain("role-s"));
+      // The menu that opened it is gone: without this a screen reader starts at the top of the page.
+      expect((document.activeElement as HTMLElement).dataset.cardId).toBe("role-s");
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
   });
 });

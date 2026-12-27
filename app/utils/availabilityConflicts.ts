@@ -47,6 +47,7 @@ import {
   orderForFill,
   seatCounts,
 } from "@/app/components/admin/instrumentFill";
+import { instrumentRuleFor, ruleMemberIds } from "@/app/components/admin/instrumentRules";
 import type { V3Role } from "@/app/components/admin/v3Wire";
 import { serverPickCandidates, withCells, type EditorBoard, type Finding } from "@/app/mcp/monthProposals/editorBoard";
 import type { EditorMember } from "@/app/mcp/monthProposals/revise";
@@ -184,7 +185,11 @@ function orderedPool(input: {
     const weekend = board.columns.filter(isInstrumentFillColumn).sort((a, b) => a.date.localeCompare(b.date));
     const i = weekend.findIndex((c) => c.columnId === columnId);
     const previous = i > 0 ? instrumentalistsOn(board.cells, weekend[i - 1].columnId) : new Set<string>();
-    return orderForFill(pool, seatCounts(board.cells), previous);
+    const ordered = orderForFill(pool, seatCounts(board.cells), previous);
+    // Whoever the row's instrument rule puts first goes first here too (ADR-0103); its `never` is
+    // already out of the pool, refused by the gate the candidates went through.
+    const first = ruleMemberIds(instrumentRuleFor(input.config, column, rowId)?.rule.first ?? [], input.members);
+    return first.size === 0 ? ordered : [...ordered.filter((c) => first.has(c.id)), ...ordered.filter((c) => !first.has(c.id))];
   }
   return pool;
 }

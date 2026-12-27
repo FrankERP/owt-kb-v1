@@ -78,6 +78,8 @@ class ProfileHandlers(
     val setEmailPref: (String, Boolean) -> Unit = { _, _ -> },
     val chooseTheme: (ThemePref) -> Unit = {},
     val rotateFeed: () -> Unit = {},
+    /** Reads the `.ics`, then asks the phone where to save it. */
+    val downloadIcs: () -> Unit = {},
     val closeDevice: (String, (Boolean) -> Unit) -> Unit = { _, _ -> },
     val saveEmail: (String, (ProfileWrite<*>) -> Unit) -> Unit = { _, _ -> },
     val changePassword: (String?, String, (ProfileWrite<*>) -> Unit) -> Unit = { _, _, _ -> },
@@ -551,12 +553,9 @@ fun EmailPrefsBlock(me: Me, state: ProfileState, handlers: ProfileHandlers) {
 
 // Calendario
 
-/** Whether the profile shows «Calendario»: ready, or unavailable for someone in Alabanza (it is news only to them). */
-fun showsCalendar(me: Me, state: ProfileState): Boolean = when (state.settings?.calendar) {
-    is CalendarFeed.Ready -> true
-    is CalendarFeed.Unavailable -> "worship" in me.ministries
-    null -> false
-}
+/** Whether the profile shows «Calendario»: once the settings are read. Every ministry has one, so «no disponible» is
+ *  news to anyone. */
+fun showsCalendar(state: ProfileState): Boolean = state.settings?.calendar != null
 
 @Composable
 fun CalendarBlock(state: ProfileState, handlers: ProfileHandlers) {
@@ -578,10 +577,7 @@ fun CalendarBlock(state: ProfileState, handlers: ProfileHandlers) {
             copied = false
         }
     }
-    ProfileLine(
-        "Suscríbete y tus servicios aparecen en el calendario de tu teléfono, con canciones, tonos y equipo. Se actualiza solo; los servicios donde te toca servir llevan una ⭐.",
-        BS.inkMuted,
-    )
+    ProfileLine(feed.intro ?: ProfileCopy.CALENDAR_INTRO, BS.inkMuted)
     Segments(
         listOf(Segment(false, "Todos"), Segment(true, "Solo los míos")),
         selected = mine,
@@ -602,7 +598,15 @@ fun CalendarBlock(state: ProfileState, handlers: ProfileHandlers) {
                 copied = true
             },
         )
+        ProfileDivider()
+        ProfileRow(
+            "Descargar mis servicios (.ics)",
+            if (state.icsBusy) "Descargando…" else "Una sola vez, sin suscribirte",
+            icon = LineIcons.download,
+            onClick = { if (!state.icsBusy) handlers.downloadIcs() },
+        )
     }
+    state.icsLine?.let { ProfileLine(it, if (it == ProfileCopy.ICS_FAILED) BS.warning else BS.inkMuted) }
     if (feed.preview) {
         ProfileLine(
             "Estás en dev: Google no puede suscribirse a este enlace (dev está protegido). Solo sirve «Copiar enlace» para probarlo. Ojo: dev y producción comparten datos, así que «Generar un enlace nuevo» aquí también cambia tu enlace de producción.",
@@ -619,7 +623,7 @@ fun CalendarBlock(state: ProfileState, handlers: ProfileHandlers) {
     }
     if (howOpen) {
         ProfileLine(
-            "Google Calendar se agrega desde una computadora (calendar.google.com) o con el botón de arriba; después aparece también en tu celular. Google revisa los cambios cada varias horas. «Solo los míos» trae únicamente los servicios donde te toca servir. El enlace es personal: no lo compartas.",
+            "Google Calendar se agrega desde una computadora (calendar.google.com) o con el botón de arriba; después aparece también en tu celular. Google revisa los cambios cada varias horas. «Solo los míos» trae únicamente donde te toca servir, en todos tus ministerios. El enlace es personal: quien lo tenga ve lo mismo que tú, así que no lo compartas. Si antes descargaste tus servicios, borra esos eventos para no verlos dos veces.",
             BS.inkMuted,
         )
     }

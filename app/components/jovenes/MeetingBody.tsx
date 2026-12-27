@@ -137,8 +137,9 @@ function Step({
   /** Where «Llenar mi parte» goes, or null on the meeting's own page. */
   partHref: string | null;
 }) {
-  const who = line.name || line.mine ? personName(line) : null;
-  const mine = line.mine || (line.people ?? []).some((p) => p.mine);
+  // `people` comes only with a part or several people; one person on a free line is the line's own `name`.
+  const people = line.people ?? (line.name ? [{ name: line.name, photo: line.photo, mine: line.mine }] : []);
+  const mine = line.mine || people.some((p) => p.mine);
   return (
     <li className={`relative grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 ${last ? "" : "pb-4"}`}>
       {/* The line that joins this step to the next one. */}
@@ -153,27 +154,13 @@ function Step({
       </span>
       {line.part ? (
         <PartDetail line={line} href={partHref} />
-      ) : line.people && line.people.length > 1 ? (
-        // A free line of several people (2026-12-10): all of them under its name, like a part's.
+      ) : (
+        // A free line: whoever is on it under its name, one or several, like a part's (Frank, 2026-12-27:
+        // since a program mixes both in any order, ADR-0104, they read the same).
         <div className="min-w-0 space-y-1.5 pt-[3px]">
           <p className="break-words font-body text-[16px] font-semibold leading-snug text-ink">{line.label}</p>
-          <PeopleList people={line.people} />
+          {people.length > 0 && <PeopleList people={people} />}
           {line.note && <p className="break-words font-body text-[14px] leading-snug text-ink-muted">{line.note}</p>}
-        </div>
-      ) : (
-        // The name keeps its place on the right whatever the note's length: the note wraps under
-        // the label, never pushing the person to a line of their own.
-        <div className="flex min-w-0 items-start justify-between gap-x-4 pt-[3px]">
-          <div className="min-w-0">
-            <p className="break-words font-body text-[16px] font-semibold leading-snug text-ink">{line.label}</p>
-            {line.note && <p className="break-words font-body text-[14px] leading-snug text-ink-muted">{line.note}</p>}
-          </div>
-          {who && (
-            <div className="flex max-w-[55%] shrink-0 items-center gap-1.5">
-              {line.name && <PersonAvatar name={line.name} photo={line.photo} mine={line.mine} size="sm" />}
-              <p className={`min-w-0 truncate font-body text-[15px] leading-snug ${who.className}`}>{who.text}</p>
-            </div>
-          )}
         </div>
       )}
     </li>

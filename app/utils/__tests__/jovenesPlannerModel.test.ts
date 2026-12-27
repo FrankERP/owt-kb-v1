@@ -16,6 +16,8 @@ import {
   plannerLede,
   programBody,
   programForm,
+  programSave,
+  programSteps,
   saturdayBody,
   saturdayForm,
   saturdayProblem,
@@ -332,6 +334,48 @@ describe("the program's fixed parts (ADR-0089)", () => {
     expect(programBody(form).find((l) => l.part === "dinamica1")).toEqual({ _key: "d1", part: "dinamica1", member: "m1" });
     const cleared = form.map((l) => (l.part === "dinamica1" ? { ...l, member: null, member2: null } : l));
     expect(programBody(cleared)).toEqual([]);
+  });
+});
+
+describe("the program's order (ADR-0104)", () => {
+  const line = (_key: string, label: string, over: Partial<MinistryEventLine> = {}): MinistryEventLine => ({
+    _key, label, memberId: null, name: null, photo: null, mine: false, note: null, part: null, music: null, helpers: null, second: null, ...over,
+  });
+  const program = [line("o1", "Oración", { part: "oracion", memberId: "m1", name: "Anel" }), line("d1", "Dinámica 1", { part: "dinamica1", memberId: "m2", name: "Beto" }), line("f1", "Bienvenida"), line("f2", "Anuncios")];
+
+  it("lists every step, Alabanza and an unfilled Plática included; a free line by its place in the form", () => {
+    const e = ev({ program });
+    const steps = programSteps(e, programForm(e.program, true));
+    expect(steps.map((s) => s.label)).toEqual(["Alabanza", "Oración", "Dinámica 1", "Dinámica 2", "Plática", "Bienvenida", "Anuncios"]);
+    expect(steps.slice(5).map((s) => s.ref)).toEqual(["line-3", "line-4"]);
+    const moved = ev({ program, programOrder: ["f1", "part-alabanza", "part-oracion", "f2"] });
+    expect(programSteps(moved, programForm(program, true)).map((s) => s.ref)).toEqual([
+      "line-3", "part-alabanza", "part-oracion", "part-dinamica1", "part-dinamica2", "part-platica", "line-4",
+    ]);
+    // Off a Saturday, no Alabanza and only the parts it holds.
+    expect(programSteps(ev({ kind: "ministry", program }), programForm(program)).map((s) => s.label)).toEqual(["Oración", "Dinámica 1", "Bienvenida", "Anuncios"]);
+  });
+
+  it("saves the lines with their order: an empty part keeps its place, an unnamed line goes in neither", () => {
+    const form = programForm(program, true);
+    form.push({ key: null, label: " ", part: null, member: null, member2: null, others: [], note: "", music: null, helpers: "" });
+    const order = ["line-4", "part-alabanza", "line-5", "part-dinamica2", "line-3", "part-oracion", "part-dinamica1", "part-platica"];
+    expect(programSave(form, order)).toEqual({
+      program: [
+        { _key: "o1", part: "oracion", member: "m1" },
+        { _key: "d1", part: "dinamica1", member: "m2" },
+        { _key: "f2", label: "Anuncios", others: [] },
+        { _key: "f1", label: "Bienvenida", others: [] },
+      ],
+      order: ["line-2", "part-alabanza", "part-dinamica2", "line-3", "part-oracion", "part-dinamica1", "part-platica"],
+    });
+  });
+
+  it("the WhatsApp message lists the parts in the meeting's order", () => {
+    const rows = saturdayRows("2026-11", [ev({ date: "2026-11-07", program, programOrder: ["part-dinamica1", "part-oracion"] })]);
+    const text = whatsappRoster("2026-11", rows);
+    expect(text.indexOf("Dinámica 1: Beto")).toBeGreaterThan(0);
+    expect(text.indexOf("Dinámica 1: Beto")).toBeLessThan(text.indexOf("Oración: Anel"));
   });
 });
 

@@ -603,7 +603,7 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
     <div
       data-card-id={card.cardId}
       {...props.revealAttrs}
-      className={`${CARD_STYLE.container} brand-service-card relative isolate flex flex-col gap-3 overflow-hidden bg-surface-card pb-4 ${props.className ?? ""} ${
+      className={`${CARD_STYLE.container} brand-service-card relative isolate flex flex-col gap-3 overflow-hidden bg-surface-card pb-4 scroll-mt-[calc(8rem+env(safe-area-inset-top)+var(--impersonation-offset))] ${props.className ?? ""} ${
         card.isPast && !modeActive
           ? "border-ink/[0.08] opacity-50 shadow-md"
           : isCardSelected || (copyMode && isCopySource)

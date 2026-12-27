@@ -45,6 +45,7 @@ import { revalidateMinistryViews } from "./revalidate";
 import { sanityConflictKind } from "./roleWriteRequest";
 import type { CommitOutcome } from "./commitOutcome";
 import { PART_LIMITS, PLATICA_SEAT, isPartMusic, partSpec, type PartId, type PartMusic, type PartSpec } from "./ministryParts";
+import { parseOrder, readOrder, storedOrder } from "./programOrder";
 import { hasNotices, meetingNotices, snapshotOf, type EventNoticeEffects } from "./ministryEventNotices";
 import { classNotices, classSnapOf, type ClassNoticeEffects } from "./ministryLessonNotices";
 
@@ -565,6 +566,7 @@ type StoredRow = StoredMinistryEvent & {
   kind?: unknown;
   seats?: unknown;
   program?: unknown;
+  programOrder?: unknown;
   createdBy?: string | null;
   date?: unknown;
   time?: unknown;
@@ -576,7 +578,7 @@ type StoredRow = StoredMinistryEvent & {
 
 const STORED_QUERY =
   `*[_type == "${MINISTRY_EVENT_TYPE}" && _id in path("${MINISTRY_EVENT_TYPE}.*") && ministry == $ministry && _id == $id][0]` +
-  `{ _id, _rev, _type, ministry, audience, kind, published, seats, program, date, time, arrival, title, place, lesson, "createdBy": createdBy._ref }`;
+  `{ _id, _rev, _type, ministry, audience, kind, published, seats, program, programOrder, date, time, arrival, title, place, lesson, "createdBy": createdBy._ref }`;
 
 async function readStored(id: string, ministry: MinistryId): Promise<StoredRow | null> {
   const row = await operationalClient.fetch<StoredRow | null>(STORED_QUERY, { id, ministry });
@@ -670,6 +672,20 @@ const lineDoc = (l: LineIn & { finalKey: string }) => ({
   ...(l.music ? { music: l.music } : {}),
   ...(l.helpers ? { helpers: l.helpers } : {}),
 });
+/**
+ * What a program write does to the stored order (ADR-0104): nothing where none is stored and none is meant, so a
+ * meeting nobody reordered is written exactly as before; else the new order, or its removal when the program went
+ * back to the code's own.
+ */
+function orderChange(
+  sent: string[] | null,
+  lines: (LineIn & { finalKey: string })[],
+  stored: StoredRow,
+): { set: { programOrder?: string[] }; unset: "programOrder"[] } {
+  const order = storedOrder(sent, lines, readOrder(stored.programOrder));
+  if (order) return { set: { programOrder: order }, unset: [] };
+  return { set: {}, unset: stored.programOrder == null ? [] : ["programOrder"] };
+}
 const audienceDoc = (a: EventAudience) => (a.kind === "ministry" ? { kind: "ministry" } : { kind: "groups", groups: a.groups });
 
 // ── Actor (step 2) ──────────────────────────────────────────────────────────
@@ -901,6 +917,10 @@ export async function updateMinistryEvent(
     if (isRefusal(lines)) return lines;
     const r = reconcile(lines, storedItems(stored.program));
     set.program = r.items.map(lineDoc);
+    // This body names no order; the stored one follows the lines.
+    const order = orderChange(null, r.items, stored);
+    Object.assign(set, order.set);
+    unset.push(...order.unset);
     added.push(...r.added);
   }
   if (!(await peopleFit([...new Set(added)], ministry, resulting))) return refuse(400, EVENT_ERROR.invalidMember);
@@ -939,9 +959,11 @@ export async function updateMinistryEventProgram(
   if (!body) return refuse(400, EVENT_ERROR.invalidBody);
   if (typeof body._rev !== "string" || !body._rev) return refuse(400, EVENT_ERROR.revRequired);
   const rev = body._rev;
-  // W4: only `program` is read from the body; every other field is ignored, whatever it says.
+  // W4: only `program` and its `order` are read from the body; every other field is ignored, whatever it says.
   const lines = parseProgram(body.program);
   if (isRefusal(lines)) return lines;
+  const sent = parseOrder(body.order, lines);
+  if (sent === undefined) return refuse(400, EVENT_ERROR.invalidProgram);
 
   assertToken();
   const actor = await actorFor(actorId);
@@ -963,9 +985,13 @@ export async function updateMinistryEventProgram(
   }
 
   const program = r.items.map(lineDoc);
+  const order = orderChange(sent, r.items, stored);
+  // Moving a step owes nobody an email: a notice is about people and music (M5), never about the order.
   const notices = noticesFor(ministry, actor.id, id, stored, { ...stored, program });
   try {
-    const written = await writeClient.patch(id).ifRevisionId(rev).set({ program }).commit();
+    let patch = writeClient.patch(id).ifRevisionId(rev).set({ program, ...order.set });
+    if (order.unset.length) patch = patch.unset(order.unset);
+    const written = await patch.commit();
     revalidateMinistryViews(ministry);
     return ok(id, typeof written?._rev === "string" ? written._rev : null, notices);
   } catch (err) {

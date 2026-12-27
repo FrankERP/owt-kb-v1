@@ -202,6 +202,15 @@ struct RulesView: Decodable, Equatable, Sendable {
         var key: RuleKey? { pattern.map { RuleKey.group(persons.map(\.pkey), $0) } }
     }
 
+    /// How many people an instrument takes one weekend day, who goes first and who never plays it there
+    /// (ADR-0103). Shown here; changed on the web or from the chat.
+    struct Instrument: Decodable, Equatable, Sendable, Identifiable {
+        let id: String
+        let sentence: [SentencePart]
+        let notation: String
+        let warnings: [String]
+    }
+
     struct Warning: Decodable, Equatable, Sendable {
         let kind: String
         let text: String
@@ -214,6 +223,8 @@ struct RulesView: Decodable, Equatable, Sendable {
     let cards: [Card]
     let pairs: [Pair]
     let groups: [Group]
+    /// Missing from a server older than ADR-0103.
+    let instruments: [Instrument]?
     let warnings: [Warning]
 
     func card(_ pkey: String) -> Card? { cards.first { $0.pkey == pkey } }
@@ -862,6 +873,8 @@ enum RulesCopy {
     static let noNotes = "Ninguno. Auto puede correr con estas reglas."
     static let existingLede = "No los causan estos cambios, y guardar no los arregla."
     static let listsFootnote = "Un mes que ya tiene guardado su registro de equidad conserva sus listas como estaban."
+    static let instruments = "Instrumentos"
+    static let instrumentsLede = "Cuántas personas pone Auto en un instrumento, quién va primero y quién no lo toca ese día. Se cambian en la web, en Admin → Generar mes → Reglas."
     static let rulesFootnote = "Las reglas son las mismas para todos los administradores. «Nunca…», las semanas libres y «no coinciden» también se revisan cuando editas un servicio a mano; los números al mes y «cada semana» solo los sigue Auto."
     static let saveFootnote = "Se revisa otra vez al guardar; si alguien más cambió las reglas mientras tanto, te lo decimos."
     static let draftFootnote = "Nada se guarda todavía: después falta «Revisar y guardar»."

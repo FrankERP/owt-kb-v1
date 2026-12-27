@@ -394,6 +394,24 @@ struct DraftService: Decodable, Hashable, Identifiable, Sendable {
     let time: String?
     let title: String
     let leads: [String]
+    /// The other voices; nil from a server that predates them (2026-12-26).
+    var bgvs: [String]? = nil
+    var chorus: [String]? = nil
+
+    /// The row's lines: who leads, then the seats that have anyone. A seat left out is empty, or not on this service.
+    var voices: [VoiceLine] {
+        var lines = [VoiceLine(seat: "Lead", names: leads.isEmpty ? "Sin líder" : joinNames(leads))]
+        if let bgvs, !bgvs.isEmpty { lines.append(VoiceLine(seat: "BGV", names: joinNames(bgvs))) }
+        if let chorus, !chorus.isEmpty { lines.append(VoiceLine(seat: "Coro", names: joinNames(chorus))) }
+        return lines
+    }
+
+    struct VoiceLine: Hashable, Identifiable, Sendable {
+        let seat: String
+        let names: String
+        var id: String { seat }
+        var leads: Bool { seat == "Lead" }
+    }
 }
 
 struct DraftServicesResponse: Decodable, Equatable, Sendable {

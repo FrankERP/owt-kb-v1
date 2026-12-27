@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -114,7 +115,9 @@ import com.owtbackstage.core.PlannerSaturdaySheet
 import com.owtbackstage.core.PlannerSection
 import com.owtbackstage.core.PlannerSheet
 import com.owtbackstage.core.PlannerSheetStatus
+import com.owtbackstage.core.PlannerStep
 import com.owtbackstage.core.ProgramEditor
+import com.owtbackstage.core.ProgramOrder
 import com.owtbackstage.core.ServiceDay
 import com.owtbackstage.core.SheetClose
 import com.owtbackstage.core.capitalizedFirst
@@ -1480,7 +1483,9 @@ class ProgramEditorHandlers(
     val pickSecond: (Int, PlannerChoice) -> Unit = { _, _ -> },
     val addLine: () -> Unit = {},
     val removeLine: (Int) -> Unit = {},
-    val move: (Int, Int) -> Unit = { _, _ -> },
+    /** A step one place up (-1) or down (1). */
+    val step: (String, Int) -> Unit = { _, _ -> },
+    val moveStep: (String, String) -> Unit = { _, _ -> },
     val save: () -> Unit = {},
 )
 
@@ -1521,7 +1526,8 @@ fun ProgramEditorSheet(
                 pickSecond = editor::pickSecond,
                 addLine = editor::addLine,
                 removeLine = editor::removeLine,
-                move = editor::move,
+                step = editor::step,
+                moveStep = editor::moveStep,
                 save = { runner.act { editor.save() } },
             ),
             fillForOthers = fillForOthers,
@@ -1531,7 +1537,7 @@ fun ProgramEditorSheet(
     if (confirmDiscard) PlannerDiscardDialog(onDiscard = close, onDismiss = { confirmDiscard = false })
 }
 
-/** The editor's body: the parts' people, «Ya llenó», free lines with ↑ ↓ ✕, «Agregar línea», «Guardar programa». */
+/** The editor's body: every step's place, the parts' people, «Ya llenó», the free lines, «Agregar línea», «Guardar programa». */
 @Composable
 fun ColumnScope.ProgramEditorContent(
     state: ProgramEditor.State,
@@ -1565,6 +1571,8 @@ private fun ColumnScope.ProgramEditorBody(
     )
     val parts = state.partIndices
     val free = state.freeIndices
+    val steps = state.steps
+    if (steps.isNotEmpty()) ProgramOrderList(steps, locked, handlers)
     if (parts.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SheetTitle("Partes de la reunión", hairline = true)
@@ -1596,12 +1604,49 @@ private fun ColumnScope.ProgramEditorBody(
             )
         }
     }
-    free.forEachIndexed { n, i ->
-        ProgramFreeRow(i, n + 1, first = i == free.first(), last = i == free.last(), line = state.lines.getOrNull(i) ?: goneLine, program, people, parts.isNotEmpty(), locked, handlers)
+    free.forEach { i ->
+        // Its place in the whole program, as «Orden del programa» numbers it.
+        // By line, so a field keeps its focus when another moves past it.
+        key(i) {
+            ProgramFreeRow(i, state.order.indexOf(ProgramOrder.ref(i)) + 1, line = state.lines.getOrNull(i) ?: goneLine, program, people, parts.isNotEmpty(), locked, handlers)
+        }
     }
     if (state.canAddLine) PlannerQuiet("Agregar línea", handlers.addLine, icon = LineIcons.plus, enabled = !locked)
     state.message?.let { PlannerMessage(it, BS.negative) }
     BrandButton("Guardar programa", handlers.save, busy = state.saving, enabled = !state.saving && !state.settled)
+}
+
+/**
+ * «Orden del programa» (ADR-0104): every step in one short list, moved by holding it or with ↑ ↓. Apart from the forms
+ * because Alabanza and Plática have none here, and because the forms are tall: a step is moved while seeing where it lands.
+ */
+@Composable
+private fun ProgramOrderList(steps: List<PlannerStep>, locked: Boolean, handlers: ProgramEditorHandlers) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SheetTitle("Orden del programa", hairline = true)
+        Text("Mantén presionado un punto para arrastrarlo, o usa las flechas.", style = bsBody(15), color = BS.inkMuted)
+        ReorderColumn(ids = steps.map { it.ref }, enabled = !locked, move = handlers.moveStep, actions = { emptyList() }, gap = { PlannerHairline() }) { index, ref ->
+            val step = steps[index]
+            val name = step.label.ifEmpty { PlannerCopy.UNNAMED_STEP }
+            // On the arrows too, so TalkBack says where the step went.
+            val place = "lugar ${index + 1} de ${steps.size}"
+            Row(
+                Modifier.fillMaxWidth().background(BS.base).defaultMinSize(minHeight = 44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("${index + 1}", style = bsLabel(12), color = BS.inkMuted, textAlign = TextAlign.Center, modifier = Modifier.width(24.dp))
+                Text(
+                    name,
+                    style = bsBody(17),
+                    color = if (step.label.isEmpty()) BS.inkMuted else BS.ink,
+                    modifier = Modifier.weight(1f).semantics { stateDescription = place },
+                )
+                LineButton(LineIcons.chevronUp, "Subir $name", enabled = index > 0 && !locked, state = place) { handlers.step(ref, -1) }
+                LineButton(LineIcons.chevronDown, "Bajar $name", enabled = index < steps.lastIndex && !locked, state = place) { handlers.step(ref, 1) }
+            }
+        }
+    }
 }
 
 /** A row that drew once more after its line went. */
@@ -1669,8 +1714,6 @@ private fun ProgramPartRow(
 private fun ProgramFreeRow(
     i: Int,
     number: Int,
-    first: Boolean,
-    last: Boolean,
     line: PlannerLine,
     program: PlannerProgram,
     people: List<PlannerPerson>,
@@ -1697,8 +1740,6 @@ private fun ProgramFreeRow(
                 PlannerField("Nota", "Opcional", line.note, { handlers.setNote(i, it) }, 300, disabled = locked)
             }
             Column(Modifier.padding(top = 20.dp)) {
-                LineButton(LineIcons.chevronUp, "Subir línea $number", enabled = !first && !locked) { handlers.move(i, -1) }
-                LineButton(LineIcons.chevronDown, "Bajar línea $number", enabled = !last && !locked) { handlers.move(i, 1) }
                 LineButton(LineIcons.close, "Quitar línea $number", enabled = !locked, tone = BS.negative) { handlers.removeLine(i) }
             }
         }
@@ -1707,14 +1748,17 @@ private fun ProgramFreeRow(
 
 /** A 44dp icon button (a line's ↑ ↓ ✕, a responsable's ↑ −). */
 @Composable
-internal fun LineButton(icon: ImageVector, label: String, enabled: Boolean, tone: Color = BS.inkMuted, onClick: () -> Unit) {
+internal fun LineButton(icon: ImageVector, label: String, enabled: Boolean, tone: Color = BS.inkMuted, state: String? = null, onClick: () -> Unit) {
     Box(
         Modifier
             .size(44.dp)
             .enabledLook(enabled)
             .clip(CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = label
+                if (state != null) stateDescription = state
+            },
         contentAlignment = Alignment.Center,
     ) { LineIcon(icon, 15.dp, tone) }
 }

@@ -210,13 +210,25 @@ describe("SectionNav practice cluster", () => {
     const { container, hero, getByRole } = mount(<SectionNav sections={sections} />);
     report(hero, false);
 
-    const slot = container.querySelector(".min-h-\\[44px\\]") as HTMLElement;
+    const slot = container.querySelector("div.min-h-\\[44px\\]") as HTMLElement;
     expect(slot).toBeTruthy();
     expect(slot.textContent).toBe("");
 
     const audio = getByRole("link", { name: "Audio" });
     expect(audio.getAttribute("aria-current")).toBe("location");
-    report(document.getElementById("letra")!, true);
+    // The page moved until «Letra» stands under the reading line.
+    const at = (id: string, top: number) => { document.getElementById(id)!.getBoundingClientRect = () => ({ top }) as DOMRect; };
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { cb(0); return 1; });
+    at("audio", -900);
+    at("letra", 100);
+    fireEvent.scroll(window);
+    expect(getByRole("link", { name: "Letra" }).getAttribute("aria-current")).toBe("location");
+  });
+
+  it("a tapped section keeps the mark while the page travels to it", () => {
+    const { getByRole } = mount(<SectionNav sections={sections} />);
+    fireEvent.click(getByRole("link", { name: "Letra" }));
+    fireEvent.scroll(window);
     expect(getByRole("link", { name: "Letra" }).getAttribute("aria-current")).toBe("location");
   });
 });

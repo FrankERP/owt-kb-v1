@@ -55,8 +55,9 @@ describe("the lyric eyebrow is a div, never a p", () => {
 
   it("renders every heading level through a div carrying LYRIC_EYEBROW_BLOCK", () => {
     for (const level of ["h1", "h2", "h3", "h4"]) {
-      expect(blockMap, `${level} must render a div`).toContain(
-        `${level}: ({ children }) => <div className={LYRIC_EYEBROW_BLOCK}>{children}</div>`,
+      // The levels a lyric is written in carry `data-part`, where the song's menu jumps to.
+      expect(blockMap, `${level} must render a div`).toMatch(
+        new RegExp(`${level}: \\(\\{ children \\}\\) => <div className=\\{LYRIC_EYEBROW_BLOCK\\}( data-part="")?>\\{children\\}</div>`),
       );
     }
   });

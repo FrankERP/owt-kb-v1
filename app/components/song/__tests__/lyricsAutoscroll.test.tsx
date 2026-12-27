@@ -430,7 +430,7 @@ describe("LyricsAutoscroll", () => {
     act(() => {
       fireEvent(window, new Event("resize"));
     });
-    expect(view.getByRole("button", { name: "Detener" }).getAttribute("aria-pressed")).toBe("true");
+    expect(view.getByRole("button", { name: "Detener el autoscroll" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   const bar = (view: { queryByRole: (r: string, o: object) => HTMLElement | null }) => view.queryByRole("group", { name: "Autoscroll" });
@@ -454,7 +454,7 @@ describe("LyricsAutoscroll", () => {
 
     act(() => { fireEvent.click(view.getByRole("button", { name: "Detener autoscroll" })); });
     expect(bar(view)).toBeNull();
-    expect(view.button.textContent).toBe("Autoscroll");
+    expect(view.button.textContent).toBe("Empezar");
     expect(queue.size).toBe(0);
   });
 
@@ -474,7 +474,7 @@ describe("LyricsAutoscroll", () => {
     Object.defineProperty(document.documentElement, "scrollHeight", { value: 2000, configurable: true });
     Object.defineProperty(window, "scrollY", { value: 1200, writable: true, configurable: true });
     flush(0);
-    expect(view.button.textContent).toBe("Autoscroll");
+    expect(view.button.textContent).toBe("Empezar");
     expect(queue.size).toBe(0);
     delete (document.documentElement as { scrollHeight?: number }).scrollHeight;
   });

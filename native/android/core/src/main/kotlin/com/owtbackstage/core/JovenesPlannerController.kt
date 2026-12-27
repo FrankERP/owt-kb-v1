@@ -367,7 +367,7 @@ class PlannerGroupSheet(
 }
 
 /**
- * The program editor (D3, D7): the parts' people, «Ya llenó», free lines with ↑ ↓ ✕, «Agregar línea» to the program's
+ * The program editor (D3, D7): every step's place (ADR-0104), the parts' people, «Ya llenó», free lines, «Agregar línea» to the program's
  * `max`. Opened from the planner ([Calls.planner]) or from a meeting whose `programEditable` is true ([Calls.meeting]).
  */
 class ProgramEditor(
@@ -417,6 +417,9 @@ class ProgramEditor(
         val program: PlannerProgram? = null,
         val lines: List<PlannerLine> = emptyList(),
         val opened: List<PlannerLine> = emptyList(),
+        /** Every step's ref, first to last ([ProgramOrder]). */
+        val order: List<String> = emptyList(),
+        val openedOrder: List<String> = emptyList(),
         val message: String? = null,
         val saving: Boolean = false,
         /** An unknown save: «Guardar programa» stays off until the sheet is closed. */
@@ -424,12 +427,22 @@ class ProgramEditor(
         /** The editor closes (its toast already went). */
         val closed: Boolean = false,
     ) {
-        val dirty: Boolean get() = lines != opened
+        val dirty: Boolean get() = lines != opened || order != openedOrder
         val locked: Boolean get() = saving || settled
         /** The part lines' indices, in order. */
         val partIndices: List<Int> get() = lines.indices.filter { lines[it].part != null }
-        /** The free lines' indices, in order. */
-        val freeIndices: List<Int> get() = lines.indices.filter { lines[it].part == null }
+        /** The free lines' indices, in the order they are drawn. */
+        val freeIndices: List<Int> get() = order.mapNotNull { ProgramOrder.line(it) }.filter { it in lines.indices }
+        /** The steps to show in «Orden del programa»; none when the server does not know the order, or there is nothing to move. */
+        val steps: List<PlannerStep>
+            get() {
+                val fixed = program?.steps ?: return emptyList()
+                if (order.size < 2) return emptyList()
+                return order.map { ref ->
+                    val i = ProgramOrder.line(ref)
+                    PlannerStep(ref, if (i != null) lines.getOrNull(i)?.label.orEmpty().trim() else fixed.firstOrNull { it.ref == ref }?.label.orEmpty())
+                }
+            }
         val canAddLine: Boolean get() = program != null && lines.size < program.max
     }
 
@@ -444,7 +457,8 @@ class ProgramEditor(
         _state.update { it.copy(phase = Phase.Loading) }
         when (val answer = calls.load(token, date)) {
             is PlannerRead.Loaded -> _state.update {
-                it.copy(phase = Phase.Loaded, program = answer.body, lines = answer.body.lines, opened = answer.body.lines)
+                val order = ProgramOrder.opened(answer.body)
+                it.copy(phase = Phase.Loaded, program = answer.body, lines = answer.body.lines, opened = answer.body.lines, order = order, openedOrder = order)
             }
             PlannerRead.Gone -> {
                 toast(AppToast.bad(PlannerCopy.GONE))
@@ -480,13 +494,28 @@ class ProgramEditor(
     fun pickSecond(index: Int, choice: PlannerChoice) = update(index) { it.copy(member2 = PlannerChoice.member(choice)) }
 
     fun addLine() {
-        if (!_state.value.canAddLine) return
-        lines { it + PlannerLine.blank() }
+        if (_state.value.locked) return
+        _state.update { if (it.canAddLine) it.copy(lines = it.lines + PlannerLine.blank(), order = ProgramOrder.adding(it.lines.size, it.order)) else it }
     }
 
-    fun removeLine(index: Int) = lines { all -> if (index in all.indices) all.filterIndexed { i, _ -> i != index } else all }
+    fun removeLine(index: Int) {
+        if (_state.value.locked) return
+        _state.update {
+            if (index !in it.lines.indices) return@update it
+            it.copy(lines = it.lines.filterIndexed { i, _ -> i != index }, order = ProgramOrder.removing(index, it.order))
+        }
+    }
 
-    fun move(index: Int, by: Int) = lines { PlannerChecks.move(it, index, by) }
+    /** The step [ref] goes [by] places down the program (up when negative). */
+    fun step(ref: String, by: Int) = order { all -> ProgramOrder.move(all, all.indexOf(ref), all.indexOf(ref) + by) }
+
+    /** The step [moving] takes the place of [target], as a drag passes over it. */
+    fun moveStep(moving: String, target: String) = order { all -> ProgramOrder.move(all, all.indexOf(moving), all.indexOf(target)) }
+
+    private fun order(change: (List<String>) -> List<String>) {
+        if (_state.value.locked) return
+        _state.update { it.copy(order = change(it.order)) }
+    }
 
     fun close(): SheetClose {
         val s = _state.value
@@ -506,7 +535,7 @@ class ProgramEditor(
             return
         }
         _state.update { it.copy(saving = true, message = null) }
-        val write = calls.write(PlannerWriteRequest.Program(token, PlannerProgramBody(rev, program.date, s.lines)))
+        val write = calls.write(PlannerWriteRequest.Program(token, PlannerProgramBody(rev, program.date, s.lines, s.order.takeIf { program.steps != null })))
         _state.update { it.copy(saving = false) }
         fun closeWith(line: AppToast) {
             toast(line)

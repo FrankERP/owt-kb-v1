@@ -78,7 +78,7 @@ export const TOKEN_EDIT = z.discriminatedUnion("op", [
 /** A finding key as the screen echoes it in `confirms` (A5); the native app's save door parses it too (A-M2). */
 export const KEY = z
   .object({
-    kind: z.enum(["exclusion", "week_exclusion", "pair"]),
+    kind: z.enum(["exclusion", "week_exclusion", "pair", "instrument"]),
     rule: z.string().max(40),
     service: SERVICE,
     row: ROW.nullable(),

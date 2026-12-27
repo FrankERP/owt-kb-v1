@@ -3,6 +3,7 @@ import "server-only";
 import { getMemberAccess } from "@/app/utils/memberAccess";
 import { canonicalOrigin } from "@/app/mcp/oauth/origin";
 import { writeClient } from "@/sanity/lib/serverClient";
+import { feedIntro, feedMinistries } from "@/app/utils/calendarFeedMinistries";
 import {
   calendarFeedDocId,
   feedSecret,
@@ -32,8 +33,9 @@ export interface FeedRotateOutcome {
 
 export async function rotateOwnFeed(memberId: string): Promise<FeedRotateOutcome> {
   const access = await getMemberAccess(memberId);
-  if (!access.ministries.includes("worship")) {
-    return { status: 403, body: { error: "Calendar feed is for worship members" } };
+  const ministries = feedMinistries(access);
+  if (ministries.length === 0) {
+    return { status: 403, body: { error: "No calendar feed for this member" } };
   }
 
   const secret = feedSecret();
@@ -68,7 +70,7 @@ export async function rotateOwnFeed(memberId: string): Promise<FeedRotateOutcome
   if (generation < 1) {
     return { status: 503, body: { error: "Calendar feed unavailable" } };
   }
-  return { status: 200, body: { urls: feedUrls(origin, memberId, generation, secret) } };
+  return { status: 200, body: { urls: feedUrls(origin, memberId, generation, secret), intro: feedIntro(ministries) } };
 }
 
 // ── Account self-deletion (AD1 D3 C.1, C.3) ─────────────────────────────────

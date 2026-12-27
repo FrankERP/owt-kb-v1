@@ -34,7 +34,7 @@ const ROSTER: Row[] = [
   m("m-lia", "Lia Chen", ["voz", "support"]),
   m("m-iker", "Iker Ruiz", ["voz", "saturday_lead"]),
   m("m-anel", "Anel Paz", ["voz", "support"]),
-  m("m-drum", "Diego Bat", ["instrumento"]),
+  m("m-drum", "Diego Bat", ["instrumento"], { instruments: ["Drums"] }),
 ];
 
 const card = (id: string, person: string, over: Partial<PersonRestriction> = {}): PersonRestriction => ({
@@ -66,6 +66,8 @@ const BASE: SolverConfig = {
   ],
   conflicts: [{ id: "c-1", personA: "Gali", personB: "Mau", pattern: "*.Lead" }],
   presence: [{ id: "p-1", persons: ["Gali", "Lia Chen"], pattern: "Sun.BGV" }],
+  // ADR-0103: drawn by the phone, never edited there; one player for two seats, so it also carries a warning.
+  instrumentRules: [{ id: "in-1", instrument: "Drums", day: "Sat", seats: 2, first: ["Diego Bat"], never: [] }],
 };
 
 const key = (id: string) => personKey(KEY, `id:${id}`);

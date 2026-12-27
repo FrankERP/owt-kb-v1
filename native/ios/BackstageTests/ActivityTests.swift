@@ -74,7 +74,7 @@ final class ActivityTests: XCTestCase {
         let history = try XCTUnwrap(anita.history)
         XCTAssertEqual(history.map(\.kind), ["availability", "service", "notice", "message", "proposal", "notice", "login", "login"])
         XCTAssertEqual(history[1].text, "Abrió el servicio: Domingo 20 dic")
-        XCTAssertEqual(history[1].id, "bf8a09a3694fd603")
+        XCTAssertEqual(history[1].id, "76feb0fbe9e4b4b4")
         XCTAssertEqual(Set(history.map(\.id)).count, history.count)
         XCTAssertTrue(anita.hasDays)
         // No record: the counts are zero, the dates null, the history empty (never absent).

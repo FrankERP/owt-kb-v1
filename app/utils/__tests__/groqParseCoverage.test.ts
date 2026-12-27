@@ -259,6 +259,7 @@ const BUILDER_ARGS: Record<string, unknown[][]> = {
   "app/utils/serviceReadQueries.ts#proposalsForRolesOrDatesQuery": [[["role-1"], [DAY]]],
   "app/utils/serviceReadQueries.ts#rawProposalDraftForBaseQuery": [["proposal-1"]],
   "app/utils/serviceReadQueries.ts#rawProposalDraftsForRoleOrDatesQuery": [["role-1", [DAY]], [null, [DAY]]],
+  "app/utils/serviceReadQueries.ts#monthRolesQuery": [["2027-01-01", "2027-01-31"]],
   "app/utils/serviceReadQueries.ts#rawProposalDraftsForRolesOrDatesQuery": [[["role-1"], [DAY]]],
   "app/utils/serviceReadQueries.ts#rawRoleDraftForBaseQuery": [["role-1"]],
   "app/utils/serviceReadQueries.ts#rawRoleDraftsForBaseIdsQuery": [[["role-1"]]],

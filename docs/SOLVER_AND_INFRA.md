@@ -452,6 +452,12 @@ players declare only that instrument this is the «difference ≤ 1» rule. A tw
 member is balanced as a person, not per instrument (confirmed 2026-09-09). With «Solo llenar
 vacíos» off, its own previous `origin: "auto"` picks are vacated once, before counting; manual
 picks are never touched.
+**Instrument rules by day (ADR-0103).** A weekend row may carry a rule from `solverConfig.instrumentRules`.
+`never` drops the person through the same hard-rule gate as a hand-made assignment. `seats` asks for more than
+one person. `first` people are seated in a pass of their own, before the thinnest-pool order, whatever they
+already hold; those seats still count, so the balance moves to the other day. A manual cell with room is
+completed and stays manual. Each seat left empty is one `unfilled` entry. No rule = exactly the fill above. The
+solvers never see any of this, and specials never answer to it.
 Rows nobody declares are skipped with no marker; custom planner rows are outside the
 vocabulary and never filled. Rows whose stored label doesn't match the current seat vocabulary
 (`instrumentSeatDef(label).id !== row.id` — legacy-spelled rows) are likewise never filled and

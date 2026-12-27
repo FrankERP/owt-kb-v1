@@ -26,5 +26,8 @@ export function solverConfigSummaryLines(label: string, c: SolverConfig): string
   });
   c.conflicts.forEach((x, i) => lines.push(`  conflicto ${i + 1} · !with on ${x.pattern}`));
   c.presence.forEach((p, i) => lines.push(`  presencia ${i + 1} · any_of(${p.persons.length} personas) on ${p.pattern}`));
+  (c.instrumentRules ?? []).forEach((r, i) =>
+    lines.push(`  instrumento ${i + 1} · ${r.day}.${r.instrument} · ${r.seats} · first(${r.first.length}) · never(${r.never.length})`),
+  );
   return lines;
 }

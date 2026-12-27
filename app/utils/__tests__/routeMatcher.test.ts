@@ -32,6 +32,8 @@ function appRoutes(): string[] {
  * a route cannot happen as a side effect of widening a regex.
  */
 const PUBLIC_ROUTES = [
+  "/android", // the Android APK's page — reads only GitHub's public release file, no session (ADR-0105, publicPagesStatic.test.ts)
+  "/android/latest.json", // what the app reads to offer a newer APK — same read, same guard (ADR-0105)
   "/api/app/v1/admin/activity", // native-app API — requireAppSession (manager) first, then a fresh admin read; «Actividad»: readMemberActivity, no member id, email, grant or event id, writes nothing (ADR-0091 N-A1)
   "/api/app/v1/admin/availability", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; the availability panel + overview, people as tokens, waivers sealed (ADR-0091 A-M5, ADR-0079)
   "/api/app/v1/admin/availability/apply", // native-app API — same guard; «Aplicar» through applyAvailabilityFix after reversing tokens and opening the seal (ADR-0091 A-M5, ADR-0079)
@@ -50,6 +52,7 @@ const PUBLIC_ROUTES = [
   "/api/app/v1/admin/month-plans/apply", // native-app API — same guard; «Crear borradores»: apply_schedule in process, drafts only, nothing sent (ADR-0091 A-M1)
   "/api/app/v1/admin/month-plans/edits/check", // native-app API — same guard; «Editar» on the proposal: the proposal editor's check in process, stores and sends nothing (ADR-0091 A-M2)
   "/api/app/v1/admin/month-plans/edits/save", // native-app API — same guard; «Guardar» on the proposal: the proposal editor's save, a new private version, no service written, nothing sent (ADR-0091 A-M2)
+  "/api/app/v1/admin/month-roles", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; «Roles del mes»: one month's services with who serves, drafts included and marked, names only, writes nothing (2026-12-26)
   "/api/app/v1/admin/month-services", // native-app API — same guard; «+ Nuevo servicio» in «Editar mes»: create_service in process, an empty draft (ADR-0091 A-M3)
   "/api/app/v1/admin/month-swaps", // native-app API — same guard; «Intercambiar» in «Editar mes»: the swap's one writer, both services of the month (ADR-0091 A-M3)
   "/api/app/v1/admin/people", // native-app API — requireAppSession (super-admin) first, then a fresh super-admin read; «Personas» list and create (create steps up), tokens not ids (ADR-0091 N-PE1)
@@ -109,7 +112,7 @@ const PUBLIC_ROUTES = [
   "/api/app/v1/me/app-sessions/sample/revoke", // native-app API — requireAppSession (any active member) first; closes ONE of the caller's OTHER sessions through appGrantRevoke.ts, never its own (N-PF1)
   "/api/app/v1/me/availability", // native-app API — requireAppSession (any active member, own days) first; the POST re-reads access fresh and writes through the web PATCH's writer (M-D1)
   "/api/app/v1/me/calendar-feed", // native-app API — requireAppSession (any active member) first; rotates the caller's OWN feed through calendarFeedCommit.ts (N-PF1)
-  "/api/app/v1/me/calendar.ics", // native-app API — requireAppSession (any active member) first; the caller's OWN services as .ics, worship only (N-PF1)
+  "/api/app/v1/me/calendar.ics", // native-app API — requireAppSession (any active member) first; the caller's OWN places in every ministry of theirs as .ics (N-PF1)
   "/api/app/v1/me/delete-account", // native-app API — requireAppSession (any active member) + a sign-in in the last 10 min first; deletes the caller's OWN account through memberSelfDeleteCommit.ts (AD1)
   "/api/app/v1/me/email-prefs", // native-app API — requireAppSession (any active member) first; the caller's OWN five email switches through notifPrefsCommit.ts (N-PF1)
   "/api/app/v1/me/notices", // native-app API — requireAppSession (any active member) first; the caller's OWN avisos on this deployment through memberNoticeCommit.ts, recipients never leave (N-N1)
@@ -196,6 +199,13 @@ describe("auth middleware route matcher", () => {
   it("opens exactly /privacidad and /soporte, and nothing near them", () => {
     for (const p of ["/privacidad", "/soporte"]) expect(middlewareRuns(p), p).toBe(false);
     for (const p of ["/privacidad/x", "/soporte/x", "/privacidadx", "/soportes", "/api/privacidad", "/me/privacidad"]) {
+      expect(middlewareRuns(p), p).toBe(true);
+    }
+  });
+
+  it("opens exactly /android and /android/latest.json, and nothing near them (ADR-0105)", () => {
+    for (const p of ["/android", "/android/latest.json"]) expect(middlewareRuns(p), p).toBe(false);
+    for (const p of ["/android/x", "/androids", "/android/latest.jsonx", "/android/latestxjson", "/android/latest.json/x", "/api/android", "/me/android"]) {
       expect(middlewareRuns(p), p).toBe(true);
     }
   });

@@ -480,6 +480,38 @@
           "locked": null
         }
       ],
+      "instruments": [
+        {
+          "id": "in-1",
+          "sentence": [
+            {
+              "text": "Drums en sábado"
+            },
+            {
+              "text": "·",
+              "dim": true
+            },
+            {
+              "text": "2 personas"
+            },
+            {
+              "text": "·",
+              "dim": true
+            },
+            {
+              "text": "primero",
+              "dim": true
+            },
+            {
+              "text": "Diego Bat"
+            }
+          ],
+          "notation": "Sat.Drums x2 first(Diego Bat)",
+          "warnings": [
+            "Pide 2 personas y solo 1 persona lo toca ese día: Auto dejará lugares vacíos y los marcará."
+          ]
+        }
+      ],
       "warnings": []
     }
   },
@@ -1463,6 +1495,38 @@
           ],
           "notation": "Gali, Iker Ruiz, Anel Paz en *.BGV c/sem",
           "locked": null
+        }
+      ],
+      "instruments": [
+        {
+          "id": "in-1",
+          "sentence": [
+            {
+              "text": "Drums en sábado"
+            },
+            {
+              "text": "·",
+              "dim": true
+            },
+            {
+              "text": "2 personas"
+            },
+            {
+              "text": "·",
+              "dim": true
+            },
+            {
+              "text": "primero",
+              "dim": true
+            },
+            {
+              "text": "Diego Bat"
+            }
+          ],
+          "notation": "Sat.Drums x2 first(Diego Bat)",
+          "warnings": [
+            "Pide 2 personas y solo 1 persona lo toca ese día: Auto dejará lugares vacíos y los marcará."
+          ]
         }
       ],
       "warnings": [

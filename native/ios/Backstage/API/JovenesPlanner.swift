@@ -369,6 +369,13 @@ struct PlannerPartSpec: Decodable, Equatable, Sendable {
     let filled: String?
 }
 
+/// One step of «Orden del programa» (ADR-0104): `part-<id>`, Alabanza included, or `line-<i>` for the free line at `i`
+/// of `lines`.
+struct PlannerStep: Decodable, Equatable, Sendable {
+    let ref: String
+    let label: String
+}
+
 /// The program read (D3).
 struct PlannerProgram: Decodable, Equatable, Sendable {
     let token: String
@@ -378,6 +385,8 @@ struct PlannerProgram: Decodable, Equatable, Sendable {
     let name: String?
     let lines: [PlannerLine]
     let parts: [PlannerPartSpec]
+    /// Every step in the meeting's order; nil from a server that does not know it, and then no order is shown or sent.
+    let steps: [PlannerStep]?
     let speakers: [String]
     let people: [PlannerPerson]
     let max: Int
@@ -505,6 +514,8 @@ struct PlannerProgramBody: Encodable, Equatable {
     let rev: String
     let seenDate: String
     let lines: [PlannerLine]
+    /// The steps' refs, first to last; left out when nil.
+    var order: [String]?
 }
 
 // MARK: The web's checks (D9: `jovenes-planner-cases.json`)
@@ -575,14 +586,40 @@ enum PlannerChecks {
         guard let line = lines.first(where: { $0.part != nil && $0.member != nil && $0.member == $0.member2 }) else { return nil }
         return "\(line.label): elige a dos personas distintas, o deja la segunda sin asignar."
     }
+}
 
-    /// The program's order rule: a free line swaps only with the free line next to it; the parts keep their place.
-    static func move(_ lines: [PlannerLine], _ i: Int, by: Int) -> [PlannerLine] {
-        let j = i + by
-        guard lines.indices.contains(i), lines.indices.contains(j), lines[i].part == nil, lines[j].part == nil else { return lines }
-        var next = lines
-        next.swapAt(i, j)
+/// What the program editor does with its steps: the web's `programOrder.ts`, over the same cases
+/// (`jovenes-planner-cases.json`).
+enum ProgramOrder {
+    static func ref(line i: Int) -> String { "line-\(i)" }
+
+    /// The place in `lines` a free line's ref names; nil for a fixed part.
+    static func line(_ ref: String) -> Int? {
+        ref.hasPrefix("line-") ? Int(ref.dropFirst(5)) : nil
+    }
+
+    /// The steps as the program came: the server's, or only the free lines when it sent none.
+    static func opened(_ program: PlannerProgram) -> [String] {
+        program.steps?.map(\.ref) ?? program.lines.indices.filter { program.lines[$0].part == nil }.map(ref(line:))
+    }
+
+    /// The step at `from` goes to stand at `to`; the ones between make room. A place outside the list changes nothing.
+    static func move(_ order: [String], from: Int, to: Int) -> [String] {
+        guard from != to, order.indices.contains(from), order.indices.contains(to) else { return order }
+        var next = order
+        next.insert(next.remove(at: from), at: to)
         return next
+    }
+
+    /// The free line just added at `i` starts as the last step.
+    static func adding(line i: Int, to order: [String]) -> [String] { order + [ref(line: i)] }
+
+    /// The free line at `i` left the form: so does its step, and the lines after it are one place up.
+    static func removing(line i: Int, from order: [String]) -> [String] {
+        order.compactMap { step in
+            guard let n = line(step), n >= i else { return step }
+            return n == i ? nil : ref(line: n - 1)
+        }
     }
 }
 
@@ -599,6 +636,8 @@ enum PlannerCopy {
     static let unknownCreate = "No pudimos confirmar si se creó. Vuelve a intentarlo: si ya estaba creada, te lo diremos."
     static let notRun = "No se guardó. Intenta de nuevo."
     static let failed = "No pudimos leer las reuniones en este momento. Intenta de nuevo más tarde."
+    /// A free line with no name yet, in «Orden del programa».
+    static let unnamedStep = "Sin nombre"
     static let programFailed = "No pudimos abrir el programa. Intenta de nuevo."
     static let copied = "Rol copiado. Pégalo en WhatsApp."
     static let noGroupMeetings = "No hay reuniones de grupo este mes."

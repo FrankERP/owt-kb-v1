@@ -84,7 +84,7 @@ fun DraftServicesEntry(load: AdminRead<List<DraftService>>?, open: () -> Unit) {
  * each visit when the first read failed or a publish or unpublish happened since; a pull reads it again.
  */
 @Composable
-fun DraftServicesScreen(store: DraftServicesStore, runner: AdminRunner, open: (DraftService) -> Unit) {
+fun DraftServicesScreen(store: DraftServicesStore, runner: AdminRunner, openRoles: (() -> Unit)? = null, open: (DraftService) -> Unit) {
     val state by store.state.collectAsState()
     LaunchedEffect(store, state.publicationChanges) { runner.act { store.loadIfNeeded() } }
     AdminPullToRefresh({ done ->
@@ -96,7 +96,7 @@ fun DraftServicesScreen(store: DraftServicesStore, runner: AdminRunner, open: (D
         ReadingColumn(max = 1000.dp) {
             Column {
                 state.banner?.let { Banner(it, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) }
-                DraftServicesList(state.load, open, retry = { runner.act { store.load() } })
+                DraftServicesList(state.load, open, retry = { runner.act { store.load() } }, openRoles = openRoles)
             }
         }
     }
@@ -104,7 +104,7 @@ fun DraftServicesScreen(store: DraftServicesStore, runner: AdminRunner, open: (D
 
 /** The list's content, apart from the store so a test can draw it. */
 @Composable
-fun DraftServicesList(load: AdminRead<List<DraftService>>?, open: (DraftService) -> Unit, retry: () -> Unit) {
+fun DraftServicesList(load: AdminRead<List<DraftService>>?, open: (DraftService) -> Unit, retry: () -> Unit, openRoles: (() -> Unit)? = null) {
     Column(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -118,6 +118,7 @@ fun DraftServicesList(load: AdminRead<List<DraftService>>?, open: (DraftService)
             is AdminRead.Loaded -> if (load.value.isEmpty()) {
                 QuietState(DraftServicesCopy.ALL_PUBLISHED, LineIcons.calendar)
             } else {
+                openRoles?.let { MonthRolesEntry(it) }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     load.value.forEach { service -> DraftServiceRow(service) { open(service) } }
                 }
@@ -126,7 +127,7 @@ fun DraftServicesList(load: AdminRead<List<DraftService>>?, open: (DraftService)
     }
 }
 
-/** One draft: the date leaf, the title, the time, who leads, «Revisar y publicar». */
+/** One draft: the date leaf, the title, the time and every voice, so the list is read without opening each service. */
 @Composable
 fun DraftServiceRow(service: DraftService, onClick: () -> Unit) {
     Row(
@@ -141,8 +142,19 @@ fun DraftServiceRow(service: DraftService, onClick: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(service.title.uppercase(), style = bsDisplay(18, tracking = 0.02.em), color = BS.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             service.time?.let { SmallLabel(it, LineIcons.clock, BS.inkDim) }
-            Text(DraftServicesCopy.rowLeads(service), style = bsBody(14), color = BS.inkMuted)
-            SmallLabel(DraftServicesCopy.ROW_ACTION, AdminIcons.send, BS.accent)
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                DraftServicesCopy.rowVoices(service).forEachIndexed { at, (seat, names) ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(seat, style = bsLabel(12, 0.04f), color = BS.inkDim, modifier = Modifier.alignByBaseline())
+                        Text(
+                            names,
+                            style = bsBody(14, if (at == 0) BodyWeight.Semibold else BodyWeight.Regular),
+                            color = if (at == 0) BS.ink else BS.inkMuted,
+                            modifier = Modifier.weight(1f).alignByBaseline(),
+                        )
+                    }
+                }
+            }
         }
         LineIcon(LineIcons.chevronRight, 13.dp, BS.inkDim, Modifier.padding(top = 6.dp))
     }

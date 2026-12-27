@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.owtbackstage.app.ui.AdminNextStepCard
@@ -26,6 +29,7 @@ import com.owtbackstage.app.ui.DecisionSheetContent
 import com.owtbackstage.app.ui.DraftServicePage
 import com.owtbackstage.app.ui.DraftServicesEntry
 import com.owtbackstage.app.ui.DraftServicesList
+import com.owtbackstage.app.ui.MonthRolesContent
 import com.owtbackstage.app.ui.NextServicePendingProposal
 import com.owtbackstage.app.ui.PublicationConfirmContent
 import com.owtbackstage.app.ui.PublishedContent
@@ -48,6 +52,10 @@ import com.owtbackstage.core.ApprovedHistory
 import com.owtbackstage.core.BackstageJson
 import com.owtbackstage.core.DraftService
 import com.owtbackstage.core.DraftServicesStore
+import com.owtbackstage.core.MonthRolesResponse
+import com.owtbackstage.core.MonthRolesSeat
+import com.owtbackstage.core.MonthRolesService
+import com.owtbackstage.core.MonthRolesStore
 import com.owtbackstage.core.ProposalAction
 import com.owtbackstage.core.ProposalDecisionOutcome
 import com.owtbackstage.core.ProposalMessageOutcome
@@ -189,8 +197,8 @@ class AdminScreenshotTest {
     // The drafts and a publication
 
     private val drafts = listOf(
-        DraftService("sat-2", ServiceKind.Saturday, "2027-01-09", title = "Sábado", leads = listOf("Marcos")),
-        DraftService("sun-5", ServiceKind.Sunday, "2027-01-10", title = "Domingo", leads = listOf("Daniela", "Iván")),
+        DraftService("sat-2", ServiceKind.Saturday, "2027-01-09", title = "Sábado", leads = listOf("Marcos"), bgvs = listOf("Susana", "Iván")),
+        DraftService("sun-5", ServiceKind.Sunday, "2027-01-10", title = "Domingo", leads = listOf("Daniela", "Iván"), bgvs = listOf("Susana"), chorus = listOf("Rebeca", "Tomás", "Elena", "Bruno", "Lilí")),
         DraftService("sp-2", ServiceKind.Special, "2027-01-15", time = "19:30", title = "Noche de alabanza"),
     )
 
@@ -285,7 +293,7 @@ class AdminScreenshotTest {
         val draftList = draftsStore()
         shot("54-admin-tab") {
             Box(Modifier.fillMaxSize().background(BS.base)) {
-                AdminTab(store, draftList, Inline, open = {}, openArchived = {}, openDrafts = {}, options = {}, services = SampleData.services, today = SampleData.TODAY)
+                AdminTab(store, draftList, Inline, open = {}, openArchived = {}, openDrafts = {}, openRoles = {}, options = {}, services = SampleData.services, today = SampleData.TODAY)
             }
         }
     }
@@ -334,7 +342,61 @@ class AdminScreenshotTest {
     }
 
     @Test fun draftServices() = shot("58-servicios-sin-publicar") {
-        Column(Modifier.fillMaxWidth().background(BS.base)) { DraftServicesList(AdminRead.Loaded(drafts), open = {}, retry = {}) }
+        Column(Modifier.fillMaxWidth().background(BS.base)) { DraftServicesList(AdminRead.Loaded(drafts), open = {}, retry = {}, openRoles = {}) }
+    }
+
+    // «Roles del mes»
+
+    private fun roles(
+        id: String,
+        kind: ServiceKind,
+        date: String,
+        published: Boolean,
+        leads: List<String>,
+        bgvs: List<String>,
+        chorus: List<String>,
+        title: String = "",
+        time: String? = null,
+    ) = MonthRolesService(
+        id, kind, date, time, title, published, leads, bgvs, chorus,
+        band = listOf("Drums" to "Luis", "Bass" to "Pablo", "Keys" to "Elena", "AG" to "Marcos").map { (seat, name) -> MonthRolesSeat(seat, name) },
+        booth = listOf("Console" to "Rafa", "Lyrics" to "Bruno").map { (seat, name) -> MonthRolesSeat(seat, name) },
+    )
+
+    private val monthRoles = MonthRolesStore.State(
+        "2027-01",
+        AdminRead.Loaded(
+            MonthRolesResponse(
+                "2027-01-05",
+                "2027-01",
+                listOf(
+                    roles("sun-3", ServiceKind.Sunday, "2027-01-03", true, listOf("Daniela", "Iván"), listOf("Susana"), listOf("Rebeca", "Tomás", "Elena", "Bruno", "Lilí")),
+                    roles("sat-9", ServiceKind.Saturday, "2027-01-09", true, listOf("Marcos"), listOf("Susana", "Iván"), emptyList()),
+                    roles("sun-10", ServiceKind.Sunday, "2027-01-10", false, listOf("Tomás", "Lilí"), listOf("Daniela"), listOf("Rebeca", "Elena", "Bruno", "Iván", "Marcos")),
+                    roles("sp-15", ServiceKind.Special, "2027-01-15", false, listOf("Rebeca"), emptyList(), listOf("Susana", "Tomás"), "Noche de alabanza", "19:30"),
+                    roles("sun-17", ServiceKind.Sunday, "2027-01-17", false, emptyList(), emptyList(), emptyList()),
+                ),
+            ),
+        ),
+    )
+
+    @Composable
+    private fun Roles(players: Boolean = false) = Column(Modifier.fillMaxWidth().background(BS.base)) {
+        MonthRolesContent(monthRoles, move = {}, open = {}, retry = {}, startsWithPlayers = players)
+    }
+
+    @Config(qualifiers = "+h1000dp")
+    @Test fun monthRolesVoices() = shot("157-roles-del-mes") { Roles() }
+
+    @Config(qualifiers = "+h1000dp")
+    @Test fun monthRolesPlayersLight() = shot("158-roles-del-mes-banda-claro", dark = false) { Roles(players = true) }
+
+    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Test fun monthRolesTablet() = shot("159-roles-del-mes-tableta") { Roles() }
+
+    @Config(qualifiers = "+h2600dp")
+    @Test fun monthRolesLargeType() = shot("160-roles-del-mes-letra-grande") {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.8f)) { Roles() }
     }
 
     @Config(qualifiers = "+h1500dp")

@@ -74,8 +74,8 @@ export const PROPOSAL_MAX_WAIVERS = 200;
 export const PROPOSAL_MAX_BASELINE = 500;
 export const WAIVER_SENTENCE_MAX = 300;
 
-export type FindingKind = "exclusion" | "week_exclusion" | "pair";
-const FINDING_KINDS = ["exclusion", "week_exclusion", "pair"] as const satisfies readonly FindingKind[];
+export type FindingKind = "exclusion" | "week_exclusion" | "pair" | "instrument";
+const FINDING_KINDS = ["exclusion", "week_exclusion", "pair", "instrument"] as const satisfies readonly FindingKind[];
 
 /**
  * One rule breach on a board, keyed ONCE (plan T2.2): the rule by its kind and config ordinal
@@ -250,6 +250,7 @@ const RULE_ID: Record<FindingKind, RegExp> = {
   exclusion: /^restriction\[\d{1,4}\]\.pattern\[\d{1,4}\]$/,
   week_exclusion: /^restriction\[\d{1,4}\]\.week\[\d{1,4}\]$/,
   pair: /^conflict\[\d{1,4}\]$/,
+  instrument: /^instrument\[\d{1,4}\]\.never\[\d{1,4}\]$/,
 };
 const SAVE_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 
