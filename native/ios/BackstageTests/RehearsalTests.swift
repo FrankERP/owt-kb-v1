@@ -172,6 +172,18 @@ final class RehearsalTests: XCTestCase {
         player.stop()
     }
 
+    func testAFileThatIsNotSoundIsLeftOut() async throws {
+        let broken = FileManager.default.temporaryDirectory.appendingPathComponent("broken-\(UUID().uuidString).wav")
+        try Data("not a sound".utf8).write(to: broken)
+        let good = try silence("canto", seconds: 5)
+        let player = MixPlayer()
+        player.resolve = { slug, _ in .url(slug == "rio" ? broken : good) }
+        player.play(set)
+        await waiting(seconds: 30, "the next one plays") { player.run?.index == 1 && player.duration > 0 }
+        XCTAssertEqual(player.run?.missed, [0])
+        player.stop()
+    }
+
     func testWhatIsTheSignalAndWhatIsTheFile() {
         let offline = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
         XCTAssertTrue(MixPlayer.isConnection(offline))
