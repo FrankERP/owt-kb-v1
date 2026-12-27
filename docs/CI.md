@@ -325,7 +325,7 @@ commit it with the runner image it came from.
   (`native/android/scripts/describe-release-apk.sh`) and uploads the APK as an artifact. Its second job,
   `publish`, the only one with `contents: write` (and no access to the key), checks the APK again and makes
   it the repository's latest GitHub release with `backstage.apk` and `backstage.json`, which the web's
-  `/android` page and the app read (ADR-0107). It uses the workflow's own `GITHUB_TOKEN`; no secret. Not
+  `/android` page and the app read (ADR-0105). It uses the workflow's own `GITHUB_TOKEN`; no secret. Not
   in `gates`, like the rest of Android.
 
 ### Secrets

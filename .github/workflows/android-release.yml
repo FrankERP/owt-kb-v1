@@ -13,7 +13,7 @@
 # equal code). The run number belongs to this file: renaming it restarts at 1, so bump versionName in
 # app/build.gradle.kts if you ever do. Not part of ci.yml's `gates`, like android.yml (docs/CI.md).
 #
-# Where people get it (ADR-0107): the `publish` job puts the APK on this public repository's GitHub
+# Where people get it (ADR-0105): the `publish` job puts the APK on this public repository's GitHub
 # Releases as the LATEST release, tagged `android-v<versionName>-<run number>`, with two assets:
 # `backstage.apk` and `backstage.json` ({versionCode, versionName, sha256, size, certSha256, publishedAt}).
 # The web's /android page links to `/releases/latest/download/backstage.apk` and reads backstage.json;

@@ -74,7 +74,7 @@
 // a verified app redirect lands on outside the app: exact paths, they render
 // nothing from the query, and a signed-out browser must not be bounced through
 // sign-in carrying the code in `callbackUrl`.
-// `android(?:/latest\.json)?$` (ADR-0107) are the Android APK's page and the small JSON the app reads to tell whether
+// `android(?:/latest\.json)?$` (ADR-0105) are the Android APK's page and the small JSON the app reads to tell whether
 // a newer APK is out: exact paths, both public like `/privacidad` and `/soporte` (anyone with the link may download;
 // nothing opens without an account). They read no session, cookie, header, env or Sanity, only the public release
 // file on GitHub (`app/(public)/__tests__/publicPagesStatic.test.ts`). `/android/x` and `/androids` stay gated.

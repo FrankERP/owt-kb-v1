@@ -8,7 +8,7 @@
 // cookie, header, network, env or Sanity: they are fixed text, prerendered at build time. Guarded by
 // `app/(public)/__tests__/publicPagesStatic.test.ts`. One exception, pinned by that test: `/android` (and
 // `/android/latest.json`) read the latest Android release's public backstage.json from GitHub, through Next's
-// data cache, and are made again at most every five minutes (ADR-0107, `android/androidRelease.ts`).
+// data cache, and are made again at most every five minutes (ADR-0105, `android/androidRelease.ts`).
 //
 // Dark only (the brand's `:root`): following the device would need a script or the next-themes
 // provider, and these pages carry no script on purpose.

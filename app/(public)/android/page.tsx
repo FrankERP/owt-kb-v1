@@ -1,4 +1,4 @@
-// Backstage para Android — where the APK is handed out (ADR-0107). Frank shares this link by WhatsApp; anyone with it
+// Backstage para Android — where the APK is handed out (ADR-0105). Frank shares this link by WhatsApp; anyone with it
 // may download the APK, but nothing opens without an Oasis account (the app signs in like the web). The app's
 // «Hay una versión nueva» strip and its «Actualiza Backstage» button open this page too.
 //

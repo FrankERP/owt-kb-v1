@@ -1,4 +1,4 @@
-# ADR-0107: The Android APK is handed out from GitHub Releases, through a page
+# ADR-0105: The Android APK is handed out from GitHub Releases, through a page
 
 **Date:** 2026-12-27 · **Status:** Accepted
 

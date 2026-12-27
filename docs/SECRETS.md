@@ -1358,7 +1358,7 @@ read or set environment secrets, and must never see the password. Losing the key
 installed copy has to be uninstalled before a new one installs. Its SHA-256 (public) goes into
 `app/appAuth/androidAssetLinks.ts` for `/.well-known/assetlinks.json`.
 
-Publishing the APK (the workflow's `publish` job, ADR-0107) needs no secret of its own: it makes the GitHub
+Publishing the APK (the workflow's `publish` job, ADR-0105) needs no secret of its own: it makes the GitHub
 release with the run's `GITHUB_TOKEN` (`contents: write` on that job only) and never sees these three. The
 `/android` page and `/android/latest.json` read the public release with no credential either.
 

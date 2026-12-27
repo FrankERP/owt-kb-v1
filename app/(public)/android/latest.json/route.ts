@@ -1,4 +1,4 @@
-// What the Android app reads to tell whether a newer APK is out (ADR-0107, `AppUpdateChecker` in native/android core):
+// What the Android app reads to tell whether a newer APK is out (ADR-0105, `AppUpdateChecker` in native/android core):
 // `{versionCode, versionName, url}` of the latest GitHub release, or 204 with no body when there is none (or GitHub did
 // not answer). Public like the /android page and made the same way: prerendered, made again at most every five
 // minutes, no session, cookie, header, env or Sanity. The app compares versionCode and opens its own origin's page,

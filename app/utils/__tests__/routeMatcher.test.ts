@@ -32,8 +32,8 @@ function appRoutes(): string[] {
  * a route cannot happen as a side effect of widening a regex.
  */
 const PUBLIC_ROUTES = [
-  "/android", // the Android APK's page — reads only GitHub's public release file, no session (ADR-0107, publicPagesStatic.test.ts)
-  "/android/latest.json", // what the app reads to offer a newer APK — same read, same guard (ADR-0107)
+  "/android", // the Android APK's page — reads only GitHub's public release file, no session (ADR-0105, publicPagesStatic.test.ts)
+  "/android/latest.json", // what the app reads to offer a newer APK — same read, same guard (ADR-0105)
   "/api/app/v1/admin/activity", // native-app API — requireAppSession (manager) first, then a fresh admin read; «Actividad»: readMemberActivity, no member id, email, grant or event id, writes nothing (ADR-0091 N-A1)
   "/api/app/v1/admin/availability", // native-app API — requireAppSession (manager, not content-editor) first, then a fresh access read; the availability panel + overview, people as tokens, waivers sealed (ADR-0091 A-M5, ADR-0079)
   "/api/app/v1/admin/availability/apply", // native-app API — same guard; «Aplicar» through applyAvailabilityFix after reversing tokens and opening the seal (ADR-0091 A-M5, ADR-0079)
@@ -203,7 +203,7 @@ describe("auth middleware route matcher", () => {
     }
   });
 
-  it("opens exactly /android and /android/latest.json, and nothing near them (ADR-0107)", () => {
+  it("opens exactly /android and /android/latest.json, and nothing near them (ADR-0105)", () => {
     for (const p of ["/android", "/android/latest.json"]) expect(middlewareRuns(p), p).toBe(false);
     for (const p of ["/android/x", "/androids", "/android/latest.jsonx", "/android/latestxjson", "/android/latest.json/x", "/api/android", "/me/android"]) {
       expect(middlewareRuns(p), p).toBe(true);

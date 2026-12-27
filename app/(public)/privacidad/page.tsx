@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   description: "Qué datos guarda Backstage, para qué y cómo pedir que se borren.",
 };
 
-const UPDATED = "27 de diciembre de 2026";
+const UPDATED = "26 de diciembre de 2026";
 
 export default function PrivacyPage() {
   return (

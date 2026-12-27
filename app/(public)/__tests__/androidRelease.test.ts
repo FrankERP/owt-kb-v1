@@ -1,4 +1,4 @@
-// The Android APK's page and JSON (ADR-0107): what backstage.json must look like, what the page and the route say,
+// The Android APK's page and JSON (ADR-0105): what backstage.json must look like, what the page and the route say,
 // and that a missing or odd release still leaves the button.
 import { readFileSync } from "node:fs";
 import path from "node:path";

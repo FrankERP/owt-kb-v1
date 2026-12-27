@@ -35,7 +35,7 @@ export const config = {
   // (/api/app/v1, its own bearer guard, ADR-0091) and their two inert callback
   // pages (/app/callback/ios, /app/callback/android), the two public pages the App Store
   // listing links (/privacidad, /soporte: fixed text, no reads), the Android APK's page and its JSON
-  // (/android, /android/latest.json: ADR-0107), and static assets.
+  // (/android, /android/latest.json: ADR-0105), and static assets.
   // (The identity route was already excluded and this comment had never said so.)
   // The theme gallery is a prerendered, data-free review surface — see ADR-0017
   // and the rationale block in app/utils/routeMatcher.ts. Studio is now included — it requires login + admin role

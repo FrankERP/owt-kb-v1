@@ -280,7 +280,7 @@ a `PendingIntent` number of its own (`GrammarTest`). Android's own `RemoteViews`
 Every API call sends `X-App-Build` with the APK's `versionCode` (the release workflow's run number). When
 the server's `APP_MIN_BUILD_ANDROID` is above it, session-gated doors answer `426 upgrade_required` and the
 app shows «Actualiza Backstage» over everything, without signing out (`AppUpgrade` in `core/ApiClient.kt`).
-Its «Descargar la versión nueva» button opens the web's `/android` page (below, ADR-0107); the new APK installs
+Its «Descargar la versión nueva» button opens the web's `/android` page (below, ADR-0105); the new APK installs
 over the old one and keeps the session.
 
 **«Hay una versión nueva de Backstage»** is the soft side: `AppUpdateChecker` (`core/AppUpdate.kt`) asks
@@ -291,7 +291,7 @@ until a newer one. Perfil's foot says «Versión 1.1.0 (12)» (`LegalBlock`).
 
 ## Distribution
 
-A signed APK outside the Play Store, handed out by a web page (ADR-0107): **https://owt-backstage.vercel.app/android**,
+A signed APK outside the Play Store, handed out by a web page (ADR-0105): **https://owt-backstage.vercel.app/android**,
 the link Frank shares by WhatsApp. Anyone with it may download; nothing opens without an Oasis account.
 
 - **Release key:** made once on Frank's Mac with `scripts/make-release-key.sh`. It generates a random

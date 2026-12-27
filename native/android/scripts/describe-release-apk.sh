@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks a signed release APK and writes what GitHub Releases hands out (ADR-0107).
+# Checks a signed release APK and writes what GitHub Releases hands out (ADR-0105).
 #
 #   describe-release-apk.sh <app-release.apk> <expected versionCode> [out-dir]
 #

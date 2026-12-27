@@ -1,4 +1,4 @@
-// The Android APK's one home (ADR-0107): the public repository's GitHub Releases. The «Android release» workflow
+// The Android APK's one home (ADR-0105): the public repository's GitHub Releases. The «Android release» workflow
 // (.github/workflows/android-release.yml) publishes each signed APK there as the latest release, with two assets:
 // `backstage.apk` and `backstage.json` (versionCode, versionName, sha256, size, certSha256, publishedAt). Nothing else
 // in the repository makes a release, so GitHub's `/releases/latest/download/<asset>` is always the newest APK.

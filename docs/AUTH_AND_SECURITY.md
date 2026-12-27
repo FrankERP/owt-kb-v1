@@ -136,7 +136,7 @@ Next.js 16 renamed `middleware.ts` → **`proxy.ts`**. It wraps the app in NextA
 `favicon.ico`, `LogoOasis.png`, `/icons`, `manifest.webmanifest`).
 The two `(public)` pages are `force-static` and import nothing that reads a session, cookie,
 network or env (`publicPagesStatic.test.ts`); they exist for the App Store listing. `/android` and
-`/android/latest.json` (ADR-0107) follow the same rules except one pinned read: the latest GitHub release's public
+`/android/latest.json` (ADR-0105) follow the same rules except one pinned read: the latest GitHub release's public
 `backstage.json`, with no credential. The cron routes authenticate with `Bearer CRON_SECRET` in-handler; the identity route fails
 closed with a 404; the theme gallery is prerendered and reads nothing (ADR-0017); the MCP/OAuth
 routes read no session — the discovery documents are public by design, registration only signs

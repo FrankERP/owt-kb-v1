@@ -7,7 +7,7 @@ Android (`native/android`) — over a server API (`/api/app/v1/*`). This doc is 
 > v1. Plan: Frank's «apps nativas» doc; sign-in: [ADR-0091](adr/0091-native-apps-sign-in-through-their-own-first-party-oauth-door.md).
 >
 > **Android status (2026-12-13):** `native/android` holds the Kotlin/Compose app, phase 1 (member
-> screens); build, test and run notes in `native/android/README.md`. Distribution (2026-12-27, ADR-0107): a
+> screens); build, test and run notes in `native/android/README.md`. Distribution (2026-12-27, ADR-0105): a
 > signed APK outside the Play Store, made the latest GitHub release by the release workflow and handed out by the
 > public page https://owt-backstage.vercel.app/android; the app offers each new one by itself. Play optional later.
 > Signed builds: `.github/workflows/android-release.yml`, with the key Frank makes once on his Mac
@@ -120,7 +120,7 @@ which signs them out without that line (ADR-0096, P10).
   half a screen».
 - Android, the home screen's «Tu próximo servicio» widget (2026-12-26): reads the launch copy and nothing else, so the
   launch copy's rules are its own. `native/android/README.md`, «The widget».
-- Android, getting a new APK (2026-12-27, ADR-0107): the `/android` page with the download button (shared by link, not
+- Android, getting a new APK (2026-12-27, ADR-0105): the `/android` page with the download button (shared by link, not
   indexed), «Hay una versión nueva de Backstage» once a day from `/android/latest.json`, «Descargar la versión nueva» on
   «Actualiza Backstage», and «Versión 1.1.0 (12)» in Perfil. iOS has none of this: the App Store updates it.
   `native/android/README.md`, «Distribution» and «Build number and «Actualiza Backstage»».
@@ -144,7 +144,7 @@ which signs them out without that line (ADR-0096, P10).
 - **«Actualiza la app» (2026-12-23).** Every request sends `X-App-Build` (the build number). When
   Vercel's `APP_MIN_BUILD_IOS` / `APP_MIN_BUILD_ANDROID` is set and the build is lower, every
   session-gated route answers 426 `upgrade_required` and the app shows «Actualiza Backstage» (on
-  Android with «Descargar la versión nueva», which opens `/android`, ADR-0107). A
+  Android with «Descargar la versión nueva», which opens `/android`, ADR-0105). A
   request without the header is never refused. The lists that would break a whole screen on one
   unknown row (services, songs) now drop the row instead, and an unknown service kind reads as
   special.
@@ -280,7 +280,7 @@ search or charts, still a full App Review and Apple's approval of the unlisted r
   submission itself, only on Frank's yes. After approval: disable the reviewer account and turn off its email notices.
 - **Done for the store (2026-12-18):** reviewer account «Revisor Apple» (plain Alabanza member, no admin rights;
   its password lives only in App Store Connect's sign-in information); category Productivity + Music and age
-  rating 4+; App Privacy published; content rights answered by Frank; `MARKETING_VERSION` 1.0.0 (`project.yml`); 1.0.1 since 2026-12-21 (1.0.0 is released, so its train takes no more builds): push for every ministry, Jóvenes and Kids switches (in App Review since 2026-12-23); 1.0.2 since 2026-12-23: songs in the service's key, offline and with their last plays; 1.1.0 since 2026-12-26: Atril, the metronome, the redesigned song page and the design pass on every screen. Android says the same number from here on (`versionName`; it was 0.1.0 up to APK 11).
+  rating 4+; App Privacy published; content rights answered by Frank; `MARKETING_VERSION` 1.0.0 (`project.yml`); 1.0.1 since 2026-12-21 (1.0.0 is released, so its train takes no more builds): push for every ministry, Jóvenes and Kids switches (in App Review since 2026-12-23); 1.0.2 since 2026-12-23: songs in the service's key, offline and with their last plays; 1.1.0 since 2026-12-26: Atril, the metronome, the redesigned song page and the design pass on every screen. 1.2.0 since 2026-12-26: the song's menu that jumps to a verse or a chorus, the order of a Jóvenes program, Roles del mes, instrument rules shown, and the calendar with Kids and Jóvenes. Android says the same number from here on (`versionName`; it was 0.1.0 up to APK 11).
 - **Screenshots (2026-12-18):** `BackstageTests/StoreScreenshotTests` draws them from the app's own views over
   invented data (people Mateo, Laura, Felipe…; songs by «Oasis Worship» with original lyrics), never real members,
   photos or catalog songs. Three canvases: iPhone 6.9" (1320×2868), iPhone 6.3" (1206×2622) and iPad 13"
