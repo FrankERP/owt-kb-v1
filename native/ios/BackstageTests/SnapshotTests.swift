@@ -258,14 +258,12 @@ final class SnapshotTests: XCTestCase {
                 DraftServicesList(drafts: .loaded(drafts), open: { _ in }, retry: {}),
                 scheme: scheme, to: "\(dir)/20-admin-sin-publicar-\(suffix).png"
             )
-            // «Roles del mes» (2026-12-26): the voices, the band, and an iPad's width with both.
+            // «Roles del mes»: a month of cards on a phone (2026-12-27), then two across on an iPad.
             let roles = MonthRolesLoad.loaded(try MonthRolesTests.january())
-            for (group, name) in [(MonthRolesContent.Seats.voices, "20b-roles-del-mes-voces"), (.players, "20c-roles-del-mes-banda")] {
-                try render(
-                    MonthRolesContent(month: "2027-01", load: roles, group: group, move: { _ in }, open: { _ in }, retry: {}),
-                    scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
-                )
-            }
+            try render(
+                MonthRolesContent(month: "2027-01", load: roles, move: { _ in }, open: { _ in }, retry: {}),
+                scheme: scheme, to: "\(dir)/20b-roles-del-mes-\(suffix).png"
+            )
             try render(
                 MonthRolesContent(month: "2027-01", load: roles, move: { _ in }, open: { _ in }, retry: {}).readableColumn(),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/20d-ipad-roles-del-mes-\(suffix).png"

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 //
-// «Pantalla completa» on the Servicios board (`ServicesOverview`).
+// «Roles del mes» on the Servicios board (`ServicesOverview`): cards, and on a wide screen also the grid.
 //
 // What this pins:
 //  1. The read model lays the services out like the month editor: date order,
@@ -13,8 +13,9 @@
 //  4. It is a real full-screen layer: Escape typed inside it and the visible
 //     button close it (an Escape from a layer above it does not), and focus
 //     returns to the button that opened it.
-//  5. On a phone the same services go down, one row each with its voices
-//     (`ServicesRolesSheet`), and a row leads to that service's card.
+//  5. The cards (`ServicesRolesSheet`), the only shape on a phone: every voice and
+//     the band of each service, «Falta» where nobody is, who is «tú» and who marked
+//     that they cannot; and a card leads to that service's card on the board.
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,6 +25,7 @@ import { ToastProvider } from "../../ui/Toast";
 import { CueDialogProvider } from "../../ui/CueDialogProvider";
 import { SOURCE_ENDPOINTS } from "../serviceSourceState";
 import { buildServicesOverview } from "../servicesOverviewModel";
+import { monthCount } from "../ServicesRolesSheet";
 import { formatMonthTab } from "../monthPills";
 import type { MemberOption, ServiceRole, ServiceType } from "../serviceCardModel";
 
@@ -69,7 +71,7 @@ describe("buildServicesOverview", () => {
         chorus: [m("d", "Dani")],
         instruments: [
           { _key: "k1", instrument: "bass", person: m("e", "Emi") },
-          { _key: "k2", instrument: "Sax", person: m("f", "Feli") },
+          { _key: "k2", instrument: "Sax", person: m("f", "Fabián") },
           { _key: "k3", instrument: "Keys", person: null },
         ],
         foh: [{ _key: "k4", role: "Console", person: m("g", "Gus") }],
@@ -81,7 +83,7 @@ describe("buildServicesOverview", () => {
     expect(model.names("sun", "bgv")).toEqual(["Beto", "Caro"]);
     // A lower-case stored label lands on the canonical row, not a second «bass».
     expect(model.names("sun", "instrumento:Bass")).toEqual(["Emi"]);
-    expect(model.names("sun", "instrumento:Sax")).toEqual(["Feli"]);
+    expect(model.names("sun", "instrumento:Sax")).toEqual(["Fabián"]);
     // An empty instrument seat is «Sin asignar», never a blank name.
     expect(model.names("sun", "instrumento:Keys")).toEqual([]);
     expect(model.names("sun", "foh:Console")).toEqual(["Gus"]);
@@ -107,6 +109,29 @@ describe("buildServicesOverview", () => {
       role("wn", "special_role", "2026-11-20", { service_name: "Noche", format: "worship_night" }),
     ]);
     expect(model.columns[0].typeLabel).toBe("Noche de alabanza");
+  });
+});
+
+describe("the marks of a seat", () => {
+  const reader = { viewerId: "a", members: [{ _id: "b", unavailableDates: ["2026-11-08", "2026-11-15"] }], todayIso: "2026-11-10" };
+  it("says «tú» and «no puede» per person and day, never of a day already past", () => {
+    const team = { leads: [m("a", "Anel"), m("b", "Beto")] };
+    const model = buildServicesOverview([role("past", "sunday_role", "2026-11-08", team), role("next", "sunday_role", "2026-11-15", team)], reader);
+    expect(model.people("next", "lead")).toEqual([
+      { name: "Anel", mine: true, away: false },
+      { name: "Beto", mine: false, away: true },
+    ]);
+    expect(model.people("past", "lead")?.some((p) => p.away)).toBe(false);
+    expect(buildServicesOverview([role("next", "sunday_role", "2026-11-15", team)]).people("next", "lead")?.some((p) => p.mine || p.away)).toBe(false);
+  });
+
+  it("counts what is not published once per month", () => {
+    expect([monthCount(7, 7), monthCount(7, 2), monthCount(7, 0), monthCount(1, 1)]).toEqual([
+      "7 servicios · todos sin publicar",
+      "7 servicios · 2 sin publicar",
+      "7 servicios",
+      "1 servicio · sin publicar",
+    ]);
   });
 });
 
@@ -149,11 +174,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mount() {
+function mount(viewerId?: string) {
   return render(
     <ToastProvider>
       <CueDialogProvider>
-        <ServicesPanel />
+        <ServicesPanel viewerId={viewerId} />
       </CueDialogProvider>
     </ToastProvider>,
   );
@@ -164,25 +189,31 @@ const monthPill = (ym: string) =>
     name: formatMonthTab(ym, new Date().toLocaleDateString("sv", { timeZone: "America/Mexico_City" }).slice(0, 7)),
   });
 
+/** A wide screen opens on the cards. */
+const toGrid = () => fireEvent.click(screen.getByRole("radio", { name: "Cuadrícula" }));
+
 const overviewColumns = () =>
   Array.from(document.querySelectorAll("[data-overview-column]")).map((el) => el.getAttribute("data-overview-column"));
 
-describe("«Pantalla completa» on the Servicios board", () => {
+describe("the grid of «Roles del mes» on a wide screen", () => {
   it("shows every upcoming service under «Próximos», read only", async () => {
     const { container } = mount();
     await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(3));
 
-    fireEvent.click(screen.getByRole("button", { name: /Pantalla completa/ }));
-    const dialog = screen.getByRole("dialog", { name: /Servicios en pantalla completa · Próximos/ });
+    fireEvent.click(screen.getByRole("button", { name: "Roles del mes" }));
+    const dialog = screen.getByRole("dialog", { name: /Roles del mes · Próximos/ });
+    expect(overviewColumns()).toEqual([]);
+    expect(dialog.querySelectorAll("[data-roles-service]").length).toBe(3);
+    toGrid();
     expect(overviewColumns()).toEqual(["role-a", "role-b", "role-c"]);
     expect(within(dialog).getByText("Xime")).toBeTruthy();
     expect(dialog.querySelectorAll("[data-overview-draft]").length).toBe(1);
     expect(dialog.querySelectorAll("[data-month-band]").length).toBe(3);
     // Nothing in it is a control except the way out.
-    expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toEqual(["Salir de pantalla completa (Esc)"]);
+    expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toEqual(["Cerrar (Esc)"]);
 
-    fireEvent.click(within(dialog).getByRole("button", { name: /Salir/ }));
-    expect(screen.queryByRole("dialog", { name: /pantalla completa/ })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: /Cerrar/ }));
+    expect(screen.queryByRole("dialog", { name: /Roles del mes/ })).toBeNull();
 
     const writes = fetchMock.mock.calls.filter(([, init]) => init && (init as RequestInit).method && (init as RequestInit).method !== "GET");
     expect(writes).toEqual([]);
@@ -194,8 +225,9 @@ describe("«Pantalla completa» on the Servicios board", () => {
 
     fireEvent.click(monthPill(MONTH_B));
     fireEvent.click(monthPill(MONTH_C));
-    fireEvent.click(screen.getByRole("button", { name: /Pantalla completa/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Roles del mes" }));
     screen.getByRole("dialog", { name: /2 meses/ });
+    toGrid();
     expect(overviewColumns()).toEqual(["role-b", "role-c"]);
   });
 
@@ -203,26 +235,26 @@ describe("«Pantalla completa» on the Servicios board", () => {
     const { container } = mount();
     await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(3));
 
-    const opener = screen.getByRole("button", { name: /Pantalla completa/ });
+    const opener = screen.getByRole("button", { name: "Roles del mes" });
     opener.focus();
     fireEvent.click(opener);
-    expect(screen.getByRole("dialog", { name: /pantalla completa/ })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: /Roles del mes/ })).toBeTruthy();
     expect(document.body.style.overflow).toBe("hidden");
 
     // Escape from OUTSIDE the layer (a dialog raised above it owns its own) is not ours.
     fireEvent.keyDown(document.body, { key: "Escape" });
-    expect(screen.getByRole("dialog", { name: /pantalla completa/ })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: /Roles del mes/ })).toBeTruthy();
 
     // Focus is inside the layer (on its exit button); Escape there closes it.
-    expect(screen.getByRole("dialog", { name: /pantalla completa/ }).contains(document.activeElement)).toBe(true);
+    expect(screen.getByRole("dialog", { name: /Roles del mes/ }).contains(document.activeElement)).toBe(true);
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: /pantalla completa/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Roles del mes/ })).toBeNull());
     expect(document.body.style.overflow).toBe("");
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Pantalla completa/ }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Roles del mes" }));
   });
 });
 
-describe("«Roles del mes» on a phone", () => {
+describe("the cards of «Roles del mes»", () => {
   const cell = (id: string) => document.querySelector<HTMLElement>(`[data-roles-service="${id}"]`)!;
 
   beforeEach(() => {
@@ -237,7 +269,12 @@ describe("«Roles del mes» on a phone", () => {
         leads: [m("x", "Xime")],
         bgvs: [m("b", "Beto"), m("c", "Caro")],
         chorus: [m("d", "Dani")],
-        instruments: [{ _key: "k1", instrument: "Bass", person: m("e", "Emi") }],
+        instruments: [
+          { _key: "k1", instrument: "Bass", person: m("e", "Emi") },
+          { _key: "k2", instrument: "EG", person: m("x", "Xime") },
+          { _key: "k3", instrument: "EG", person: m("f", "Fabián") },
+        ],
+        foh: [{ _key: "k4", role: "Console", person: m("g", "Gus") }],
       }),
       role("role-s", "saturday_role", `${MONTH_A}-07`, { published: false, leads: [m("y", "Yael")] }),
       role("role-b", "sunday_role", `${MONTH_B}-05`),
@@ -245,33 +282,60 @@ describe("«Roles del mes» on a phone", () => {
   });
   afterEach(() => {
     PAYLOAD[SOURCE_ENDPOINTS.roles] = ROLES;
+    PAYLOAD[SOURCE_ENDPOINTS.members] = [];
   });
 
-  const open = async () => {
-    const { container } = mount();
+  const open = async (viewerId?: string) => {
+    const { container } = mount(viewerId);
     await waitFor(() => expect(container.querySelectorAll("[data-card-id]").length).toBe(3));
-    fireEvent.click(screen.getByRole("button", { name: /Pantalla completa/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Roles del mes" }));
     return screen.getByRole("dialog", { name: /Roles del mes · Próximos/ });
   };
 
   it("names every voice of every service, by month, and marks the draft", async () => {
     const dialog = await open();
     expect(dialog.querySelectorAll("[data-roles-month]").length).toBe(2);
-    for (const name of ["Xime", "Beto", "Caro", "Dani"]) expect(within(cell("role-a")).getByText(name)).toBeTruthy();
-    expect(cell("role-a").querySelector("[data-roles-draft]")).toBeNull();
-    expect(cell("role-s").querySelector("[data-roles-draft]")).toBeTruthy();
+    for (const name of ["Xime", "Beto", "Caro", "Dani"]) expect(within(cell("role-a")).getAllByText(name).length).toBeGreaterThan(0);
+    // The first month has a published service and a draft, so the draft shows its word; the second is all drafts or none,
+    // and its heading already says it.
+    const draft = (id: string) => cell(id).querySelector("[data-roles-draft]");
+    expect(draft("role-a")).toBeNull();
+    expect(draft("role-s")?.className).not.toContain("sr-only");
     // A Saturday has no Coro; its empty BGV is somebody still missing.
-    expect(cell("role-s").textContent).toContain("no lleva");
-    expect(cell("role-s").textContent).toContain("Sin asignar");
+    expect(cell("role-s").textContent).not.toContain("Coro");
+    expect(cell("role-s").textContent).toContain("BGVsFalta");
+    // No room for the grid, so nothing to choose.
+    expect(within(dialog).queryByRole("radio")).toBeNull();
     expect(overviewColumns()).toEqual([]);
   });
 
-  it("«Banda y cabina» shows the instruments instead", async () => {
+  const seats = (id: string) =>
+    Object.fromEntries(Array.from(cell(id).querySelectorAll<HTMLElement>("[data-roles-seat]")).map((el) => [el.dataset.rolesSeat, el.textContent]));
+
+  it("says the band on the same card: two on one seat, «Falta» where nobody is, the booth once it has someone", async () => {
+    await open();
+    expect(Object.keys(seats("role-a"))).toEqual(["Batería", "Bajo", "Eléctrica", "Acústica", "Teclas", "Console"]);
+    expect(seats("role-a")["Eléctrica"]).toMatch(/Xime.*Fabián/);
+    expect(seats("role-a")["Batería"]).toBe("BateríaFalta");
+    expect(seats("role-a")["Console"]).toContain("Gus");
+    // Nobody at all is one thing missing, not five.
+    expect(seats("role-b")).toEqual({ Banda: "BandaFalta" });
+  });
+
+  it("a month whose services are all unpublished says so once, over the cards", async () => {
+    PAYLOAD[SOURCE_ENDPOINTS.roles] = (PAYLOAD[SOURCE_ENDPOINTS.roles] as object[]).map((r) => ({ ...r, published: false }));
     const dialog = await open();
-    fireEvent.click(within(dialog).getByRole("radio", { name: "Banda y cabina" }));
-    expect(cell("role-a").textContent).toContain("Bass Emi");
-    expect(cell("role-a").textContent).not.toContain("Xime");
-    expect(cell("role-b").textContent).toContain("Sin asignar");
+    expect(within(dialog).getAllByText(/sin publicar/).map((el) => el.textContent)).toEqual(["2 servicios · todos sin publicar", "1 servicio · sin publicar"]);
+    for (const el of Array.from(dialog.querySelectorAll("[data-roles-draft]"))) expect(el.className).toBe("sr-only");
+  });
+
+  it("marks who is reading, and who marked that day as one they cannot serve", async () => {
+    PAYLOAD[SOURCE_ENDPOINTS.members] = [{ ...m("b", "Beto"), unavailableDates: [`${MONTH_A}-01`] }];
+    const dialog = await open("x");
+    expect(Array.from(dialog.querySelectorAll("[data-roles-mine]")).map((el) => el.textContent)).toEqual(["Xime (tú), ", "Xime (tú), "]);
+    await waitFor(() => expect(cell("role-a").querySelectorAll("[data-roles-away]").length).toBe(1));
+    expect(cell("role-a").textContent).toContain("Beto (marcó que no puede)");
+    expect(within(dialog).getByText("Marcó que no puede ese día")).toBeTruthy();
   });
 
   it("a row closes the view on that service's card", async () => {

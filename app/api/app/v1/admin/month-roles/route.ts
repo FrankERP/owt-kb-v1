@@ -40,5 +40,5 @@ export async function GET(request: Request): Promise<Response> {
   } catch {
     return appUnavailableResponse();
   }
-  return jsonNoStore({ today, month, services: buildAppMonthRoles(rows) });
+  return jsonNoStore({ today, month, services: buildAppMonthRoles(rows, { viewerId: auth.session.sanityId, today }) });
 }

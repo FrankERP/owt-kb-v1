@@ -10,13 +10,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// «Roles del mes», as the iPhone's MonthRolesTests.swift: the read, the columns, the words, and the month on screen.
+// «Roles del mes», as the iPhone's MonthRolesTests.swift: the read, the cards, the words, and the month on screen.
 
 private const val ROLES_JSON = """
 {"today":"2026-12-26","month":"2027-01","services":[
   {"id":"sun-3","kind":"sunday","date":"2027-01-03","time":null,"title":"Domingo","published":true,
    "leads":["Daniela","Marcos"],"bgvs":["Susana"],"chorus":["Iván","Rebeca"],
-   "band":[{"seat":"Drums","name":"Luis"},{"seat":"Bass","name":"Pablo"}],"booth":[{"seat":"Console","name":"Rafa"}]},
+   "voices":{"lead":[{"name":"Daniela","mine":true,"away":false},{"name":"Marcos","mine":false,"away":false}],
+     "bgv":[{"name":"Susana","mine":false,"away":true}],"coro":[{"name":"Iván"},{"name":"Rebeca"}]},
+   "band":[{"seat":"Drums","name":"Luis"},{"seat":"Bass","name":"Pablo","away":true},{"seat":"EG","name":"Tomás"},{"seat":"EG","name":"Daniela","mine":true},{"seat":"Keys","name":"Elena"},{"seat":"Sax","name":"Bruno"}],"booth":[{"seat":"Console","name":"Rafa"}]},
   {"id":"sat-9","kind":"saturday","date":"2027-01-09","time":null,"title":"Sábado","published":false,
    "leads":["Marcos"],"bgvs":[],"chorus":[],"band":[],"booth":[]},
   {"id":"spc-15","kind":"vigil","date":"2027-01-15","time":"19:30","title":"Noche de alabanza","published":false,
@@ -35,6 +37,15 @@ class MonthRolesTest {
         assertEquals("2027 · 3 servicios · 2 sin publicar", answer.countLine)
         assertEquals("2027 · 1 servicio", answer.copy(services = answer.services.take(1)).countLine)
         assertEquals("2027 · Sin servicios", answer.copy(services = emptyList()).countLine)
+        assertTrue(answer.mixed)
+    }
+
+    /** All unpublished is said once, over the cards; only a mixed month marks each one. */
+    @Test fun aWholeMonthUnpublishedIsSaidOnce() {
+        val drafts = roles().let { it.copy(services = it.services.drop(1)) }
+        assertEquals("2027 · 2 servicios · todos sin publicar", drafts.countLine)
+        assertFalse(drafts.mixed)
+        assertEquals("2027 · 1 servicio · sin publicar", drafts.copy(services = drafts.services.take(1)).countLine)
     }
 
     /** Without the key, a service reads as unpublished: a draft is never shown as something the team already sees. */
@@ -43,14 +54,26 @@ class MonthRolesTest {
         assertFalse(answer.services.single().published)
     }
 
-    @Test fun eachColumnHasALinePerPerson() {
+    private fun names(places: List<MonthRolesPlace>) = places.associate { it.label to it.people.map { person -> person.name } }
+
+    @Test fun aCardHasEveryVoiceAndTheBandInItsOrder() {
         val (sunday, saturday, special) = roles().services
-        assertEquals(listOf("Daniela", "Marcos"), MonthRolesColumn.Lead.lines(sunday)?.map { it.name })
-        assertEquals(listOf("Iván", "Rebeca"), MonthRolesColumn.Coro.lines(sunday)?.map { it.name })
-        assertEquals(MonthRolesLine("Drums", "Luis"), MonthRolesColumn.Band.lines(sunday)?.first())
-        assertNull("a Saturday has no Coro", MonthRolesColumn.Coro.lines(saturday))
-        assertEquals("an empty seat is said, not hidden", emptyList<MonthRolesLine>(), MonthRolesColumn.Bgv.lines(saturday))
-        assertEquals(emptyList<MonthRolesLine>(), MonthRolesColumn.Coro.lines(special))
+        assertEquals(mapOf("Líderes" to listOf("Daniela", "Marcos"), "BGVs" to listOf("Susana"), "Coro" to listOf("Iván", "Rebeca")), names(sunday.singers))
+        assertEquals(listOf("Batería", "Bajo", "Eléctrica", "Acústica", "Teclas", "Sax", "Console"), sunday.players.map { it.label })
+        assertEquals(listOf("Tomás", "Daniela"), names(sunday.players)["Eléctrica"])
+        assertEquals("nobody is «Falta», not hidden", emptyList<String>(), names(sunday.players)["Acústica"])
+        assertEquals("a Saturday has no Coro", listOf("Líderes", "BGVs"), saturday.singers.map { it.label })
+        assertEquals(emptyList<String>(), names(special.singers)["Coro"])
+        assertEquals("an empty band is one thing missing", mapOf("Banda" to emptyList<String>()), names(special.players))
+        assertTrue(sunday.someoneAway)
+        assertFalse(saturday.someoneAway)
+    }
+
+    /** A server before the marks (the 1.2.0 answer): the names alone, nobody marked. */
+    @Test fun withoutMarksTheNamesAreStillThere() {
+        val saturday = roles().services[1]
+        assertNull(saturday.voices)
+        assertEquals(listOf(MonthRolesPerson("Marcos")), saturday.singers.first().people)
     }
 
     @Test fun theWords() {
@@ -58,11 +81,11 @@ class MonthRolesTest {
         assertNull(sunday.heading)
         assertEquals("Noche de alabanza · 19:30", special.heading)
         assertEquals(
-            "Domingo 3 de enero. Lead: Daniela y Marcos. BGV: Susana. Coro: Iván y Rebeca",
-            MonthRolesCopy.spoken(sunday, MonthRolesColumn.voices),
+            "Domingo 3 de enero. Líderes: Daniela (tú) y Marcos. BGVs: Susana (marcó que no puede). Coro: Iván y Rebeca. " +
+                "Batería: Luis. Bajo: Pablo (marcó que no puede). Eléctrica: Tomás y Daniela (tú). Acústica: falta. Teclas: Elena. Sax: Bruno. Console: Rafa",
+            sunday.spoken,
         )
-        assertEquals("Sábado 9 de enero, sin publicar. Lead: Marcos. BGV: sin asignar", MonthRolesCopy.spoken(saturday, MonthRolesColumn.voices))
-        assertEquals("Domingo 3 de enero. Banda: Drums Luis y Bass Pablo. Cabina: Console Rafa", MonthRolesCopy.spoken(sunday, MonthRolesColumn.players))
+        assertEquals("Sábado 9 de enero, sin publicar. Líderes: Marcos. BGVs: falta. Banda: falta", saturday.spoken)
         assertEquals("No hay servicios en marzo.", MonthRolesCopy.empty("2027-03"))
     }
 
