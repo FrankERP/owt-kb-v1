@@ -25,7 +25,7 @@
         "historyMissesNotices": false
       },
       {
-        "key": "b7d97cf4db643185",
+        "key": "fba8b1e119c6f98e",
         "name": "Anita",
         "fullName": "Anel Ruiz",
         "photoUrl": "https://cdn.sanity.io/images/p/d/anel.jpg?w=144&h=144&fit=crop&fm=jpg",
@@ -53,19 +53,19 @@
         "availabilityChangedAt": "2026-12-13T08:30:00.000Z",
         "history": [
           {
-            "id": "dce80e983ecd0030",
+            "id": "b193eaee15d187d2",
             "kind": "availability",
             "at": "2026-12-13T08:30:00.000Z",
             "text": "Cambió su disponibilidad"
           },
           {
-            "id": "bf8a09a3694fd603",
+            "id": "76feb0fbe9e4b4b4",
             "kind": "service",
             "at": "2026-12-13T08:05:00.000Z",
             "text": "Abrió el servicio: Domingo 20 dic"
           },
           {
-            "id": "037144e05ea5e175",
+            "id": "d4956e58e100c762",
             "kind": "notice",
             "at": "2026-12-13T07:10:00.000Z",
             "text": "Leyó el aviso: Nuevo setlist del domingo"
@@ -83,7 +83,7 @@
             "text": "Editó la propuesta de setlist de un servicio que ya se borró"
           },
           {
-            "id": "446ec10b383d1576",
+            "id": "36c2b224f2834abf",
             "kind": "notice",
             "at": "2026-12-11T12:00:00.000Z",
             "text": "Marcó 1 aviso como leído"

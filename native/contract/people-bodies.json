@@ -5,7 +5,7 @@
     "body": {
       "people": [
         {
-          "token": "moewS60x0go_VO58pGcfrA",
+          "token": "PXLvFZhGRRuBxWPXjr9wzA",
           "name": "Anel Ruiz",
           "alias": "Anita",
           "email": "anel@example.com",
@@ -230,7 +230,7 @@
     "status": 201,
     "body": {
       "person": {
-        "token": "moewS60x0go_VO58pGcfrA",
+        "token": "PXLvFZhGRRuBxWPXjr9wzA",
         "name": "Anel Ruiz",
         "alias": "Anita",
         "email": "anel@example.com",
@@ -275,7 +275,7 @@
     "status": 200,
     "body": {
       "person": {
-        "token": "moewS60x0go_VO58pGcfrA",
+        "token": "PXLvFZhGRRuBxWPXjr9wzA",
         "name": "Anel Ruiz",
         "alias": "Anita",
         "email": "anel@example.com",
@@ -322,7 +322,7 @@
     "status": 200,
     "body": {
       "person": {
-        "token": "moewS60x0go_VO58pGcfrA",
+        "token": "PXLvFZhGRRuBxWPXjr9wzA",
         "name": "Anel Ruiz",
         "alias": "Anita",
         "email": "anel@example.com",

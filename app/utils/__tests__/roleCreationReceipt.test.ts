@@ -268,7 +268,7 @@ const FROZEN = {
       instruments: [{ instrument: "Guitarra", personId: "m-eli" }, { instrument: "Bajo", personId: "m-feli" }],
       foh: [{ role: "Sonido", personId: "m-gabo" }],
     },
-    fingerprint: "4753d40e4948396aac0a70055c9fa9283ebd28db9646af35c9a262acf597eab5",
+    fingerprint: "cb6b9399cceeeaf87782b92fabff478d734436cec22b089b7f0dc80e840db582",
   },
   sundayDatetimeDate: {
     payload: {
@@ -277,7 +277,7 @@ const FROZEN = {
       instruments: [{ instrument: "Guitarra", personId: "m-eli" }, { instrument: "Bajo", personId: "m-feli" }],
       foh: [{ role: "Sonido", personId: "m-gabo" }],
     },
-    fingerprint: "4753d40e4948396aac0a70055c9fa9283ebd28db9646af35c9a262acf597eab5",
+    fingerprint: "cb6b9399cceeeaf87782b92fabff478d734436cec22b089b7f0dc80e840db582",
   },
   saturdayEmptyDraft: {
     payload: { _type: "saturday_role", date: "2026-07-04", published: false, leads: [], bgvs: [], chorus: [], instruments: [], foh: [] },
@@ -306,7 +306,7 @@ const FROZEN = {
       instruments: [{ instrument: "Piano", personId: "m-dani" }],
       foh: [{ role: "Audio", personId: "m-eli" }],
     },
-    fingerprint: "adfd6ca403ee1e4b3ff19bf349b73e42c43a0c6d254ba9cd7376077de0fc6179",
+    fingerprint: "1f22f37e05d6a9128384ba8b022854505b83f01f52b1a4665435ac60369bf3bc",
   },
 } satisfies Record<string, { payload: RoleCreatePayload; fingerprint: string }>;
 

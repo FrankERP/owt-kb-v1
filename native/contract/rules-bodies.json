@@ -150,7 +150,7 @@
           "title": "Soporte",
           "members": [
             {
-              "pkey": "j4ZdOfyI7Lh_oIQE",
+              "pkey": "ApWRSJWv0UVxWs8p",
               "send": "Gali",
               "name": "Gali",
               "photo": null,
@@ -168,7 +168,7 @@
           ],
           "candidates": [
             {
-              "pkey": "Tyt6swWDUotmicPr",
+              "pkey": "uznqQDUje7GGhSVt",
               "send": "Anel Paz",
               "name": "Anel Paz",
               "photo": null,
@@ -176,7 +176,7 @@
               "toggle": true
             },
             {
-              "pkey": "j4ZdOfyI7Lh_oIQE",
+              "pkey": "ApWRSJWv0UVxWs8p",
               "send": "Gali",
               "name": "Gali",
               "photo": null,
@@ -197,7 +197,7 @@
       ],
       "voices": [
         {
-          "pkey": "Tyt6swWDUotmicPr",
+          "pkey": "uznqQDUje7GGhSVt",
           "send": "Anel Paz",
           "name": "Anel Paz",
           "photo": null,
@@ -205,7 +205,7 @@
           "addable": true
         },
         {
-          "pkey": "j4ZdOfyI7Lh_oIQE",
+          "pkey": "ApWRSJWv0UVxWs8p",
           "send": "Gali",
           "name": "Gali",
           "photo": null,
@@ -240,7 +240,7 @@
       "cards": [
         {
           "id": "r-gali",
-          "pkey": "j4ZdOfyI7Lh_oIQE",
+          "pkey": "ApWRSJWv0UVxWs8p",
           "person": "Gali",
           "member": {
             "name": "Gali",
@@ -404,7 +404,7 @@
         {
           "id": "c-1",
           "a": {
-            "pkey": "j4ZdOfyI7Lh_oIQE",
+            "pkey": "ApWRSJWv0UVxWs8p",
             "send": "Gali",
             "name": "Gali",
             "photo": null
@@ -444,7 +444,7 @@
           "id": "p-1",
           "persons": [
             {
-              "pkey": "j4ZdOfyI7Lh_oIQE",
+              "pkey": "ApWRSJWv0UVxWs8p",
               "send": "Gali",
               "name": "Gali",
               "photo": null
@@ -511,7 +511,7 @@
       "key": {
         "kind": "pool",
         "list": "soporte",
-        "pkey": "Tyt6swWDUotmicPr"
+        "pkey": "uznqQDUje7GGhSVt"
       },
       "value": {
         "on": true
@@ -530,7 +530,7 @@
     {
       "key": {
         "kind": "never",
-        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "pkey": "ApWRSJWv0UVxWs8p",
         "pattern": {
           "day": "sábado",
           "seat": "todo"
@@ -543,7 +543,7 @@
     {
       "key": {
         "kind": "never",
-        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "pkey": "ApWRSJWv0UVxWs8p",
         "pattern": {
           "day": "domingo",
           "seat": "líder"
@@ -556,7 +556,7 @@
     {
       "key": {
         "kind": "week",
-        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "pkey": "ApWRSJWv0UVxWs8p",
         "week": 3,
         "pattern": {
           "day": "ambos",
@@ -570,7 +570,7 @@
     {
       "key": {
         "kind": "week",
-        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "pkey": "ApWRSJWv0UVxWs8p",
         "week": 2,
         "pattern": {
           "day": "domingo",
@@ -584,7 +584,7 @@
     {
       "key": {
         "kind": "count",
-        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "pkey": "ApWRSJWv0UVxWs8p",
         "pattern": {
           "day": "domingo",
           "seat": "líder"
@@ -598,7 +598,7 @@
     {
       "key": {
         "kind": "count",
-        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "pkey": "ApWRSJWv0UVxWs8p",
         "pattern": {
           "day": "domingo",
           "seat": "todo"
@@ -612,7 +612,7 @@
     {
       "key": {
         "kind": "count",
-        "pkey": "j4ZdOfyI7Lh_oIQE",
+        "pkey": "ApWRSJWv0UVxWs8p",
         "pattern": {
           "day": "sábado",
           "seat": "líder"
@@ -657,7 +657,7 @@
     {
       "key": {
         "kind": "cadence",
-        "pkey": "Tyt6swWDUotmicPr"
+        "pkey": "uznqQDUje7GGhSVt"
       },
       "value": {
         "on": true
@@ -666,7 +666,7 @@
     {
       "key": {
         "kind": "balance",
-        "pkey": "Tyt6swWDUotmicPr"
+        "pkey": "uznqQDUje7GGhSVt"
       },
       "value": {
         "balance": "exempt"
@@ -676,7 +676,7 @@
       "key": {
         "kind": "pair",
         "pkeys": [
-          "j4ZdOfyI7Lh_oIQE",
+          "ApWRSJWv0UVxWs8p",
           "uZQfc0ANGMF0AA9x"
         ],
         "pattern": {
@@ -692,8 +692,8 @@
       "key": {
         "kind": "pair",
         "pkeys": [
-          "Tyt6swWDUotmicPr",
-          "XMrqOgIwHuV-_gHN"
+          "XMrqOgIwHuV-_gHN",
+          "uznqQDUje7GGhSVt"
         ],
         "pattern": {
           "day": "domingo",
@@ -708,8 +708,8 @@
       "key": {
         "kind": "group",
         "pkeys": [
-          "_oilhki7F7adX5wC",
-          "j4ZdOfyI7Lh_oIQE"
+          "ApWRSJWv0UVxWs8p",
+          "_oilhki7F7adX5wC"
         ],
         "pattern": {
           "day": "domingo",
@@ -724,9 +724,9 @@
       "key": {
         "kind": "group",
         "pkeys": [
-          "Tyt6swWDUotmicPr",
+          "ApWRSJWv0UVxWs8p",
           "XMrqOgIwHuV-_gHN",
-          "j4ZdOfyI7Lh_oIQE"
+          "uznqQDUje7GGhSVt"
         ],
         "pattern": {
           "day": "ambos",
@@ -864,18 +864,13 @@
       },
       {
         "op": "cadence",
-        "person": "Anel Paz",
-        "alternate": true
-      },
-      {
-        "op": "cadence",
         "person": "Mau",
         "alternate": false
       },
       {
-        "op": "balance",
+        "op": "cadence",
         "person": "Anel Paz",
-        "exempt": true
+        "alternate": true
       },
       {
         "op": "balance",
@@ -883,9 +878,14 @@
         "exempt": false
       },
       {
+        "op": "balance",
+        "person": "Anel Paz",
+        "exempt": true
+      },
+      {
         "op": "notTogether",
-        "a": "Anel Paz",
-        "b": "Iker Ruiz",
+        "a": "Iker Ruiz",
+        "b": "Anel Paz",
         "pattern": {
           "day": "domingo",
           "seat": "BGV"
@@ -894,9 +894,9 @@
       {
         "op": "together",
         "persons": [
-          "Anel Paz",
+          "Gali",
           "Iker Ruiz",
-          "Gali"
+          "Anel Paz"
         ],
         "pattern": {
           "day": "ambos",
@@ -914,9 +914,9 @@
     "Regla: «Mau: Nunca en sábado · Holgura 2 (el solver la ignora; solo pesa al llenar especiales) · Mes por medio» → «Mau: Nunca en sábado»",
     "Nueva regla: «Anel Paz: Fuera del balance total · Mes por medio»",
     "Se quita: «Gali y Mau no coinciden como Lead en ningún servicio»",
-    "Nueva regla: «Anel Paz y Iker Ruiz no coinciden como BGV en domingo»",
+    "Nueva regla: «Iker Ruiz y Anel Paz no coinciden como BGV en domingo»",
     "Se quita: «Gali o Lia Chen en BGV de domingo cada semana»",
-    "Nueva regla: «Anel Paz, Iker Ruiz o Gali en BGV (sábado o domingo) cada semana»"
+    "Nueva regla: «Gali, Iker Ruiz o Anel Paz en BGV (sábado o domingo) cada semana»"
   ],
   "checkAnswer": {
     "ok": true,
@@ -970,7 +970,7 @@
       },
       {
         "kind": "new",
-        "text": "Anel Paz y Iker Ruiz no coinciden como BGV en domingo"
+        "text": "Iker Ruiz y Anel Paz no coinciden como BGV en domingo"
       },
       {
         "kind": "removed",
@@ -978,7 +978,7 @@
       },
       {
         "kind": "new",
-        "text": "Anel Paz, Iker Ruiz o Gali en BGV (sábado o domingo) cada semana"
+        "text": "Gali, Iker Ruiz o Anel Paz en BGV (sábado o domingo) cada semana"
       }
     ],
     "noops": [],
@@ -1145,7 +1145,7 @@
           "title": "Soporte",
           "members": [
             {
-              "pkey": "Tyt6swWDUotmicPr",
+              "pkey": "uznqQDUje7GGhSVt",
               "send": "Anel Paz",
               "name": "Anel Paz",
               "photo": null,
@@ -1153,7 +1153,7 @@
               "toggle": true
             },
             {
-              "pkey": "j4ZdOfyI7Lh_oIQE",
+              "pkey": "ApWRSJWv0UVxWs8p",
               "send": "Gali",
               "name": "Gali",
               "photo": null,
@@ -1163,7 +1163,7 @@
           ],
           "candidates": [
             {
-              "pkey": "Tyt6swWDUotmicPr",
+              "pkey": "uznqQDUje7GGhSVt",
               "send": "Anel Paz",
               "name": "Anel Paz",
               "photo": null,
@@ -1171,7 +1171,7 @@
               "toggle": true
             },
             {
-              "pkey": "j4ZdOfyI7Lh_oIQE",
+              "pkey": "ApWRSJWv0UVxWs8p",
               "send": "Gali",
               "name": "Gali",
               "photo": null,
@@ -1192,7 +1192,7 @@
       ],
       "voices": [
         {
-          "pkey": "Tyt6swWDUotmicPr",
+          "pkey": "uznqQDUje7GGhSVt",
           "send": "Anel Paz",
           "name": "Anel Paz",
           "photo": null,
@@ -1200,7 +1200,7 @@
           "addable": true
         },
         {
-          "pkey": "j4ZdOfyI7Lh_oIQE",
+          "pkey": "ApWRSJWv0UVxWs8p",
           "send": "Gali",
           "name": "Gali",
           "photo": null,
@@ -1235,7 +1235,7 @@
       "cards": [
         {
           "id": "r-gali",
-          "pkey": "j4ZdOfyI7Lh_oIQE",
+          "pkey": "ApWRSJWv0UVxWs8p",
           "person": "Gali",
           "member": {
             "name": "Gali",
@@ -1348,7 +1348,7 @@
         },
         {
           "id": "r-new-3",
-          "pkey": "Tyt6swWDUotmicPr",
+          "pkey": "uznqQDUje7GGhSVt",
           "person": "Anel Paz",
           "member": {
             "name": "Anel Paz",
@@ -1387,15 +1387,15 @@
         {
           "id": "c-new-4",
           "a": {
-            "pkey": "Tyt6swWDUotmicPr",
-            "send": "Anel Paz",
-            "name": "Anel Paz",
-            "photo": null
-          },
-          "b": {
             "pkey": "XMrqOgIwHuV-_gHN",
             "send": "Iker Ruiz",
             "name": "Iker Ruiz",
+            "photo": null
+          },
+          "b": {
+            "pkey": "uznqQDUje7GGhSVt",
+            "send": "Anel Paz",
+            "name": "Anel Paz",
             "photo": null
           },
           "pattern": {
@@ -1404,7 +1404,7 @@
           },
           "sentence": [
             {
-              "text": "Anel Paz y Iker Ruiz"
+              "text": "Iker Ruiz y Anel Paz"
             },
             {
               "text": "no coinciden como",
@@ -1414,7 +1414,7 @@
               "text": "BGV en domingo"
             }
           ],
-          "notation": "Anel Paz ≠ Iker Ruiz en Sun.BGV",
+          "notation": "Iker Ruiz ≠ Anel Paz en Sun.BGV",
           "locked": null
         }
       ],
@@ -1423,9 +1423,9 @@
           "id": "p-new-5",
           "persons": [
             {
-              "pkey": "Tyt6swWDUotmicPr",
-              "send": "Anel Paz",
-              "name": "Anel Paz",
+              "pkey": "ApWRSJWv0UVxWs8p",
+              "send": "Gali",
+              "name": "Gali",
               "photo": null
             },
             {
@@ -1435,9 +1435,9 @@
               "photo": null
             },
             {
-              "pkey": "j4ZdOfyI7Lh_oIQE",
-              "send": "Gali",
-              "name": "Gali",
+              "pkey": "uznqQDUje7GGhSVt",
+              "send": "Anel Paz",
+              "name": "Anel Paz",
               "photo": null
             }
           ],
@@ -1447,7 +1447,7 @@
           },
           "sentence": [
             {
-              "text": "Anel Paz, Iker Ruiz o Gali"
+              "text": "Gali, Iker Ruiz o Anel Paz"
             },
             {
               "text": "en",
@@ -1461,7 +1461,7 @@
               "dim": true
             }
           ],
-          "notation": "Anel Paz, Iker Ruiz, Gali en *.BGV c/sem",
+          "notation": "Gali, Iker Ruiz, Anel Paz en *.BGV c/sem",
           "locked": null
         }
       ],
@@ -1599,18 +1599,13 @@
       },
       {
         "op": "cadence",
-        "person": "Anel Paz",
-        "alternate": true
-      },
-      {
-        "op": "cadence",
         "person": "Mau",
         "alternate": false
       },
       {
-        "op": "balance",
+        "op": "cadence",
         "person": "Anel Paz",
-        "exempt": true
+        "alternate": true
       },
       {
         "op": "balance",
@@ -1618,9 +1613,14 @@
         "exempt": false
       },
       {
+        "op": "balance",
+        "person": "Anel Paz",
+        "exempt": true
+      },
+      {
         "op": "notTogether",
-        "a": "Anel Paz",
-        "b": "Iker Ruiz",
+        "a": "Iker Ruiz",
+        "b": "Anel Paz",
         "pattern": {
           "day": "domingo",
           "seat": "BGV"
@@ -1629,9 +1629,9 @@
       {
         "op": "together",
         "persons": [
-          "Anel Paz",
+          "Gali",
           "Iker Ruiz",
-          "Gali"
+          "Anel Paz"
         ],
         "pattern": {
           "day": "ambos",
@@ -1692,7 +1692,7 @@
       },
       {
         "kind": "new",
-        "text": "Anel Paz y Iker Ruiz no coinciden como BGV en domingo"
+        "text": "Iker Ruiz y Anel Paz no coinciden como BGV en domingo"
       },
       {
         "kind": "removed",
@@ -1700,7 +1700,7 @@
       },
       {
         "kind": "new",
-        "text": "Anel Paz, Iker Ruiz o Gali en BGV (sábado o domingo) cada semana"
+        "text": "Gali, Iker Ruiz o Anel Paz en BGV (sábado o domingo) cada semana"
       }
     ]
   },
