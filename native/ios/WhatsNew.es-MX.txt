@@ -1,3 +1,5 @@
+• Los avisos dicen exactamente qué cambió, por ejemplo «cambió el tono de esta canción de G a A».
+• Para quien dirige: «Ver tonos» en cada canción que propones, con los tonos en que se ha tocado, cuántas veces, y en cuáles la dirigiste tú y con quién.
 • En la canción, un menú siempre a la mano para ir a la letra, el ensayo o el historial, y saltar directo a cada verso, coro o puente.
 • Atril: la canción a pantalla completa para el ensayo o el servicio. Avanza con un toque o con pedal, y al terminar sigue con la próxima del setlist.
 • Metrónomo con el tempo y el compás de cada canción.

@@ -56,6 +56,8 @@ export type MeetingNotices = {
   assigned: Array<{ memberId: string; roles: AssignedRole[]; moved?: true }>;
   /** The meeting was already announced on another date. */
   moved: boolean;
+  /** With `moved`: the day it was announced on, so the notice can say from when to when (ADR-0106). */
+  movedFrom?: string;
   music: MusicNotice[];
 };
 
@@ -210,5 +212,5 @@ export function meetingNotices(
     music.push({ part, asks, note: asks ? (partLine(after, part)?.note ?? null) : null, ...who });
   }
 
-  return { assigned, moved, music };
+  return { assigned, moved, ...(moved ? { movedFrom: before.date } : {}), music };
 }

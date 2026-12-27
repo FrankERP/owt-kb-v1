@@ -611,7 +611,7 @@ too, is separate and read by `wantsNotification` — independent on purpose):
 | Removed or moved (at the outbox flush, stage 9) | «Cambió tu participación» | the people with a `removed`/`roleChanged` line | `/me` | assignments |
 | Any team change (at the flush, stage 9; one per sweep) | «Cambió el equipo» | worship admins, minus an admin who made every change | `/admin` | proposals |
 | Songs appear (PUT, approval, or publish of a service with songs) | «Setlist de la semana» | everyone (`setlistPushAudience`) | `/?service=<roleId>` (`/` for N > 1) | setlist |
-| Songs change (PUT or approval; leading-edge debounce on song refs) | «El setlist cambió» | everyone | `/?service=<roleId>` | setlist |
+| Songs or their order change (at the flush, stage 9, since ADR-0106) | «Cambió el setlist» | everyone (`setlistAudiences`, read then); muted members get the aviso alone | `/?service=<roleId>` | setlist |
 | Only keys, song leaders or a medley regroup changed (at the flush, stage 9) | «Cambió el setlist» | that day's participants + console (the «El setlist cambió» email audience, A4), incl. `servedRecipients` | `/?service=<roleId>` | setlist |
 | «Mensaje del pastor» appears (published, not past) | «Mensaje del pastor» | participants minus the author and the leads (the leads keep their own push + email) | `/?service=<roleId>` | assignments |
 | «Mensaje para el equipo» appears | «Mensaje para el equipo» | participants minus the author | `/?service=<roleId>` | assignments |
@@ -636,6 +636,13 @@ too, is separate and read by `wantsNotification` — independent on purpose):
 | The liveness alarm crosses 6 h (daily cron's push step, AFTER its email, 2026-12-22) | «Los correos no están saliendo» | the ACTIVE super-admins (`ALARM_PUSH_QUERY`) | `/admin` | proposals |
 | A 19:00 reminder step failed, or left emails unsent (daily cron's push step, AFTER its email, 2026-12-23) | «Fallaron recordatorios» | the ACTIVE super-admins | `/admin` | proposals |
 | The destroyed-mail alarm crosses `failed >= 2` or `lost > 0` (after its email; daily cron and layer 2, 2026-12-22) | «Se perdieron correos» | the ACTIVE super-admins | `/admin` | proposals |
+
+**A change notice says what changed (ADR-0106, 2026-12-27).** The words come from `app/utils/changeWords.ts`, with the
+before and the after: «Domingo 27 dic: cambió el tono de «Fiel» de G a A.» Several changes: the push keeps whole
+phrases up to 170 characters and counts the rest; the bell gets one line each (`PushPayload.detail`, stored as the
+aviso's body, never sent to FCM). Titles are read by installed apps (where a tap lands, a row's colour): never reword
+one. The outbox notices (setlist, seats) compare the FIRST «before» of a burst with live state; the ones sent at the
+save (a moved service, Kids, Jóvenes) compare the writer's pre-commit state with what it stored.
 
 **Jóvenes (N-N2, 2026-12-21).** Until N-N2 every Jóvenes moment was an email only: it never buzzed and never
 became an aviso. Each one now ALSO goes through `sendPush` (`ministryEventPush.ts`), after its email and held to
@@ -676,9 +683,9 @@ caller passed, `origin` = this deployment's canonical origin), written ONLY by `
   pushes nothing. `sendTestPush` («Probar notificación») records nothing.
 - **Setlist «off» members get a silent call.** Three setlist sites drop them before `sendPush` (PUT, publish,
   approval), so `setlistAudiences` returns, per day, `{ push, muted }` and each site adds
-  `sendPush(muted, "setlist", samePayload, { silent: true })` in the same `runPushBlock`, gated by the same
-  CHANGED debounce: the aviso, never the buzz. Push audiences, payloads and counts are unchanged. Stage 9 needs
-  nothing (it passes the seated members and `optedIn` drops `off` after the record).
+  `sendPush(muted, "setlist", samePayload, { silent: true })` in the same `runPushBlock`: the
+  aviso, never the buzz. Stage 9 does the same for a song change, which goes to that audience (ADR-0106); its other
+  pushes need nothing (it passes the seated members and `optedIn` drops `off` after the record).
 - **The record runs in parallel with the push, bounded at 1500 ms** (`NOTICE_RECORD_TIMEOUT_MS`); it never throws
   and never delays or drops a push. Watch for `[notice] record failed reason=timeout` after a release: a few are
   expected, a steady stream means Sanity is slow at send time and avisos are being lost.
@@ -716,9 +723,9 @@ caller passed, `origin` = this deployment's canonical origin), written ONLY by `
   avisos have no reader; they only matter for a build pointed at dev. Closing A2 closes this too.
 - A10: closed. The legacy route (`/api/me/push-token`, Capacitor) had no session tie; it was removed in R1
   (2026-12-16).
-- A14/A16: a song revert inside one debounce window (A,B → A,C → A,B) leaves «cambiaron las canciones»
-  uncorrected, and a third change buzzes again; a failed read of the pending notice sends CHANGED (a
-  duplicate buzz beats a silent song change).
+- A14/A16: closed by ADR-0106. A song change is pushed at the flush, so a revert inside the window says nothing and a
+  burst is one push with the final result. In exchange a song change shares A2's gap above, and is
+  lost with a stage 9 that ran out of time or an outbox write that failed at the save.
 - A person added and removed inside one window got the immediate «Te asignaron» and no correction.
 
 ## The availability conflicts email — admins only (ADR-0079)

@@ -6,6 +6,8 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -36,6 +38,13 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import com.owtbackstage.core.CalendarMath
+import com.owtbackstage.core.CalendarPick
+import com.owtbackstage.core.JovenesMeeting
+import com.owtbackstage.core.MemberNotice
+import com.owtbackstage.core.MinistryCopy
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Constraints
@@ -435,7 +444,7 @@ fun SignInScreen(notice: String?, busy: Boolean, onSignIn: () -> Unit) {
     }
 }
 
-/** «Actualiza Backstage»: the server's line, and how to get the new APK (no store link yet). */
+/** «Actualiza Backstage»: the server's line, and how to get the new APK (the /android page, ADR-0105). */
 @Composable
 fun UpgradeScreen(message: String) {
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
@@ -452,6 +461,7 @@ fun UpgradeScreen(message: String) {
             )
             Text(AppUpgrade.TITLE, style = bsDisplay(30), color = BS.ink, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
             Text(message, style = bsBody(17), color = BS.inkMuted, textAlign = TextAlign.Center)
+            UpgradeDownloadButton()
             Text(AppUpgrade.HOW, style = bsBody(15), color = BS.inkDim, textAlign = TextAlign.Center)
         }
     }
@@ -562,6 +572,10 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val kidsState by (actions.kids?.state ?: NoKids).collectAsState()
     var homeOpenId by rememberSaveable { mutableStateOf<String?>(null) }
     var calendarOpenId by rememberSaveable { mutableStateOf<String?>(null) }
+    // A tablet's Calendario: a day of «Mes» or a meeting chosen to stand beside the list ([CalendarPick.wire]); a service
+    // chosen there is [calendarOpenId], so it is still open as a page when the tablet turns into a phone's width.
+    var calendarPickWire by rememberSaveable { mutableStateOf<String?>(null) }
+    val calendarPick = CalendarPick.from(calendarPickWire) ?: calendarOpenId?.let { CalendarPick.service(it) }
     var availabilityOn by rememberSaveable { mutableStateOf(false) }
     // A song's page on top of each tab (from a setlist, or the Biblioteca's list).
     var homeSong by rememberSaveable(saver = SeedSaver) { mutableStateOf<SongSeed?>(null) }
@@ -574,6 +588,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     // How songs are read here, and the key each one was moved to: the pages' and Atril's alike.
     val songReading = rememberSongReading()
     var libraryQuery by rememberSaveable { mutableStateOf("") }
+    // A tablet's Biblioteca: the chosen song has the whole screen, the list put away (iOS `songAlone`).
+    var libraryAlone by rememberSaveable { mutableStateOf(false) }
     var libraryFilters by rememberSaveable(saver = FiltersSaver) { mutableStateOf(LibraryFilters()) }
     var editingFilters by rememberSaveable { mutableStateOf(false) }
     // Kept outside the page: the tablet's split and the phone's list are the same list, wherever it is drawn.
@@ -704,7 +720,12 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         showSong(trail.lastOrNull())
     }
     fun closeService() {
-        if (tab == MainTab.Home) homeOpenId = null else calendarOpenId = null
+        if (tab == MainTab.Home) {
+            homeOpenId = null
+        } else {
+            calendarOpenId = null
+            calendarPickWire = null
+        }
     }
     // The admin's pages one over another, the one on top first.
     val adminPages: List<String> = when (tab) {
@@ -763,6 +784,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val inMeeting = tab == MainTab.Jovenes && openMeeting != null
     val inMeetingList = tab == MainTab.Jovenes && meetingListOn && !inMeeting
     fun back() = when {
+        // The song alone on a tablet: Back brings the list back first, as the iPad's swipe does.
+        libraryAlone && tab == MainTab.Library && librarySong != null -> libraryAlone = false
         openSong != null -> closeSong()
         inMeeting -> meetingToken = null
         inMeetingList -> meetingListOn = false
@@ -797,7 +820,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         adminSection = null; rulesOverPlan = false; ministrySong = null
                     }
                 }
-                MainTab.Calendar -> { calendarOpenId = null; calendarSong = null }
+                MainTab.Calendar -> { calendarOpenId = null; calendarPickWire = null; calendarSong = null }
                 MainTab.Library -> librarySong = null
                 MainTab.Jovenes -> { meetingToken = null; meetingListOn = false; ministrySong = null; jovenesPlanOn = false; plannedToken = null }
                 MainTab.Kids -> { ministrySong = null; if (kidsPlanOn) kidsLeaveAsks++ }
@@ -973,6 +996,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         val libraryTwo = Panes.library(maxWidth.value)
         val librarySplit = tab == MainTab.Library && libraryTwo
         val calendarSplit = tab == MainTab.Calendar && two
+        // With no song beside the list, or no room for both sides, the list is all there is.
+        LaunchedEffect(libraryTwo, librarySong == null) { if (!libraryTwo || librarySong == null) libraryAlone = false }
+        val songAlone = libraryAlone && librarySplit && librarySong != null && !showingAvailability
         val pageSong = if (librarySplit) null else openSong
         val trail = songTrails[tab.name].orEmpty()
         /** The page with [song] on it, or with what is under every song. */
@@ -1043,16 +1069,31 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 }
                 Box(Modifier.fillMaxHeight().width(1.dp).background(BS.ink.copy(alpha = 0.08f)))
             }
-            Column(Modifier.weight(1f).fillMaxHeight()) {
+            // A song alone has the whole screen: no top bar over it, so it keeps clear of the phone's status bar itself.
+            Column(Modifier.weight(1f).fillMaxHeight().then(if (songAlone) Modifier.statusBarsPadding() else Modifier)) {
                 if (!showingAvailability) {
-                    TopBar(
-                        me,
-                        back = if (current.key != Page(tab, false, null).key) ({ back() }) else null,
-                        title = if (ministries.size > 1) ({ MinistryMenu(ministries, showing, notices.unread, ::chooseMinistry) }) else null,
-                        profile = { showingProfile = true },
-                        bell = if (noticesStore != null) ({ NoticesBell(notices.totalUnread) { showingNotices = true } }) else null,
-                    )
+                    if (!songAlone) {
+                        TopBar(
+                            me,
+                            back = if (current.key != Page(tab, false, null).key) ({ back() }) else null,
+                            title = if (ministries.size > 1) {
+                                {
+                                    MinistryMenu(
+                                        ministries, showing, notices.unread, ::chooseMinistry,
+                                        proposals = MinistryCopy.proposals(me.reviewsProposals, adminState.pendingCount),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            profile = { showingProfile = true },
+                            bell = if (noticesStore != null) ({ NoticesBell(notices.totalUnread) { showingNotices = true } }) else null,
+                            // iOS «Editar mes»: its back goes to Admin, and says so.
+                            backLabel = if (current.admin == "month") "Volver a Admin" else "Volver",
+                        )
+                    }
                     (state.connection as? Connection.Offline)?.let { OfflineStrip(it.shownSince, now, actions::reconnect) }
+                    AppUpdateStrip()
                 }
                 // The tab bar already stands on the phone's buttons, so inside it nobody makes room for them twice.
                 val insets = if (bar && !wide) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
@@ -1356,6 +1397,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         meeting,
                                         body,
                                         editProgram = if (actions.planners) ({ editingProgram = meeting.token to meeting.date }) else null,
+                                        // «+ FOTO» under the reader's own seat: the profile, where the photo is set (iOS).
+                                        addPhoto = { showingProfile = true },
                                     ) { form -> openForm(startFilling(actions, meeting.token, meeting.rev, form, body)) }
                                 }
                             }
@@ -1378,6 +1421,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                                     },
                                                     calendar = { meetingListOn = true },
                                                     retry = { store?.let { s -> actions.act { s.retry() } } },
+                                                    addPhoto = { showingProfile = true },
                                                 ),
                                                 availability = if (availabilityTab == MainTab.Jovenes) ({ openAvailability() }) else null,
                                                 pushInvite = if (MainDestinations.invitesPush(me, AppMinistry.Jovenes)) pushInvite else null,
@@ -1414,30 +1458,74 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     }
                                 }
                             }
-                            page.tab == MainTab.Calendar -> ListAndDetail(
-                                two,
-                                screenWidth,
-                                calendarService,
-                                { it.id },
-                                nothing = { CalendarEmptyDetail(Modifier.fillMaxSize()) },
-                                list = {
-                                    Refreshable({ done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
-                                        ReadingColumn(max = 1100.dp) {
-                                            CalendarScreen(
-                                                calendarState, actions, open = { calendarOpenId = it.id }, availabilityEntry = entry,
-                                                // Its page lives in Jóvenes, so the way there is a tapped aviso's.
-                                                openMeeting = if (AppMinistry.Jovenes in ministries) {
-                                                    { token: String -> openRoute(NoticeRoute.JovenesMeeting(token), AppMinistry.Jovenes) }
-                                                } else {
-                                                    null
-                                                },
-                                            )
+                            page.tab == MainTab.Calendar -> {
+                                // A tablet keeps beside the list whatever was chosen in it (iOS 1.1.0): a service, a Jóvenes
+                                // meeting or a day of «Mes»; with nothing chosen, the next day that has anything.
+                                val beside = if (two) rememberCalendarBeside(calendarState, calendarPick) else null
+                                val openCalendarService: (AppService) -> Unit = { service ->
+                                    calendarOpenId = service.id
+                                    calendarPickWire = null
+                                }
+                                val besideMeeting: (String) -> Unit = { token ->
+                                    calendarOpenId = null
+                                    calendarPickWire = CalendarPick.meeting(token).wire
+                                }
+                                ListAndDetail(
+                                    two,
+                                    screenWidth,
+                                    beside,
+                                    { shown -> shown.joinToString("|") { it.id } },
+                                    // The list marks every entry shown beside it itself (a day may show several).
+                                    row = { null },
+                                    nothing = { Box(Modifier.fillMaxSize()) },
+                                    list = {
+                                        Refreshable({ done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
+                                            ReadingColumn(max = 1100.dp) {
+                                                CalendarScreen(
+                                                    calendarState, actions, open = openCalendarService, availabilityEntry = entry,
+                                                    openMeeting = when {
+                                                        two -> besideMeeting
+                                                        // Its page lives in Jóvenes, so the way there is a tapped aviso's.
+                                                        AppMinistry.Jovenes in ministries -> {
+                                                            { token: String -> openRoute(NoticeRoute.JovenesMeeting(token), AppMinistry.Jovenes) }
+                                                        }
+                                                        else -> null
+                                                    },
+                                                    beside = beside,
+                                                    pickDay = if (two) {
+                                                        { date: String ->
+                                                            calendarOpenId = null
+                                                            calendarPickWire = CalendarPick.Day(date).wire
+                                                        }
+                                                    } else {
+                                                        null
+                                                    },
+                                                )
+                                            }
                                         }
+                                    },
+                                ) { shown ->
+                                    val window = calendarState.window
+                                    val today = window?.today ?: loaded?.today.orEmpty()
+                                    // «Quién ya lo vio»: only what was chosen, or what comes next from today, counts as opened.
+                                    val opened = window != null && CalendarMath.opened(calendarPick, shown, window)
+                                    CompositionLocalProvider(
+                                        LocalOpenSong provides if (worship) songOpener else null,
+                                        LocalServiceOpened provides (if (opened) actions::serviceOpened else NotOpened),
+                                    ) {
+                                        CalendarBeside(
+                                            shown,
+                                            today,
+                                            open = openCalendarService,
+                                            openMeeting = besideMeeting,
+                                            service = { service -> ServicePage(service, today, leave = { closeService() }) },
+                                            meeting = { meeting -> CalendarMeetingBeside(meeting, today, actions, postToast, ::openForm) {
+                                                // A meeting that is gone: the next day takes its place, and the list is read again.
+                                                calendarPickWire = null
+                                                actions.act { actions.calendar.reload() }
+                                            } },
+                                        )
                                     }
-                                },
-                            ) { service ->
-                                CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
-                                    ServicePage(service, calendarState.window?.today ?: loaded?.today.orEmpty(), leave = { closeService() })
                                 }
                             }
                             page.tab == MainTab.Library -> ListAndDetail(
@@ -1445,6 +1533,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 screenWidth,
                                 librarySong,
                                 { it.slug },
+                                alone = songAlone,
                                 nothing = { LibraryEmptyDetail(Modifier.fillMaxSize()) },
                                 list = {
                                     Refreshable({ done -> actions.perform({ actions.library.loadCatalogue(force = true) }) { done() } }, libraryScroll) {
@@ -1461,7 +1550,14 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         }
                                     }
                                 },
-                            ) { song -> CompositionLocalProvider(LocalOpenSong provides songFromSong) { SongScreen(song, actions) } }
+                            ) { song ->
+                                Column(Modifier.fillMaxSize()) {
+                                    SongAloneButton(songAlone) { libraryAlone = !libraryAlone }
+                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                        CompositionLocalProvider(LocalOpenSong provides songFromSong) { SongScreen(song, actions) }
+                                    }
+                                }
+                            }
                             else -> Refreshable({ done -> actions.perform({ actions.refresh() }) { done() } }) {
                                 ReadingColumn(max = if (two) 1200.dp else 1000.dp) {
                                     CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
@@ -1545,19 +1641,51 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     if (showingNotices && noticesStore != null) {
         // Read again each time it opens, as on the iPhone: what changed while it was closed shows at once.
         LaunchedEffect(Unit) { actions.act { noticesStore.load() } }
-        BrandSheet(onDismissRequest = { showingNotices = false }) {
-            NoticesSheet(
-                notices,
-                open = { notice ->
-                    // Read at once (the dot goes, back if the door does not answer), then open what it is about,
-                    // as a tapped push does: its service on Inicio when it is listed, else Inicio itself.
-                    actions.act { noticesStore.markRead(notice.id) }
-                    openRoute(NoticeRoute.from(notice.path), notice.ministry, ServicePart.of(notice.kind, notice.title))
-                },
-                retry = { actions.act { noticesStore.load() } },
-                markAll = { actions.act { noticesStore.markAllRead() } },
-                close = { showingNotices = false },
-            )
+        val openNotice: (MemberNotice) -> Unit = { notice ->
+            // Read at once (the dot goes, back if the door does not answer), then open what it is about,
+            // as a tapped push does: its service on Inicio when it is listed, else Inicio itself.
+            actions.act { noticesStore.markRead(notice.id) }
+            openRoute(NoticeRoute.from(notice.path), notice.ministry, ServicePart.of(notice.kind, notice.title))
+        }
+        // A pull reads the list again, as the iPhone's sheet does.
+        val refreshNotices: (() -> Unit) -> Unit = { done -> actions.perform({ noticesStore.load() }) { done() } }
+        val screen = LocalConfiguration.current
+        if (Panes.two(screen.screenWidthDp.toFloat(), screen.screenHeightDp.toFloat())) {
+            // A tablet (iOS 1.1.0 on an iPad): a page with the list and, beside it, the aviso chosen in it, whole.
+            var chosenNotice by rememberSaveable { mutableStateOf<String?>(null) }
+            NoticesPage(onDismissRequest = { showingNotices = false }) {
+                CompositionLocalProvider(LocalServiceOpened provides actions::serviceOpened) {
+                    NoticesSplit(
+                        notices,
+                        chosen = chosenNotice?.let { id -> notices.items.firstOrNull { it.id == id } },
+                        // Reading it there is reading it, as opening it is on a phone.
+                        choose = { notice ->
+                            chosenNotice = notice.id
+                            actions.act { noticesStore.markRead(notice.id) }
+                        },
+                        open = openNotice,
+                        service = { notice ->
+                            (NoticeRoute.from(notice.path) as? NoticeRoute.Service)?.let { route -> loaded?.services?.firstOrNull { it.id == route.roleId } }
+                        },
+                        today = loaded?.today.orEmpty(),
+                        retry = { actions.act { noticesStore.load() } },
+                        markAll = { actions.act { noticesStore.markAllRead() } },
+                        close = { showingNotices = false },
+                        refresh = refreshNotices,
+                    )
+                }
+            }
+        } else {
+            BrandSheet(onDismissRequest = { showingNotices = false }) {
+                NoticesSheet(
+                    notices,
+                    open = openNotice,
+                    retry = { actions.act { noticesStore.load() } },
+                    markAll = { actions.act { noticesStore.markAllRead() } },
+                    close = { showingNotices = false },
+                    refresh = refreshNotices,
+                )
+            }
         }
     }
 
@@ -1736,6 +1864,91 @@ private fun profileHandlers(actions: AppActions, store: ProfileStore?): ProfileH
     )
 }
 
+/** What a page beside a tablet's list records as opened when nobody chose it (another month's next day). */
+private val NotOpened: (String) -> Unit = {}
+
+/**
+ * A Jóvenes meeting beside a tablet's Calendario: its page over the by-token door (iOS `PlannedMeetingScreen`), so a month
+ * far from the Jóvenes tab's own window opens too and «Mi parte» saves as there. [gone] when it is not there any more.
+ */
+@Composable
+private fun CalendarMeetingBeside(
+    meeting: JovenesMeeting,
+    today: String,
+    actions: AppActions,
+    toast: (AppToast) -> Unit,
+    openForm: (OpenPartForm?) -> Unit,
+    gone: () -> Unit,
+) {
+    val planned = remember(meeting.token) { actions.plannedMeeting(meeting.token, meeting.date) }
+    if (planned == null) {
+        // A drawing test, with no door to read it by: the meeting as the list has it.
+        Column(Modifier.fillMaxSize().padding(20.dp)) { JovenesMeetingCard(meeting, today) }
+        return
+    }
+    val runner = remember(actions) { actions.adminRunner() }
+    PlannedMeetingPage(
+        planned,
+        meeting.token,
+        runner,
+        toast,
+        fill = { form, body ->
+            val shown = body.meeting(meeting.token)
+            val words = body.words(form.part)
+            val part = if (shown != null && words != null) actions.partFormOver(planned.store, meeting.token, form, words, shown.rev) else null
+            if (part != null && words != null) openForm(OpenPartForm(meeting.token, form, words, part))
+        },
+        gone = gone,
+    )
+}
+
+/**
+ * The Biblioteca's song beside its list on a tablet: the button that gives it the whole screen, and the same one that
+ * brings the list back (iOS `PageCornerButton` with `songAlone`).
+ */
+@Composable
+private fun SongAloneButton(alone: Boolean, toggle: () -> Unit) {
+    val label = if (alone) "Mostrar la lista" else "Ver la canción a pantalla completa"
+    Row(Modifier.fillMaxWidth().padding(start = 10.dp, top = 6.dp)) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = toggle)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).background(BS.ink.copy(alpha = 0.05f)).border(1.dp, BS.ink.copy(alpha = 0.10f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { LineIcon(if (alone) SongAloneIcons.minimize else SongAloneIcons.maximize, 15.dp, BS.ink) }
+        }
+    }
+}
+
+/** The song's «pantalla completa» glyphs (lucide maximize-2 / minimize-2), drawn as [LineIcons] are: 2 px, round, no fill. */
+private object SongAloneIcons {
+    private fun icon(name: String, vararg paths: String): androidx.compose.ui.graphics.vector.ImageVector {
+        val builder = androidx.compose.ui.graphics.vector.ImageVector.Builder(
+            name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+        )
+        for (d in paths) {
+            builder.addPath(
+                pathData = androidx.compose.ui.graphics.vector.addPathNodes(d),
+                fill = null,
+                stroke = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black),
+                strokeLineWidth = 2f,
+                strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+            )
+        }
+        return builder.build()
+    }
+
+    val maximize = icon("maximize-2", "M15 3h6v6", "M9 21H3v-6", "m21 3-7 7", "m3 21 7-7")
+    val minimize = icon("minimize-2", "M4 14h6v6", "M20 10h-6V4", "m14 10 7-7", "m3 21 7-7")
+}
+
 /** The admin's pages that may ask before they close: Back tells the page, and the page leaves by itself. */
 private val ADMIN_ASKS = setOf("plan", "month", "rules")
 
@@ -1781,7 +1994,8 @@ private fun MainTab.icon() = when (this) {
 /**
  * A list, and beside it on a tablet ([split]) the page of what was [chosen] in it. The list is the same one either way, so
  * its scroll and its filters stay when the tablet turns; what was chosen is the caller's to keep. [key] tells one choice
- * from another.
+ * from another; [row] is the list row it marks ([LocalChosenRow]), null where the list marks its rows itself. [alone]:
+ * what was chosen has the whole width, the list put away until it is asked back (the Biblioteca's song, iOS 1.1.0).
  */
 @Composable
 private fun <T : Any> ListAndDetail(
@@ -1789,16 +2003,28 @@ private fun <T : Any> ListAndDetail(
     width: Dp,
     chosen: T?,
     key: (T) -> String,
+    row: (T) -> String? = key,
+    alone: Boolean = false,
     nothing: @Composable () -> Unit,
     list: @Composable () -> Unit,
     detail: @Composable (T) -> Unit,
 ) {
     Row(Modifier.fillMaxSize()) {
-        Box((if (split) Modifier.width(Panes.list(width.value).dp) else Modifier.weight(1f)).fillMaxHeight()) {
-            CompositionLocalProvider(LocalChosenRow provides chosen?.takeIf { split }?.let(key)) { list() }
+        // Put away, the list slides out; its scroll and what was typed are the caller's, so they are there when it is back.
+        AnimatedVisibility(
+            !(split && alone),
+            modifier = (if (split) Modifier else Modifier.weight(1f)).fillMaxHeight(),
+            enter = expandHorizontally(Motion.enter(Motion.SLOW)) + Motion.Appear,
+            exit = shrinkHorizontally(Motion.enter()) + Motion.Vanish,
+        ) {
+            Row(Modifier.fillMaxHeight()) {
+                Box((if (split) Modifier.width(Panes.list(width.value).dp) else Modifier.weight(1f)).fillMaxHeight()) {
+                    CompositionLocalProvider(LocalChosenRow provides chosen?.takeIf { split }?.let(row)) { list() }
+                }
+                if (split) Box(Modifier.fillMaxHeight().width(1.dp).background(BS.ink.copy(alpha = 0.08f)))
+            }
         }
         if (split) {
-            Box(Modifier.fillMaxHeight().width(1.dp).background(BS.ink.copy(alpha = 0.08f)))
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 AnimatedContent(chosen, transitionSpec = { Motion.Appear togetherWith Motion.Vanish }, contentKey = { it?.let(key) }, label = "detail") { one ->
                     if (one == null) nothing() else detail(one)
@@ -1847,20 +2073,31 @@ private fun Refreshable(start: (done: () -> Unit) -> Unit, scroll: ScrollState =
 
 /** The mark, «BACKSTAGE» (or a back arrow on a service's page), the bell of «Avisos» and the avatar that opens the profile. */
 @Composable
-fun TopBar(me: Me, back: (() -> Unit)?, profile: () -> Unit, bell: (@Composable () -> Unit)? = null, title: (@Composable () -> Unit)? = null) {
+fun TopBar(
+    me: Me,
+    back: (() -> Unit)?,
+    profile: () -> Unit,
+    bell: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    /** What TalkBack says for the arrow: «Volver», or where it goes («Volver a Admin» from «Editar mes», as on iOS). */
+    backLabel: String = "Volver",
+) {
     Column(Modifier.background(BS.base).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (back != null) {
                     Box(
                         Modifier
-                            .size(36.dp)
-                            .clickable(role = Role.Button, onClick = back)
+                            .barReach()
                             .clip(CircleShape)
-                            .border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape)
-                            .semantics { contentDescription = "Volver" },
+                            .clickable(role = Role.Button, onClick = back)
+                            .semantics { contentDescription = backLabel },
                         contentAlignment = Alignment.Center,
-                    ) { LineIcon(LineIcons.arrowLeft, 16.dp, BS.ink) }
+                    ) {
+                        Box(Modifier.size(36.dp).border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+                            LineIcon(LineIcons.arrowLeft, 16.dp, BS.ink)
+                        }
+                    }
                 } else {
                     Image(
                         painterResource(R.drawable.backstage_mark),
@@ -1886,6 +2123,17 @@ fun TopBar(me: Me, back: (() -> Unit)?, profile: () -> Unit, bell: (@Composable 
     }
 }
 
+/**
+ * 48 dp to the finger and to TalkBack (Android's least; iOS gives its corner button 44 pt), while the bar lays it out as
+ * its 36 dp circle: the bar keeps its height and the arrow stands where the mark does on a tab's root.
+ */
+private fun Modifier.barReach(): Modifier = layout { measurable, _ ->
+    val reach = 48.dp.roundToPx()
+    val shown = 36.dp.roundToPx()
+    val placeable = measurable.measure(Constraints.fixed(reach, reach))
+    layout(shown, shown) { placeable.place((shown - reach) / 2, (shown - reach) / 2) }
+}
+
 /** Inicio: the greeting, the next service whole, then the rest by month. */
 @Composable
 fun HomeScreen(
@@ -1905,18 +2153,21 @@ fun HomeScreen(
     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         banner?.let { Banner(it, Modifier.padding(top = 16.dp)) }
         when (services) {
+            // «Mi disponibilidad» and the push invite in every state, as iOS's RootView: a slow or failed read of the
+            // services is no reason to hide the way to the days someone cannot serve.
             ServicesState.Loading -> {
                 Greeting(HomeGreeting(hello, "Hola", "", null, null), hideLead = true)
+                AvailabilityRow(availabilityEntry, pushInvite)
                 ServicesSkeleton(two)
             }
             ServicesState.NotInWorship -> {
                 Greeting(HomeGreeting(hello, "Bienvenido", "", null, null), hideLead = false)
-                availabilityEntry?.let { Box(Modifier.padding(top = 20.dp)) { it() } }
-                pushInvite?.let { Box(Modifier.padding(top = if (availabilityEntry == null) 20.dp else 10.dp)) { it() } }
+                AvailabilityRow(availabilityEntry, pushInvite)
                 QuietState("Los servicios de Alabanza aparecen aquí cuando formas parte del equipo.", QuietIcon.Closed)
             }
             is ServicesState.Failed -> {
                 Greeting(HomeGreeting(hello, "Hola", "", null, null), hideLead = true)
+                AvailabilityRow(availabilityEntry, pushInvite)
                 QuietState(services.message, QuietIcon.Failed, run = retry)
             }
             is ServicesState.Loaded -> Loaded(me, services.today, services.services, onlyMine, setOnlyMine, open, availabilityEntry, pushInvite, two)
@@ -1938,8 +2189,7 @@ private fun Loaded(
 ) {
     val greeting = HomeGreeting.make(me.displayName, today, list)
     Greeting(greeting, hideLead = false, showSub = greeting.serviceId != list.firstOrNull()?.id)
-    availabilityEntry?.let { Box(Modifier.padding(top = 20.dp)) { it() } }
-    pushInvite?.let { Box(Modifier.padding(top = if (availabilityEntry == null) 20.dp else 10.dp)) { it() } }
+    AvailabilityRow(availabilityEntry, pushInvite)
     val next = list.firstOrNull()
     if (next == null) {
         QuietState("Todavía no hay servicios publicados para los próximos tres meses.", LineIcons.calendar)
@@ -1973,6 +2223,13 @@ private fun Loaded(
             AdaptiveCards(month.services) { service -> ServiceFoldedCard(service, today) { open(service) } }
         }
     })
+}
+
+/** «Mi disponibilidad», then «Activa las notificaciones» under it (iOS `availabilityRow`); either may be absent. */
+@Composable
+private fun AvailabilityRow(availabilityEntry: (@Composable () -> Unit)?, pushInvite: (@Composable () -> Unit)?) {
+    availabilityEntry?.let { Box(Modifier.padding(top = 20.dp)) { it() } }
+    pushInvite?.let { Box(Modifier.padding(top = if (availabilityEntry == null) 20.dp else 10.dp)) { it() } }
 }
 
 @Composable

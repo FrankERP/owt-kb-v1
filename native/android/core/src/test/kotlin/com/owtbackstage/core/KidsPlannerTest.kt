@@ -517,9 +517,27 @@ class KidsPlannerTest {
     @Test fun theWords() {
         assertEquals("Domingo 13 de diciembre", KidsCopy.sunday("2026-12-13"))
         assertEquals("Diciembre 2026", KidsCopy.monthTitle("2026-12"))
-        assertEquals("1 domingo ya está publicado: los voluntarios verán el cambio al momento, sin aviso.", KidsCopy.publishedWarning(1))
+        assertEquals(
+            "1 domingo ya está publicado: los voluntarios verán el cambio al momento, y a quien entra o sale le llega una notificación.",
+            KidsCopy.publishedWarning(1),
+        )
         assertEquals("No se guardaron 2 domingo(s): Domingo 13 de diciembre, Domingo 20 de diciembre.", KidsCopy.notSavedSundays(listOf("2026-12-13", "2026-12-20")))
         assertEquals("Sin fechas próximas marcadas como no disponible.", KidsCopy.upcomingAway(0))
+    }
+
+    /** Since 2026-12-21 a published Kids Sunday tells its people: no words may say «sin aviso» (the iPhone's KidsTests). */
+    @Test fun theWordsSayWhoHearsAboutASunday() {
+        val day = "2026-12-27"
+        assertEquals("¿Publicar el domingo 27 de diciembre?", KidsCopy.askPublish(day, next = true))
+        assertEquals("¿Despublicar el domingo 27 de diciembre?", KidsCopy.askPublish(day, next = false))
+        assertTrue(KidsCopy.publishNotice(day, next = true, today = "2026-12-23").contains("les llega una notificación"))
+        assertTrue(KidsCopy.publishNotice(day, next = true, today = "2026-12-28").contains("no se avisa a nadie"))
+        assertTrue(KidsCopy.publishNotice(day, next = false, today = "2026-12-23").contains("no se avisa a nadie"))
+        for (text in listOf(KidsCopy.publishedWarning(1), KidsCopy.publishedWarning(3), KidsCopy.MEMBERS_CHANGE)) {
+            assertFalse(text, text.contains("sin aviso"))
+        }
+        assertEquals("Borradores guardados (2 domingo(s)).", KidsCopy.saved(2))
+        assertEquals("Cambios guardados (2 domingo(s)).", KidsCopy.saved(2, published = true))
     }
 }
 

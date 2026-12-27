@@ -272,7 +272,7 @@ export async function saveSetlist(raw: unknown): Promise<CommitOutcome<SetlistSa
   // stage 9 tells that day's team, D11.4); a draft, a past service, a cleared
   // setlist and a role-less week push nothing (members cannot open them). The
   // audience is resolved here, before the response; the send runs in `after()`
-  // with the notice, and a CHANGED push is debounced on its leading edge there.
+  // with the notice (songs that appeared) or at the flush (songs that changed, ADR-0106).
   if (subject) {
     push = await planSetlistPush({
       published: subject.published,

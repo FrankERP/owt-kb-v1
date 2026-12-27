@@ -113,6 +113,12 @@ struct ProposalEditorView: View {
     @State private var said: Said?
     /// The proposal's thread as the last save answered it, until the next load or reload.
     @State private var savedMessages: [ThreadMessage]?
+    /// «Ver tonos», by song. Kept apart from the draft: it is read, never saved.
+    @State private var keyHistories: [String: SongKeyHistory] = [:]
+    /// The row whose keys are open.
+    @State private var keysOf: KeysTarget?
+
+    private struct KeysTarget: Identifiable { let id: UUID }
 
     var body: some View {
         content
@@ -127,10 +133,13 @@ struct ProposalEditorView: View {
                 // The covers come from the Biblioteca the phone already keeps.
                 await model.loadCatalogue()
             }
+            // As each song enters the list; one that could not be read is asked for again with the next.
+            .task(id: missingKeyHistories) { await loadKeyHistories() }
             .haptic(.done, trigger: saves)
             .sheet(isPresented: $picking) {
                 SongPicker(chosen: Set(draft?.songs.map(\.songId) ?? [])) { song in add(song) }
             }
+            .sheet(item: $keysOf) { target in keysSheet(target.id) }
             .confirmationDialog("¿Enviar la propuesta?", isPresented: $confirmSend, titleVisibility: .visible) {
                 Button("Enviar a revisión") { Task { await save(as: .pending) } }
                 Button("Cancelar", role: .cancel) {}
@@ -188,6 +197,8 @@ struct ProposalEditorView: View {
                         showsPastorField: showsPastorField(bound.wrappedValue, editor),
                         reloading: reloading,
                         threadOpen: ProposalThreadRule.isOpen(serviceDate: editor.role.date),
+                        keyHistories: keyHistories,
+                        openKeys: { keysOf = KeysTarget(id: $0) },
                         addSongs: { picking = true },
                         reload: {
                             if draft?.reloadDiscardsWork == true { confirmReload = true } else { Task { await reload() } }
@@ -205,6 +216,19 @@ struct ProposalEditorView: View {
                 .landsOnArrival([.review], serviceId: service.id) { _ in }
             }
         }
+    }
+
+    /// Drawn from the live row: the key a tap puts is marked in the sheet that stays open.
+    @ViewBuilder
+    private func keysSheet(_ id: UUID) -> some View {
+        if let song = draft?.songs.first(where: { $0.id == id }), let history = keyHistories[song.songId] {
+            SongKeysSheet(song: song, cover: covers[song.songId], history: history, pick: { setKey($0, for: id) })
+        }
+    }
+
+    private func setKey(_ key: String, for id: UUID) {
+        guard let index = draft?.songs.firstIndex(where: { $0.id == id }) else { return }
+        draft?.setPlayKey(key, at: index)
     }
 
     /// Song id → its album cover, from the Biblioteca (empty until it loads: the rows show notes).
@@ -402,6 +426,20 @@ struct ProposalEditorView: View {
             draft?.setPreviousKeys(keys)
         }
     }
+
+    /// The songs whose «Ver tonos» is still to be read; none on an approved proposal, whose keys are settled.
+    private var missingKeyHistories: [String] {
+        guard let draft, !draft.isApproved else { return [] }
+        return Set(draft.songs.map(\.songId)).subtracting(keyHistories.keys).sorted()
+    }
+
+    private func loadKeyHistories() async {
+        let missing = missingKeyHistories
+        guard !missing.isEmpty else { return }
+        let read = await model.keyHistories(roleId: service.id, songIds: missing)
+        guard !Task.isCancelled else { return }
+        keyHistories.merge(read) { _, new in new }
+    }
 }
 
 // MARK: The page
@@ -418,6 +456,9 @@ struct ProposalEditorContent: View {
     let reloading: Bool
     /// The service day has not passed (the writer's `isThreadOpen`): the composer may show.
     let threadOpen: Bool
+    /// «Ver tonos», by song id: a row whose history has not been read keeps its plain previous keys.
+    let keyHistories: [String: SongKeyHistory]
+    let openKeys: (UUID) -> Void
     let addSongs: () -> Void
     let reload: () -> Void
     let postMessage: (String) async -> ProposalMessageOutcome
@@ -438,6 +479,8 @@ struct ProposalEditorContent: View {
         showsPastorField: Bool,
         reloading: Bool = false,
         threadOpen: Bool = false,
+        keyHistories: [String: SongKeyHistory] = [:],
+        openKeys: @escaping (UUID) -> Void = { _ in },
         addSongs: @escaping () -> Void = {},
         reload: @escaping () -> Void = {},
         postMessage: @escaping (String) async -> ProposalMessageOutcome = { _ in .failed },
@@ -451,6 +494,8 @@ struct ProposalEditorContent: View {
         self.showsPastorField = showsPastorField
         self.reloading = reloading
         self.threadOpen = threadOpen
+        self.keyHistories = keyHistories
+        self.openKeys = openKeys
         self.addSongs = addSongs
         self.reload = reload
         self.postMessage = postMessage
@@ -618,6 +663,8 @@ struct ProposalEditorContent: View {
                             song: song,
                             cover: covers[song.songId],
                             approved: approved,
+                            history: approved ? nil : keyHistories[song.songId],
+                            openKeys: { openKeys(song.id) },
                             setKey: { key in setKey(key, for: song.id) }
                         )
                         .opacity(dragging == song.id ? 0.35 : 1)
@@ -625,7 +672,7 @@ struct ProposalEditorContent: View {
                             enabled: !approved,
                             id: song.id,
                             dragging: $dragging,
-                            preview: ProposalSongRow(number: index + 1, song: song, cover: covers[song.songId], approved: true, setKey: { _ in }),
+                            preview: ProposalSongRow(number: index + 1, song: song, cover: covers[song.songId], approved: true, history: keyHistories[song.songId], setKey: { _ in }),
                             move: move
                         ))
                         .contextMenu {
@@ -893,12 +940,15 @@ private struct ShineOnce: ViewModifier {
 }
 
 /// One song of the draft: its cover with its place, the title, the author, the keys it was
-/// played in before, the key it is proposed in (a menu, in the key's rose) and a grip.
+/// played in before (or the way into them, «Ver tonos»), the key it is proposed in (a menu, in the key's rose) and a grip.
 struct ProposalSongRow: View {
     let number: Int
     let song: DraftSong
     let cover: String?
     let approved: Bool
+    /// «Ver tonos», on a lead's own proposal; nil draws the plain previous keys.
+    var history: SongKeyHistory?
+    var openKeys: () -> Void = {}
     let setKey: (String) -> Void
 
     /// The web's `KEY_OPTIONS`, plus the song's own spellings when the list lacks them.
@@ -932,7 +982,9 @@ struct ProposalSongRow: View {
                         .foregroundStyle(BS.inkMuted)
                         .lineLimit(1)
                 }
-                if !song.previousKeys.isEmpty {
+                if let history {
+                    SongKeysButton(title: song.title, history: history, open: openKeys)
+                } else if !song.previousKeys.isEmpty {
                     HStack(spacing: 4) {
                         Text("Antes")
                             .font(.bsBody(11))

@@ -250,6 +250,19 @@ object NoticesCopy {
         else -> "$total sin leer"
     }
 
+    /** On a tablet, beside the list: an aviso to read there is chosen first. */
+    const val CHOOSE = "Elige un aviso para leerlo aquí."
+
+    /** The button under an aviso read whole on a tablet, by where its path leads (the iPhone's `NoticesCopy.open`). */
+    fun open(path: String?): String = when (NoticeRoute.from(path)) {
+        is NoticeRoute.Service -> "Abrir el servicio"
+        is NoticeRoute.Proposal -> "Abrir la propuesta"
+        is NoticeRoute.JovenesMeeting -> "Abrir la reunión"
+        NoticeRoute.Admin, NoticeRoute.AdminAvailability -> "Abrir en Admin"
+        // Jóvenes' and Kids' pages are Inicio's on the iPhone (`PushRoute.home`): the same word.
+        NoticeRoute.Home, NoticeRoute.Jovenes, NoticeRoute.Kids -> "Abrir"
+    }
+
     /** What TalkBack reads for a row: «Sin leer. Alabanza. Title. Body. Hace 2 h». */
     fun spoken(notice: MemberNotice, time: String): String = listOfNotNull(
         if (notice.unread) UNREAD_PREFIX else null,

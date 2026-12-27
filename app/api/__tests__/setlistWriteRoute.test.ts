@@ -49,7 +49,6 @@ vi.mock("next/server", async (importOriginal) => {
 
 import { PUT as routePUT } from "@/app/api/admin/setlists/route";
 import { SETLIST_PUSH_ASSIGNED_QUERY } from "@/app/utils/notifyTargets";
-import { SETLIST_NOTICE_BEFORE_QUERY } from "@/app/utils/serviceMutationSideEffects";
 
 /** The route, then every `after()` block it registered (the push and the outbox upsert). */
 async function PUT(...args: Parameters<typeof routePUT>): Promise<Response> {
@@ -202,7 +201,6 @@ function canonicalRead(query: string, params: Record<string, unknown>): unknown 
   if (query.includes("roleTargetLock")) {
     return store.locks.filter((l) => (params.ids as string[]).includes(l._id as string));
   }
-  if (query === SETLIST_NOTICE_BEFORE_QUERY) return null; // no pending notice: the debounce lets a CHANGED push through
   if (query === SETLIST_PUSH_ASSIGNED_QUERY) {
     return store.assigned.length ? [{ _id: "role-x", date: params.days ? (params.days as string[])[0] : WEEK, members: store.assigned }] : [];
   }

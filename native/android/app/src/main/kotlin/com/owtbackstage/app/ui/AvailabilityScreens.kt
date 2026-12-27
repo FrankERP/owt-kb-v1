@@ -524,7 +524,8 @@ private fun TeamAvailabilityFallback(answer: AvailabilityAnswer, fallback: Avail
     ) {
         TeamAvailabilitySeatRows(fallback.seats, answer)
         TeamAvailabilityBreaks(fallback.breaks.map { it.line }, 14)
-        RulesQuiet("Aplicar de todos modos", confirm, tone = BS.warning, enabled = enabled)
+        // The iPhone's hint «Pide confirmación»: the press only opens S2, which asks.
+        RulesQuiet("Aplicar de todos modos", confirm, tone = BS.warning, enabled = enabled, clickLabel = "Pedir confirmación")
     }
 }
 

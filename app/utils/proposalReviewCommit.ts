@@ -792,8 +792,8 @@ async function commitApproval(
   // An approval writes the LIVE setlist (§2). Same subject key as the manual
   // writer, so one service produces one outbox document however the songs got there.
   // N-P1 D9: the approval's setlist push (READY / CHANGED, everyone in the setlist
-  // audience), resolved here; sent below in the ONE folded block (A12), so the
-  // notice is queued with `pushMode: "caller"`.
+  // audience), resolved here. READY is sent below in the ONE folded block (A12), so
+  // the notice is queued with `pushMode: "caller"`; CHANGED goes at the flush (ADR-0106).
   const setlistPush = await planSetlistPush({
     published: subject.published,
     serviceDate: target.serviceDate,
@@ -820,7 +820,7 @@ async function commitApproval(
   // append moving the thread `_rev` must not 409 an approval. The text is the
   // reviewed revision's (`plan.doc`, asserted above). Never throws.
   const pastorMessage = await adoptProposalPastorMessage(target.serviceRef, doc.pastor_message ?? "", reviewerId);
-  // N-P1 D9 + D11.2 (A12): ONE push per person for this approval — the setlist
+  // N-P1 D9 + D11.2 (A12): ONE push per person for this approval — the READY
   // push, with «Hay un mensaje del pastor / para el equipo» folded in when either
   // APPEARED; message pushes standalone for whoever is not in the setlist push.
   const messagePushes = registerApprovalPushes({
@@ -829,7 +829,6 @@ async function commitApproval(
     published: subject.published,
     role: plan.role,
     setlistPush,
-    beforeSongs: subject.beforeSongs,
     pastorAppeared: pastorMessage === "copied",
     teamNoteAppeared: beforeTeamNotes !== null && !beforeTeamNotes.trim() && !!teamNotes.trim(),
     authorIds: [...proposalReviewRecipients(doc), reviewerId],
@@ -846,7 +845,9 @@ async function commitApproval(
       setlistId,
       pastorMessage,
       servicePublished: subject.published !== false,
-      teamNotified: (setlistPush?.recipients.length ?? 0) + (setlistPush?.muted?.length ?? 0) > 0,
+      // «Now» for songs that appeared, «soon» for songs that changed (they are said at the flush, ADR-0106).
+      teamNotified: setlistPush?.kind === "ready" && hasAudience(setlistPush),
+      teamToNotify: setlistPush?.kind === "changed" && hasAudience(setlistPush),
     },
     effects: {
       action: "approve",
@@ -867,6 +868,8 @@ async function commitApproval(
     },
   };
 }
+
+const hasAudience = (p: SetlistPushDescriptor) => p.recipients.length + (p.muted?.length ?? 0) > 0;
 
 /** The live setlist's `team_notes` at the revision the approval asserts; `""` for a create; null on a failed read. */
 async function readBeforeTeamNotes(write: SetlistWrite): Promise<string | null> {

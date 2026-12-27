@@ -105,6 +105,17 @@ class MainDestinationsTest {
         assertEquals("Jóvenes · 1 aviso", MinistryCopy.row(AppMinistry.Jovenes, 1))
         assertEquals("Oasis Kids · 3 avisos", MinistryCopy.row(AppMinistry.Kids, 3))
     }
+
+    /** iOS MinistrySwitch.row: each count with its own word, a part at zero left out. */
+    @Test fun theMenuRowsCountProposalsApart() {
+        assertEquals("Alabanza · 2 avisos · 3 propuestas", MinistryCopy.row(AppMinistry.Worship, 2, 3))
+        assertEquals("Alabanza · 3 propuestas", MinistryCopy.row(AppMinistry.Worship, 0, 3))
+        assertEquals("Alabanza · 1 aviso · 1 propuesta", MinistryCopy.row(AppMinistry.Worship, 1, 1))
+        assertEquals("Alabanza", MinistryCopy.row(AppMinistry.Worship, 0, 0))
+        assertEquals(mapOf(AppMinistry.Worship to 3), MinistryCopy.proposals(reviews = true, pending = 3))
+        assertEquals("someone who does not review counts none", emptyMap<AppMinistry, Int>(), MinistryCopy.proposals(reviews = false, pending = 3))
+        assertEquals(emptyMap<AppMinistry, Int>(), MinistryCopy.proposals(reviews = true, pending = 0))
+    }
 }
 
 class MinistryRoutesTest {

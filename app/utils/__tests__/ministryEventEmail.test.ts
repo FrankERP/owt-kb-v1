@@ -127,9 +127,10 @@ describe("buildAssignedEmail", () => {
   });
 
   it("says the date moved", () => {
-    const { subject, html } = buildAssignedEmail({ ...{ name: "Anel", meeting: MEETING, link: LINK, settingsLink: SETTINGS }, roles: [{ kind: "seat", id: "comparte", label: "comparte", partnerNames: [] }], moved: true });
+    const { subject, html } = buildAssignedEmail({ ...{ name: "Anel", meeting: MEETING, link: LINK, settingsLink: SETTINGS }, roles: [{ kind: "seat", id: "comparte", label: "comparte", partnerNames: [] }], moved: true, movedFrom: "2026-11-14" });
     expect(subject).toBe("Cambió de fecha: Plática — sábado 21 de noviembre");
     expect(html).toContain("La reunión cambió de fecha");
+    expect(html).toContain("La reunión pasó del sábado 14 de noviembre al sábado 21 de noviembre.");
   });
 
   it("escapes every stored word", () => {

@@ -697,6 +697,12 @@ final class AppModel {
         (try? await api.previousKeys(songIds: songIds)) ?? [:]
     }
 
+    /// «Ver tonos» for a proposal's songs; an empty answer when it cannot be read (the rows then keep
+    /// their plain previous keys, and the key's own menu works as always).
+    func keyHistories(roleId: String, songIds: [String]) async -> [String: SongKeyHistory] {
+        (try? await api.keyHistories(roleId: roleId, songIds: songIds)) ?? [:]
+    }
+
     /// One save. A session that ended goes to sign-in (the in-memory draft is lost then, as when
     /// iOS ends the app mid-edit); every other answer goes back to the editor. After a save that
     /// landed, the list refreshes so its «Borrador»/«Enviada» chip follows.

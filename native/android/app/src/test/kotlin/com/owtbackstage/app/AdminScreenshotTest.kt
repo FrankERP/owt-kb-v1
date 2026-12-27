@@ -494,7 +494,7 @@ class AdminScreenshotTest {
 
     @Test fun published() = shot("146-publicado") {
         Column(Modifier.fillMaxWidth().background(BS.base).padding(20.dp)) {
-            PublishedContent(PublishedResult("Servicio publicado", "Domingo 13 de diciembre", told = 12)) {}
+            PublishedContent(PublishedResult("Servicio publicado", "Domingo 13 de diciembre · 11:00", told = 12)) {}
         }
     }
 

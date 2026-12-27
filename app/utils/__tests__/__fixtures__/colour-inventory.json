@@ -8,12 +8,12 @@
     "An unrecognised disposition is an error, not a silent inclusion."
   ],
   "summary": {
-    "literalRows": 343,
-    "filesScanned": 983,
-    "filesWithColour": 75,
+    "literalRows": 344,
+    "filesScanned": 991,
+    "filesWithColour": 76,
     "byCategory": {
       "2": 2,
-      "4": 74,
+      "4": 75,
       "5": 2,
       "8": 79,
       "9": 10,
@@ -22,7 +22,7 @@
     },
     "byDisposition": {
       "exempt": 63,
-      "keep": 270,
+      "keep": 271,
       "B": 124,
       "C": 7,
       "D": 13
@@ -188,7 +188,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 611,
+      "line": 621,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -200,7 +200,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 1070,
+      "line": 1098,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -212,7 +212,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1175,
+      "line": 1211,
       "disposition": "B",
       "reason": null
     },
@@ -224,9 +224,21 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 1184,
+      "line": 1220,
       "disposition": "B",
       "reason": null
+    },
+    {
+      "file": "app/(client)/me/propose/[roleId]/SongKeysSheet.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "border-transparent",
+      "alpha": null,
+      "utility": "border",
+      "carrier": null,
+      "line": 78,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
     },
     {
       "file": "app/(client)/page.tsx",

@@ -108,6 +108,8 @@ describe("meetingNotices — who is told they were assigned", () => {
     const n = meetingNotices(snap(), snap({ date: "2026-11-28" }), ctx);
     expect(ids(n)).toEqual(["anel", "ange", "gali", "jacinto"]);
     expect(n.moved).toBe(true);
+    expect(n.movedFrom).toBe(snap().date);
+    expect(meetingNotices(snap(), snap(), ctx)).not.toHaveProperty("movedFrom");
     expect(n.assigned.every((a) => a.moved === true)).toBe(true);
   });
 

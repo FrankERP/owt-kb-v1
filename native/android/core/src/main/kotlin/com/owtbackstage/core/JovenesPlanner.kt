@@ -633,11 +633,17 @@ object PlannerCopy {
     const val PROGRAM_REOPEN = "Vuelve a abrir el programa para editarlo."
     const val AWAY_THAT_DAY = "No disponible ese día."
 
-    /** «Reunión creada», « para el sábado 19 de diciembre» when it lands in another month (the web's toast). */
-    fun savedToast(created: Boolean, date: String, month: String): String {
-        val base = if (created) "Reunión creada" else "Reunión guardada"
-        return if (date.startsWith(month)) base else "$base para el ${ServiceDay.longLabel(date)}"
+    /**
+     * «Reunión creada», « para el sábado 19 de diciembre» when it lands in another month (the web's toast). A draft says
+     * so ([published] false): «Reunión creada» alone reads as if the group already saw it.
+     */
+    fun savedToast(created: Boolean, date: String, month: String, published: Boolean = true): String {
+        val base = if (published) (if (created) "Reunión creada" else "Reunión guardada") else "Reunión guardada como borrador"
+        val whenLine = if (date.startsWith(month)) base else "$base para el ${ServiceDay.longLabel(date)}"
+        return if (published) whenLine else "$whenLine: $DRAFT_UNSEEN"
     }
+
+    const val DRAFT_UNSEEN = "todavía no la ve nadie"
 
     /** «Anel: no disponible ese día», «Anel y Pau: …» (the web's `awayLine`). */
     fun awayLine(names: List<String>): String? {
@@ -701,12 +707,15 @@ sealed interface PlannerSheetEnd {
     data object Lost : PlannerSheetEnd
 
     companion object {
-        /** D5's table for a meeting write. `created`: a create; `date`: the form's date; `month`: the month on screen. */
-        fun of(write: PlannerWrite, created: Boolean, deleting: Boolean, date: String, month: String): PlannerSheetEnd = when (write) {
+        /**
+         * D5's table for a meeting write. `created`: a create; `date`: the form's date; `month`: the month on screen;
+         * `published`: the form's «Publicada», so a draft's toast says nobody sees it yet.
+         */
+        fun of(write: PlannerWrite, created: Boolean, deleting: Boolean, date: String, month: String, published: Boolean = true): PlannerSheetEnd = when (write) {
             is PlannerWrite.Saved -> if (deleting) {
                 Close(AppToast.good(PlannerCopy.DELETED), null)
             } else {
-                Close(AppToast.good(PlannerCopy.savedToast(created, date, month)), if (!date.startsWith(month)) date.take(7) else null)
+                Close(AppToast.good(PlannerCopy.savedToast(created, date, month, published)), if (!date.startsWith(month)) date.take(7) else null)
             }
             // A repeat of a create that landed: show the meeting's month, as a fresh «saved» would.
             PlannerWrite.AlreadyCreated -> Close(AppToast.info(PlannerCopy.ALREADY_CREATED), if (date.startsWith(month)) null else date.take(7))

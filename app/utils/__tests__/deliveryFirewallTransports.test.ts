@@ -388,7 +388,7 @@ async function invokeEveryTrigger(): Promise<void> {
     .mockResolvedValueOnce([{ _id: "m1", setlist: "all" }]);
   serverFetch.mockResolvedValue([MEMBER_PUSH_ROW]);
   // N-P1 D9: the save resolves the audience in the commit and sends in `after()`.
-  await sendPush(await setlistPushAudience(SERVICE.date), "setlist", setlistPushPayload("ready", "r1", SERVICE.date));
+  await sendPush(await setlistPushAudience(SERVICE.date), "setlist", setlistPushPayload("r1", SERVICE.date));
   await drainAfter();
 
   // 7. proposal submitted (push to admins + co-leads, email to admins)

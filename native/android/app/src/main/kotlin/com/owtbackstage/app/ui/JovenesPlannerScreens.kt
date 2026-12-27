@@ -135,23 +135,7 @@ import com.owtbackstage.core.capitalizedFirst
 
 // MARK: Shared planner pieces
 
-/** brand.css' `--group-*` hues (the iPhone's `JovenesTone`): the whole ministry in the accent, a known group in its hue. */
-internal object PlannerTone {
-    private val groups: Map<String, Pair<Color, Color>> = mapOf(
-        "otro-nivel" to (Color(106, 168, 255) to Color(29, 95, 191)),
-        "invencibles" to (Color(177, 140, 255) to Color(109, 63, 209)),
-        "emprendedores" to (Color(45, 212, 191) to Color(8, 105, 96)),
-        "adrenalin" to (Color(255, 138, 76) to Color(168, 62, 10)),
-        "guerreras" to (Color(244, 114, 182) to Color(185, 28, 105)),
-    )
-
-    @Composable
-    fun color(key: String): Color {
-        if (key == "ministry") return BS.accent
-        val pair = groups[key] ?: return BS.inkDim
-        return if (BS.isDark) pair.first else pair.second
-    }
-}
+// A group's colour: [JovenesTone] (JovenesTone.kt), shared with a member's meeting cards; `PlannerTone` is its name here.
 
 /** J1's card surface with a rail in the audience's colours, one band each, faded on a draft. */
 @Composable
@@ -1382,11 +1366,13 @@ fun ColumnScope.SaturdayMeetingContent(
 /** «Guardar» (or «Intentar de nuevo» on a frozen create), then the two-step delete on a stored meeting. */
 @Composable
 private fun SheetActions(status: PlannerSheetStatus, stored: Boolean, deleteLabel: String, handlers: MeetingSheetHandlers<*>) {
+    // «Guardando…» beside the spinner, as the iPhone's `SaveButtonLabel` says it.
     BrandButton(
         if (status.frozen) "Intentar de nuevo" else "Guardar",
         handlers.save,
         busy = status.saving,
         enabled = !status.saving && !status.settled,
+        busyText = "Guardando…",
     )
     if (stored && !status.frozen) {
         PlannerDeleteRow(deleteLabel, status.confirmDelete, enabled = !status.locked, ask = { handlers.askDelete(true) }, confirm = handlers.remove)

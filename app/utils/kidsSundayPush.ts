@@ -5,7 +5,8 @@ import "server-only";
 // keeps a Kids aviso for) the people of its pairs:
 //   · a Sunday that becomes published: everyone seated on it, «Te toca en Kids»;
 //   · a Sunday already published whose pairs change: who the write ADDS hears «Te toca en Kids», who it
-//     REMOVES hears «Ya no te toca en Kids», and who it MOVES to another room «Cambió tu lugar en Kids»;
+//     REMOVES hears «Ya no te toca en Kids», and who it MOVES to another room «Cambió tu lugar en Kids»; the last
+//     two say the room it was, too (ADR-0106);
 //   · nothing for a draft, an unpublish, a Sunday already past, or a save that changes no person.
 // One push per Sunday write: a batch that publishes a whole month (the MCP tool) can buzz a person once per
 // Sunday they hold — usually one. Accepted: the web publishes Sunday by Sunday too.
@@ -17,6 +18,7 @@ import { serverClient } from "@/sanity/lib/serverClient";
 import { PUBLISHED_PERSPECTIVE } from "./kidsScheduleReads";
 import { kidsSundayPath } from "./serviceLink";
 import { KIDS_SEATS, KIDS_SEAT_LABELS, type KidsSeat } from "./kidsTypes";
+import { listWords, ownSeatChange, upperFirst } from "./changeWords";
 import { formatServiceDate } from "./emailServiceLabel";
 
 // The sender is loaded only when a push is due, so the Kids writer never pulls Firebase into its module graph.
@@ -55,23 +57,26 @@ export function kidsSundayPushes(input: {
   const day = pushDate(input.date);
   const added = new Map<string, string[]>();
   const moved = new Map<string, string[]>();
+  const removed = new Map<string, string[]>();
+  const labelOf = (seats: readonly KidsSeat[]) => listWords(seats.map((s) => KIDS_SEAT_LABELS[s]));
+  const add = (list: Map<string, string[]>, label: string, id: string) => list.set(label, [...(list.get(label) ?? []), id]);
   for (const [id, seats] of now) {
     // Both lists are in `KIDS_SEATS` order, so the same seats read the same.
-    if (was.get(id)?.join() === seats.join()) continue;
-    const label = seats.map((s) => KIDS_SEAT_LABELS[s]).join(" y ");
-    const list = was.has(id) ? moved : added;
-    list.set(label, [...(list.get(label) ?? []), id]);
+    const old = was.get(id);
+    if (old?.join() === seats.join()) continue;
+    if (old) add(moved, upperFirst(ownSeatChange(old.map((s) => KIDS_SEAT_LABELS[s]), seats.map((s) => KIDS_SEAT_LABELS[s]))), id);
+    else add(added, labelOf(seats), id);
   }
+  for (const [id, seats] of was) if (!now.has(id)) add(removed, labelOf(seats), id);
   const out: KidsPush[] = [...added].map(([label, memberIds]) => ({
     memberIds,
     payload: { title: "Te toca en Kids", body: `Te toca ${label} el ${day}.`, path: kidsSundayPath(input.date) },
   }));
-  for (const [label, memberIds] of moved) {
-    out.push({ memberIds, payload: { title: "Cambió tu lugar en Kids", body: `Ahora te toca ${label} el ${day}.`, path: kidsSundayPath(input.date) } });
+  for (const [words, memberIds] of moved) {
+    out.push({ memberIds, payload: { title: "Cambió tu lugar en Kids", body: `${words} el ${day}.`, path: kidsSundayPath(input.date) } });
   }
-  const removed = [...was.keys()].filter((id) => !now.has(id));
-  if (removed.length) {
-    out.push({ memberIds: removed, payload: { title: "Ya no te toca en Kids", body: `Ya no tienes lugar el ${day}.`, path: kidsSundayPath(input.date) } });
+  for (const [label, memberIds] of removed) {
+    out.push({ memberIds, payload: { title: "Ya no te toca en Kids", body: `Ya no te toca ${label} el ${day}.`, path: kidsSundayPath(input.date) } });
   }
   return out;
 }
@@ -147,9 +152,9 @@ export function kidsPairSwapPushes(input: {
     const seats = KIDS_SEATS.filter((s) => sunday.seats[s] === input.pairId);
     if (!seats.length) continue;
     const day = pushDate(sunday.date);
-    const label = seats.map((s) => KIDS_SEAT_LABELS[s]).join(" y ");
+    const label = listWords(seats.map((s) => KIDS_SEAT_LABELS[s]));
     if (joined.length) out.push({ memberIds: joined, payload: { title: "Te toca en Kids", body: `Te toca ${label} el ${day}.`, path: kidsSundayPath(sunday.date) } });
-    if (left.length) out.push({ memberIds: left, payload: { title: "Ya no te toca en Kids", body: `Ya no tienes lugar el ${day}.`, path: kidsSundayPath(sunday.date) } });
+    if (left.length) out.push({ memberIds: left, payload: { title: "Ya no te toca en Kids", body: `Ya no te toca ${label} el ${day}.`, path: kidsSundayPath(sunday.date) } });
   }
   return out;
 }

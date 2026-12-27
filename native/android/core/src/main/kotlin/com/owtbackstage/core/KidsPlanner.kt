@@ -295,7 +295,7 @@ object KidsCopy {
     const val ALL_PLACED = "Todas colocadas este mes."
     const val MANY_SEATS = "Tiene más de un domingo: cámbiala desde su domingo."
     const val NO_PEOPLE = "Todavía no hay miembros de Oasis Kids. Asígnales el ministerio desde el panel de equipo antes de armar parejas."
-    const val MEMBERS_CHANGE = "Si la pareja ya está en domingos publicados, los voluntarios verán el cambio al momento, sin aviso."
+    const val MEMBERS_CHANGE = "Si la pareja ya está en domingos publicados, se le avisa a quien entra y a quien sale."
     const val PAIR_CREATED = "Pareja creada."
     const val PAIR_SAVED = "Pareja guardada."
     const val PAIR_RETIRED = "Pareja retirada."
@@ -318,13 +318,28 @@ object KidsCopy {
 
     const val BACK_TO_DRAFT = "Domingo vuelto a borrador."
 
-    fun saved(count: Int): String = "Borradores guardados ($count domingo(s))."
+    /** [published]: some of them were already published, so they are not drafts. */
+    fun saved(count: Int, published: Boolean = false): String =
+        "${if (published) "Cambios guardados" else "Borradores guardados"} ($count domingo(s))."
+
+    // Since 2026-12-21 a Kids Sunday pushes (`app/utils/kidsSundayPush.ts`): publishing tells everyone on it, changing
+    // a published one tells who enters and who leaves; an unpublish and a day already past tell nobody.
+
+    /** «¿Publicar el domingo 13 de diciembre?» / «¿Despublicar …?». */
+    fun askPublish(date: String, next: Boolean): String = "¿${if (next) "Publicar" else "Despublicar"} el ${ServiceDay.longLabel(date)}?"
+
+    /** Who hears about it, under [askPublish]. [today]: Mexico City's day. */
+    fun publishNotice(date: String, next: Boolean, today: String): String = when {
+        !next -> "Los voluntarios dejan de verlo y no se avisa a nadie. Si lo vuelves a publicar, se les avisa otra vez."
+        date < today -> "Los voluntarios ya lo van a ver. Ese domingo ya pasó: no se avisa a nadie."
+        else -> "Los voluntarios ya lo van a ver, y a quienes les toca les llega una notificación."
+    }
 
     /** The web's words for a save that left Sundays behind. */
     fun notSavedSundays(dates: List<String>): String = "No se guardaron ${dates.size} domingo(s): ${dates.joinToString(", ") { sunday(it) }}."
 
     fun publishedWarning(count: Int): String =
-        "${if (count == 1) "1 domingo ya está publicado" else "$count domingos ya están publicados"}: los voluntarios verán el cambio al momento, sin aviso."
+        "${if (count == 1) "1 domingo ya está publicado" else "$count domingos ya están publicados"}: los voluntarios verán el cambio al momento, y a quien entra o sale le llega una notificación."
 
     fun active(count: Int): String = "$count activa(s)"
 

@@ -151,16 +151,21 @@ fun MixSection(detail: SongDetail, serviceKey: String? = null) {
     }
 }
 
+/** The mix of this song the app's player has loaded, whichever row it came from; null when none is. */
+@Composable
+internal fun SongDetail.loadedMix(): MixPlayer.Track? = LocalMixPlayer.current.watch().track?.takeIf { it.slug == song.slug }
+
 /**
  * Play in the page's head, so the sound is one tap away with the words first: [mix] ([Mixes.first]), or the pause of
- * whatever of this song is already loaded.
+ * whatever of this song is already loaded, even when no mix is offered in the key the page opens in (as on the iPhone).
+ * Nothing when there is neither.
  */
 @Composable
-internal fun SongPlayButton(detail: SongDetail, mix: SongMix) {
+internal fun SongPlayButton(detail: SongDetail, mix: SongMix?) {
     val player = LocalMixPlayer.current
     val now = player.watch()
     val loaded = now.track?.takeIf { it.slug == detail.song.slug }
-    val track = loaded ?: MixPlayer.Track.of(detail, mix)
+    val track = loaded ?: mix?.let { MixPlayer.Track.of(detail, it) } ?: return
     val status = if (loaded == null) null else now.status
     val busy = status == MixPlayer.Status.Playing || status == MixPlayer.Status.Loading
     Box(
@@ -488,7 +493,8 @@ fun MixPlayerSheet(now: MixPlayer.State, player: MixPlayer) {
                 )
             }
         }
-        // A mix that failed has nothing to move through.
+        // A mix that failed has nothing to move through: the wave, the clock and the practice pills dim as one, and the
+        // pills stay where they were (as on the iPhone), right under the wave they act on.
         Column(Modifier.enabledLook(failure == null), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             MixScrubber(track.bars, now, player, height = 56.dp, enabled = failure == null)
             Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
@@ -496,6 +502,7 @@ fun MixPlayerSheet(now: MixPlayer.State, player: MixPlayer) {
                 Spacer(Modifier.weight(1f))
                 Text(if (now.duration > 0) Mixes.clock(now.duration) else "–:––", style = bsBody(13), color = BS.inkMuted)
             }
+            MixPractice(now, player, enabled = failure == null)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             val canJump = now.duration > 0 && failure == null
@@ -508,7 +515,6 @@ fun MixPlayerSheet(now: MixPlayer.State, player: MixPlayer) {
             ) { PlayGlyph(now.status, 64.dp) }
             Jump(15, "Adelantar 15 segundos", canJump) { player.seekTo(now.elapsed + 15) }
         }
-        if (failure == null) MixPractice(now, player)
     }
 }
 

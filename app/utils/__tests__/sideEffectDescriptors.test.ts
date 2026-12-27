@@ -33,6 +33,8 @@ vi.mock("@/sanity/lib/operationalClient", () => ({
 
 /** One recorded `createIfNotExists` document per outbox upsert, per commit. */
 const outboxTransactions: Record<string, unknown>[][] = [];
+/** Every `set` of an upsert's patch. */
+const outboxSets: Record<string, unknown>[] = [];
 
 function makeOutboxTransaction() {
   const docs: Record<string, unknown>[] = [];
@@ -43,7 +45,7 @@ function makeOutboxTransaction() {
       return tx;
     },
     patch(_id: string, fn: (p: unknown) => unknown) {
-      const p = { set: () => p };
+      const p = { set: (fields: Record<string, unknown>) => (outboxSets.push(fields), p) };
       fn(p);
       return tx;
     },
@@ -108,6 +110,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   afterCallbacks.length = 0;
   outboxTransactions.length = 0;
+  outboxSets.length = 0;
   operationalFetch.mockReset();
   afterMock.mockImplementation((fn: () => unknown) => void afterCallbacks.push(fn));
   sweepOutboxMock.mockResolvedValue(ZERO_SWEEP);
@@ -400,8 +403,7 @@ describe("queueSetlistNotice → { kind: 'setlist', roleId, knownRecipients } | 
     expect(order).toEqual(["push", "sweep"]);
   });
 
-  it("N-P1 D9.1: a CHANGED push is dropped when a song change is already pending; the notice still queues", async () => {
-    operationalFetch.mockResolvedValueOnce({ before: { beforeSongs: [{ ref: "song-0" }] } });
+  it("ADR-0106: songs that changed never push at the save; the notice queues and the flush says it", async () => {
     queueSetlistNotice({
       ...input,
       beforeSongs: [{ _key: "a", song: { _ref: "song-1" } }],
@@ -452,8 +454,7 @@ describe("queueSetlistNotice → { kind: 'setlist', roleId, knownRecipients } | 
     expect(upsertedDocs()).toHaveLength(0);
   });
 
-  it("N-N1 D2: the CHANGED debounce gates the silent aviso too", async () => {
-    operationalFetch.mockResolvedValueOnce({ before: { beforeSongs: [{ ref: "song-0" }] } });
+  it("ADR-0106: nor does the silent aviso leave with the save", async () => {
     queueSetlistNotice({
       ...input,
       beforeSongs: [{ _key: "a", song: { _ref: "song-1" } }],
@@ -462,6 +463,15 @@ describe("queueSetlistNotice → { kind: 'setlist', roleId, knownRecipients } | 
     });
     await flushAfter();
     expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("ADR-0106: a write that sends «Setlist de la semana» marks its notice, one that changes songs takes the mark off, and any other leaves it", async () => {
+    const marks = () => outboxSets.map((s) => s.songsAnnounced);
+    queueSetlistNotice({ ...input, push: { kind: "ready", recipients: ["m1"] }, committedAt: Date.now(), pushMode: "caller" });
+    queueSetlistNotice({ ...input, push: { kind: "changed", recipients: ["m1"] }, committedAt: Date.now() });
+    queueSetlistNotice({ ...input, push: null, committedAt: Date.now() });
+    await flushAfter();
+    expect(marks()).toEqual([true, false, undefined]);
   });
 
   it("pushMode «caller»: the approval sends its own folded push, so this block sends none", async () => {

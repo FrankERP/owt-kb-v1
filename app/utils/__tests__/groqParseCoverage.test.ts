@@ -301,7 +301,7 @@ const BUILDER_ARGS: Record<string, unknown[][]> = {
 const SKIP: Record<string, string> = {
   "app/utils/roleWriteRequest.ts#seatPersonPatchPath": "returns a JSONMatch patch path for a mutation, not GROQ",
   "app/utils/serviceMutationSideEffects.ts#queuePublishedSetlistNotices":
-    "returns an outbox descriptor (ids, no GROQ); found only because it names SETLIST_NOTICE_BEFORE_QUERY, parsed here",
+    "returns an outbox descriptor (ids, no GROQ); found only because it calls canonicalSetlistsForWeeksQuery, parsed above",
 };
 
 /**

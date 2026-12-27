@@ -662,6 +662,7 @@ fun AdminProposalDetail(
                         post = { text -> review.postMessage(text) { reload -> runner.act { reload() } } },
                         verify = { review.verifyThread() },
                         runner = runner,
+                        published = state.published,
                     )
                 }
             }
@@ -682,6 +683,7 @@ fun AdminProposalDetail(
             DecisionSheetContent(
                 action = open.action,
                 proposal = state.review?.proposal,
+                published = state.published,
                 text = text,
                 onText = { text = it },
                 sending = sending,
@@ -729,7 +731,8 @@ fun ArchivedProposalDetail(proposal: AdminProposal, covers: Map<String, String> 
 
 /**
  * The detail's content, apart from the review so a test can draw it: the head, the banners (gone, changed, locked, a
- * note), the songs, the two messages, the conversation and the decisions.
+ * note), the songs, the two messages, the conversation and the decisions. [published]: whether the team already sees
+ * the service; null when the app cannot tell (an approved draft's line says nobody sees it yet).
  */
 @Composable
 fun AdminProposalContent(
@@ -743,6 +746,7 @@ fun AdminProposalContent(
     post: suspend (String) -> ProposalMessageOutcome,
     verify: suspend () -> List<ThreadMessage>?,
     runner: AdminRunner,
+    published: Boolean? = null,
 ) {
     val proposal = review.proposal
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -797,7 +801,7 @@ fun AdminProposalContent(
                 )
             }
         }
-        if (!review.gone && !review.archived) ProposalDecisions(review, reloading, decide)
+        if (!review.gone && !review.archived) ProposalDecisions(review, reloading, published, decide)
     }
 }
 
@@ -933,7 +937,7 @@ private fun MedleyThread() {
 }
 
 @Composable
-private fun ProposalDecisions(review: ProposalReviewState, reloading: Boolean, decide: (ProposalAction) -> Unit) {
+private fun ProposalDecisions(review: ProposalReviewState, reloading: Boolean, published: Boolean?, decide: (ProposalAction) -> Unit) {
     when (review.status) {
         ProposalStatus.Pending, ProposalStatus.ChangesRequested -> Column(
             Modifier.fillMaxWidth(),
@@ -957,9 +961,12 @@ private fun ProposalDecisions(review: ProposalReviewState, reloading: Boolean, d
             )
         }
         ProposalStatus.Approved -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LineIcon(AdminIcons.badgeCheck, 16.dp, BS.positive)
-                Text(AdminProposalCopy.PUBLISHED, style = bsBody(15, BodyWeight.Semibold), color = BS.positive)
+            // A draft's setlist is on the service but nobody sees it yet: amber with a pencil, never «publicado».
+            val draft = published == false
+            val tone = if (draft) BS.warning else BS.positive
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LineIcon(if (draft) AdminIcons.pencil else AdminIcons.badgeCheck, 16.dp, tone, Modifier.padding(top = 2.dp))
+                Text(ProposalDecisionOutcome.approvedText(published), style = bsBody(15, BodyWeight.Semibold), color = tone, modifier = Modifier.weight(1f))
             }
             AdminTextButton(
                 AdminProposalCopy.REOPEN,
@@ -982,6 +989,7 @@ private fun ProposalDecisions(review: ProposalReviewState, reloading: Boolean, d
 fun DecisionSheetContent(
     action: ProposalAction,
     proposal: AdminProposal?,
+    published: Boolean? = null,
     text: String,
     onText: (String) -> Unit,
     sending: Boolean,
@@ -1000,7 +1008,7 @@ fun DecisionSheetContent(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             AdminTextButton(AdminProposalCopy.CANCEL, cancel, enabled = !sending, strong = false)
         }
-        Text(AdminProposalCopy.sheetTitle(action), style = bsDisplay(22), color = BS.ink, modifier = Modifier.semantics { heading() })
+        Text(AdminProposalCopy.sheetTitle(action, published), style = bsDisplay(22), color = BS.ink, modifier = Modifier.semantics { heading() })
         if (action == ProposalAction.Approve && proposal != null) {
             Column(Modifier.cardSurface().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 proposal.songs.forEachIndexed { index, song ->
@@ -1018,7 +1026,7 @@ fun DecisionSheetContent(
                     }
                 }
             }
-            Text(AdminProposalCopy.APPROVE_EXPLAINER, style = bsBody(14), color = BS.inkMuted)
+            Text(AdminProposalCopy.approveExplainer(published), style = bsBody(14), color = BS.inkMuted)
         } else if (action != ProposalAction.Approve) {
             val shape = RoundedCornerShape(14.dp)
             val placeholder = AdminProposalCopy.notePlaceholder(action)

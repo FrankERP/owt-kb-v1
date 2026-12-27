@@ -5,6 +5,7 @@
 // rest. Dark table-and-inline-style shell shared with the assignment emails.
 
 import { escapeHtml, appBaseUrl } from "./assignmentEmail";
+import { fullOf, setlistChanges, upperFirst } from "./changeWords";
 import { formatKey } from "./formatKey";
 import { serviceLabel } from "./emailServiceLabel";
 import { C, td, tr, shell } from "./emailShell";
@@ -198,7 +199,18 @@ function leadNotesSection(notes: string): string {
 function setlistSection(line: Line, titles: Map<string, string>, leaders: Map<string, string>): string {
   const showMovement = line.kind === "setlistChanged";
   const table = buildSetlistTable(line.beforeSongs ?? [], line.songs ?? []);
-  return tr(td(renderSetlistTable(table, titles, showMovement, leaders), { style: "padding:0 24px 18px" }));
+  // What changed, in words, before the table: the same phrases as the push and the bell (ADR-0106).
+  const changes = showMovement ? setlistChanges(line.beforeSongs ?? [], line.songs ?? [], { songs: titles, people: leaders }) : [];
+  const said = changes.length
+    ? tr(td(
+      `<p style="margin:0 0 6px;font:700 12px system-ui,sans-serif;color:${C.muted}">Qué cambió</p>` +
+      changes
+        .map((c) => `<p style="margin:0 0 4px;font:14px system-ui,sans-serif;color:${C.ink}">• ${escapeHtml(upperFirst(fullOf(c)))}</p>`)
+        .join(""),
+      { style: "padding:0 24px 12px" },
+    ))
+    : "";
+  return said + tr(td(renderSetlistTable(table, titles, showMovement, leaders), { style: "padding:0 24px 18px" }));
 }
 
 function renderLine(line: Line, titles: Map<string, string>, leaders: Map<string, string>): string {

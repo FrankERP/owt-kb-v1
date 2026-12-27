@@ -11,12 +11,15 @@ import CueDialog from "@/app/components/ui/CueDialog";
 import Button, { DONE_MS } from "@/app/components/ui/Button";
 import ApprovedStamp from "@/app/components/ApprovedStamp";
 import { useTransientValue } from "@/app/utils/useTransientValue";
-import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, MusicNoteIcon, PlusIcon, UndoIcon } from "@/app/components/ui/icons";
+import { ArrowLeftIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, CloseIcon, MusicNoteIcon, PlusIcon, UndoIcon } from "@/app/components/ui/icons";
 import { formatKey, formatKeys } from "@/app/utils/formatKey";
 import { pageLinkOf } from "@/app/utils/useUnsavedGuard";
 import { useReorder } from "@/app/components/ui/useReorder";
 import { reviewComment } from "@/app/utils/proposalThread";
 import { PROPOSAL_NOTES_MAX } from "@/app/utils/proposalNotesLimit";
+import { songKeyHistoryCopy } from "@/app/utils/songKeyHistory";
+import SongKeysSheet from "./SongKeysSheet";
+import { useKeyHistories } from "./useKeyHistories";
 
 // Design pass (2026-10-22, item 12 of «Diseño para miembros»): the oldest screen
 // in the app, and every one of its controls was drawn by hand — «Volver»,
@@ -326,6 +329,13 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [keyPickerFor]);
+
+  // «Ver tonos»: the keys each song was played in, and with whom. By song too, so a drag keeps it.
+  const keyHistories = useKeyHistories(roleDoc._id, songs.map(s => s.songId), status !== "approved");
+  // Kept while the sheet closes, so it slides away with its words on.
+  const [keysFor, setKeysFor] = useState<string | null>(null);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const keysIdx = songs.findIndex(s => s.songId === keysFor);
 
   // Song search
   const [searchQuery, setSearchQuery]   = useState("");
@@ -789,7 +799,25 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
             <div className="flex-1 min-w-0">
               <p className="font-body text-sm font-semibold truncate">{song.title}</p>
               <p className="font-body text-xs text-mono-400 truncate">{song.author}</p>
-              {!!song.previous_keys?.length && (
+              {!isApproved && keyHistories[song.songId]?.total === 0 && (
+                <p className="mt-0.5 font-body text-xs text-ink-muted">{songKeyHistoryCopy.never}</p>
+              )}
+              {!isApproved && keyHistories[song.songId]?.total > 0 && (
+                <Button
+                  variant="disclosure"
+                  size="sm"
+                  className="mt-1.5 min-h-9 whitespace-nowrap"
+                  aria-haspopup="dialog"
+                  aria-label={`${songKeyHistoryCopy.button} de ${song.title}: ${songKeyHistoryCopy.times(keyHistories[song.songId].total)}`}
+                  onClick={() => { setKeyPickerFor(null); setKeysFor(song.songId); setKeysOpen(true); }}
+                >
+                  <span className="text-accent">{songKeyHistoryCopy.button}</span>
+                  {/* The narrowest phones keep the words; the sheet opens on the number. */}
+                  <span className="hidden font-normal text-ink-muted min-[380px]:inline">{songKeyHistoryCopy.times(keyHistories[song.songId].total)}</span>
+                  <ChevronRightIcon size={12} className="-ml-1 text-accent" />
+                </Button>
+              )}
+              {!keyHistories[song.songId] && !!song.previous_keys?.length && (
                 <p className="font-body text-xs text-mono-500 mt-0.5">
                   Tonos anteriores: <span className="text-accent/80">{formatKeys(song.previous_keys)}</span>
                 </p>
@@ -1130,6 +1158,14 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
           </div>
         </div>
       </CueDialog>
+
+      <SongKeysSheet
+        open={keysOpen && keysIdx >= 0}
+        song={songs[keysIdx] ?? null}
+        history={keyHistories[keysFor ?? ""] ?? null}
+        onPick={(key) => { if (keysIdx >= 0) setPlayKey(keysIdx, key); }}
+        onClose={() => setKeysOpen(false)}
+      />
 
       {/* Submit confirmation dialog */}
       <CueDialog open={confirmSubmit} title="Enviar propuesta" size="sm" onDismiss={() => setConfirmSubmit(false)}>

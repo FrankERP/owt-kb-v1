@@ -379,7 +379,10 @@ class PublicationState private constructor(private var s: Fields) {
 data class PublishedResult(
     /** «Servicio publicado», «Domingo publicado», «Reunión publicada», «Clase publicada». */
     val title: String,
-    /** Its day, with its name first when the day alone does not name it: «Posada · Sábado 19 de diciembre». Null for several. */
+    /**
+     * Its day and its time, with its name first when the day alone does not name it: «Domingo 13 de diciembre · 11:00»,
+     * «Posada · Sábado 19 de diciembre · 19:00». Null for several.
+     */
     val what: String? = null,
     /** How many people are told; null when the app does not know, or when somebody it cannot count is told too. */
     val told: Int? = null,
@@ -397,16 +400,29 @@ data class PublishedResult(
     val toldNote: String? get() = if (told != null && told > 0) "Según los avisos que tenga prendidos cada quien." else null
 
     companion object {
-        /** A service. [assignees]: the people seated in the read this very write went out with; null when the landing was only read. */
-        fun service(service: Publication.Service, assignees: Int?): PublishedResult {
+        /**
+         * A service (the iPhone's `PublishedEnd.service`). [assignees]: the people seated in the read this very write went
+         * out with; null when the landing was only read (another admin's may be the one). A day already past says no
+         * number: the server tells nobody about it. [today]: Mexico City's day.
+         */
+        fun service(service: Publication.Service, assignees: Int?, today: String): PublishedResult {
             val weekend = service.kind == ServiceKind.Sunday || service.kind == ServiceKind.Saturday
             val day = service.date.takeIf { it.isNotEmpty() }?.let(DayMath::dayLabel)
-            return PublishedResult("Servicio publicado", if (weekend && day != null) day else listOfNotNull(service.title, day).joinToString(" · "), assignees)
+            val named = if (weekend && day != null) null else service.title
+            val time = service.time?.trim()?.takeIf { it.isNotEmpty() }
+            return PublishedResult(
+                "Servicio publicado",
+                listOfNotNull(named, day, time).joinToString(" · "),
+                assignees?.takeIf { service.date >= today },
+            )
         }
 
-        /** A Jóvenes meeting or class: «Estudio · Sábado 2 de enero». [fallback] names one with no title. */
-        fun meeting(title: String, name: String, fallback: String, date: String, told: Int?): PublishedResult =
-            PublishedResult(title, "${JovenesText.trim(name).ifEmpty { fallback }} · ${DayMath.dayLabel(date)}", told)
+        /**
+         * A Jóvenes meeting or class (the iPhone's `PublishedEnd.jovenes`): «Estudio · Sábado 2 de enero · 19:00», the
+         * empty parts left out. Who hears about it is the server's to work out from its groups, so no number.
+         */
+        fun meeting(title: String, name: String, date: String, time: String): PublishedResult =
+            PublishedResult(title, listOf(JovenesText.trim(name), DayMath.dayLabel(date), JovenesText.trim(time)).filter { it.isNotEmpty() }.joinToString(" · "))
     }
 }
 
@@ -479,6 +495,8 @@ class PublicationController(
     private val roleId: String,
     private val calls: Calls,
     private val mode: Mode = Mode.DraftPage,
+    /** The clock that tells a day already past ([PublishedResult.service]). */
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     enum class Mode {
         /** A draft's page, pushed from «Servicios sin publicar»: read on open. */
@@ -619,8 +637,8 @@ class PublicationController(
     /** The confirmation's button. */
     suspend fun run() {
         val asked = pub.confirming?.write
-        // With songs already in it, «Setlist listo» goes to all of Alabanza too, and nobody here can count them.
-        val told = pub.confirming?.read?.let { read -> read.assignees.takeIf { read.setlist == "none" } }
+        // The confirmation's own count, as the iPhone says it (`PublishedEnd.service`); a day already past says none.
+        val told = pub.confirming?.read?.assignees
         val request = pub.beginWrite() ?: return
         publish()
         val outcome = when (request) {
@@ -675,7 +693,7 @@ class PublicationController(
     /** [told]: how many people this write tells; null when that is not known ([PublishedResult.told]) or the landing was only read (another admin's may be the one). */
     private suspend fun leave(write: PublicationWrite, told: Int? = null) {
         val service = pub.shown?.service
-        val result = if (write == PublicationWrite.Unpublish || service == null) null else PublishedResult.service(service, told)
+        val result = if (write == PublicationWrite.Unpublish || service == null) null else PublishedResult.service(service, told, DayMath.cdmxToday(now()))
         publish { it.copy(left = write, result = result) }
         calls.landed(write)
     }

@@ -34,6 +34,20 @@ object JovenesCopy {
     const val DISCARD = "¿Descartar los cambios?"
     const val UNFILLED = "Aún sin llenar."
 
+    /** Under the reader's own seat when it has no photo: the profile, where the photo is set. No-break space as iOS. */
+    const val ADD_PHOTO = "+\u00a0FOTO"
+    const val ADD_PHOTO_SPOKEN = "Agregar tu foto"
+
+    /** A meeting's audience chip: «ON · Otro Nivel», the name alone where there is no monogram (ADR-0086). */
+    fun audience(a: JovenesAudience): String = a.monogram?.let { "$it · ${a.label}" } ?: a.label
+
+    /** Who sits in a seat or holds a step: «Tú · Frank» for the reader, the name, or «Sin asignar». */
+    fun person(name: String?, mine: Boolean): String = when {
+        mine -> "Tú · ${name.orEmpty()}"
+        !name.isNullOrEmpty() -> name
+        else -> "Sin asignar"
+    }
+
     fun savedToast(mine: Boolean, label: String): String = if (mine) "Tu parte quedó guardada" else "$label guardada"
 
     /** «Ver el calendario · 3 reuniones más» only when there are more. */
