@@ -348,53 +348,33 @@ private struct StepView: View {
             Group {
                 if step.part != nil { partDetail } else { freeLine }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 3)
             .padding(.bottom, last ? 0 : 16)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    @ViewBuilder
+    /// A free line: whoever is on it under its name, one or several, like a part's (Frank, 2026-12-27: a program mixes
+    /// both in any order, ADR-0104, so they read the same).
     private var freeLine: some View {
-        if step.people.count > 1 {
-            // A free line of several people (2026-12-10): all of them under its name, like a part's.
-            VStack(alignment: .leading, spacing: 6) {
-                Text(step.label).font(.bsBody(16, .semibold)).foregroundStyle(BS.ink)
-                peopleChips
-                if let note = step.note {
-                    Text(note).font(.bsBody(14)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(step.label).font(.bsBody(16, .semibold)).foregroundStyle(BS.ink)
+            if !step.everyone.isEmpty { peopleChips }
+            if let note = step.note {
+                Text(note).font(.bsBody(14)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
-        } else {
-            singleFreeLine
         }
     }
 
     /// The step's people as faces and names that wrap: a part's one or two, a free line's several.
     private var peopleChips: some View {
         ChipRow {
-            ForEach(Array(step.people.enumerated()), id: \.offset) { _, p in
+            ForEach(Array(step.everyone.enumerated()), id: \.offset) { _, p in
                 let who = personWords(name: p.name, mine: p.mine)
                 HStack(spacing: 6) {
                     FaceView(name: p.name ?? "?", photo: p.photo, mine: p.mine, size: 24)
                     Text(who.text).font(.bsBody(15)).italic(who.italic).foregroundStyle(who.color)
-                }
-            }
-        }
-    }
-
-    private var singleFreeLine: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(step.label).font(.bsBody(16, .semibold)).foregroundStyle(BS.ink)
-                if let note = step.note { Text(note).font(.bsBody(14)).foregroundStyle(BS.inkMuted) }
-            }
-            Spacer(minLength: 8)
-            if step.name != nil || step.mine {
-                let who = personWords(name: step.name, mine: step.mine)
-                HStack(spacing: 6) {
-                    if let name = step.name { FaceView(name: name, photo: step.photo, mine: step.mine, size: 24) }
-                    Text(who.text).font(.bsBody(15)).italic(who.italic).foregroundStyle(who.color).lineLimit(1)
                 }
             }
         }
@@ -420,7 +400,7 @@ private struct StepView: View {
                 } else {
                     Text("Setlist por definir").font(.bsBody(15)).italic().foregroundStyle(BS.inkMuted)
                 }
-            } else if !step.people.isEmpty {
+            } else if !step.everyone.isEmpty {
                 peopleChips
             } else {
                 Text("Sin asignar").font(.bsBody(15)).italic().foregroundStyle(BS.inkMuted)

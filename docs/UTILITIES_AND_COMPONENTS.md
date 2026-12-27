@@ -1090,7 +1090,8 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   with icons), **`SectionHead`** (the planner's section title with an icon tile and its actions),
   **`MonthMap`** (the planner's month at a glance: a dot per meeting in its audience's colour, hollow
   for a draft; one `role="img"`), **`JovenesMeetingBody`** (`MeetingBody.tsx` — seats as faces, the
-  program as a numbered timeline, the notes; `columns` sets team and program side by side from `md`;
+  program as a numbered timeline where every step lists its people under its name, a part's or a free
+  line's, the notes; `columns` sets team and program side by side from `md`;
   on a Saturday the five fixed steps with Alabanza's songs, and under a part that is the reader's a
   link to the meeting's page — `partLinks={false}` on that page itself;
   THE body of the Jóvenes cards and of the worship Calendario's `JovenesDayCard`, so a seat is never worded or
