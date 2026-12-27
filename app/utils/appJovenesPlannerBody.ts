@@ -91,7 +91,11 @@ export function wireSaturdayForm(form: SaturdayForm, e: MinistryEventView | null
   };
 }
 
-/** The web's program form with tokens, each line's stored names beside its people (D3). */
+/**
+ * The web's program form with tokens, each line's stored names beside its people (D3). `others` (a free line's
+ * people after the first) are tokens too. No app edits them yet: `parseLines` refuses the field on the way back,
+ * and a save without it keeps the stored people (`keepOthers`).
+ */
 export function wireLines(lines: readonly LineForm[], e: MinistryEventView, tokenOf: TokenOf): WireLine[] {
   const names = new Map<string, string | null>();
   for (const l of e.program) {
@@ -102,6 +106,7 @@ export function wireLines(lines: readonly LineForm[], e: MinistryEventView, toke
     ...l,
     member: l.member ? tokenOf(l.member) : null,
     member2: l.member2 ? tokenOf(l.member2) : null,
+    ...(l.others ? { others: l.others.map(tokenOf) } : {}),
     storedName: l.member ? (names.get(l.member) ?? null) : null,
     storedName2: l.member2 ? (names.get(l.member2) ?? null) : null,
   }));

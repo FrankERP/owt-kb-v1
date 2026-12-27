@@ -271,6 +271,26 @@ describe("GET /api/app/v1/jovenes/meetings/[token]/program (D3)", () => {
     expect(body.rev).toBe("rev-sat");
   });
 
+  it("a free line's people after the first are tokens too, and the installed apps' body leaves them to the writer", async () => {
+    // m-lu left the roster and m-mau is gone; both still sit on the line.
+    const others = ["m-lu", "m-mau"].map((id) => ({ _key: id, memberId: id, name: id === "m-lu" ? "Lu" : null, photo: null, mine: false }));
+    readMinistryEvents.mockResolvedValue(
+      EVENTS.map((e) => (e.rev === "rev-sat" ? { ...e, program: e.program.map((l) => (l._key === "l3" ? { ...l, memberId: "m-anel", name: "Anel", others } : l)) } : e)),
+    );
+    const body = await (await read()).json();
+    expectNoIds(body);
+    const line = body.lines.find((l: { key: string }) => l.key === "l3");
+    expect(line).toMatchObject({ member: tok("m-anel"), others: [tok("m-lu"), tok("m-mau")] });
+
+    // The apps in people's hands decode the fields below and send only those back: the save says nothing of
+    // `others`, which is what makes the writer keep the stored ones (`keepOthers`).
+    const KNOWN = ["key", "label", "part", "member", "member2", "note", "music", "helpers", "storedName", "storedName2"];
+    const lines = body.lines.map((l: Record<string, unknown>) => Object.fromEntries(KNOWN.map((k) => [k, l[k] ?? null])));
+    const res = await programPATCH(await req(`/api/app/v1/jovenes/meetings/${SAT_UUID}/program`, "PATCH", { rev: "rev-sat", seenDate: "2026-12-12", lines }), ctx(SAT_UUID));
+    expect(res.status).toBe(200);
+    expect(writers.program.mock.calls[0][3].program).toContainEqual({ _key: "l3", label: "Anuncios", member: "m-anel" });
+  });
+
   it("someone who may not edit the program: 403 not_allowed with words, not a bare 403", async () => {
     getMemberAccess.mockResolvedValue(MEMBER_ACCESS);
     readMinistryEvents.mockResolvedValue([{ ...EVENTS[1], seats: [] }]);
