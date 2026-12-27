@@ -112,7 +112,9 @@ ADR-0102, the same on the three apps. `ui/SongPage.kt` and `ui/StageScreen.kt` d
   sample of one stream (`MetronomeSound.kt`) and nothing drifts; the pill's light reads the same stream's clock. One
   sounds at a time, it never asks for the audio focus (a mix keeps playing under it), and it stops with the page, in the
   background and when Atril opens.
-- **Autoscroll** moves the page at the song's tempo, the web's formula in dp, and waits under a finger.
+- **The song's menu** (`ui/SongMenu.kt`, `core/SongParts.kt`) stays on top while the page moves; its first tab says the
+  part of the words being read and jumps to another. `SongPlaces` knows where each stands.
+- **Autoscroll**, a row of «Aa»'s panel, moves the page at the song's tempo, the web's formula in dp, and waits under a finger.
 - **The loaded mix** plays at 1×, 0.75× or 0.5× in its own pitch and repeats a part marked with two taps, on the song's
   page and in the full player. Another mix ends the part, closing the player resets the speed. Leaving a whole part ends
   it, from the app or from the lock screen (`EngineEvents.sought`). The last two minutes heard stay in memory, so a

@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { formatKey } from "@/app/utils/formatKey";
 import SegmentedControl from "./ui/SegmentedControl";
 import ChartLines from "./song/ChartLines";
@@ -16,7 +15,6 @@ export default function ChordChart({
   defaultKey,
   songKey,
   place,
-  toolbarEnd,
 }: {
   charts: Chart[];
   /** The service's key. */
@@ -24,8 +22,6 @@ export default function ChordChart({
   songKey?: string;
   /** `keyPlace`: the key moved here is the one Atril opens in, and the other way round. */
   place?: string;
-  /** What else stands on the chart's one row of controls, at its end («Atril»). */
-  toolbarEnd?: ReactNode;
 }) {
   const { charts, index, chart, chordPro, movable, semitones, soundingKey, step, home, setSemitones, openChart } = useOpenChart({
     charts: stored,
@@ -60,7 +56,7 @@ export default function ChordChart({
       {/* ONE row of controls over a chart: the key and what stands at its end. The capo reads under
           the key it belongs to, and the letter size and the chords' switch live in `SongReadingHeader`,
           which a member sets once: four rows of controls used to push the first chord off a phone. */}
-      {(steps || hidden || toolbarEnd) && (
+      {(steps || hidden) && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {steps ? (
             <KeyStepper
@@ -78,12 +74,11 @@ export default function ChordChart({
               {!chordPro && chart.key && <>Tono <span className="font-semibold text-key-fg">{formatKey(chart.key)}</span></>}
             </span>
           )}
-          {toolbarEnd}
         </div>
       )}
 
       {/* Single key badge for non-ChordPro chart */}
-      {!chordPro && !toolbarEnd && charts.length === 1 && chart.key && (
+      {!chordPro && charts.length === 1 && chart.key && (
         // Never upper-cased: «F♯m» would read «F♯M», the other key.
         <span className="font-label text-xs tracking-widest px-3 py-1.5 rounded-full border border-accent/40 text-accent inline-block">
           {formatKey(chart.key)}

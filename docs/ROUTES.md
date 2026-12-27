@@ -191,7 +191,8 @@ because their own headers already show the countdown. In the desktop bar it is a
 - **`/me/propose/[roleId]`** — `Navbar`, `ProposalEditor` (co-located client component). Since the member design pass (2026-10-22, item 12) every control in it is the house `Button`, keys are shown through `formatKey` («B♭») and stored as typed, and «Agregar canción» opens a `CueDialog` sheet that lists the catalogue and stays open after an add (the row's + becomes a ✓ in place and the footer counts the set). Opened with changes requested, it starts with «Te pidieron cambios» (`reviewComment`: the admins' newest message in the proposal's own thread since `reviewed_at`, so neither a message about the service nor a reopen that said nothing), which takes the focus.
 - **`/posts/[slug]`** — `Navbar`, `TransposeProvider` (the page's one transposition seat),
   `SongHeroPills` (`KeyDial` + the 12-key drawer, `TempoPill`), `SectionNav` (whose
-  `practice` prop renders `PracticeCluster` once the hero scrolls away), `LyricsAutoscroll`,
+  `practice` prop renders `PracticeCluster` once the hero scrolls away, and whose `words` prop makes «Letra» say and
+  open the parts of the song), `LyricsAutoscroll` (inside «Aa»),
   `ChordChart`, `SongAudioSection`, `EditSongButton`, `PortableText`.
 - **`/admin`** — `Navbar`, an `h1`, `AdminPanel` composing the `app/components/admin/*` panels inside `brand-admin-frame` (kept only as the planner's `:has(.planner-wide)` hook — the bordered `.brand-admin-shell` is gone, ADR-0035).
 - **Always mounted (client layout)** — `ImpersonationBanner`, `ActivityPing`, `AudioPlayer`,

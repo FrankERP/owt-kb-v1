@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -77,6 +78,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.owtbackstage.app.Metronome
@@ -94,6 +96,7 @@ import com.owtbackstage.core.SongTitle
 import com.owtbackstage.core.SongEditFinish
 import com.owtbackstage.core.Transpose
 import com.owtbackstage.core.following
+import com.owtbackstage.core.songParts
 import com.owtbackstage.core.stage
 import kotlin.math.roundToInt
 
@@ -208,52 +211,81 @@ internal fun SongPage(
             open(seed.stage())
         }
     }
-    Column(Modifier.fillMaxWidth()) {
-        Hero(seed, detail, opening, edit)
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(36.dp)) {
-            when (load) {
-                null -> Column(
-                    Modifier.clearAndSetSemantics { contentDescription = "Cargando la canción" },
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) { repeat(7) { SkeletonBlock(if (it % 3 == 0) 150.dp else 250.dp, 13.dp) } }
-                SongLoad.Missing -> QuietState("Esta canción ya no está en la Biblioteca.")
-                is SongLoad.Failed -> if (load.message.isNotEmpty()) {
-                    QuietState(load.message, QuietIcon.Failed, run = retry)
-                }
-                is SongLoad.Loaded -> {
-                    val song = load.detail
-                    val shown = opening ?: ServiceTone.Opening()
-                    val lyrics = song.lyrics
-                    val following = if (next != null) seed.following else null
-                    // The words first: play stands in the hero, and the first chord shows without scrolling.
-                    if (song.charts.isNotEmpty() || lyrics != null || song.mixes.isEmpty() || following != null) {
-                        Column(Modifier.onGloballyPositioned { auto?.place(it) }, verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                            // A filled chart replaces the lyric, as on the web (ADR-0018 keeps both stored).
-                            if (song.charts.isNotEmpty()) {
-                                ChartSection(song.charts, song.song.key, seed.serviceKey, shown, reading, stand, auto) { picked ->
-                                    reading.picks = reading.picks.with(seed.slug, seed.serviceKey, song.charts, song.song.key, picked)
+    // The menu's sections: only what this song has, in the order it is drawn. One alone needs no menu.
+    val chart = detail?.charts?.getOrNull(opening?.chart ?: 0)
+    val words = when {
+        detail == null -> null
+        detail.charts.isNotEmpty() -> "Acordes"
+        detail.lyrics != null -> "Letra"
+        else -> null
+    }
+    val sections = if (detail == null) emptyList() else listOfNotNull(
+        words,
+        "Ensayo".takeIf { detail.mixes.isNotEmpty() },
+        "Escuchar".takeIf { detail.links.isNotEmpty() },
+        "Historial".takeIf { detail.history.isNotEmpty() },
+    )
+    val menu = sections.size > 1
+    // A chart in plain text is one block, with no headings to go to.
+    val text = if (chart != null) chart.content.takeIf { chart.chordPro } else detail?.lyrics
+    val parts = remember(text) { songParts(text.orEmpty()) }
+    val air = with(LocalDensity.current) { MENU_AIR.roundToPx() }
+    val places = auto?.let { remember(it, seed.slug, air) { SongPlaces(it, air) } }
+    fun Modifier.section(name: String) = onGloballyPositioned { places?.sectionStands(sections.indexOf(name), it) }
+    CompositionLocalProvider(LocalSongPlaces provides places) {
+        Column(Modifier.fillMaxWidth()) {
+            Hero(seed, detail, opening, edit)
+            if (menu) SongMenu(sections, if (words != null) parts else emptyList(), places, Modifier.padding(top = 8.dp))
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = if (menu) MENU_AIR else 20.dp, bottom = 56.dp), verticalArrangement = Arrangement.spacedBy(36.dp)) {
+                when (load) {
+                    null -> Column(
+                        Modifier.clearAndSetSemantics { contentDescription = "Cargando la canción" },
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) { repeat(7) { SkeletonBlock(if (it % 3 == 0) 150.dp else 250.dp, 13.dp) } }
+                    SongLoad.Missing -> QuietState("Esta canción ya no está en la Biblioteca.")
+                    is SongLoad.Failed -> if (load.message.isNotEmpty()) {
+                        QuietState(load.message, QuietIcon.Failed, run = retry)
+                    }
+                    is SongLoad.Loaded -> {
+                        val song = load.detail
+                        val shown = opening ?: ServiceTone.Opening()
+                        val lyrics = song.lyrics
+                        val following = if (next != null) seed.following else null
+                        // The words first: play stands in the hero, and the first chord shows without scrolling.
+                        if (song.charts.isNotEmpty() || lyrics != null || song.mixes.isEmpty() || following != null) {
+                            Column(
+                                Modifier.onGloballyPositioned {
+                                    auto?.place(it)
+                                    if (words != null) places?.sectionStands(0, it)
+                                },
+                                verticalArrangement = Arrangement.spacedBy(24.dp),
+                            ) {
+                                // A filled chart replaces the lyric, as on the web (ADR-0018 keeps both stored).
+                                if (song.charts.isNotEmpty()) {
+                                    ChartSection(song.charts, song.song.key, seed.serviceKey, shown, reading, named = menu, stand = stand, auto = auto) { picked ->
+                                        reading.picks = reading.picks.with(seed.slug, seed.serviceKey, song.charts, song.song.key, picked)
+                                    }
+                                } else if (lyrics != null) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        SideEffect { auto?.lines = Practice.countLines(lyrics) }
+                                        ReadingHeader("Letra", LineIcons.lyrics, reading, chords = false, named = menu, stand = stand, auto = auto)
+                                        LyricsView(lyrics, reading.textScale)
+                                    }
+                                } else if (song.mixes.isEmpty()) {
+                                    QuietState("Esta canción todavía no tiene letra ni acordes.", LineIcons.note)
                                 }
-                            } else if (lyrics != null) {
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    SideEffect { auto?.lines = Practice.countLines(lyrics) }
-                                    ReadingHeader("Letra", LineIcons.lyrics, reading, chords = false, auto = auto)
-                                    stand?.let { StageButton(it) }
-                                    LyricsView(lyrics, reading.textScale)
-                                }
-                            } else if (song.mixes.isEmpty()) {
-                                QuietState("Esta canción todavía no tiene letra ni acordes.", LineIcons.note)
+                                if (next != null && following != null) NextInSet(following) { next(following) }
                             }
-                            if (next != null && following != null) NextInSet(following) { next(following) }
                         }
-                    }
-                    if (song.mixes.isNotEmpty()) MixSection(song, seed.serviceKey)
-                    if (song.links.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SongSectionTitle("Para escuchar y aprender", LineIcons.headphones, Modifier.padding(bottom = 6.dp))
-                            song.links.forEach { SongLinkRow(it) }
+                        if (song.mixes.isNotEmpty()) Box(Modifier.section("Ensayo")) { MixSection(song, seed.serviceKey) }
+                        if (song.links.isNotEmpty()) {
+                            Column(Modifier.section("Escuchar"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SongSectionTitle("Para escuchar y aprender", LineIcons.headphones, Modifier.padding(bottom = 6.dp))
+                                song.links.forEach { SongLinkRow(it) }
+                            }
                         }
+                        if (song.history.isNotEmpty()) Box(Modifier.section("Historial")) { SongHistorySection(song.history, song.song.slug) }
                     }
-                    if (song.history.isNotEmpty()) SongHistorySection(song.history, song.song.slug)
                 }
             }
         }
@@ -262,7 +294,7 @@ internal fun SongPage(
 
 /** «Atril»: this song on the whole screen, with the rest of its set behind it when it was opened from one. */
 @Composable
-private fun StageButton(onClick: () -> Unit) = SongPill("Atril", onClick, icon = LineIcons.expand)
+internal fun StageButton(onClick: () -> Unit) = SongPill("Atril", onClick, icon = LineIcons.expand)
 
 /** «Sigue: Casa de luz · G»: on Sunday there is one right answer to «what now», and it used to take three taps. */
 @Composable
@@ -425,9 +457,10 @@ fun LyricsView(text: String, scale: Float = 1f) {
 /** The lyric's lines, one after another, for whatever holds them ([ChartLines]). */
 @Composable
 internal fun LyricLines(text: String, scale: Float) {
+    var parts = 0
     text.replace("\r\n", "\n").split("\n").forEachIndexed { index, line ->
         when {
-            line.startsWith("# ") -> LyricEyebrow(line.drop(2), Modifier.layoutId(ReadingLine.Heading).padding(top = if (index == 0) 0.dp else 16.dp), scale)
+            line.startsWith("# ") -> LyricEyebrow(line.drop(2), if (index == 0) 0.dp else 16.dp, scale, if (line.drop(2).isBlank()) null else parts++)
             line.isBlank() -> Spacer(Modifier.height(8.dp))
             else -> Text(marked(line), style = bsBody(17).scaled(scale), color = BS.ink, modifier = Modifier.layoutId(ReadingLine.Words))
         }
@@ -454,16 +487,23 @@ fun marked(line: String): AnnotatedString = buildAnnotatedString {
     }
 }
 
+/** «CORO». [part]: which of the words' parts it opens, where the page's menu jumps to; null for one with no name. */
 @Composable
-private fun LyricEyebrow(text: String, modifier: Modifier = Modifier, scale: Float = 1f) {
-    Text(text.uppercase(), style = bsLabel(12, 0.22f).scaled(scale), color = BS.inkMuted, modifier = modifier.semantics { heading() })
+private fun LyricEyebrow(text: String, top: Dp, scale: Float, part: Int?) {
+    Text(
+        text.uppercase(),
+        style = bsLabel(12, 0.22f).scaled(scale),
+        color = headingInk(part),
+        modifier = Modifier.layoutId(ReadingLine.Heading).padding(top = top).songPart(part).semantics { heading() },
+    )
 }
 
 // Chords
 
 /**
- * The chart under ONE row of controls: − key + ([KeyStepper]) and [stand]'s «Atril». The rest of what can be set folds
- * into «Aa». [shown]: which chart and how far it is moved ([SongPicks]); [pick] keeps another.
+ * The chart under ONE row of controls: − key + ([KeyStepper]). «Atril» ([stand]) and «Aa», with the rest of what can be
+ * set, stand in the head. [named]: the page's menu already says what this is. [shown]: which chart and how far it is
+ * moved ([SongPicks]); [pick] keeps another.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -473,6 +513,7 @@ internal fun ChartSection(
     serviceKey: String?,
     shown: ServiceTone.Opening,
     reading: SongReadingState,
+    named: Boolean = false,
     stand: (() -> Unit)? = null,
     auto: Autoscroll? = null,
     pick: (ServiceTone.Opening) -> Unit,
@@ -488,7 +529,7 @@ internal fun ChartSection(
     val hidden = !showChords && chart.chordPro && remember(chart.content) { ChordPro.hasChords(chart.content) }
     SideEffect { auto?.lines = Practice.countLines(chart.content) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ReadingHeader("Acordes", LineIcons.guitar, reading, chords = chart.chordPro, auto = auto)
+        ReadingHeader("Acordes", LineIcons.guitar, reading, chords = chart.chordPro, named = named, stand = stand, auto = auto)
         if (charts.size > 1) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 charts.forEachIndexed { index, option ->
@@ -504,7 +545,7 @@ internal fun ChartSection(
             }
         }
         val fixed = if (chart.chordPro) null else written
-        if (moves || hidden || fixed != null || stand != null) {
+        if (moves || hidden || fixed != null) {
             FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -514,7 +555,6 @@ internal fun ChartSection(
                 if (hidden) HiddenChords({ reading.turnChords(true) })
                 // A chart in plain text cannot be moved; the key it is written in still stands here.
                 fixed?.let { Text("Tono ${Transpose.shown(it)}", style = bsBody(15), color = BS.inkMuted) }
-                stand?.let { StageButton(it) }
             }
         }
         if (chart.chordPro) {
@@ -662,9 +702,10 @@ internal fun ChartLines(content: String, semitones: Int, sounding: String?, show
         alpha = step.shown.value
         translationY = (1f - step.shown.value) * step.direction * 6.dp.toPx()
     }
+    var parts = 0
     ChordPro.lines(content, showChords).forEachIndexed { index, line ->
         when (line) {
-            is ChartLine.Heading -> LyricEyebrow(line.text, Modifier.layoutId(ReadingLine.Heading).padding(top = if (index == 0) 0.dp else 14.dp), scale)
+            is ChartLine.Heading -> LyricEyebrow(line.text, if (index == 0) 0.dp else 14.dp, scale, if (line.text.isBlank()) null else parts++)
             ChartLine.Blank -> Spacer(Modifier.height(6.dp))
             is ChartLine.Text -> Text(line.text, style = wordStyle, color = BS.ink, modifier = Modifier.layoutId(ReadingLine.Words))
             is ChartLine.Chords -> {

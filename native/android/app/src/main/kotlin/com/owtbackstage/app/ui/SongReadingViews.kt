@@ -114,14 +114,29 @@ internal fun TextStyle.scaled(by: Float): TextStyle =
 /**
  * «Acordes» or «Letra», and «Aa» at its end: what a person sets once and forgets (the letter size, whether the chords
  * show) opens under it instead of standing in a row each above the first chord. [chords]: there are chords to hide.
- * [auto]: the page can move by itself.
+ * [named]: the page's menu right above already says the title. [stand]: opens Atril. [auto]: the page can move by
+ * itself, a row of the panel (Frank, 2026-12-27: «puede ser una opción secundaria»).
  */
 @Composable
-internal fun ReadingHeader(text: String, icon: ImageVector, reading: SongReadingState, chords: Boolean, auto: Autoscroll? = null) {
+internal fun ReadingHeader(
+    text: String,
+    icon: ImageVector,
+    reading: SongReadingState,
+    chords: Boolean,
+    named: Boolean = false,
+    stand: (() -> Unit)? = null,
+    auto: Autoscroll? = null,
+) {
     var open by rememberSaveable { mutableStateOf(false) }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SongSectionTitle(text, icon, Modifier.weight(1f))
+            if (named) {
+                stand?.let { StageButton(it) }
+                Spacer(Modifier.weight(1f))
+            } else {
+                SongSectionTitle(text, icon, Modifier.weight(1f))
+                stand?.let { StageButton(it) }
+            }
             Box(
                 Modifier
                     .size(48.dp)
@@ -133,10 +148,9 @@ internal fun ReadingHeader(text: String, icon: ImageVector, reading: SongReading
                     },
                 contentAlignment = Alignment.Center,
             ) { RoundLabel("Aa", if (open) BS.accent else BS.ink) }
-            auto?.let { AutoscrollPill(it) }
         }
         AnimatedVisibility(open, enter = Motion.Unfold, exit = Motion.Fold) {
-            Row(
+            Column(
                 Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp)
@@ -144,27 +158,29 @@ internal fun ReadingHeader(text: String, icon: ImageVector, reading: SongReading
                     .background(BS.card)
                     .border(1.dp, BS.ink.copy(alpha = 0.10f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                SizeSteps(SongTextScale, reading.textScale, reading::resize)
-                Spacer(Modifier.weight(1f))
-                if (chords) {
-                    val say = rememberHaptics()
-                    Row(
-                        Modifier
-                            .heightIn(min = 48.dp)
-                            .toggleable(value = reading.chordsOn, role = Role.Switch, onValueChange = { on ->
-                                say(Haptic.Toggle)
-                                reading.turnChords(on)
-                            })
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text("Acordes", style = bsBody(15, BodyWeight.Semibold), color = BS.ink)
-                        BrandSwitch(reading.chordsOn, null)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SizeSteps(SongTextScale, reading.textScale, reading::resize)
+                    Spacer(Modifier.weight(1f))
+                    if (chords) {
+                        val say = rememberHaptics()
+                        Row(
+                            Modifier
+                                .heightIn(min = 48.dp)
+                                .toggleable(value = reading.chordsOn, role = Role.Switch, onValueChange = { on ->
+                                    say(Haptic.Toggle)
+                                    reading.turnChords(on)
+                                })
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text("Acordes", style = bsBody(15, BodyWeight.Semibold), color = BS.ink)
+                            BrandSwitch(reading.chordsOn, null)
+                        }
                     }
                 }
+                auto?.let { AutoscrollRow(it) }
             }
         }
     }

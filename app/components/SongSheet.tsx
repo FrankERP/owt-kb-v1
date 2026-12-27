@@ -19,13 +19,16 @@ import KeepAwake from "./song/KeepAwake";
 import TempoPill from "./song/TempoPill";
 import { TransposeProvider } from "./song/TransposeProvider";
 import CueDialog from "./ui/CueDialog";
-import { groupBySections } from "@/app/utils/lyrics";
+import { bodyToLyrics, groupBySections } from "@/app/utils/lyrics";
 import { LYRIC_EYEBROW } from "@/app/utils/lyricMarkers";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { splitSongTitle } from "@/app/utils/songTitle";
 import { SONG_LYRIC_TEXT } from "@/app/utils/songReading";
 import { keyPlace } from "@/app/utils/songKeys";
 import { songPageHref, songSeat } from "@/app/utils/songOpening";
+import SectionStrip, { type StripSection } from "./ui/SectionStrip";
+import { useActiveSection } from "./ui/useActiveSection";
+import { useSongParts, type SongWords } from "./song/useSongParts";
 import { usePicked } from "@/app/utils/useSongSeat";
 import { songCoverUrl } from "@/app/utils/songCover";
 import SongCover from "./service/SongCover";
@@ -52,8 +55,8 @@ const bodyComponents: PortableTextComponents = {
     // The section labels (Verso, Coro) are the song page's own eyebrow — the one
     // other uppercase the sheet allows besides its section titles.
     h1: ({ children }) => <p className={`${LYRIC_EYEBROW} mt-5 mb-1 first:mt-0`}>{children}</p>,
-    h2: ({ children }) => <p className={`${LYRIC_EYEBROW} mt-5 mb-1 first:mt-0`}>{children}</p>,
-    h3: ({ children }) => <p className={`${LYRIC_EYEBROW} mt-5 mb-1 first:mt-0`}>{children}</p>,
+    h2: ({ children }) => <p data-part="" className={`${LYRIC_EYEBROW} mt-5 mb-1 first:mt-0`}>{children}</p>,
+    h3: ({ children }) => <p data-part="" className={`${LYRIC_EYEBROW} mt-5 mb-1 first:mt-0`}>{children}</p>,
     h4: ({ children }) => <p className={`${LYRIC_EYEBROW} mt-5 mb-1 first:mt-0`}>{children}</p>,
   },
   marks: {
@@ -151,6 +154,15 @@ export default function SongSheet() {
   const hasPDFs     = (sheet?.chordsPDF?.length ?? 0) > 0;
   const hasHistory  = (sheet?.history?.length ?? 0) > 0;
   const hasContent  = hasChords || hasBody;
+  const hasMixes    = (sheet?.rehearsalMixes?.length ?? 0) > 0;
+  // The menu over the sheet: what this song has, in the order it is drawn.
+  const parts = [
+    { id: "hoja-letra", label: "Letra", show: hasContent },
+    { id: "hoja-ensayo", label: "Ensayo", show: hasMixes },
+    { id: "hoja-audio", label: "Audio", show: hasAudio },
+    { id: "hoja-acordes", label: "Acordes", show: hasPDFs },
+    { id: "hoja-historial", label: "Historial", show: hasHistory },
+  ].filter((part) => part.show);
   const sheetTrack = sheet && player.track?.songSlug === sheet.slug ? player.track : null;
   // «Alaba (Praise)»: the Spanish name is CueDialog's title (the one heading, which
   // the sheet's tests pin); the ORIGINAL goes beside the artist, as on the song page.
@@ -232,6 +244,15 @@ export default function SongSheet() {
           </div>
         )}
 
+        {sheet && !sheetLoading && parts.length > 1 && (
+          <SheetSections
+            key={sheet._id}
+            parts={parts}
+            body={focusAnchorRef}
+            words={{ lyric: bodyToLyrics(sheet.body), charts: sheet.chords, playKey: sheetPlayKey, songKey: sheet.key, place }}
+          />
+        )}
+
         {/* Scrollable body */}
         <div ref={focusAnchorRef} tabIndex={-1} className="flex-1 space-y-9 overflow-y-auto px-5 pb-6 pt-7">
           {sheetLoading ? (
@@ -244,13 +265,13 @@ export default function SongSheet() {
             <>
               {/* Lyrics / Chords — primary content */}
               {hasContent && (
-                <div>
+                <div id="hoja-letra">
                   <KeepAwake />
-                  <SongReadingHeader title={<p className={SHEET_TITLE}>Letra</p>} chords={hasChords}>
-                    {!hasChords && <StageButton song={stageSong} />}
+                  <SongReadingHeader title={<p className={SHEET_TITLE}>Letra</p>} named={parts.length > 1 ? "sr-only" : ""} chords={hasChords}>
+                    <StageButton song={stageSong} />
                   </SongReadingHeader>
                   {hasChords ? (
-                    <ChordChart charts={sheet.chords!} defaultKey={sheetPlayKey ?? undefined} songKey={sheet.key ?? undefined} place={place ?? undefined} toolbarEnd={<StageButton song={stageSong} />} />
+                    <ChordChart charts={sheet.chords!} defaultKey={sheetPlayKey ?? undefined} songKey={sheet.key ?? undefined} place={place ?? undefined} />
                   ) : (
                     <div className="columns-1 sm:columns-2 gap-8">
                       {groupBySections(sheet.body!).map((group, i) => (
@@ -269,8 +290,8 @@ export default function SongSheet() {
                 </div>
               )}
 
-              {(sheet?.rehearsalMixes?.length ?? 0) > 0 && (
-                <div className="space-y-3">
+              {hasMixes && (
+                <div id="hoja-ensayo" className="space-y-3">
                   <p className={SHEET_TITLE}>Ensayo</p>
                   <RehearsalPlayer
                     mixes={sheet!.rehearsalMixes!}
@@ -285,7 +306,7 @@ export default function SongSheet() {
               {/* Audio tracks — hairline rows with the song page's round control: the
                   LOADED track's button is the accent fill, every other one a ring. */}
               {hasAudio && (
-                <div className="space-y-3">
+                <div id="hoja-audio" className="space-y-3">
                   <p className={SHEET_TITLE}>Audio</p>
                   <ul className={ROWS}>
                     {sheet.audioTracks!.filter(t => t.audioFileURL).map((track, i) => {
@@ -343,7 +364,7 @@ export default function SongSheet() {
 
               {/* Chord PDFs — «Acordes», one hairline row per file. */}
               {hasPDFs && (
-                <div className="space-y-3">
+                <div id="hoja-acordes" className="space-y-3">
                   <p className={SHEET_TITLE}>Acordes</p>
                   <ul className={ROWS}>
                     {sheet.chordsPDF!.map((pdf, i) => (
@@ -373,7 +394,7 @@ export default function SongSheet() {
                   full, who led under it, the key played as a pill. A row with a stored
                   set opens the whole set. */}
               {hasHistory && (
-                <div className="space-y-3">
+                <div id="hoja-historial" className="space-y-3">
                   <p className={SHEET_TITLE}>Últimas veces tocada</p>
                   <ul className={ROWS}>
                     {sheet.history!.map((entry, i) => {
@@ -466,6 +487,33 @@ export default function SongSheet() {
         onPick={(songId, playKey) => { setOpenSetIdx(null); openSheet(songId, playKey); }}
       />
     </>
+  );
+}
+
+// ─── The menu of its parts ────────────────────────────────────────────────────
+
+/** The room left over a part the menu went to. */
+const PART_AIR = 16;
+/** The menu stands over the sheet's scroll, not on it. */
+const NOTHING_OVER = () => 0;
+
+/** Over the sheet's own scroll, so it is always at hand: the song page's bar, inside the sheet. */
+function SheetSections({ parts, body, words }: { parts: StripSection[]; body: React.RefObject<HTMLDivElement | null>; words: SongWords }) {
+  const { active, pick } = useActiveSection(parts.map((p) => p.id), body);
+  const inside = useSongParts("hoja-letra", words, { box: body, under: NOTHING_OVER });
+  const go = (id: string) => {
+    const box = body.current;
+    const part = document.getElementById(id);
+    if (!box || !part) return;
+    pick(id);
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const top = part.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - PART_AIR;
+    box.scrollTo?.({ top: Math.max(0, top), behavior: still ? "auto" : "smooth" });
+  };
+  return (
+    <nav aria-label="Partes de la canción" className="mt-2 border-b border-ink/[0.10] px-1">
+      <SectionStrip sections={parts} active={active} onPick={go} name="sheet-sections" parts={inside} />
+    </nav>
   );
 }
 

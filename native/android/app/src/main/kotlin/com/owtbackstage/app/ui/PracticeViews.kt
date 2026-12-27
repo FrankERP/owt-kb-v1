@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -156,15 +157,19 @@ internal fun Modifier.watchedBy(auto: Autoscroll): Modifier = pointerInput(auto)
     }
 }
 
-/** «Autoscroll» beside the words' title; not offered when there is nothing to scroll. */
+/** «Autoscroll», a row of «Aa»'s panel: it says what it is, and its pill what it does. Not there when nothing has to move. */
 @Composable
-internal fun AutoscrollPill(auto: Autoscroll) {
+internal fun AutoscrollRow(auto: Autoscroll) {
     val foot = with(LocalDensity.current) { BAR_FOOT.toPx() }
-    if (auto.on) SongPill("Detener", auto::stop, active = true, label = "Detener autoscroll")
-    else if (!auto.fits(foot)) SongPill("Autoscroll", auto::start)
+    if (!auto.on && auto.fits(foot)) return
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Autoscroll", style = bsBody(15, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.weight(1f))
+        if (auto.on) SongPill("Detener", auto::stop, active = true, label = "Detener el autoscroll")
+        else SongPill("Empezar", auto::start, label = "Empezar el autoscroll")
+    }
 }
 
-/** While the words move: slower, pause, faster and stop, always at hand, since the pill scrolls away with its title. */
+/** While the words move: slower, pause, faster and stop, always at hand, since the row that started them scrolls away. */
 @Composable
 internal fun AutoscrollBar(auto: Autoscroll, bpm: Int?, modifier: Modifier = Modifier) {
     if (!auto.on) return

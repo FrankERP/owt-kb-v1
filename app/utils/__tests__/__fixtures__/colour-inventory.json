@@ -9,7 +9,7 @@
   ],
   "summary": {
     "literalRows": 343,
-    "filesScanned": 975,
+    "filesScanned": 983,
     "filesWithColour": 75,
     "byCategory": {
       "2": 2,
@@ -248,7 +248,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 457,
+      "line": 461,
       "disposition": "B",
       "reason": null
     },
@@ -260,7 +260,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 551,
+      "line": 560,
       "disposition": "B",
       "reason": null
     },
@@ -272,7 +272,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 567,
+      "line": 576,
       "disposition": "B",
       "reason": null
     },
@@ -2804,7 +2804,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 1525,
+      "line": 1537,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2816,7 +2816,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 2146,
+      "line": 2159,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3668,7 +3668,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 438,
+      "line": 459,
       "disposition": "B",
       "reason": null
     },
@@ -3680,7 +3680,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 446,
+      "line": 467,
       "disposition": "B",
       "reason": null
     },
@@ -3692,7 +3692,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 548,
+      "line": 596,
       "disposition": "B",
       "reason": null
     },
@@ -3704,7 +3704,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 556,
+      "line": 604,
       "disposition": "B",
       "reason": null
     },
@@ -3716,7 +3716,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 565,
+      "line": 613,
       "disposition": "B",
       "reason": null
     },
@@ -5353,7 +5353,7 @@
       "alphaDiffers": true
     },
     {
-      "file": "app/components/SectionNav.tsx",
+      "file": "app/components/ui/SectionStrip.tsx",
       "utility": "text",
       "light": "mono-500",
       "lightAlpha": null,

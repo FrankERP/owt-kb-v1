@@ -196,7 +196,9 @@ object SampleData {
 
     val lyrics = SongDetail(
         song = library[4],
-        lyrics = "# Verso\nAbre mis ojos, quiero **verte**\nquiero tocarte, quiero *oír* tu voz\n\n# Coro\nSanto, santo, santo",
+        // Invented words: a chorus that comes back, so the menu tells one from the other.
+        lyrics = "# Verso\nGuardas la **luz** en mi ventana\ncuando la noche no se va\n\n# Coro\nTú eres mi faro *encendido*\nsobre las olas del mar\n\n" +
+            "# Verso 2\nCuentas mis pasos en la arena\nlos que olvidé, los que vendrán\n\n# Coro\nTú eres mi faro *encendido*\nsobre las olas del mar",
         charts = emptyList(),
         links = listOf(SongLink("audio", "Escuchar en Spotify", "https://open.spotify.com/track/sample")),
     )
