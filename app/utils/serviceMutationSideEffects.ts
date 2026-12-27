@@ -84,14 +84,8 @@ import {
   type ServiceBody,
   type ServiceType,
 } from "./assignmentEmail";
-import {
-  addedAssignees,
-  SETLIST_PUSH_ASSIGNED_QUERY,
-  SETLIST_PUSH_PREFS_QUERY,
-  SETLIST_PUSH_WORSHIP_QUERY,
-  setlistRecipientIds,
-  type SetlistPref,
-} from "./notifyTargets";
+import { addedAssignees } from "./notifyTargets";
+import { setlistAudiences } from "./setlistAudience";
 import {
   buildUpsert,
   outboxId,
@@ -305,8 +299,8 @@ export function publishSetlistPushes(
   for (const [memberId, list] of byMember) {
     const payload =
       list.length === 1
-        ? setlistPushPayload("ready", list[0].roleId, list[0].serviceDate)
-        : setlistPushPayload("ready", "", "", list.length);
+        ? setlistPushPayload(list[0].roleId, list[0].serviceDate)
+        : setlistPushPayload("", "", list.length);
     const key = `${payload.body}|${payload.path}`;
     const group = groups.get(key) ?? { recipients: [], payload };
     group.recipients.push(memberId);
@@ -318,9 +312,9 @@ export function publishSetlistPushes(
 /**
  * N-P1 D9: the setlist push a write is DUE to send — READY (no songs → songs) or
  * CHANGED (the ordered song references changed) — and its audience, resolved in
- * the commit. Sent inside `after()`; a CHANGED push is still subject to the
- * leading-edge debounce there («solo si no hubo otro aviso de cambio de este
- * servicio en la ventana»). `null` (where the field is nullable): nothing due.
+ * the commit. READY is sent inside this write's `after()`. CHANGED goes at the
+ * flush of the notice the write queued (ADR-0106), to the same audience read then,
+ * and only if the change still stands. `null` (where the field is nullable): nothing due.
  */
 export interface SetlistPushDescriptor {
   kind: SetlistPushKind;
@@ -580,14 +574,25 @@ export function serviceMovedPush(input: {
   const oldTime = isServiceTime(input.oldTime) ? input.oldTime : null;
   const timeMoved = special && oldTime !== input.newTime;
   const renamed = special && normalizeServiceName(input.oldName) !== normalizeServiceName(input.newName);
-  let body: string;
-  if (oldDate !== newDate) body = `Tu servicio del ${pushDate(oldDate)} ahora es el ${pushDate(newDate)}.`;
-  else if (timeMoved) {
-    body = input.newTime
-      ? `Tu servicio del ${pushDate(newDate)} ahora es a las ${input.newTime}.`
-      : `Tu servicio del ${pushDate(newDate)} cambió de hora.`;
-  } else if (renamed && input.newName?.trim()) body = `Tu servicio del ${pushDate(newDate)} ahora se llama «${input.newName.trim()}».`;
-  else return null;
+  if (oldDate === newDate && !timeMoved && !(renamed && input.newName?.trim())) return null;
+  // Each thing that changed, with what it was (ADR-0106).
+  const old = `Tu servicio del ${pushDate(oldDate)}`;
+  const said: string[] = [];
+  if (oldDate !== newDate) said.push(`ahora es el ${pushDate(newDate)}`);
+  if (timeMoved) {
+    said.push(
+      oldTime && input.newTime
+        ? `cambió de hora: de ${oldTime} a ${input.newTime}`
+        : input.newTime
+          ? `ahora tiene hora: ${input.newTime}`
+          : `ya no tiene hora marcada (era a las ${oldTime})`,
+    );
+  }
+  if (renamed && input.newName?.trim()) {
+    const was = typeof input.oldName === "string" ? input.oldName.replace(/\s+/g, " ").trim() : "";
+    said.push(`ahora se llama «${input.newName.trim()}»${was ? ` (antes «${was}»)` : ""}`);
+  }
+  const body = `${old} ${said.join("; ")}.`;
   const before = new Set(input.beforeAssignees);
   const recipients = [...new Set(input.afterAssignees)].filter((id) => before.has(id) && id !== input.actorId);
   if (!recipients.length) return null;
@@ -884,8 +889,8 @@ export interface QueueSetlistNoticeInput {
   /** `Date.now()` taken by the writer right after its commit (the push block's bound). */
   committedAt?: number;
   /**
-   * `"caller"`: queue the notice but send no push — the approval folds the setlist
-   * push with its message pushes in its own block (A12). Default `"self"`.
+   * `"caller"`: queue the notice but send no push — the approval folds the READY
+   * push with its message pushes in its own block (A12); CHANGED goes at the flush. Default `"self"`.
    */
   pushMode?: "self" | "caller";
 }
@@ -921,6 +926,11 @@ function setlistUpsert(
 type BuiltUpsert = NonNullable<ReturnType<typeof setlistUpsert>> & {
   /** `role` notices only: appended to the notice's `actors` (N-P1 D11.4). */
   appendActors?: string[];
+  /**
+   * `setlist` only (ADR-0106): true when this write sends «Setlist de la semana», so the flush does not say its songs
+   * again; false when songs change after it, so the flush does. Left alone by a write that only touches keys or leaders.
+   */
+  songsAnnounced?: boolean;
 };
 
 /**
@@ -937,7 +947,7 @@ interface PatchOps<P> {
 
 function upsertPatch(upsert: BuiltUpsert) {
   return <P extends PatchOps<P>>(p: P): P => {
-    const set = p.set(upsert.patchSet);
+    const set = p.set(upsert.songsAnnounced === undefined ? upsert.patchSet : { ...upsert.patchSet, songsAnnounced: upsert.songsAnnounced });
     return upsert.appendActors?.length
       ? set.setIfMissing({ actors: [] }).append("actors", upsert.appendActors)
       : set;
@@ -1130,27 +1140,29 @@ export function queueSetlistNotice(input: QueueSetlistNoticeInput): SetlistNotic
   // turning a committed content write into a 500 for the client.
   attemptSync("queueSetlistNotice build", () => {
     const upsert = setlistUpsert(input, new Date());
-    const plan = input.pushMode === "caller" ? null : (input.push ?? null);
+    // Songs that APPEAR push here, at once. Songs that CHANGE push at the flush (ADR-0106), with what changed.
+    const plan = input.pushMode === "caller" || input.push?.kind !== "ready" ? null : input.push;
     const muted = plan?.muted ?? [];
-    // N-N1 D2: a change whose whole push audience is muted still records its aviso.
+    // N-N1 D2: a setlist whose whole push audience is muted still records its aviso.
     if (!upsert && !(plan && (plan.recipients.length || muted.length))) return;
     const committedAt = input.committedAt ?? Date.now();
-    const { roleId, serviceDate, beforeSongs } = input;
+    const { roleId, serviceDate } = input;
+    // READY went or goes with this write, by this block or by the approval's (`pushMode: "caller"`).
+    const pushKind = input.push?.kind;
     after(async () => {
-      // D9.1: CHANGED is debounced on its leading edge, judged BEFORE the upsert. It gates the
-      // silent aviso too, so the aviso follows the same moment as the push (N-N1 D2).
-      const due = plan?.kind === "changed" ? await changedPushDue(roleId, beforeSongs) : true;
       const sends: (() => Promise<unknown>)[] = [];
-      if (plan && due) {
-        const payload = setlistPushPayload(plan.kind, roleId, serviceDate);
+      if (plan) {
+        const payload = setlistPushPayload(roleId, serviceDate);
         if (plan.recipients.length) sends.push(() => sendPush(plan.recipients, "setlist", payload));
         if (muted.length) sends.push(() => sendPush(muted, "setlist", payload, { silent: true }));
       }
       const push = sends.length
         ? () => runPushBlock("setlist push", pushBlockBound(committedAt), sends)
         : undefined;
-      if (upsert) await commitUpserts("outbox setlist upsert", [upsert], { beforeSweep: push, committedAt });
-      else if (push) await attempt("setlist push", push);
+      if (upsert) {
+        const marked = pushKind ? { ...upsert, songsAnnounced: pushKind === "ready" } : upsert;
+        await commitUpserts("outbox setlist upsert", [marked], { beforeSweep: push, committedAt });
+      } else if (push) await attempt("setlist push", push);
     });
     if (upsert) descriptor = { kind: "setlist", roleId: input.roleId, knownRecipients: [...input.knownRecipients] };
   });
@@ -1279,7 +1291,8 @@ export function queuePublishedSetlistNotices(
               PUBLISH_WINDOWS,
             ),
           )
-          .filter((u): u is BuiltUpsert => !!u);
+          .filter((u): u is BuiltUpsert => !!u)
+          .map((u) => ({ ...u, songsAnnounced: true }));
         if (upserts.length) await commitUpserts("outbox publish setlist upsert", upserts, { committedAt });
         // N-P1 D9.3: the READY push AFTER the sweep, which may have sent the
         // «Setlist listo» email of this same moment (debounce 0). Only services
@@ -1424,7 +1437,9 @@ export function queueLeadNotesNotice(input: QueueLeadNotesNoticeInput): void {
 // TEAM → the people affected and the admins (D11.4, at the flush). Two kinds:
 //   READY   — a service goes from no songs to songs (PUT, approval, publish);
 //   CHANGED — the ordered song references change on a service that had songs
-//             (PUT, approval), debounced on its LEADING edge (`changedPushDue`).
+//             (PUT, approval). Since ADR-0106 it is NOT sent here: it rides the
+//             flush of the notice the same write queues (stage 9), so it can say
+//             what changed and one burst of saves is one push with the final result.
 // Both need a service members can see (`published != false`), not past (CDMX),
 // and songs after the write. The audience is resolved in the commit; only the
 // send runs in `after()`, awaited, under `pushBlockBound`.
@@ -1445,6 +1460,7 @@ export function cdmxToday(now: Date = new Date()): string {
 
 /** Re-exported from the neutral module, so a light caller can name a day without this one's imports. */
 export { pushDate };
+export { setlistAudiences, setlistPushAudience, setlistPushAudiences } from "./setlistAudience";
 
 /** `min(8 s, 50 s − time since the commit)`, or null under the 2 s floor. */
 export function pushBlockBound(committedAt: number, now: number = Date.now(), budgetMs = PUSH_ROUTE_BUDGET_MS): number | null {
@@ -1503,116 +1519,12 @@ export function setlistPushKind(input: {
   return sameRefs(before, after) ? null : "changed";
 }
 
-/** The words of a setlist push (D9.1, D9.3). `count` > 1 only for a multi-service publish. */
-export function setlistPushPayload(
-  kind: SetlistPushKind,
-  roleId: string,
-  serviceDate: string,
-  count = 1,
-): { title: string; body: string; path: string } {
-  if (kind === "ready") {
-    return count > 1
-      ? { title: "Setlist de la semana", body: `Ya están las canciones de ${count} servicios.`, path: "/" }
-      : { title: "Setlist de la semana", body: `Ya están las canciones del servicio del ${pushDate(serviceDate)}.`, path: servicePath(roleId) };
-  }
-  return {
-    title: "El setlist cambió",
-    body: `Cambiaron las canciones del servicio del ${pushDate(serviceDate)}.`,
-    path: servicePath(roleId),
-  };
-}
-
-/** The pending `setlist` notice's captured «before» (N-P1 D9 debounce). */
-export const SETLIST_NOTICE_BEFORE_QUERY = `*[_id == $id][0]{ before }`;
-
-/**
- * D9.1 leading-edge debounce for CHANGED, judged on SONGS: due when no notice of
- * this service is pending, or when the pending notice's `before` refs EQUAL this
- * write's `beforeSongs` refs (no song change announced yet in the window). A
- * failed read answers DUE (A7: a duplicate buzz beats a silent song change).
- * Read just before (PUT) or after (approval) the upsert: the verdict is the same,
- * since `createIfNotExists` keeps an existing notice's `before`.
- */
-export async function changedPushDue(roleId: string, beforeSongs: unknown): Promise<boolean> {
-  try {
-    // The same tokened client the sweep reads the outbox with (the ids are dotted).
-    const notice = await operationalClient.fetch<{ before?: { beforeSongs?: unknown } } | null>(
-      SETLIST_NOTICE_BEFORE_QUERY,
-      { id: outboxId("setlist", roleId) },
-    );
-    if (!notice) return true;
-    const rows = Array.isArray(notice.before?.beforeSongs) ? (notice.before.beforeSongs as unknown[]) : [];
-    const stored = rows
-      .map((r) => (r && typeof r === "object" ? (r as { ref?: unknown }).ref : null))
-      .filter((ref): ref is string => typeof ref === "string" && ref.length > 0);
-    return sameRefs(stored, songRefsOf(beforeSongs));
-  } catch {
-    return true;
-  }
-}
-
-/**
- * The setlist push audience per service day, exactly the audience the manual PUT
- * always pushed to: every worship member whose `setlist` preference is `all`, plus
- * that day's PUBLISHED assignees on `assigned` (resolved by id, without the
- * audience filter: someone rostered on a service is entitled to hear of it).
- * Batched: one read per audience part, whatever the number of days (D9.3).
- *
- * MINISTRY-SCOPED: a Kids-only member is not in `WORSHIP_AUDIENCE_GROQ_FILTER`, and
- * the filter has no super-admin arm (seeing someone is not a reason to notify them).
- */
-export async function setlistPushAudiences(dates: string[]): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>();
-  for (const [day, lists] of await setlistAudiences(dates)) out.set(day, lists.push);
-  return out;
-}
-
-/**
- * N-N1 D2: per service day, the setlist push audience (`push`, exactly
- * {@link setlistPushAudiences}) and the members whose setlist push is `"off"`
- * (`muted`), placed as if their pref were `"all"`: in every day's audience. The
- * muted get the same aviso through a silent `sendPush`. The two never overlap.
- * The same three reads as before.
- */
-export async function setlistAudiences(dates: string[]): Promise<Map<string, { push: string[]; muted: string[] }>> {
-  const days = [...new Set(dates.filter(Boolean))];
-  const out = new Map<string, { push: string[]; muted: string[] }>();
-  if (!days.length) return out;
-  const members = await operationalClient.fetch<{ _id: string; setlist?: SetlistPref }[]>(SETLIST_PUSH_WORSHIP_QUERY);
-  const roles = await operationalClient.fetch<{ date?: string; members?: string[] }[]>(
-    SETLIST_PUSH_ASSIGNED_QUERY,
-    { days },
-  );
-  const assignedByDay = new Map<string, Set<string>>();
-  for (const row of roles ?? []) {
-    if (!row?.date) continue;
-    const set = assignedByDay.get(row.date) ?? new Set<string>();
-    for (const id of row.members ?? []) if (typeof id === "string") set.add(id);
-    assignedByDay.set(row.date, set);
-  }
-  const allAssigned = [...new Set([...assignedByDay.values()].flatMap((s) => [...s]))];
-  const assignedMembers = allAssigned.length
-    ? await operationalClient.fetch<{ _id: string; setlist?: SetlistPref }[]>(
-        SETLIST_PUSH_PREFS_QUERY,
-        { assigned: allAssigned },
-      )
-    : [];
-  const audience = [
-    ...new Map([...(members ?? []), ...(assignedMembers ?? [])].map((m) => [m._id, m])).values(),
-  ];
-  // Placed where an "all" member is: in every day's list (D2).
-  const muted = audience.filter((m) => m.setlist === "off").map((m) => m._id);
-  for (const day of days) {
-    const push = setlistRecipientIds(audience, [...(assignedByDay.get(day) ?? [])]);
-    const pushSet = new Set(push);
-    out.set(day, { push, muted: muted.filter((id) => !pushSet.has(id)) });
-  }
-  return out;
-}
-
-/** One day's setlist push audience ({@link setlistPushAudiences}). */
-export async function setlistPushAudience(date: string): Promise<string[]> {
-  return (await setlistPushAudiences([date])).get(date) ?? [];
+/** The words of «songs appeared» (D9.1, D9.3). `count` > 1 only for a multi-service publish. What says that songs
+ *  CHANGED is written at the flush, from what really changed (`setlistChangePushPayload`, ADR-0106). */
+export function setlistPushPayload(roleId: string, serviceDate: string, count = 1): { title: string; body: string; path: string } {
+  return count > 1
+    ? { title: "Setlist de la semana", body: `Ya están las canciones de ${count} servicios.`, path: "/" }
+    : { title: "Setlist de la semana", body: `Ya están las canciones del servicio del ${pushDate(serviceDate)}.`, path: servicePath(roleId) };
 }
 
 /**

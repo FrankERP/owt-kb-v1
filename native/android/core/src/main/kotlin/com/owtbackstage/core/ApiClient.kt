@@ -35,8 +35,12 @@ object AppUpgrade {
     const val TITLE = "Actualiza Backstage"
     const val MESSAGE = "Hay una versión nueva de Backstage. Actualízala para seguir usándola."
 
-    /** The APK is handed out by hand (no store yet, README «Distribution»), so the screen says whom to ask. */
-    const val HOW = "Pídele a Frank la versión nueva de la app."
+    /**
+     * The APK is not in a store: the web's /android page hands it out (README «Distribution», ADR-0105). The screen says
+     * so and its button ([DOWNLOAD]) opens that page; the new APK installs over this one and keeps the session.
+     */
+    const val HOW = "Se instala encima de esta y no pierdes nada."
+    const val DOWNLOAD = "Descargar la versión nueva"
 
     /**
      * Only the server's own `code: upgrade_required` counts (as on iOS): a 426 from a proxy or a captive portal
@@ -157,6 +161,10 @@ class ApiClient(
     /** Where one rehearsal mix's audio lives, asked for every time it plays. */
     suspend fun mixAudio(slug: String, key: String): MixAudioResponse =
         get("/api/app/v1/songs/${segment(slug)}/mixes/${segment(key)}")
+
+    /** «Ensayar el setlist»: a service's mixes in order and its YouTube lists (404 = no longer published on that day). */
+    suspend fun rehearsal(serviceId: String, date: String): Rehearsal =
+        get<RehearsalResponse>("/api/app/v1/services/${segment(serviceId)}/rehearsal?date=${segment(date)}").rehearsal
 
     // Calendario (N-C1) and «Mi disponibilidad» (M-D1): doors whose every status means something, so they
     // answer the raw response and the caller reads the status.
@@ -504,6 +512,12 @@ class ApiClient(
     suspend fun previousKeys(songIds: List<String>): Map<String, List<String>> {
         if (songIds.isEmpty()) return emptyMap()
         return get("/api/app/v1/songs/previous-keys?ids=" + songIds.take(50).joinToString(",") { segment(it) })
+    }
+
+    /** «Ver tonos» for songs of the setlist the caller leads: `{ songId: history }`, for up to 50 songs. */
+    suspend fun keyHistories(roleId: String, songIds: List<String>): Map<String, SongKeyHistory> {
+        if (songIds.isEmpty()) return emptyMap()
+        return get("/api/app/v1/songs/key-history?role=${segment(roleId)}&ids=" + songIds.take(50).joinToString(",") { segment(it) })
     }
 
     /** Saves the shared proposal. Never retried by itself: a lost answer is `Failed` (a 409 if the first one had landed). */

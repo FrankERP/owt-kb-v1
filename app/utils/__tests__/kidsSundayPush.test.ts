@@ -40,9 +40,17 @@ describe("kidsSundayPushes", () => {
     const out = kidsSundayPushes({ ...base, members: pairs, before: { published: true, seats: { chiquitos: "p1" } }, after: { published: true, seats: { grandes: "p4" } } });
     expect(out).toEqual([
       { memberIds: ["gus"], payload: { title: "Te toca en Kids", body: "Te toca RG Grandes el domingo 3 ene.", path: "/kids?d=2027-01-03" } },
-      { memberIds: ["anel"], payload: { title: "Cambió tu lugar en Kids", body: "Ahora te toca RG Grandes el domingo 3 ene.", path: "/kids?d=2027-01-03" } },
-      { memberIds: ["beto"], payload: { title: "Ya no te toca en Kids", body: "Ya no tienes lugar el domingo 3 ene.", path: "/kids?d=2027-01-03" } },
+      { memberIds: ["anel"], payload: { title: "Cambió tu lugar en Kids", body: "Pasaste de RG Chiquitos a RG Grandes el domingo 3 ene.", path: "/kids?d=2027-01-03" } },
+      { memberIds: ["beto"], payload: { title: "Ya no te toca en Kids", body: "Ya no te toca RG Chiquitos el domingo 3 ene.", path: "/kids?d=2027-01-03" } },
     ]);
+  });
+
+  it("someone who keeps one room hears only about the other", () => {
+    const pairs = new Map([["p1", ["anel"]], ["p2", ["anel"]]]);
+    const move = (before: object, after: object) =>
+      kidsSundayPushes({ ...base, members: pairs, before: { published: true, seats: before }, after: { published: true, seats: after } }).map((p) => p.payload.body);
+    expect(move({ chiquitos: "p1", ensenanza: "p2" }, { chiquitos: "p1" })).toEqual(["Ya no estás en Enseñanza y sigues en RG Chiquitos el domingo 3 ene."]);
+    expect(move({ chiquitos: "p1" }, { chiquitos: "p1", ensenanza: "p2" })).toEqual(["Ahora también estás en Enseñanza el domingo 3 ene."]);
   });
 
   it("nothing for a draft, an unpublish, a past Sunday or a save that moves nobody", () => {

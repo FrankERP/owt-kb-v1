@@ -379,7 +379,7 @@ describe("GET /api/app/v1/admin/month-roles («Roles del mes», 2026-12-26)", ()
 
   it("reads exactly the asked month and says which services are published", async () => {
     fetchRead.mockResolvedValueOnce([
-      { _id: "r1", _type: "sunday_role", date: "2099-01-04", published: false, leads: [{ name: "Luis" }], bgvs: [{ name: "Anel" }], chorus: [], band: null, booth: null },
+      { _id: "r1", _type: "sunday_role", date: "2099-01-04", published: false, leads: [{ _id: "m1", name: "Luis" }], bgvs: [{ _id: "m-anel", name: "Anel", days: ["2099-01-04"] }], chorus: [], band: null, booth: null },
       { _id: "r2", _type: "sunday_role", date: "2099-01-11", published: true, leads: [] },
     ]);
     const res = await roles("?month=2099-01");
@@ -390,6 +390,8 @@ describe("GET /api/app/v1/admin/month-roles («Roles del mes», 2026-12-26)", ()
     expect(body.month).toBe("2099-01");
     expect(body.services.map((s: { id: string; published: boolean }) => [s.id, s.published])).toEqual([["r1", false], ["r2", true]]);
     expect(body.services[0]).toMatchObject({ leads: ["Luis"], bgvs: ["Anel"], chorus: [], band: [], booth: [] });
+    // Who asks and who cannot that day, as marks: never an id or a list of dates.
+    expect(body.services[0].voices).toEqual({ lead: [{ name: "Luis", mine: true, away: false }], bgv: [{ name: "Anel", mine: false, away: true }], coro: [] });
   });
 
   it("without a month answers today's, and refuses a malformed one before any read", async () => {

@@ -3,10 +3,10 @@
 package com.owtbackstage.app.ui
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -29,6 +30,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,9 +63,11 @@ import com.owtbackstage.core.CalendarController
 import com.owtbackstage.core.CalendarEntry
 import com.owtbackstage.core.CalendarMath
 import com.owtbackstage.core.CalendarMinistry
+import com.owtbackstage.core.CalendarPick
 import com.owtbackstage.core.CalendarTone
 import com.owtbackstage.core.CalendarWindow
 import com.owtbackstage.core.DayMath
+import com.owtbackstage.core.JovenesMeeting
 import com.owtbackstage.core.ServiceDay
 import com.owtbackstage.core.capitalizedFirst
 
@@ -82,6 +90,9 @@ fun CalendarTone.color(): Color = when (this) {
  * Kids or Jóvenes too; «Agenda · Mes»; and the window's three months. A service opens its page; a day on «Mes»
  * opens the day's sheet with everything on it. [openMeeting] opens a Jóvenes meeting's page; null (the person cannot
  * open Jóvenes) leaves its card to read only.
+ *
+ * On a tablet the list has [beside] it what was chosen (iOS 1.1.0): those entries wear the cyan edge, the day they are on
+ * is marked in «Mes», and a day there goes to [pickDay] instead of opening a sheet over the split.
  */
 @Composable
 fun CalendarScreen(
@@ -91,18 +102,28 @@ fun CalendarScreen(
     availabilityEntry: (@Composable () -> Unit)?,
     initialLens: CalendarLens = CalendarLens.Agenda,
     openMeeting: ((String) -> Unit)? = null,
+    beside: List<CalendarEntry>? = null,
+    pickDay: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    var ministryRaw by remember { mutableStateOf(prefs.getString(MINISTRY_KEY, null)) }
+    var ministryRaw by rememberCalendarMinistryRaw()
     var lens by rememberSaveable { mutableStateOf(initialLens) }
     var showPast by rememberSaveable { mutableStateOf(false) }
     var day by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    // The tablet turned with a day's sheet up: the day goes beside the list, as the iPad carries it.
+    LaunchedEffect(pickDay != null) {
+        val carried = day
+        if (pickDay != null && carried != null) {
+            day = null
+            pickDay(carried)
+        }
+    }
 
     val options = state.ministries
-    val stored = CalendarMinistry.entries.firstOrNull { it.name == ministryRaw } ?: CalendarMinistry.All
-    val filter = CalendarMinistry.valid(stored, options)
+    val filter = calendarFilter(ministryRaw, options)
+    val shown = remember(beside) { beside.orEmpty().map { it.id }.toSet() }
     val today = state.window?.today ?: DayMath.cdmxToday(System.currentTimeMillis())
     val anchor = state.anchor ?: today.take(7)
 
@@ -133,8 +154,8 @@ fun CalendarScreen(
                     if (state.reloadFailed) QuietLine("No se pudo actualizar. Lo que ves puede no estar al día.")
                     val entries = window.entries(filter)
                     when (lens) {
-                        CalendarLens.Agenda -> Agenda(entries, window, showPast, { showPast = it }, open, openMeeting)
-                        CalendarLens.Month -> Months(entries, window) { day = it }
+                        CalendarLens.Agenda -> Agenda(entries, window, showPast, { showPast = it }, open, openMeeting, shown)
+                        CalendarLens.Month -> Months(entries, window, beside?.firstOrNull()?.date) { date -> if (pickDay != null) pickDay(date) else day = date }
                     }
                     if (window.kidsFailed && (filter == CalendarMinistry.All || filter == CalendarMinistry.Kids)) {
                         QuietLine("No pudimos leer los domingos de Kids en este momento.")
@@ -149,7 +170,7 @@ fun CalendarScreen(
 
     val window = state.window
     val picked = day
-    if (picked != null && window != null) {
+    if (picked != null && window != null && pickDay == null) {
         BrandSheet(onDismissRequest = { day = null }) {
             CalendarDaySheet(
                 picked,
@@ -179,6 +200,40 @@ fun CalendarScreen(
 
 private const val PREFS = "backstage.ui"
 private const val MINISTRY_KEY = "calendar.ministry"
+
+/**
+ * The remembered «Ministerio» (the web keeps it in a cookie), read again whenever it changes: the list and, on a tablet,
+ * what stands beside it ([rememberCalendarBeside]) read the same one. Setting it keeps it.
+ */
+@Composable
+private fun rememberCalendarMinistryRaw(): MutableState<String?> {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    val raw = remember { mutableStateOf(prefs.getString(MINISTRY_KEY, null)) }
+    DisposableEffect(prefs) {
+        // Held here while the screen shows: the preferences keep only a weak hold on a listener.
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { changed, key ->
+            if (key == MINISTRY_KEY) raw.value = changed.getString(MINISTRY_KEY, null)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return raw
+}
+
+private fun calendarFilter(raw: String?, options: List<CalendarMinistry>): CalendarMinistry =
+    CalendarMinistry.valid(CalendarMinistry.entries.firstOrNull { it.name == raw } ?: CalendarMinistry.All, options)
+
+/**
+ * What stands beside a tablet's list for [pick] (iOS `CalendarMath.beside`): the chosen entry, the chosen day's, else the
+ * next day that has anything, under the same «Ministerio» as the list. Null while there is no window: the list says why.
+ */
+@Composable
+fun rememberCalendarBeside(state: CalendarController.State, pick: CalendarPick?): List<CalendarEntry>? {
+    val raw by rememberCalendarMinistryRaw()
+    val window = state.window
+    return window?.let { CalendarMath.beside(pick, it.entries(calendarFilter(raw, state.ministries)), it.today) }
+}
 
 @Composable
 private fun CalendarHeader(
@@ -255,29 +310,15 @@ internal fun MonthArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, l
     }
 }
 
+/** «Ministerio»: the brand's one segmented control, the same cyan as «Agenda · Mes» under it (iOS `BrandSegments`). */
 @Composable
 private fun MinistryRow(options: List<CalendarMinistry>, active: CalendarMinistry, modifier: Modifier, pick: (CalendarMinistry) -> Unit) {
-    Row(
-        modifier.horizontalScroll(rememberScrollState()).semantics { contentDescription = "Ministerio" },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        options.forEach { option ->
-            val on = option == active
-            SegmentSpot(on, { pick(option) }) {
-                Text(
-                    option.label,
-                    style = bsBody(14, if (on) BodyWeight.Semibold else BodyWeight.Regular),
-                    color = settling(if (on) BS.ink else BS.inkMuted),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(settling(if (on) BS.accent.copy(alpha = 0.14f) else BS.ink.copy(alpha = 0.04f)))
-                        .border(1.dp, settling(if (on) BS.accent.copy(alpha = 0.45f) else BS.ink.copy(alpha = 0.12f)), CircleShape)
-                        .defaultMinSize(minHeight = 34.dp)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
-        }
-    }
+    Segments(
+        options.map { Segment(it, it.label) },
+        active,
+        pick,
+        modifier.semantics { contentDescription = "Ministerio" },
+    )
 }
 
 @Composable
@@ -292,7 +333,15 @@ private fun emptyLine(window: CalendarWindow): String =
     if (window.month == window.today.take(7)) "No hay servicios próximos." else CalendarMath.emptyWindow(window.month)
 
 @Composable
-private fun Agenda(entries: List<CalendarEntry>, window: CalendarWindow, showPast: Boolean, setShowPast: (Boolean) -> Unit, open: (AppService) -> Unit, openMeeting: ((String) -> Unit)?) {
+private fun Agenda(
+    entries: List<CalendarEntry>,
+    window: CalendarWindow,
+    showPast: Boolean,
+    setShowPast: (Boolean) -> Unit,
+    open: (AppService) -> Unit,
+    openMeeting: ((String) -> Unit)?,
+    shown: Set<String>,
+) {
     val current = window.month == window.today.take(7)
     val agenda = CalendarMath.agenda(entries, window.today, !current || showPast)
     if (current && agenda.past > 0) {
@@ -308,7 +357,7 @@ private fun Agenda(entries: List<CalendarEntry>, window: CalendarWindow, showPas
     agenda.months.forEach { month ->
         SheetTitle(month.title, Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true, count = month.entries.size)
         AdaptiveCards(month.entries) { entry ->
-            Box(Modifier.alpha(if (entry.date < window.today) 0.6f else 1f)) { EntryCard(entry, window.today, open, openMeeting) }
+            Box(Modifier.alpha(if (entry.date < window.today) 0.6f else 1f).shownBeside(entry.id in shown)) { EntryCard(entry, window.today, open, openMeeting) }
         }
     }
 }
@@ -323,7 +372,7 @@ private fun EntryCard(entry: CalendarEntry, today: String, open: (AppService) ->
 }
 
 @Composable
-private fun Months(entries: List<CalendarEntry>, window: CalendarWindow, pick: (String) -> Unit) {
+private fun Months(entries: List<CalendarEntry>, window: CalendarWindow, chosen: String?, pick: (String) -> Unit) {
     if (entries.isEmpty()) {
         QuietState(emptyLine(window), LineIcons.calendar)
         return
@@ -331,7 +380,7 @@ private fun Months(entries: List<CalendarEntry>, window: CalendarWindow, pick: (
     val marks = CalendarMath.dayMarks(entries)
     Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
         AdaptiveCards(CalendarMath.months(window.month), minWidth = 300.dp, spacing = 28.dp) { month ->
-            MonthGrid(month, marks, window.today, pick)
+            MonthGrid(month, marks, window.today, chosen, pick)
         }
         Legend(entries)
     }
@@ -340,7 +389,7 @@ private fun Months(entries: List<CalendarEntry>, window: CalendarWindow, pick: (
 private val WEEK_LETTERS = listOf("L", "M", "M", "J", "V", "S", "D")
 
 @Composable
-private fun MonthGrid(month: String, marks: Map<String, CalendarMath.DayMark>, today: String, pick: (String) -> Unit) {
+private fun MonthGrid(month: String, marks: Map<String, CalendarMath.DayMark>, today: String, chosen: String?, pick: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("${CalendarMath.monthName(month)} ${month.take(4)}", style = bsDisplay(24), color = BS.ink, modifier = Modifier.semantics { heading() })
         Row {
@@ -352,7 +401,7 @@ private fun MonthGrid(month: String, marks: Map<String, CalendarMath.DayMark>, t
             Row {
                 week.forEach { date ->
                     Box(Modifier.weight(1f)) {
-                        if (date != null) DayCell(date, marks[date], today, pick) else Spacer(Modifier.height(48.dp))
+                        if (date != null) DayCell(date, marks[date], today, date == chosen, pick) else Spacer(Modifier.height(48.dp))
                     }
                 }
             }
@@ -361,7 +410,7 @@ private fun MonthGrid(month: String, marks: Map<String, CalendarMath.DayMark>, t
 }
 
 @Composable
-private fun DayCell(date: String, mark: CalendarMath.DayMark?, today: String, pick: (String) -> Unit) {
+private fun DayCell(date: String, mark: CalendarMath.DayMark?, today: String, chosen: Boolean, pick: (String) -> Unit) {
     val isToday = date == today
     val past = date < today
     val lit = mark != null
@@ -379,7 +428,13 @@ private fun DayCell(date: String, mark: CalendarMath.DayMark?, today: String, pi
             .defaultMinSize(minHeight = 48.dp)
             .alpha(if (past && !isToday) 0.5f else 1f)
             .clickable(enabled = lit, role = Role.Button) { pick(date) }
-            .semantics(mergeDescendants = true) { contentDescription = spoken },
+            // The day shown beside the grid, on a tablet.
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (chosen) BS.accent.copy(alpha = 0.16f) else Color.Transparent)
+            .semantics(mergeDescendants = true) {
+                contentDescription = spoken
+                if (chosen) selected = true
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -452,16 +507,67 @@ fun CalendarDaySheet(
                 if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = bsBody(17), color = BS.inkMuted)
             }
         }
-        entries.forEach { entry ->
-            when (entry) {
-                is CalendarEntry.Service -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    androidx.compose.runtime.CompositionLocalProvider(LocalPropose provides null) { ServiceFullCard(entry.service, today) }
-                    QuietChip("Abrir el servicio", { open(entry.service) })
-                }
-                is CalendarEntry.Kids -> KidsSundayCard(entry.sunday, today)
-                is CalendarEntry.Jovenes -> JovenesMeetingCard(entry.meeting, today, countdown = true, onClick = openMeeting?.let { go -> { go(entry.meeting.token) } })
+        CalendarDayEntries(entries, today, openMeeting, open)
+    }
+}
+
+/**
+ * Everything on one day, whole, each with the way to its page (iOS `CalendarDayEntries`): the day's sheet on a phone, and
+ * a day beside the list on a tablet. A service shown whole counts as opened («Quién ya lo vio»), as on the iPhone.
+ */
+@Composable
+private fun CalendarDayEntries(entries: List<CalendarEntry>, today: String, openMeeting: ((String) -> Unit)?, open: (AppService) -> Unit) {
+    entries.forEach { entry ->
+        when (entry) {
+            is CalendarEntry.Service -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val opened = LocalServiceOpened.current
+                LaunchedEffect(entry.service.id) { opened(entry.service.id) }
+                // «Proponer setlist» and «Ensayar el setlist» live on the service's own page.
+                CompositionLocalProvider(LocalPropose provides null, LocalRehearse provides null) { ServiceFullCard(entry.service, today) }
+                QuietChip("Abrir el servicio", { open(entry.service) })
+            }
+            is CalendarEntry.Kids -> KidsSundayCard(entry.sunday, today)
+            is CalendarEntry.Jovenes -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                JovenesMeetingCard(entry.meeting, today, held = true)
+                if (openMeeting != null) QuietChip("Abrir la reunión", { openMeeting(entry.meeting.token) })
             }
         }
+    }
+}
+
+/**
+ * The other side of a tablet's Calendario (iOS `CalendarBesideContent`): one service's page ([service]), one meeting's
+ * ([meeting]), or a day with several things on it (Kids' Sunday among them), under its long date, each with «Abrir…»,
+ * which chooses it alone ([open], [openMeeting]). The same pages a phone pushes, with no way back: the list is beside them.
+ */
+@Composable
+fun CalendarBeside(
+    shown: List<CalendarEntry>,
+    today: String,
+    open: (AppService) -> Unit,
+    openMeeting: (String) -> Unit,
+    service: @Composable (AppService) -> Unit,
+    meeting: @Composable (JovenesMeeting) -> Unit,
+) {
+    val one = shown.singleOrNull()
+    val first = shown.firstOrNull()
+    when {
+        one is CalendarEntry.Service -> key(one.id) { service(one.service) }
+        one is CalendarEntry.Jovenes -> key(one.id) { meeting(one.meeting) }
+        first != null -> key(first.date) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                Text(ServiceDay.longLabel(first.date).capitalizedFirst(), style = bsDisplay(28), color = BS.ink, modifier = Modifier.semantics { heading() })
+                CalendarDayEntries(shown, today, openMeeting, open)
+            }
+        }
+        else -> QuietState(CALENDAR_CHOOSE, LineIcons.calendar, Modifier.fillMaxSize())
     }
 }
 
@@ -522,7 +628,5 @@ private fun YearArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, lab
     ) { LineIcon(icon, 18.dp, BS.ink) }
 }
 
-/** What the Calendario's right side shows on a tablet before a service is chosen. */
-@Composable
-fun CalendarEmptyDetail(modifier: Modifier = Modifier) =
-    QuietState("Elige un servicio para ver aquí su setlist y su equipo.", LineIcons.calendar, modifier)
+/** What the Calendario's right side says on a tablet when the window has nothing to show (iOS words). */
+const val CALENDAR_CHOOSE = "Elige un día para verlo aquí."

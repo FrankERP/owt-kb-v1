@@ -222,14 +222,14 @@ export function setlistSaveNotifications(effects: SetlistSaveEffects): PendingNo
 /** N-P1 D9: the setlist push's audience, as the writer resolves it (`setlistPushAudience`). */
 const SETLIST_PUSH_AUDIENCE_NOTE =
   "miembros del equipo de alabanza con preferencia de setlist «todos», más los asignados a un servicio publicado ese día";
-export const PUSH_TITLE_SETLIST_CHANGED = "El setlist cambió";
-/** The leading-edge debounce of a CHANGED push (D9.1). */
+export const PUSH_TITLE_SETLIST_CHANGED = "Cambió el setlist";
+/** A CHANGED push rides the flush and says what changed (ADR-0106): several saves are one, and an undone change is none. */
 export const CHANGED_PUSH_CONDITION =
-  "solo si no hubo otro aviso de cambio de canciones de este servicio en los últimos NOTIFY_DEBOUNCE_MINUTES minutos";
+  "dice qué cambió; varios guardados seguidos salen en uno solo y, si el cambio se deshace antes, no sale";
 
 /**
  * N-P1 D9: a PUT's or an approval's setlist push — READY («Setlist de la semana»,
- * the service had no songs) or CHANGED («El setlist cambió», the song list changed),
+ * the service had no songs) or CHANGED («Cambió el setlist», the song list changed),
  * or none (a key-only, leader-only or note-only change, a draft, a past service).
  */
 export function setlistPushEntry(
@@ -253,7 +253,7 @@ export function setlistPushEntry(
     title: push.kind === "ready" ? PUSH_TITLE_SETLIST : PUSH_TITLE_SETLIST_CHANGED,
     status: "encolada",
     memberIds: [...push.recipients],
-    when: WHEN_AFTER_RESPONSE,
+    when: push.kind === "changed" ? WHEN_DEBOUNCED : WHEN_AFTER_RESPONSE,
     date,
     audienceNote: SETLIST_PUSH_AUDIENCE_NOTE,
     conditions: push.kind === "changed" ? [...pushConditions("setlist"), CHANGED_PUSH_CONDITION] : pushConditions("setlist"),
@@ -305,7 +305,7 @@ export function proposalReviewNotifications(effects: ProposalReviewEffects, toda
       when: WHEN_AFTER_RESPONSE,
       date: effects.serviceDate,
       audienceNote:
-        "participantes del servicio (sin los autores de la propuesta ni quien aprueba; el del pastor, sin los líderes); quien recibe el aviso del setlist lo recibe ahí mismo, en un solo aviso",
+        "participantes del servicio (sin los autores de la propuesta ni quien aprueba; el del pastor, sin los líderes); quien recibe el aviso de un setlist nuevo lo recibe ahí mismo, en un solo aviso",
       conditions: pushConditions("asignaciones"),
     });
   }
@@ -373,7 +373,7 @@ export function proposalReviewNotificationForecast(input: ProposalReviewForecast
 /**
  * N-P1 D9: the setlist PUSH an approval would send, by the writer's own rule
  * (`setlistPushKind`): READY when the service had no songs, CHANGED when the list
- * of songs changes (debounced), nothing otherwise.
+ * of songs changes (at the flush), nothing otherwise.
  */
 export function setlistPushForecast(input: ProposalReviewForecastInput): string {
   const head = "Aviso en el iPhone:";
@@ -381,12 +381,17 @@ export function setlistPushForecast(input: ProposalReviewForecastInput): string 
   if (!input.serviceDate || input.serviceDate < input.today) return `${head} ninguno, la fecha del servicio ya pasó.`;
   const after = songRowsFrom(input.afterSongs).map((r) => r.ref);
   if (!after.length) return `${head} ninguno.`;
-  const before = songRowsFrom(input.liveBeforeSongs).map((r) => r.ref);
-  if (!before.length) return `${head} «Setlist de la semana» a todo el equipo de alabanza (según sus avisos).`;
+  const live = songRowsFrom(input.liveBeforeSongs).map((r) => r.ref);
+  if (!live.length) return `${head} «Setlist de la semana» a todo el equipo de alabanza (según sus avisos).`;
+  // What the flush compares with: the first «before» of a window still open, else the live list.
+  if (input.pendingBefore && !input.pendingBefore.length) {
+    return `${head} ninguno: «Setlist de la semana» ya salió para este servicio y sigue pendiente su correo, que llevará el resultado final.`;
+  }
+  const before = input.pendingBefore ? input.pendingBefore.map((r) => r.ref) : live;
   if (before.length === after.length && before.every((ref, i) => ref === after[i])) {
     return `${head} ninguno: la lista de canciones no cambia (un cambio de tono o de quién dirige lo avisan el correo agrupado y, al enviarse, un aviso a quienes sirven ese día).`;
   }
-  return `${head} «El setlist cambió» a todo el equipo de alabanza (según sus avisos), ${CHANGED_PUSH_CONDITION}.`;
+  return `${head} «Cambió el setlist» a todo el equipo de alabanza (según sus avisos), ${WHEN_DEBOUNCED}: ${CHANGED_PUSH_CONDITION}.`;
 }
 
 function setlistEmailForecast(input: ProposalReviewForecastInput): string {

@@ -358,10 +358,17 @@ class PublicationTest {
 
     @Test fun whatWasPublishedAndHowManyAreTold() {
         val service = decode(PublicationJson.DRAFT_READY).service
-        assertEquals(PublishedResult("Servicio publicado", "Domingo 6 de diciembre", 12), PublishedResult.service(service, 12))
+        assertEquals(PublishedResult("Servicio publicado", "Domingo 6 de diciembre", 12), PublishedResult.service(service, 12, today = "2026-12-01"))
+        // The time ends it, and the name goes first only for a special (the iPhone's 10c-publicado).
+        assertEquals("Domingo 6 de diciembre · 11:00", PublishedResult.service(service.copy(time = "11:00"), 12, today = "2026-12-01").what)
         val special = service.copy(kind = ServiceKind.Special, title = "Noche de oración", time = "19:00")
-        assertEquals("Noche de oración · Domingo 6 de diciembre", PublishedResult.service(special, null).what)
-        assertEquals("Reunión · Sábado 2 de enero", PublishedResult.meeting("Reunión publicada", "  ", "Reunión", "2027-01-02", null).what)
+        assertEquals("Noche de oración · Domingo 6 de diciembre · 19:00", PublishedResult.service(special, null, today = "2026-12-01").what)
+        // A day already past tells nobody, so no number; the day itself still counts.
+        assertNull(PublishedResult.service(service, 12, today = "2026-12-07").told)
+        assertEquals(12, PublishedResult.service(service, 12, today = "2026-12-06").told)
+        // Jóvenes: the empty parts are left out, the time ends it, never a number.
+        assertEquals("Sábado 2 de enero", PublishedResult.meeting("Reunión publicada", "  ", "2027-01-02", " ").what)
+        assertEquals(PublishedResult("Clase publicada", "Estudio · Sábado 2 de enero · 19:00"), PublishedResult.meeting("Clase publicada", "Estudio", "2027-01-02", "19:00 "))
         fun told(n: Int?) = PublishedResult("x", told = n)
         assertEquals("Se avisa a 12 personas", told(12).toldLine)
         assertEquals("Se avisa a 1 persona", told(1).toldLine)
@@ -374,6 +381,11 @@ class PublicationTest {
 
 /** The page's controller with scripted calls. */
 class PublicationControllerTest {
+    private companion object {
+        /** Noon of 2026-12-01 in Mexico City, before the sample service's day. */
+        const val DECEMBER_FIRST = 1_796_148_000_000L
+    }
+
     private class Rig(mode: PublicationController.Mode = PublicationController.Mode.DraftPage) {
         val reads = ArrayDeque<AdminRead<Publication>>()
         val writes = ArrayDeque<PublicationWriteOutcome>()
@@ -390,6 +402,7 @@ class PublicationControllerTest {
                 changed = { changed++ },
             ),
             mode,
+            now = { DECEMBER_FIRST },
         )
         val s get() = controller.state.value
     }
@@ -406,7 +419,7 @@ class PublicationControllerTest {
         assertEquals(PublicationWrite.Publish, r.s.left)
         assertEquals(listOf(PublicationWrite.Publish), r.landed)
         assertNull(r.s.publication.confirming)
-        assertNull("its songs are ready, so all of Alabanza hears it too: no number", r.s.result!!.told)
+        assertEquals("the confirmation's own count, as the iPhone says it", PublicationJson.decode(PublicationJson.DRAFT_READY).assignees, r.s.result!!.told)
     }
 
     @Test fun aServiceWithNoSetlistSaysHowManyAreTold() = runBlocking {
@@ -417,7 +430,7 @@ class PublicationControllerTest {
         r.controller.openConfirmation(PublicationWrite.Publish)
         r.writes.add(PublicationWriteOutcome.Done)
         r.controller.run()
-        assertEquals("the audience of the read it was confirmed on", PublishedResult.service(draft.service, draft.assignees), r.s.result)
+        assertEquals("the audience of the read it was confirmed on", PublishedResult.service(draft.service, draft.assignees, "2026-12-01"), r.s.result)
     }
 
     @Test fun aLostAnswerIsCheckedByOneRead() = runBlocking {

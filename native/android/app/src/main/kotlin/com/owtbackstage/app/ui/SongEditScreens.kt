@@ -796,25 +796,52 @@ private fun SongBarButton(text: String, description: String, weight: FontWeight?
     )
 }
 
-/** «Acorde»: its key (no «Sin tono»), the hint, the chart in monospace, «Quitar acorde»; «Listo» hands it back. */
+/**
+ * «Acorde»: its key (no «Sin tono»), the hint, the chart in monospace, «Quitar acorde»; «Listo» hands it back. With a
+ * change, a swipe, the scrim and back leave it open and «Cancelar» asks «¿Descartar los cambios?»; «Quitar acorde»
+ * always asks «¿Quitar este acorde?» first.
+ */
 @Composable
 fun SongChartSheet(row: SongChartRow, stored: String, done: (SongChartRow) -> Unit, remove: () -> Unit, close: () -> Unit) {
     var key by remember(row.id) { mutableStateOf(row.key) }
     var content by remember(row.id) { mutableStateOf(TextFieldValue(row.content)) }
+    var confirmLeave by remember(row.id) { mutableStateOf(false) }
+    var confirmRemove by remember(row.id) { mutableStateOf(false) }
+    val dirty = key != row.key || content.text != row.content
     AdminSheet(
         onDismiss = close,
+        canHide = !dirty,
         scroll = false,
         bar = {
-            AdminSheetBar("Acorde", leading = SongEditCopy.CANCEL, onLeading = close, trailing = SongEditCopy.DONE, onTrailing = {
-                done(row.copy(key = key, content = content.text))
-                close()
-            })
+            AdminSheetBar(
+                "Acorde",
+                leading = SongEditCopy.CANCEL,
+                onLeading = { if (dirty) confirmLeave = true else close() },
+                trailing = SongEditCopy.DONE,
+                onTrailing = {
+                    done(row.copy(key = key, content = content.text))
+                    close()
+                },
+            )
         },
     ) {
-        SongChartContent(key, stored, { key = it }, content, { content = it }) {
-            remove()
-            close()
-        }
+        SongChartContent(key, stored, { key = it }, content, { content = it }) { confirmRemove = true }
+    }
+    if (confirmLeave) PlannerDiscardDialog(onDiscard = close, onDismiss = { confirmLeave = false })
+    if (confirmRemove) {
+        EditConfirmDialog(
+            title = SongEditCopy.REMOVE_CHART_QUESTION,
+            message = null,
+            confirm = SongEditCopy.REMOVE_CHART,
+            cancel = SongEditCopy.CANCEL,
+            destructive = true,
+            onConfirm = {
+                confirmRemove = false
+                remove()
+                close()
+            },
+            onDismiss = { confirmRemove = false },
+        )
     }
 }
 

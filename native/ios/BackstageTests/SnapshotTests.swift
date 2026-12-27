@@ -109,6 +109,34 @@ final class SnapshotTests: XCTestCase {
                 .padding(16),
                 scheme: scheme, to: "\(dir)/10-propuesta-\(suffix).png"
             )
+            // «Ver tonos»: the rows with their button, a song nobody has played, and the sheet the button opens.
+            let histories = try SongKeyHistoryTests.answer()
+            let toned = ProposalDraftState(
+                roleId: "sun-6", observed: editor.observed, status: .draft,
+                songs: [("rio", "Río de gracia", "D"), ("canto", "Tu nombre es mi canto", "G"), ("nueva", "Nueva misericordia", "E")].map {
+                    DraftSong(songId: $0.0, title: $0.1, author: "Casa Alba", key: $0.2, playKey: $0.2, medleyTag: nil, previousKeys: [])
+                },
+                teamNotes: "", leadNotes: "", pastorMessage: ""
+            )
+            try render(
+                ProposalEditorContent(
+                    service: services[1], editor: editor, draft: .constant(toned), covers: [:], messages: [],
+                    showsPastorField: false, keyHistories: histories
+                )
+                .padding(16),
+                scheme: scheme, to: "\(dir)/10d-propuesta-ver-tonos-\(suffix).png"
+            )
+            for song in toned.songs.prefix(2) {
+                let history = try XCTUnwrap(histories[song.songId])
+                try render(
+                    VStack(alignment: .leading, spacing: 20) {
+                        SongKeysHead(song: song, cover: nil, done: {})
+                        SongKeysContent(song: song, history: history, pick: { _ in })
+                    }
+                    .padding(20),
+                    scheme: scheme, to: "\(dir)/10e-tonos-\(song.songId)-\(suffix).png"
+                )
+            }
             // The same one with changes asked: the reviewer's words right under the head, and the end of a publish.
             let asked = try JSONDecoder().decode(
                 ProposalEditorResponse.self,
@@ -230,20 +258,20 @@ final class SnapshotTests: XCTestCase {
                 DraftServicesList(drafts: .loaded(drafts), open: { _ in }, retry: {}),
                 scheme: scheme, to: "\(dir)/20-admin-sin-publicar-\(suffix).png"
             )
-            // «Roles del mes» (2026-12-26): the voices, the band, and an iPad's width with both.
+            // «Roles del mes»: a month of cards on a phone (2026-12-27), then two across on an iPad.
             let roles = MonthRolesLoad.loaded(try MonthRolesTests.january())
-            for (group, name) in [(MonthRolesContent.Seats.voices, "20b-roles-del-mes-voces"), (.players, "20c-roles-del-mes-banda")] {
-                try render(
-                    MonthRolesContent(month: "2027-01", load: roles, group: group, move: { _ in }, open: { _ in }, retry: {}),
-                    scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
-                )
-            }
+            try render(
+                MonthRolesContent(month: "2027-01", load: roles, move: { _ in }, open: { _ in }, retry: {}),
+                scheme: scheme, to: "\(dir)/20b-roles-del-mes-\(suffix).png"
+            )
             try render(
                 MonthRolesContent(month: "2027-01", load: roles, move: { _ in }, open: { _ in }, retry: {}).readableColumn(),
                 scheme: scheme, width: 1_180, regular: true, to: "\(dir)/20d-ipad-roles-del-mes-\(suffix).png"
             )
             try render(
-                MonthRolesContent(month: "2027-01", load: roles, move: { _ in }, open: { _ in }, retry: {}).dynamicTypeSize(TextSize.cap),
+                // The top of it: the whole month in the largest letters is so tall that it was drawn black (2026-12-27).
+                MonthRolesContent(month: "2027-01", load: roles, move: { _ in }, open: { _ in }, retry: {})
+                    .dynamicTypeSize(TextSize.cap).frame(height: 1_600, alignment: .top).clipped(),
                 scheme: scheme, to: "\(dir)/20e-roles-del-mes-letra-grande-\(suffix).png"
             )
             // «Publicar / despublicar» (A-W3): the draft's page in its three verdicts, then the
@@ -689,6 +717,30 @@ final class SnapshotTests: XCTestCase {
             // A mix slowed down, with a part marked to repeat.
             let practising = MixPlayer.fixture(
                 track: Fixture.playingTrack, status: .playing, elapsed: 42, duration: 251, speed: 0.75, loop: MixLoop(start: 36, end: 58)
+            )
+            // «Ensayar el setlist»: the sheet, with nothing to hear, and the run in the full player and its bar.
+            let rehearsal = try RehearsalTests.answer()
+            for (load, name) in [
+                (RehearsalLoad.loaded(rehearsal), "10f-ensayar"),
+                (.loaded(Rehearsal(songs: 2, full: RehearsalRun(tracks: [], skipped: ["Alba", "Río de gracia"]), mine: nil, letras: nil, musica: nil)), "10g-ensayar-sin-nada"),
+                (.failed("Sin conexión. Revisa tu internet."), "10h-ensayar-sin-senal"),
+            ] {
+                try render(
+                    RehearsalContent(service: services[1], load: load, play: { _ in }, openList: { _ in }, retry: {}).padding(20).background(BS.card),
+                    scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
+                )
+            }
+            let runTracks = (rehearsal.mine?.tracks ?? []).map(\.mix)
+            let rehearsing = MixPlayer.fixture(
+                track: runTracks[1], status: .playing, elapsed: 42, duration: 251, run: MixPlayer.Run(tracks: runTracks, index: 1, missed: [0])
+            )
+            try render(
+                MixPlayerSheet(player: rehearsing).frame(height: 620).background(BS.card),
+                scheme: scheme, to: "\(dir)/10i-reproductor-de-corrido-\(suffix).png"
+            )
+            try render(
+                MiniPlayerBar(player: rehearsing, track: runTracks[1], expand: {}).padding(12),
+                scheme: scheme, to: "\(dir)/10j-barra-de-corrido-\(suffix).png"
             )
             try render(
                 MixPlayerSheet(player: practising).frame(height: 360).background(BS.card),

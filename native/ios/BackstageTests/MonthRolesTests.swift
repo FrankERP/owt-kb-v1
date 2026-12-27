@@ -1,14 +1,17 @@
 import XCTest
 @testable import Backstage
 
-/// «Roles del mes» (2026-12-26): what each column shows, what a tap opens and which read stays on screen.
+/// «Roles del mes» (2026-12-26): what each card says, what a tap opens and which read stays on screen.
 @MainActor
 final class MonthRolesTests: XCTestCase {
     nonisolated static let monthJSON = """
     {"today":"2026-12-26","month":"2027-01","services":[
       {"id":"r-03","kind":"sunday","date":"2027-01-03","time":null,"title":"Domingo","published":true,
        "leads":["Anel", "Bruno"],"bgvs":["Carla", "Diego", "Elisa"],"chorus":["Fabián", "Gina", "Héctor"],
-       "band":[{"seat": "Bass", "name": "Mateo"}, {"seat": "Keys", "name": "Nora"}, {"seat": "Drums", "name": "Óscar"}],"booth":[{"seat": "Console", "name": "Paula"}]},
+       "voices":{"lead":[{"name":"Anel","mine":true,"away":false},{"name":"Bruno","mine":false,"away":false}],
+         "bgv":[{"name":"Carla","mine":false,"away":true},{"name":"Diego","mine":false,"away":false},{"name":"Elisa","mine":false,"away":false}],
+         "coro":[{"name":"Fabián","mine":false,"away":false},{"name":"Gina","mine":false,"away":false},{"name":"Héctor","mine":false,"away":false}]},
+       "band":[{"seat": "Drums", "name": "Óscar"}, {"seat": "Bass", "name": "Mateo", "away": true}, {"seat": "EG", "name": "Julio"}, {"seat": "EG", "name": "Anel", "mine": true}, {"seat": "Keys", "name": "Nora"}, {"seat": "Sax", "name": "Leo"}],"booth":[{"seat": "Console", "name": "Paula"}]},
       {"id":"r-10","kind":"sunday","date":"2027-01-10","time":null,"title":"Domingo","published":true,
        "leads":["Irene", "Julio"],"bgvs":["Kenia", "Leo", "Anel"],"chorus":["Bruno", "Carla", "Gina"],
        "band":[{"seat": "Bass", "name": "Mateo"}, {"seat": "Keys", "name": "Nora"}, {"seat": "Drums", "name": "Óscar"}],"booth":[{"seat": "Console", "name": "Paula"}]},
@@ -37,24 +40,64 @@ final class MonthRolesTests: XCTestCase {
         try JSONDecoder().decode(MonthRolesResponse.self, from: Data(monthJSON.utf8))
     }
 
-    func testEveryVoiceOfEveryServiceIsThere() throws {
-        let month = try Self.january()
-        XCTAssertEqual(month.services.count, 8)
-        XCTAssertEqual(month.countLine, "2027 · 8 servicios · 6 sin publicar")
-        let sunday = month.services[0]
-        XCTAssertEqual(MonthRolesColumn.voices.map { $0.lines(of: sunday)?.map(\.name) }, [["Anel", "Bruno"], ["Carla", "Diego", "Elisa"], ["Fabián", "Gina", "Héctor"]])
-        XCTAssertEqual(MonthRolesColumn.band.lines(of: sunday)?.first, MonthRolesLine(seat: "Bass", name: "Mateo"))
-        XCTAssertEqual(MonthRolesColumn.bgv.spoken(of: sunday), "BGV: Carla, Diego y Elisa")
+    private func names(_ places: [MonthRolesPlace]) -> [String: [String]] {
+        Dictionary(uniqueKeysWithValues: places.map { ($0.label, $0.people.map(\.name)) })
     }
 
-    /// A Saturday has no Coro, so nobody is missing there; a special's empty seat is «sin asignar».
-    func testASaturdayHasNoCoroAndASpecialIsNamed() throws {
+    func testACardHasEveryVoiceAndTheBandInItsOrder() throws {
+        let month = try Self.january()
+        XCTAssertEqual(month.services.count, 8)
+        let sunday = month.services[0]
+        XCTAssertEqual(sunday.singers.map(\.label), ["Líderes", "BGVs", "Coro"])
+        XCTAssertEqual(names(sunday.singers), ["Líderes": ["Anel", "Bruno"], "BGVs": ["Carla", "Diego", "Elisa"], "Coro": ["Fabián", "Gina", "Héctor"]])
+        XCTAssertEqual(sunday.players.map(\.label), ["Batería", "Bajo", "Eléctrica", "Acústica", "Keys", "Sax", "Console"])
+        XCTAssertEqual(names(sunday.players)["Eléctrica"], ["Julio", "Anel"])
+        XCTAssertEqual(names(sunday.players)["Acústica"], [], "nobody is «Falta», not hidden")
+        XCTAssertTrue(sunday.someoneAway)
+    }
+
+    /// A server before the marks (the 1.2.0 answer): the names alone, nobody marked.
+    func testWithoutMarksTheNamesAreStillThere() throws {
+        let sunday = try Self.january().services[1]
+        XCTAssertNil(sunday.voices)
+        XCTAssertEqual(names(sunday.singers)["Líderes"], ["Irene", "Julio"])
+        XCTAssertFalse(sunday.someoneAway)
+    }
+
+    /// A Saturday has no Coro, so nobody is missing there; an empty band is one thing missing.
+    func testASaturdayHasNoCoroAndAnEmptyBandIsSaidOnce() throws {
         let services = try Self.january().services
-        XCTAssertNil(MonthRolesColumn.coro.lines(of: services[2]))
-        XCTAssertNil(MonthRolesColumn.coro.spoken(of: services[2]))
+        XCTAssertEqual(services[2].singers.map(\.label), ["Líderes", "BGVs"])
         XCTAssertNil(services[2].heading)
         XCTAssertEqual(services[4].heading, "Noche de oración · 19:00")
-        XCTAssertEqual(MonthRolesColumn.coro.spoken(of: services[4]), "Coro: sin asignar")
+        XCTAssertEqual(names(services[4].singers)["Coro"], [])
+        XCTAssertEqual(names(services[4].players), ["Banda": []])
+    }
+
+    func testTheWordsOfACard() throws {
+        let services = try Self.january().services
+        XCTAssertEqual(
+            services[0].spoken,
+            "Domingo 3 de enero. Líderes: Anel (tú) y Bruno. BGVs: Carla (marcó que no puede), Diego y Elisa. Coro: Fabián, Gina y Héctor. "
+                + "Batería: Óscar. Bajo: Mateo (marcó que no puede). Eléctrica: Julio y Anel (tú). Acústica: falta. Keys: Nora. Sax: Leo. Console: Paula"
+        )
+        XCTAssertEqual(
+            services[4].spoken,
+            "Viernes 22 de enero, Noche de oración · 19:00, sin publicar. Líderes: Kenia. BGVs: falta. Coro: falta. Banda: falta"
+        )
+    }
+
+    /// All unpublished is said once, over the cards; only a mixed month marks each one.
+    func testTheCountSaysWhatIsNotPublished() throws {
+        let month = try Self.january()
+        let line = { (services: [MonthRolesService]) in MonthRolesResponse(today: month.today, month: month.month, services: services) }
+        XCTAssertEqual(month.countLine, "2027 · 8 servicios · 6 sin publicar")
+        XCTAssertTrue(month.mixed)
+        XCTAssertEqual(line(Array(month.services.dropFirst(2))).countLine, "2027 · 6 servicios · todos sin publicar")
+        XCTAssertFalse(line(Array(month.services.dropFirst(2))).mixed)
+        XCTAssertEqual(line([month.services[2]]).countLine, "2027 · 1 servicio · sin publicar")
+        XCTAssertEqual(line(Array(month.services.prefix(2))).countLine, "2027 · 2 servicios")
+        XCTAssertEqual(line([]).countLine, "2027 · Sin servicios")
     }
 
     func testAnUnpublishedServiceOpensItsDraftPageWithItsVoices() throws {

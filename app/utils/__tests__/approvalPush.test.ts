@@ -27,7 +27,7 @@ async function flushAfter(): Promise<void> {
 }
 
 import { approvalPushGroups, registerApprovalPushes } from "@/app/utils/approvalPush";
-import { changedPushDue, setlistPushPayload } from "@/app/utils/serviceMutationSideEffects";
+import { setlistPushPayload } from "@/app/utils/serviceMutationSideEffects";
 import {
   notifyServiceTeamMessage,
   teamMessagePayload,
@@ -45,7 +45,6 @@ const ROLE = {
   foh_team: [{ _key: "f1", role: "Sonido", person: ref("p2", "m-foh") }],
 };
 const FUTURE = "2099-03-08";
-const song = (id: string) => ({ _key: id, song: { _ref: id }, play_key: "C" });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -118,7 +117,7 @@ describe("approvalPushGroups (A12): one push per person", () => {
       expect(byMember.has(id), `${id} got two pushes`).toBe(false);
       byMember.set(id, { category: g.category, body: g.payload.body });
     }
-    const ready = setlistPushPayload("ready", "role-1", FUTURE).body;
+    const ready = setlistPushPayload("role-1", FUTURE).body;
     expect(byMember.get("m-all")).toEqual({ category: "setlist", body: ready });
     expect(byMember.get("m-bgv")).toEqual({
       category: "setlist",
@@ -152,9 +151,9 @@ describe("approvalPushGroups (A12): one push per person", () => {
       mutedSetlist: ["m-off"],
     });
     expect(groups).toEqual([
-      { recipients: ["m-all"], category: "setlist", payload: setlistPushPayload("ready", "role-1", FUTURE) },
+      { recipients: ["m-all"], category: "setlist", payload: setlistPushPayload("role-1", FUTURE) },
       { recipients: ["m-off"], category: "assignments", payload: teamMessagePayload(["pastor"], "role-1", FUTURE) },
-      { recipients: ["m-off"], category: "setlist", payload: setlistPushPayload("ready", "role-1", FUTURE), silent: true },
+      { recipients: ["m-off"], category: "setlist", payload: setlistPushPayload("role-1", FUTURE), silent: true },
     ]);
   });
 
@@ -178,7 +177,6 @@ describe("registerApprovalPushes", () => {
     published: true,
     role: ROLE,
     setlistPush: { kind: "changed" as const, recipients: ["m-all"] },
-    beforeSongs: [song("a")],
     pastorAppeared: true,
     teamNoteAppeared: false,
     authorIds: ["m-lead", "m-admin"],
@@ -186,26 +184,28 @@ describe("registerApprovalPushes", () => {
     ...over,
   });
 
-  it("a CHANGED push still due folds the pastor message in, in ONE after() block", async () => {
-    operationalFetch.mockResolvedValueOnce(null); // no pending notice: due
-    const out = registerApprovalPushes(input({ setlistPush: { kind: "changed", recipients: ["m-bgv"] } }));
+  it("a READY push folds the pastor message in, in ONE after() block", async () => {
+    const out = registerApprovalPushes(input({ setlistPush: { kind: "ready", recipients: ["m-bgv"] } }));
     expect(out.pastorRecipients.sort()).toEqual(["m-bass", "m-bgv", "m-foh"]);
     expect(afterCallbacks).toHaveLength(1);
     await flushAfter();
     const calls = sendPushMock.mock.calls.map((c) => [c[0], c[1], (c[2] as { title: string }).title]);
-    expect(calls).toContainEqual([["m-bgv"], "setlist", "El setlist cambió"]);
+    expect(calls).toContainEqual([["m-bgv"], "setlist", "Setlist de la semana"]);
     expect(calls).toContainEqual([expect.arrayContaining(["m-bass", "m-foh"]), "assignments", "Mensaje del pastor"]);
     expect(sendPushMock).toHaveBeenCalledTimes(2);
   });
 
-  it("a CHANGED push debounced away leaves the message push standalone (for the setlist audience too)", async () => {
-    // A pending notice whose «before» is NOT this write's: a change was already announced.
-    operationalFetch.mockResolvedValueOnce({ before: { beforeSongs: [{ ref: "z" }] } });
-    registerApprovalPushes(input({ setlistPush: { kind: "changed", recipients: ["m-bgv"] } }));
+  it("ADR-0106: songs that CHANGED are said at the flush, so here only the message goes, to its whole audience", async () => {
+    registerApprovalPushes(input({ setlistPush: { kind: "changed", recipients: ["m-bgv"], muted: ["m-off"] } }));
     await flushAfter();
     expect(sendPushMock).toHaveBeenCalledTimes(1);
     expect(sendPushMock.mock.calls[0][1]).toBe("assignments");
     expect(sendPushMock.mock.calls[0][0]).toEqual(expect.arrayContaining(["m-bgv", "m-bass", "m-foh"]));
+  });
+
+  it("ADR-0106: a CHANGED setlist with no message registers nothing", () => {
+    registerApprovalPushes(input({ setlistPush: { kind: "changed", recipients: ["m-all"], muted: ["m-off"] }, pastorAppeared: false }));
+    expect(afterCallbacks).toHaveLength(0);
   });
 
   it("N-N1 D2: the whole setlist audience muted (and no message) still registers ONE block and records the aviso silently", async () => {
@@ -216,24 +216,13 @@ describe("registerApprovalPushes", () => {
     expect(afterCallbacks).toHaveLength(1);
     await flushAfter();
     expect(sendPushMock).toHaveBeenCalledTimes(1);
-    expect(sendPushMock).toHaveBeenCalledWith(["m-off"], "setlist", setlistPushPayload("ready", "role-1", FUTURE), {
+    expect(sendPushMock).toHaveBeenCalledWith(["m-off"], "setlist", setlistPushPayload("role-1", FUTURE), {
       silent: true,
     });
   });
 
-  it("N-N1 D2: a CHANGED setlist debounced away drops the silent aviso with the push", async () => {
-    operationalFetch.mockResolvedValueOnce({ before: { beforeSongs: [{ ref: "z" }] } });
-    registerApprovalPushes(
-      input({ setlistPush: { kind: "changed", recipients: [], muted: ["m-off"] }, pastorAppeared: false }),
-    );
-    expect(afterCallbacks).toHaveLength(1);
-    await flushAfter();
-    expect(sendPushMock).not.toHaveBeenCalled();
-  });
-
   it("N-N1 D2: a non-silent approval push keeps exactly three arguments", async () => {
-    operationalFetch.mockResolvedValueOnce(null);
-    registerApprovalPushes(input({ setlistPush: { kind: "changed", recipients: ["m-all"], muted: ["m-off"] }, pastorAppeared: false }));
+    registerApprovalPushes(input({ setlistPush: { kind: "ready", recipients: ["m-all"], muted: ["m-off"] }, pastorAppeared: false }));
     await flushAfter();
     expect(sendPushMock).toHaveBeenCalledTimes(2);
     const loud = sendPushMock.mock.calls.find((c) => c.length === 3);
@@ -249,24 +238,5 @@ describe("registerApprovalPushes", () => {
       teamRecipients: [],
     });
     expect(afterCallbacks).toHaveLength(0);
-  });
-});
-
-describe("changedPushDue (D9.1 leading-edge debounce, A7)", () => {
-  it("due with no pending notice, or when the pending notice's «before» equals this write's", async () => {
-    operationalFetch.mockResolvedValueOnce(null);
-    await expect(changedPushDue("role-1", [song("a")])).resolves.toBe(true);
-    operationalFetch.mockResolvedValueOnce({ before: { beforeSongs: [{ ref: "a" }] } });
-    await expect(changedPushDue("role-1", [song("a")])).resolves.toBe(true);
-  });
-
-  it("not due when a song change is already pending in the window", async () => {
-    operationalFetch.mockResolvedValueOnce({ before: { beforeSongs: [{ ref: "a" }, { ref: "b" }] } });
-    await expect(changedPushDue("role-1", [song("a")])).resolves.toBe(false);
-  });
-
-  it("a failed read answers due (a duplicate buzz beats a silent song change)", async () => {
-    operationalFetch.mockRejectedValueOnce(new Error("network"));
-    await expect(changedPushDue("role-1", [song("a")])).resolves.toBe(true);
   });
 });

@@ -326,7 +326,7 @@ struct NoticeRow: View {
                         .font(.bsBody(14))
                         .foregroundStyle(BS.inkMuted)
                         .multilineTextAlignment(.leading)
-                        .lineLimit(3)
+                        .lineLimit(9)
                 }
             }
         }

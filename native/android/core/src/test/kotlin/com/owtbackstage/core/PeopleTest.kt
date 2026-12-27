@@ -293,7 +293,11 @@ class PeopleControllerTest {
         val rig = Rig()
         rig.controller.reload()
         rig.controller.openAdd()
+        assertFalse("an empty «Agregar miembro» closes without asking", rig.controller.state.value.formDirty)
         rig.controller.editDraft { it.copy(name = "A", email = "a@b.co") }
+        // What was typed on a new person asks «¿Descartar los cambios?» too, not only an edit.
+        assertTrue(rig.controller.state.value.formDirty)
+        assertTrue(rig.controller.state.value.formLocked)
         rig.controller.saveForm()
         assertTrue(rig.sent.isEmpty())
         assertEquals(PeopleCopy.NAME_SHORT, rig.controller.state.value.form?.line?.text)

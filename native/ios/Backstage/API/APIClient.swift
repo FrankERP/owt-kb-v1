@@ -168,6 +168,12 @@ struct APIClient: Sendable {
         return try await get("/api/app/v1/songs/\(song)/mixes/\(mix)")
     }
 
+    /// «Ensayar el setlist»: a service's mixes in order and its YouTube lists (`404` = no longer published on that day).
+    func rehearsal(serviceId: String, date: String) async throws -> Rehearsal {
+        let answer: RehearsalResponse = try await get("/api/app/v1/services/\(Self.segment(serviceId))/rehearsal?date=\(Self.segment(date))")
+        return answer.rehearsal
+    }
+
     /// The setlist-proposal editor for a service the caller leads (`404` when they do not).
     func proposalEditor(roleId: String) async throws -> ProposalEditorResponse {
         try await get("/api/app/v1/proposals/\(Self.segment(roleId))")
@@ -179,6 +185,17 @@ struct APIClient: Sendable {
         var components = URLComponents()
         components.queryItems = [URLQueryItem(name: "ids", value: songIds.prefix(50).joined(separator: ","))]
         return try await get("/api/app/v1/songs/previous-keys?\(components.percentEncodedQuery ?? "")")
+    }
+
+    /// «Ver tonos» for a proposal's songs, for a lead of that service: `{ songId: history }`.
+    func keyHistories(roleId: String, songIds: [String]) async throws -> [String: SongKeyHistory] {
+        guard !songIds.isEmpty else { return [:] }
+        var components = URLComponents()
+        components.queryItems = [
+            URLQueryItem(name: "role", value: roleId),
+            URLQueryItem(name: "ids", value: songIds.prefix(50).joined(separator: ",")),
+        ]
+        return try await get("/api/app/v1/songs/key-history?\(components.percentEncodedQuery ?? "")")
     }
 
     /// Saves the shared proposal. Never retried by itself: a lost answer is `.failed`, and the

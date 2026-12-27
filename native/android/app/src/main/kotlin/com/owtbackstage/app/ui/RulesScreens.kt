@@ -790,13 +790,15 @@ internal fun RulesQuiet(
     enabled: Boolean = true,
     busy: Boolean = false,
     fill: Boolean = false,
+    /** What a press does, for TalkBack («Doble toque para…»), where the words alone do not say it. */
+    clickLabel: String? = null,
 ) {
     Row(
         modifier
             .then(if (fill) Modifier.fillMaxWidth() else Modifier)
             .defaultMinSize(minHeight = 44.dp)
             .enabledLook(enabled || busy)
-            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled && !busy, role = Role.Button, onClickLabel = clickLabel, onClick = onClick)
             .clip(CircleShape)
             .border(1.dp, tone.copy(alpha = 0.35f), CircleShape)
             .padding(horizontal = 14.dp),

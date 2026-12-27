@@ -708,6 +708,7 @@ object SongEditCopy {
     const val MINOR = "Menor"
     const val CHART_HINT = "Escribe los acordes entre corchetes: [G]Santo [D]santo"
     const val REMOVE_CHART = "Quitar acorde"
+    const val REMOVE_CHART_QUESTION = "¿Quitar este acorde?"
     const val PREVIEW = "Vista previa"
     const val BOLD = "Negrita"
     const val ITALIC = "Cursiva"

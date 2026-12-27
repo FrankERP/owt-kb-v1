@@ -398,3 +398,18 @@ class NoticesDoorTest {
         assertEquals("""{"ids":["a"]}""", sent.bodyText)
     }
 }
+
+/** The tablet's aviso read whole: its button says where it leads, as on the iPad. */
+class NoticeOpenWordsTest {
+    @Test fun theButtonSaysWhereItLeads() {
+        assertEquals("Abrir el servicio", NoticesCopy.open("/?service=role-1"))
+        assertEquals("Abrir la propuesta", NoticesCopy.open("/me/propose/role-1"))
+        assertEquals("Abrir la reunión", NoticesCopy.open("/jovenes/reunion/tok"))
+        assertEquals("Abrir en Admin", NoticesCopy.open("/admin"))
+        assertEquals("Abrir en Admin", NoticesCopy.open("/admin?panel=disponibilidad"))
+        assertEquals("Abrir", NoticesCopy.open("/jovenes"))
+        assertEquals("Abrir", NoticesCopy.open("/kids"))
+        assertEquals("Abrir", NoticesCopy.open(null))
+        assertEquals("Abrir", NoticesCopy.open("/algo"))
+    }
+}

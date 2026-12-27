@@ -52,12 +52,16 @@ internal fun SongHistorySection(history: List<SongPlay>, slug: String?) {
     val openSong = LocalOpenSong.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SongSectionTitle("Últimas veces tocada", LineIcons.history)
-        history.forEach { play -> SongPlayCard(play, if (play.songs.isEmpty()) null else ({ opened = play })) }
+        // One under another on a phone; on a wide screen a grid of phone-width cards, two or three across (the iPad's
+        // AdaptiveCardStack, with its same narrowest card).
+        AdaptiveCards(history, minWidth = 340.dp, spacing = 12.dp) { play ->
+            SongPlayCard(play, if (play.songs.isEmpty()) null else ({ opened = play }))
+        }
     }
     opened?.let { play ->
         BrandSheet(onDismissRequest = { opened = null }) {
             val pick: ((SongSeed) -> Unit)? = openSong?.let { open -> { seed -> opened = null; open(seed) } }
-            CompositionLocalProvider(LocalOpenSong provides pick) { PlayedSet(play, slug) }
+            CompositionLocalProvider(LocalOpenSong provides pick) { PlayedSet(play, slug, close = { opened = null }) }
         }
     }
 }
@@ -146,12 +150,20 @@ private fun SongPlayLeaders(play: SongPlay, modifier: Modifier = Modifier) {
 
 /**
  * «Set completo»: every song of that day in its order, each in the key it was played in, drawn by the service card's
- * own setlist. A tap opens that song in that key; the song the person came from is marked and opens nothing.
+ * own setlist. A tap opens that song in that key; the song the person came from is marked and opens nothing. Under the
+ * sheet's own bar, as on the iPhone: its title in the middle and [close] («Cerrar») at its start.
  */
 @Composable
-internal fun PlayedSet(play: SongPlay, slug: String?) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp).navigationBarsPadding()) {
-        SheetTitle("Set completo", Modifier.padding(start = 4.dp, bottom = 12.dp))
+internal fun PlayedSet(play: SongPlay, slug: String?, close: (() -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+        AdminSheetBar("Set completo", leading = close?.let { "Cerrar" }, onLeading = { close?.invoke() })
+        PlayedSetCard(play, slug)
+    }
+}
+
+@Composable
+private fun PlayedSetCard(play: SongPlay, slug: String?) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Column(Modifier.cardSurface(play.kind)) {
             Box(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) { SongPlayHead(play) }
             Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))

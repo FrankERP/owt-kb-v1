@@ -4,6 +4,7 @@
 
 import type { NotifyKind } from "./notifyPrefs";
 import type { OutboxSongRow } from "./outboxNotice";
+import { formatKey } from "./formatKey";
 import { sortedLeadIds } from "./songLeads";
 
 export type LineKind =
@@ -37,6 +38,8 @@ export interface Line {
    * proposal thread, from the proposal's `service_ref`. */
   serviceName?: string;
   serviceTime?: string;
+  /** `removed` only: the whole service was deleted, not just this person's seat. */
+  serviceDeleted?: true;
 }
 
 /**
@@ -78,7 +81,7 @@ export function classifyRole(i: {
   // never told existed — the create no longer sends immediately.
   if (!i.roleExists) {
     if (!i.before.length) return null;
-    return { kind: "removed", serviceDate: i.serviceDate, roleType: i.roleType, before: i.before, after: [] };
+    return { kind: "removed", serviceDate: i.serviceDate, roleType: i.roleType, before: i.before, after: [], serviceDeleted: true };
   }
 
   if (sameSet(i.before, i.after)) return null;
@@ -94,12 +97,13 @@ const leadsKey = (r: OutboxSongRow) => (r.leads ?? []).join(",");
 /**
  * The flush's «nothing changed» rule for a setlist. Exported for the MCP proposal
  * check's forecast (admin parity S1), so «sin correo si las canciones no cambian»
- * is this rule and not a second copy.
+ * is this rule and not a second copy. A key counts as the app SHOWS it (`formatKey`): «C#» re-saved as «Db» reads
+ * D♭ on every screen, so nobody could find the change a notice would announce (ADR-0106).
  */
 export const sameSetlistSongs = (a: OutboxSongRow[], b: OutboxSongRow[]) =>
   a.length === b.length &&
   a.every((r, n) =>
-    r.ref === b[n].ref && r.key === b[n].key && r.group === b[n].group && leadsKey(r) === leadsKey(b[n]));
+    r.ref === b[n].ref && formatKey(r.key) === formatKey(b[n].key) && r.group === b[n].group && leadsKey(r) === leadsKey(b[n]));
 
 export function classifySetlist(i: {
   before: OutboxSongRow[]; after: OutboxSongRow[];

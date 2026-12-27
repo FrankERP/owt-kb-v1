@@ -6,8 +6,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/sanity/lib/operationalClient", () => ({ operationalClient: { fetch: vi.fn() } }));
 vi.mock("@/app/utils/push", () => ({ sendPush: vi.fn() }));
+vi.mock("@/app/utils/setlistAudience", () => ({ setlistAudiences: vi.fn() }));
 
 import {
+  CHANGE_NAMES_QUERY,
   FLUSH_ADMIN_PUSH_QUERY,
   flushPushBound,
   planFlushPushes,
@@ -15,6 +17,7 @@ import {
   type FlushNotice,
   type FlushPair,
   type FlushPushDeps,
+  type SetlistAudience,
 } from "@/app/utils/outboxFlushPush";
 import type { Line, LineKind } from "@/app/utils/outboxClassify";
 import { priv } from "@/app/utils/memberPrivateGroq";
@@ -42,34 +45,60 @@ const setlistNotice = (id: string, roleId: string, servedRecipients: string[] = 
   servedRecipients,
 });
 
-function plan(consumed: FlushNotice[], pairs: Record<string, FlushPair[]>, admins: string[] = []) {
-  return planFlushPushes({ consumed, pairsByNotice: new Map(Object.entries(pairs)), admins });
+const names = {
+  songs: new Map([["s1", "Río de vida"], ["s2", "Tu bondad"], ["s3", "Cantaré"]]),
+  people: new Map([["m1", "Anel"], ["m2", "Beto"], ["m3", "Caro"]]),
+};
+function plan(
+  consumed: FlushNotice[],
+  pairs: Record<string, FlushPair[]>,
+  admins: string[] = [],
+  over: { audiences?: Map<string, SetlistAudience>; setlistLines?: Map<string, Line> } = {},
+) {
+  return planFlushPushes({ consumed, pairsByNotice: new Map(Object.entries(pairs)), admins, names, ...over });
 }
+const seats = (before: string[], after: string[] = []) => ({ before, after });
 
 describe("planFlushPushes — members", () => {
   it("pushes a removed member once, with the service's day", () => {
-    const sends = plan([roleNotice("n1", "r1")], { n1: [{ recipientId: "m1", line: line("removed", "2026-08-09") }] });
+    const sends = plan([roleNotice("n1", "r1")], { n1: [{ recipientId: "m1", line: line("removed", "2026-08-09", seats(["BGV"])) }] });
     expect(sends).toEqual([
       {
         recipients: ["m1"],
         category: "assignments",
-        payload: { title: "Cambió tu participación", body: "Ya no estás en el servicio del domingo 9 ago.", path: "/me" },
+        payload: { title: "Cambió tu participación", body: "Domingo 9 ago: ya no estás en el servicio (tu lugar era BGV).", path: "/me" },
       },
     ]);
   });
 
-  it("says «Cambió tu lugar» for a moved member", () => {
-    const sends = plan([roleNotice("n1", "r1")], { n1: [{ recipientId: "m1", line: line("roleChanged", "2026-08-08") }] });
-    expect(sends[0].payload.body).toBe("Cambió tu lugar en el servicio del sábado 8 ago.");
+  it("says from which seat to which for a moved member", () => {
+    const sends = plan([roleNotice("n1", "r1")], { n1: [{ recipientId: "m1", line: line("roleChanged", "2026-08-08", seats(["BGV"], ["Líder"])) }] });
+    expect(sends[0].payload.body).toBe("Sábado 8 ago: pasaste de BGV a Líder.");
+  });
+
+  it("a deleted service says so, and a special goes by its name and time", () => {
+    const gone = line("removed", "2026-08-09", { ...seats(["Bajo"]), serviceDeleted: true });
+    expect(plan([roleNotice("n1", "r1")], { n1: [{ recipientId: "m1", line: gone }] })[0].payload.body).toBe(
+      "Domingo 9 ago: se eliminó el servicio (tu lugar era Bajo).",
+    );
+    const special = line("roleChanged", "2026-08-08", { ...seats(["BGV"], ["BGV", "EG"]), roleType: "special_role", serviceName: "Campamento", serviceTime: "09:00" });
+    expect(plan([roleNotice("n1", "r1")], { n1: [{ recipientId: "m1", line: special }] })[0].payload.body).toBe(
+      "Sábado 8 ago · Campamento · 09:00: ahora también estás en EG.",
+    );
   });
 
   it("folds several services into ONE push per member", () => {
     const sends = plan([roleNotice("n1", "r1"), roleNotice("n2", "r2")], {
-      n1: [{ recipientId: "m1", line: line("removed", "2026-08-09") }],
-      n2: [{ recipientId: "m1", line: line("roleChanged", "2026-08-16") }],
+      n1: [{ recipientId: "m1", line: line("removed", "2026-08-09", seats(["Coro"])) }],
+      n2: [{ recipientId: "m1", line: line("roleChanged", "2026-08-16", seats(["Coro"], ["BGV"])) }],
     });
     expect(sends).toHaveLength(1);
-    expect(sends[0].payload.body).toBe("Cambió tu participación en 2 servicios.");
+    expect(sends[0].payload).toEqual({
+      title: "Cambió tu participación",
+      body: "Domingo 9 ago: ya no estás en el servicio (tu lugar era Coro); Domingo 16 ago: pasaste de Coro a BGV.",
+      detail: "2 servicios:\n• Domingo 9 ago: ya no estás en el servicio (tu lugar era Coro)\n• Domingo 16 ago: pasaste de Coro a BGV",
+      path: "/me",
+    });
   });
 
   it("does not push an ADDED member again (the write's own push told them)", () => {
@@ -83,12 +112,12 @@ describe("planFlushPushes — members", () => {
 
 describe("planFlushPushes — admins", () => {
   it("pushes the admins once per flush, on any team line (assigned included)", () => {
-    const sends = plan([roleNotice("n1", "r1", ["a2"])], { n1: [{ recipientId: "m1", line: line("assigned", "2026-08-09") }] }, ["a1", "a2"]);
+    const sends = plan([roleNotice("n1", "r1", ["a2"])], { n1: [{ recipientId: "m1", line: line("assigned", "2026-08-09", seats([], ["BGV"])) }] }, ["a1", "a2"]);
     expect(sends).toEqual([
       {
         recipients: ["a1"],
         category: "proposals",
-        payload: { title: "Cambió el equipo", body: "Cambió el equipo del servicio del domingo 9 ago.", path: "/admin" },
+        payload: { title: "Cambió el equipo", body: "Domingo 9 ago: entró Anel (BGV).", path: "/admin" },
       },
     ]);
   });
@@ -97,13 +126,15 @@ describe("planFlushPushes — admins", () => {
     const sends = plan(
       [roleNotice("n1", "r1"), roleNotice("n2", "r1"), roleNotice("n3", "r2")],
       {
-        n1: [{ recipientId: "m1", line: line("assigned", "2026-08-09") }],
-        n2: [{ recipientId: "m2", line: line("assigned", "2026-08-09") }],
-        n3: [{ recipientId: "m3", line: line("assigned", "2026-08-16") }],
+        n1: [{ recipientId: "m1", line: line("assigned", "2026-08-09", seats([], ["BGV"])) }],
+        n2: [{ recipientId: "m2", line: line("removed", "2026-08-09", seats(["Líder"])) }],
+        n3: [{ recipientId: "m3", line: line("roleChanged", "2026-08-16", seats(["BGV"], ["Líder"])) }],
       },
       ["a1"],
     );
-    expect(sends.find((s) => s.category === "proposals")?.payload.body).toBe("Cambió el equipo de 2 servicios.");
+    const payload = sends.find((s) => s.category === "proposals")?.payload;
+    expect(payload?.body).toBe("Domingo 9 ago: entró Anel (BGV); salió Beto (Líder); Domingo 16 ago: Caro pasó de BGV a Líder.");
+    expect(payload?.detail).toBe("2 servicios:\n• Domingo 9 ago: entró Anel (BGV); salió Beto (Líder)\n• Domingo 16 ago: Caro pasó de BGV a Líder");
   });
 
   it("keeps an admin who made only SOME of the changes", () => {
@@ -149,23 +180,54 @@ describe("planFlushPushes — key or song-leader changes", () => {
         category: "setlist",
         payload: {
           title: "Cambió el setlist",
-          body: "Hubo ajustes en el setlist del servicio del domingo 9 ago: tono, quién dirige u orden de un medley.",
+          body: "Domingo 9 ago: cambió el tono de «Río de vida» de G a A.",
           path: "/?service=r1",
         },
       },
     ]);
   });
 
-  it("pushes nothing at the flush when the song refs changed (D9's immediate push went)", () => {
-    const changed = line("setlistChanged", "2026-08-09", { songs: [row("s1"), row("s3")], beforeSongs: [row("s1"), row("s2")] });
-    expect(plan([setlistNotice("n1", "r1")], { n1: [{ recipientId: "m1", line: changed }] })).toEqual([]);
+  it("ADR-0106: a song change goes to everyone in the setlist audience, silently to whoever turned it off", () => {
+    const changed = line("setlistChanged", "2026-08-09", { songs: [row("s1", "A"), row("s3", "D")], beforeSongs: [row("s1"), row("s2")] });
+    const audiences = new Map([["2026-08-09", { push: ["m1", "m9"], muted: ["m8"] }]]);
+    const sends = plan([setlistNotice("n1", "r1")], { n1: [{ recipientId: "m1", line: changed }] }, [], { audiences });
+    const payload = {
+      title: "Cambió el setlist",
+      body: "Domingo 9 ago: entró «Cantaré» (tono D) en lugar de «Tu bondad»; cambió el tono de «Río de vida» de G a A.",
+      detail: "Domingo 9 ago, 2 cambios:\n• Entró «Cantaré» (tono D) en lugar de «Tu bondad»\n• Cambió el tono de «Río de vida» de G a A",
+      path: "/?service=r1",
+    };
+    expect(sends).toEqual([
+      { recipients: ["m1", "m9"], category: "setlist", payload },
+      { recipients: ["m8"], category: "setlist", payload, silent: true },
+    ]);
   });
 
-  it("pushes nothing for «Setlist listo» or a reorder", () => {
+  it("a song change «Setlist de la semana» already told is not said again; a key change still is", () => {
+    const told = { ...setlistNotice("n1", "r1"), songsAnnounced: true };
+    const songs = line("setlistChanged", "2026-08-09", { songs: [row("s1")], beforeSongs: [row("s1"), row("s2")] });
+    expect(plan([told], { n1: [{ recipientId: "m1", line: songs }] })).toEqual([]);
+    expect(plan([told], { n1: [{ recipientId: "m1", line: keyOnly }] })).toHaveLength(1);
+  });
+
+  it("a song change whose audience could not be read still reaches that day's members", () => {
+    const changed = line("setlistChanged", "2026-08-09", { songs: [row("s1")], beforeSongs: [row("s1"), row("s2")] });
+    const sends = plan([setlistNotice("n1", "r1", ["m3"])], { n1: [{ recipientId: "m1", line: changed }] });
+    expect(sends.map((s) => s.recipients)).toEqual([["m1", "m3"]]);
+  });
+
+  it("the last of several sweeps, with nobody left to email, still says the song change", () => {
+    const changed = line("setlistChanged", "2026-08-09", { songs: [row("s1")], beforeSongs: [row("s1"), row("s2")] });
+    const sends = plan([setlistNotice("n1", "r1", ["m3"])], { n1: [] }, [], {
+      setlistLines: new Map([["n1", changed]]),
+      audiences: new Map([["2026-08-09", { push: ["m1"], muted: [] }]]),
+    });
+    expect(sends.map((s) => s.recipients)).toEqual([["m1"]]);
+  });
+
+  it("pushes nothing for «Setlist listo»: the write that added the songs already did", () => {
     const ready = line("setlistReady", "2026-08-09", { songs: [row("s1")], beforeSongs: [] });
-    const reorder = line("setlistChanged", "2026-08-09", { songs: [row("s2"), row("s1")], beforeSongs: [row("s1"), row("s2")] });
-    expect(plan([setlistNotice("n1", "r1")], { n1: [{ recipientId: "m1", line: ready }] })).toEqual([]);
-    expect(plan([setlistNotice("n1", "r1")], { n1: [{ recipientId: "m1", line: reorder }] })).toEqual([]);
+    expect(plan([setlistNotice("n1", "r1")], { n1: [{ recipientId: "m1", line: ready }] }, [], { setlistLines: new Map([["n1", ready]]) })).toEqual([]);
   });
 });
 
@@ -189,6 +251,8 @@ describe("runFlushPushStage", () => {
     return {
       push: vi.fn(async () => undefined),
       readAdmins: vi.fn(async () => ["a1", "a2"]),
+      readAudiences: vi.fn(async () => new Map([["2026-08-09", { push: ["m1"], muted: ["m8"] }]])),
+      readNames: vi.fn(async () => names),
       now: () => 1_000,
       ...over,
     };
@@ -225,6 +289,35 @@ describe("runFlushPushStage", () => {
     );
     expect(d.readAdmins).not.toHaveBeenCalled();
     expect(d.push).toHaveBeenCalledWith(["m1"], "setlist", expect.objectContaining({ path: "/?service=r1" }));
+  });
+
+  it("reads the audience and the names only for what it says, and sends the silent aviso as one", async () => {
+    const d = deps();
+    const changed = line("setlistChanged", "2026-08-09", { songs: [row("s1")], beforeSongs: [row("s1"), row("s2")] });
+    await runFlushPushStage(
+      { routeDeadlineAt: 60_000, consumed: [setlistNotice("s", "r1")], pairsByNotice: new Map([["s", [{ recipientId: "m1", line: changed }]]]), setlistLines: new Map([["s", changed]]) },
+      d,
+    );
+    expect(d.readAudiences).toHaveBeenCalledWith(["2026-08-09"]);
+    expect(d.readNames).toHaveBeenCalledWith({ songs: ["s1", "s2"], people: [] });
+    expect(d.push).toHaveBeenCalledWith(["m8"], "setlist", expect.objectContaining({ body: "Domingo 9 ago: salió «Tu bondad»." }), { silent: true });
+    expect(d.push).toHaveBeenCalledTimes(2);
+  });
+
+  it("a failed names or audience read costs the words, never the push", async () => {
+    const down = vi.fn(async () => { throw new Error("down"); });
+    const d = deps({ readNames: down, readAudiences: down });
+    const changed = line("setlistChanged", "2026-08-09", { songs: [row("s1", "A")], beforeSongs: [row("s1"), row("s2")] });
+    await runFlushPushStage(
+      { routeDeadlineAt: 60_000, consumed: [setlistNotice("s", "r1")], pairsByNotice: new Map([["s", [{ recipientId: "m1", line: changed }]]]), setlistLines: new Map([["s", changed]]) },
+      d,
+    );
+    expect(d.push).toHaveBeenCalledWith(["m1"], "setlist", expect.objectContaining({ body: "Domingo 9 ago: salió una canción; cambió el tono de una canción de G a A." }));
+  });
+
+  it("the names read resolves titles and the shown name", () => {
+    expect(CHANGE_NAMES_QUERY).toContain('_type == "post"');
+    expect(CHANGE_NAMES_QUERY).toContain("alias");
   });
 
   it("stops waiting at its bound and never throws", async () => {

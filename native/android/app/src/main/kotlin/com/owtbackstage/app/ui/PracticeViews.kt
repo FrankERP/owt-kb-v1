@@ -39,6 +39,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -134,6 +136,16 @@ internal class Autoscroll(val scroll: ScrollState) {
         on = false
     }
 
+    /** The words stand in two columns ([SongColumns]): scrolling down one would leave the other behind. */
+    var inTwoColumns by mutableStateOf(false)
+        private set
+
+    /** Told by the words as they are drawn: in two columns it stops and is not offered, as on the iPad. */
+    fun drawn(inTwoColumns: Boolean) {
+        this.inTwoColumns = inTwoColumns
+        if (inTwoColumns) stop()
+    }
+
     /** Whether the words need it: a song that fits on the screen has nothing to move. */
     fun fits(foot: Float): Boolean = lines == 0 || height <= scroll.viewportSize - foot
 
@@ -161,7 +173,7 @@ internal fun Modifier.watchedBy(auto: Autoscroll): Modifier = pointerInput(auto)
 @Composable
 internal fun AutoscrollRow(auto: Autoscroll) {
     val foot = with(LocalDensity.current) { BAR_FOOT.toPx() }
-    if (!auto.on && auto.fits(foot)) return
+    if (auto.inTwoColumns || (!auto.on && auto.fits(foot))) return
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Autoscroll", style = bsBody(15, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.weight(1f))
         if (auto.on) SongPill("Detener", auto::stop, active = true, label = "Detener el autoscroll")
@@ -237,17 +249,29 @@ private fun BarButton(label: String, enabled: Boolean = true, onClick: () -> Uni
 
 // The loaded mix
 
-/** How a part is learned: slower, and again. Under the mix that is loaded, and only there. */
+/**
+ * How a part is learned: slower, and again. Under the mix that is loaded, and only there. [enabled] false: a mix that
+ * failed, whose pills stay in their place, dimmed by what holds them, and take no touch (the player sheet, as on the iPhone).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun MixPractice(now: MixPlayer.State, player: MixPlayer) {
+internal fun MixPractice(now: MixPlayer.State, player: MixPlayer, enabled: Boolean = true) {
     val start = now.loop?.start
     val end = now.loop?.end
-    val mark = felt(Haptic.Toggle, player::markLoop)
-    val clear = felt(Haptic.Toggle, player::clearLoop)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val rate = Practice.rateLabel(now.rate)
-        SongPill(rate, felt(Haptic.Pick, player::nextRate), active = now.rate != 1f, label = "Velocidad $rate. Cambiar")
+    val mark = felt(Haptic.Toggle) { if (enabled) player.markLoop() }
+    val clear = felt(Haptic.Toggle) { if (enabled) player.clearLoop() }
+    val rate = Practice.rateLabel(now.rate)
+    val off = if (enabled) Modifier else Modifier
+        .pointerInput(Unit) {
+            // Nothing under it hears the finger: no ripple, no tap.
+            awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
+        }
+        .clearAndSetSemantics {
+            contentDescription = "Velocidad $rate"
+            disabled()
+        }
+    FlowRow(off, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SongPill(rate, felt(Haptic.Pick) { if (enabled) player.nextRate() }, active = now.rate != 1f, label = "Velocidad $rate. Cambiar")
         when {
             start == null -> SongPill("Repetir una parte", mark, icon = LineIcons.repeat)
             // Two taps on the music itself: the part is found by ear, with nothing to drag.

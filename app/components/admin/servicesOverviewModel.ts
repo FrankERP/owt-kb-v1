@@ -1,6 +1,6 @@
-// «Pantalla completa» on the Servicios board: the services the month filter is
-// showing, laid out as the month editor's grid (dates across, seats down), READ
-// ONLY. This module decides the shape; `ServicesOverview.tsx` only paints it.
+// «Roles del mes» on the Servicios board: the services the month filter is showing,
+// as the month editor's grid (dates across, seats down), READ ONLY; the cards read
+// the same columns and rows. This module decides the shape; `ServicesOverview.tsx` only paints it.
 //
 // Why a separate read model rather than `PlannerGrid` in a read-only mode:
 // `PlannerGrid` is the month EDITOR — controlled by `MonthGenerator`, one month
@@ -39,12 +39,30 @@ export interface OverviewMonth {
   span: number;
 }
 
+/** One person in a seat of «Roles del mes». */
+export interface OverviewPerson {
+  name: string;
+  /** The admin reading it. */
+  mine: boolean;
+  /** They marked that day as one they cannot serve; never said of a past day. */
+  away: boolean;
+}
+
+/** What the marks need; without it nobody is marked (`members` not read yet: the board says so itself). */
+export interface OverviewReader {
+  viewerId?: string;
+  members: readonly { _id: string; unavailableDates?: string[] }[];
+  todayIso: string;
+}
+
 export interface ServicesOverviewModel {
   columns: OverviewColumn[];
   rows: GridRow[];
   months: OverviewMonth[];
   /** Names seated in one cell, in stored order; `null` = the row does not exist on that service type. */
   names: (columnId: string, rowId: string) => string[] | null;
+  /** The same seats with who is «tú» and who marked that they cannot. */
+  people: (columnId: string, rowId: string) => OverviewPerson[] | null;
 }
 
 const TYPE_ORDER: Record<ServiceType, number> = { saturday_role: 0, sunday_role: 1, special_role: 2 };
@@ -61,17 +79,24 @@ function compareRoles(a: ServiceRole, b: ServiceRole): number {
 
 const key = (columnId: string, rowId: string) => `${columnId}|${rowId}`;
 
-export function buildServicesOverview(roles: readonly ServiceRole[]): ServicesOverviewModel {
+export function buildServicesOverview(roles: readonly ServiceRole[], reader?: OverviewReader): ServicesOverviewModel {
   const sorted = [...roles].sort(compareRoles);
   const rows: GridRow[] = buildRows();
   const rowIds = new Set(rows.map((row) => row.id));
-  const cells = new Map<string, string[]>();
+  const cells = new Map<string, OverviewPerson[]>();
+  const away = new Map((reader?.members ?? []).map((m) => [m._id, new Set(m.unavailableDates ?? [])]));
 
-  const seat = (columnId: string, rowId: string, name: string) => {
+  const seat = (role: ServiceRole, rowId: string, member: ServiceRole["leads"][number]) => {
+    const name = displayMemberName(member);
     if (!name) return;
-    const list = cells.get(key(columnId, rowId)) ?? [];
-    list.push(name);
-    cells.set(key(columnId, rowId), list);
+    const date = role.date.slice(0, 10);
+    const list = cells.get(key(role._id, rowId)) ?? [];
+    list.push({
+      name,
+      mine: !!reader?.viewerId && member._id === reader.viewerId,
+      away: !!reader && date >= reader.todayIso && !!away.get(member._id)?.has(date),
+    });
+    cells.set(key(role._id, rowId), list);
   };
   // A stored instrument/FOH label the default rows do not carry (a "Sax", a
   // second console role) gets its own row, as in the month editor. One
@@ -87,20 +112,20 @@ export function buildServicesOverview(roles: readonly ServiceRole[]): ServicesOv
 
   const columns: OverviewColumn[] = sorted.map((role) => {
     const id = role._id;
-    for (const m of role.leads ?? []) seat(id, "lead", displayMemberName(m));
-    for (const m of role.bgvs ?? []) seat(id, "bgv", displayMemberName(m));
-    for (const m of role.chorus ?? []) seat(id, "coro", displayMemberName(m));
+    for (const m of role.leads ?? []) seat(role, "lead", m);
+    for (const m of role.bgvs ?? []) seat(role, "bgv", m);
+    for (const m of role.chorus ?? []) seat(role, "coro", m);
     for (const item of role.instruments ?? []) {
       if (!item.person || !item.instrument?.trim()) continue;
       const def = instrumentSeatDef(item.instrument);
       extraRow(def);
-      seat(id, def.id, displayMemberName(item.person));
+      seat(role, def.id, item.person);
     }
     for (const item of role.foh ?? []) {
       if (!item.person || !item.role?.trim()) continue;
       const def = fohSeatDef(item.role);
       extraRow(def);
-      seat(id, def.id, displayMemberName(item.person));
+      seat(role, def.id, item.person);
     }
     const special = role._type === "special_role";
     return {
@@ -123,15 +148,17 @@ export function buildServicesOverview(roles: readonly ServiceRole[]): ServicesOv
   }
 
   const typeById = new Map(columns.map((c) => [c.id, c.type]));
+  const people = (columnId: string, rowId: string): OverviewPerson[] | null => {
+    const type = typeById.get(columnId);
+    const row = rows.find((r) => r.id === rowId);
+    if (!type || !row || !rowAppliesTo(row, { type })) return null;
+    return cells.get(key(columnId, rowId)) ?? [];
+  };
   return {
     columns,
     rows,
     months,
-    names: (columnId, rowId) => {
-      const type = typeById.get(columnId);
-      const row = rows.find((r) => r.id === rowId);
-      if (!type || !row || !rowAppliesTo(row, { type })) return null;
-      return cells.get(key(columnId, rowId)) ?? [];
-    },
+    people,
+    names: (columnId, rowId) => people(columnId, rowId)?.map((p) => p.name) ?? null,
   };
 }

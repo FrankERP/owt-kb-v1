@@ -150,6 +150,10 @@ class JovenesClassesTest {
         assertEquals(PlannerSheetEnd.Close(AppToast.good("Clase creada"), null), ClassesEnd.sheet(PlannerWrite.Saved("r"), true, false))
         assertEquals(PlannerSheetEnd.Close(AppToast.good("Clase guardada"), null), ClassesEnd.sheet(PlannerWrite.Saved("r"), false, false))
         assertEquals(PlannerSheetEnd.Close(AppToast.good("Clase borrada"), null), ClassesEnd.sheet(PlannerWrite.Saved(null), false, true))
+        assertEquals(
+            PlannerSheetEnd.Close(AppToast.good("Clase guardada como borrador: todavía no la ve nadie"), null),
+            ClassesEnd.sheet(PlannerWrite.Saved("r"), true, false, published = false),
+        )
         assertEquals(PlannerSheetEnd.Close(AppToast.bad(ClassesCopy.STALE), null), ClassesEnd.sheet(PlannerWrite.Stale, false, false))
         assertEquals(PlannerSheetEnd.Stay("x"), ClassesEnd.sheet(PlannerWrite.Refused("x"), true, false))
         assertEquals(PlannerSheetEnd.Frozen(PlannerCopy.UNKNOWN_CREATE), ClassesEnd.sheet(PlannerWrite.Unknown, true, false))
@@ -383,7 +387,7 @@ class JovenesClassesControllerTest {
         val sent = (r.writes.single() as ClassWriteRequest.Create).body
         assertEquals(open.token, sent.token)
         assertEquals("11:40", sent.form.time)
-        assertEquals(listOf(AppToast.good(ClassesCopy.CREATED)), r.toasts)
+        assertEquals(listOf(AppToast.good(ClassesCopy.SAVED_DRAFT)), r.toasts)
         assertEquals("Hechos", r.controller.state.value.picked)
         assertTrue(sheet.state.value.status.closed)
         assertEquals(1, r.launched.size)

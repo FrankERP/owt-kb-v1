@@ -120,6 +120,11 @@ ADR-0102, the same on the three apps. `ui/SongPage.kt` and `ui/StageScreen.kt` d
   it, from the app or from the lock screen (`EngineEvents.sought`). The last two minutes heard stay in memory, so a
   repeated part is downloaded once.
 
+«Ensayar el setlist» (`core/Rehearsal.kt`, `ui/RehearsalViews.kt`) hands ExoPlayer the whole run as its playlist, each
+song under a `backstage-mix://` name: `MixAudio` asks the server for the address when that song loads. Media3 then goes
+on by itself behind a locked screen and gives the lock screen its next and previous. A song that is gone is left out and
+marked «No se pudo reproducir»; with no signal the run waits. The rules are `MixPlayer.kt`'s, tested without a device.
+
 ## How the app answers
 
 The web, the iPhone and Android answer the same way (the web's side is in [`docs/MOTION.md`](../../docs/MOTION.md)):

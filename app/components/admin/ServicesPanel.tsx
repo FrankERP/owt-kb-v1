@@ -242,10 +242,10 @@ export default function ServicesPanel({
   const [submitting, setSubmitting] = useState(false);
   const [selectedMonths, setSelectedMonths] = useState<Set<string>>(new Set());
   const [showPastMonths, setShowPastMonths] = useState(false);
-  // «Pantalla completa»: the visible services as a read-only grid (ServicesOverview).
+  // «Roles del mes»: the visible services on the whole screen, read only (ServicesOverview).
   const [overviewOpen, setOverviewOpen] = useState(false);
   const closeOverview = useCallback(() => setOverviewOpen(false), []);
-  /** From «Roles del mes» on a phone: back on the board, at that service's card, which takes the focus. */
+  /** From «Roles del mes»: back on the board, at that service's card, which takes the focus. */
   const openFromOverview = useCallback((serviceId: string) => {
     setOverviewOpen(false);
     // After the layer has left and handed the page its scroll back.
@@ -1557,7 +1557,7 @@ export default function ServicesPanel({
               // way out would fall to <body>. The view says «No hay servicios».
               disabled={view !== "cards"}
             >
-              <ExpandIcon /> Pantalla completa
+              <ExpandIcon /> Roles del mes
             </Button>
           </div>
           {pastMonths.length > 0 && (
@@ -1580,6 +1580,7 @@ export default function ServicesPanel({
         <ServicesOverview
           roles={visibleRoles}
           title={monthLabel}
+          reader={{ viewerId: viewerId ?? undefined, members, todayIso: today }}
           onClose={closeOverview}
           onOpenService={openFromOverview}
         />

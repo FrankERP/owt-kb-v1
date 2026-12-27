@@ -34,9 +34,15 @@ describe("serviceMovedPush", () => {
     expect(out?.payload.path).toBe("/?service=r1");
   });
 
-  it("a special's new time or name", () => {
-    expect(serviceMovedPush({ ...base, newTime: "19:30" })?.payload.body).toMatch(/ahora es a las 19:30\.$/);
-    expect(serviceMovedPush({ ...base, newName: "Noche de bautizos" })?.payload.body).toMatch(/ahora se llama «Noche de bautizos»\.$/);
+  it("a special's new time or name, with what it was (ADR-0106)", () => {
+    const body = (over: Partial<Parameters<typeof serviceMovedPush>[0]>) => serviceMovedPush({ ...base, ...over })?.payload.body;
+    expect(body({ newTime: "19:30" })).toBe("Tu servicio del sábado 9 ene cambió de hora: de 18:00 a 19:30.");
+    expect(body({ newTime: null })).toBe("Tu servicio del sábado 9 ene ya no tiene hora marcada (era a las 18:00).");
+    expect(body({ oldTime: null })).toBe("Tu servicio del sábado 9 ene ahora tiene hora: 18:00.");
+    expect(body({ newName: "Noche de bautizos" })).toBe("Tu servicio del sábado 9 ene ahora se llama «Noche de bautizos» (antes «Bautizos»).");
+    expect(body({ newDate: "2027-01-10", newTime: "19:30" })).toBe(
+      "Tu servicio del sábado 9 ene ahora es el domingo 10 ene; cambió de hora: de 18:00 a 19:30.",
+    );
   });
 
   it("nothing for a draft, a past service, an edit that moves nothing, or a weekend role's name", () => {

@@ -1,8 +1,11 @@
 "use client";
 
-// «Pantalla completa» for the Servicios board: every service the month filter
-// is showing, as the month editor's grid — dates across, seats down — and READ
-// ONLY. The shape is `servicesOverviewModel.ts`; this file only paints it.
+// «Roles del mes» for the Servicios board: every service the month filter is
+// showing, on the whole screen and READ ONLY. It opens on the cards
+// (`ServicesRolesSheet`; Frank 2026-12-27: «me gusta más»), and on a wide screen
+// «Cuadrícula» still draws the month editor's grid (dates across, seats down),
+// which compares one seat along the month. The shape is `servicesOverviewModel.ts`;
+// this file paints the grid and the layer around both.
 //
 // It is NOT a `CueDialog`: the house dialog tops out at `max-w-4xl`, and the
 // point of this view is the whole viewport. It follows the one full-screen
@@ -11,18 +14,19 @@
 // locked, Escape and a visible exit). Mounted only while open, so all of that
 // lives and dies with the component.
 //
-// Unlike the editor's full screen, the date track keeps a FLOOR (`COLUMN_MIN`)
+// Unlike the editor's full screen, the grid's date track keeps a FLOOR (`COLUMN_MIN`)
 // and scrolls past it: «Próximos» can hold two or three months, and dividing the
 // viewport by twenty-odd columns would leave cells too narrow to read a name.
 //
-// On a phone the same services are drawn turned, one row each (`ServicesRolesSheet`),
-// because three date columns and a sideways scroll never show a month (2026-12-26).
+// A phone has only the cards: three date columns and a sideways scroll never show a
+// month (2026-12-26).
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFocusTrap } from "@/app/utils/useFocusTrap";
 import Button from "@/app/components/ui/Button";
-import { buildServicesOverview } from "./servicesOverviewModel";
+import SegmentedControl from "@/app/components/ui/SegmentedControl";
+import { buildServicesOverview, type OverviewReader } from "./servicesOverviewModel";
 import { CARD_STYLE, type ServiceRole } from "./serviceCardModel";
 import QuietState from "@/app/components/ui/QuietState";
 import { useMediaQuery } from "@/app/components/ui/useMediaQuery";
@@ -32,8 +36,15 @@ import { CalendarIcon } from "@/app/components/ui/icons";
 /** The opener (`ServicesPanel`'s button) carries this attribute; focus returns to it on the way out. */
 const OPENER_SELECTOR = "[data-services-overview-opener]";
 
-/** Below `sm`, where the board opens this as «Roles del mes», the services go down instead of across. */
+/** Below `sm` there is no room for the grid, so no choice between the two. */
 const PHONE = "(max-width: 639px)";
+
+type Layout = "tarjetas" | "cuadricula";
+
+const LAYOUTS = [
+  { value: "tarjetas", label: "Tarjetas" },
+  { value: "cuadricula", label: "Cuadrícula" },
+] as const;
 
 const COLUMN_MIN = "96px";
 const LABEL_MIN = "112px";
@@ -46,6 +57,7 @@ function monthTitle(ym: string): string {
 export default function ServicesOverview({
   roles,
   title,
+  reader,
   onClose,
   onOpenService,
 }: {
@@ -53,12 +65,16 @@ export default function ServicesOverview({
   roles: readonly ServiceRole[];
   /** What the filter is showing: «Próximos», «Nov 26», «2 meses». */
   title: string;
+  /** Who is reading, and the members' marked days, for «tú» and «marcó que no puede». */
+  reader: OverviewReader;
   onClose: () => void;
-  /** A row of the phone's sheet: close this view on that service's card. */
+  /** A card: close this view on that service's card on the board. */
   onOpenService: (serviceId: string) => void;
 }) {
   const phone = useMediaQuery(PHONE);
-  const model = useMemo(() => buildServicesOverview(roles), [roles]);
+  const [layout, setLayout] = useState<Layout>("tarjetas");
+  const { viewerId, members, todayIso } = reader;
+  const model = useMemo(() => buildServicesOverview(roles, { viewerId, members, todayIso }), [roles, viewerId, members, todayIso]);
   const overlayRef = useFocusTrap<HTMLDivElement>(true);
   // The effect below must run once per mount: re-running it would hand focus
   // back to the opener mid-view. So the latest `onClose` is read through a ref
@@ -118,27 +134,30 @@ export default function ServicesOverview({
       tabIndex={-1}
       role="dialog"
       aria-modal="true"
-      aria-label={phone ? `Roles del mes · ${title}` : `Servicios en pantalla completa · ${title}`}
+      aria-label={`Roles del mes · ${title}`}
       data-services-overview=""
       className="fixed inset-0 z-50 flex flex-col gap-3 bg-surface-base focus:outline-none pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-label text-xs uppercase tracking-widest text-accent">{phone ? "Roles" : "Servicios"} · {title}</p>
+          <p className="font-label text-xs uppercase tracking-widest text-accent">Roles del mes · {title}</p>
           <p className="font-body text-xs text-mono-500">
             {model.columns.length} servicio{model.columns.length === 1 ? "" : "s"} · solo lectura
           </p>
         </div>
-        <Button variant="secondary" size="sm" className="min-h-[44px]" onClick={onClose}>
-          {phone ? "Cerrar" : "Salir de pantalla completa (Esc)"}
-        </Button>
+        <div className="flex items-center gap-3">
+          {!phone && <SegmentedControl label="Cómo se ve" value={layout} onChange={setLayout} options={LAYOUTS} size="sm" />}
+          <Button variant="secondary" size="sm" className="min-h-[44px]" onClick={onClose}>
+            {phone ? "Cerrar" : "Cerrar (Esc)"}
+          </Button>
+        </div>
       </div>
 
       {model.columns.length === 0 ? (
         <QuietState text="No hay servicios en este filtro." icon={<CalendarIcon size={24} />} />
-      ) : phone ? (
+      ) : phone || layout === "tarjetas" ? (
         <div data-services-overview-scroller="" className="min-h-0 flex-1 overflow-y-auto">
-          <ServicesRolesSheet model={model} onOpen={onOpenService} />
+          <ServicesRolesSheet model={model} today={todayIso} onOpen={onOpenService} />
         </div>
       ) : (
         <div data-services-overview-scroller="" className="min-h-0 flex-1 overflow-auto">

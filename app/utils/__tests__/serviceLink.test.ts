@@ -2,7 +2,8 @@
 // are the same string, and `?service=` never names a draft.
 import { describe, expect, it } from "vitest";
 import { calendarDayPath, entryPath, isPlainPress, parseServiceParam, servicePath } from "../serviceLink";
-import { keyChangePushPayload } from "../outboxFlushPush";
+import { NO_NAMES } from "../changeWords";
+import { setlistChangePushPayload } from "../outboxFlushPush";
 import { SERVICE_DAY_QUERY } from "../serviceLinkRead";
 import { vi } from "vitest";
 
@@ -16,7 +17,8 @@ describe("entryPath", () => {
   it("names a worship service by its document, a weekend or a special, as its push does", () => {
     expect(entryPath({ date: "2026-12-27", serviceId: "role-1" })).toBe("/?service=role-1");
     expect(entryPath({ date: "2026-12-27", roleId: "sp-1" })).toBe("/?service=sp-1");
-    expect(keyChangePushPayload("2026-12-27", "role-1").path).toBe(servicePath("role-1"));
+    const line = { kind: "setlistChanged" as const, serviceDate: "2026-12-27", roleType: "sunday_role", before: [], after: [] };
+    expect(setlistChangePushPayload(line, "role-1", NO_NAMES).path).toBe(servicePath("role-1"));
   });
   it("names a Kids Sunday by its day and a Jóvenes meeting by its page", () => {
     expect(entryPath({ date: "2026-12-27", kids: { seats: [] } })).toBe("/kids?d=2026-12-27");

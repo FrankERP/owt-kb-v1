@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -115,6 +116,14 @@ fun Modifier.chosen(on: Boolean, shape: Shape = CircleShape): Modifier =
 
 @Composable
 fun chosenInk(on: Boolean): Color = settling(if (on) BS.onBrand else BS.inkMuted)
+
+/**
+ * A card whose page stands beside its list on a tablet (the iPhone's `shownBeside`): the cyan edge over the card's own,
+ * and TalkBack reads it as chosen. Goes outside the card, so it draws on the card's shape whatever is inside.
+ */
+@Composable
+fun Modifier.shownBeside(on: Boolean): Modifier =
+    if (!on) this else border(2.dp, BS.accent, RoundedCornerShape(PanelRadius)).semantics { selected = true }
 
 /** A colour of what is chosen among several: it goes to [to] with the panels' time, never at once. */
 @Composable

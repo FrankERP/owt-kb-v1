@@ -434,6 +434,7 @@ object ClassesCopy {
     const val NOT_PLANNABLE = "No planeas las clases de este grupo."
     const val CREATED = "Clase creada"
     const val SAVED = "Clase guardada"
+    const val SAVED_DRAFT = "Clase guardada como borrador: ${PlannerCopy.DRAFT_UNSEEN}"
     const val DELETED = "Clase borrada"
     const val SHIFTED = "Rol recorrido una semana"
     const val SWAPPED = "Clases cambiadas"
@@ -489,9 +490,19 @@ object ClassesCopy {
 
 /** How a class write ends (D5). */
 object ClassesEnd {
-    /** The class sheet's save or delete: J2a's table in a class's words. */
-    fun sheet(write: PlannerWrite, created: Boolean, deleting: Boolean): PlannerSheetEnd = when (write) {
-        is PlannerWrite.Saved -> PlannerSheetEnd.Close(AppToast.good(if (deleting) ClassesCopy.DELETED else if (created) ClassesCopy.CREATED else ClassesCopy.SAVED), null)
+    /** The class sheet's save or delete: J2a's table in a class's words. [published]: the form's, so a draft says nobody sees it. */
+    fun sheet(write: PlannerWrite, created: Boolean, deleting: Boolean, published: Boolean = true): PlannerSheetEnd = when (write) {
+        is PlannerWrite.Saved -> PlannerSheetEnd.Close(
+            AppToast.good(
+                when {
+                    deleting -> ClassesCopy.DELETED
+                    !published -> ClassesCopy.SAVED_DRAFT
+                    created -> ClassesCopy.CREATED
+                    else -> ClassesCopy.SAVED
+                },
+            ),
+            null,
+        )
         PlannerWrite.AlreadyCreated -> PlannerSheetEnd.Close(AppToast.info(ClassesCopy.ALREADY_CREATED), null)
         PlannerWrite.Stale -> PlannerSheetEnd.Close(AppToast.bad(ClassesCopy.STALE), null)
         PlannerWrite.Gone -> PlannerSheetEnd.Close(AppToast.bad(ClassesCopy.GONE), null)

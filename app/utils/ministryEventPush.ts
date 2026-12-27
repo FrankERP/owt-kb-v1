@@ -20,11 +20,14 @@ import "server-only";
 // still has a phone. The music request goes to the same super-admins as its email, minus the email tests.
 //
 // Titles are the email subjects, built by the same builders (one wording; a subject is constants plus a date
-// and a part's table label, never typed text). Bodies say where and when, or what to open.
+// and a part's table label, never typed text). Bodies say where and when, or exactly what changed, with what it was
+// before (ADR-0106).
 //
 // Every planner here is pure; `sendJovenesPushes` is the one sender, bounded, after the emails, and never
 // throws (the emails already went; a hung FCM call must never cost the route its time).
 
+import { composeChange, listWords, upperFirst } from "./changeWords";
+import { dayWords } from "./jovenesEventView";
 import { accessFromDoc } from "./memberAccess";
 import { groupsIn, isMinistryMember } from "./ministryAccess";
 import {
@@ -33,11 +36,12 @@ import {
   buildClassReminderEmail,
   buildMusicEmail,
   buildPartReminderEmail,
+  groupWords,
   joinNames,
   meetingPath,
 } from "./ministryEventEmail";
 import type { EventNoticeEffects, NoticeMeeting } from "./ministryEventNotices";
-import type { ClassChange, ClassNoticeEffects } from "./ministryLessonNotices";
+import type { ClassChange, ClassLine, ClassNoticeEffects } from "./ministryLessonNotices";
 import type { PersonRow } from "./ministryEventNotify";
 import type { JovenesCategory } from "./pushPrefs";
 
@@ -74,6 +78,7 @@ export function planEventPushes(
   const byId = new Map(people.filter((p) => idOf(p)).map((p) => [p._id as string, p]));
   const path = meetingPath(effects.meeting.id);
   const where = meetingLine(effects.meeting);
+  const movedWords = effects.movedFrom ? `Pasó del ${dayWords(effects.movedFrom)} al ${dayWords(effects.meeting.date)}.` : "";
   const out: PlannedPush[] = [];
 
   for (const a of effects.assigned) {
@@ -92,7 +97,7 @@ export function planEventPushes(
       memberId: a.memberId,
       category: a.moved === true ? "jovenesDates" : "jovenesAssigned",
       title: subject,
-      body: where || "Abre la reunión para ver tu parte.",
+      body: a.moved === true && movedWords ? [movedWords, where].filter(Boolean).join(" ") : where || "Abre la reunión para ver tu parte.",
       path,
     });
   }
@@ -103,9 +108,10 @@ export function planEventPushes(
       ...m.names,
     ];
     const { subject } = buildMusicEmail({ meeting: effects.meeting, part: m.part, asks: m.asks, note: m.note, who, link: NO_LINK, settingsLink: NO_LINK });
-    const body = who.length
-      ? `${m.asks ? "Lo pide" : "Lo había pedido"} ${joinNames(who)}.`
-      : "Abre la reunión para ver los detalles.";
+    const body = [
+      m.asks && movedWords ? `La reunión pasó${movedWords.slice("Pasó".length)}` : "",
+      who.length ? `${m.asks ? "Lo pide" : "Lo había pedido"} ${joinNames(who)}.` : "",
+    ].filter(Boolean).join(" ") || "Abre la reunión para ver los detalles.";
     for (const person of musicAudience) {
       const id = idOf(person);
       if (!id || id === effects.actorId) continue;
@@ -115,6 +121,29 @@ export function planEventPushes(
     }
   }
   return out;
+}
+
+/** What changed in one class, with what it was (ADR-0106). A class's title is typed text: only a body names it. */
+export function classChangeWords(c: ClassChange): string {
+  if (c.kind === "added") return `te toca «${c.now.label}» el ${classWhenWords(c.now)}`;
+  if (c.kind === "removed") return `ya no te toca «${c.was.label}» el ${dayWords(c.was.date)}`;
+  const { was, now } = c;
+  const said: string[] = [];
+  if (was.date !== now.date) said.push(`pasó del ${dayWords(was.date)} al ${dayWords(now.date)}`);
+  if (was.time !== now.time) said.push(changedValue("cambió de hora", was.time, now.time, "ya no tiene hora"));
+  if (was.place !== now.place) said.push(changedValue("cambió de lugar", was.place, now.place, "ya no tiene lugar"));
+  if (was.label !== now.label) said.push(`ahora es «${now.label}»`);
+  if (was.series !== now.series) said.push(`cambió de libro: de «${was.series}» a «${now.series}»`);
+  if (was.group !== now.group) said.push(`cambió de grupo: de ${groupWords(was.group)} a ${groupWords(now.group)}`);
+  // The day places the class when the day itself is not what changed.
+  return `«${was.label}»${was.date === now.date ? ` del ${dayWords(now.date)}` : ""} ${listWords(said)}`;
+}
+
+const classWhenWords = (c: ClassLine): string => [dayWords(c.date), c.time, c.place].filter(Boolean).join(" · ");
+
+function changedValue(what: string, was: string | null, now: string | null, gone: string): string {
+  if (!now) return `${gone} (era ${was})`;
+  return was ? `${what}: de ${was} a ${now}` : `${what}: ${now}`;
 }
 
 /** A class write's pushes: one per person, only for the classes of a group they are in, read now. Pure. */
@@ -135,7 +164,9 @@ export function planClassPushes(effects: ClassNoticeEffects, people: readonly Pe
       memberId: n.memberId,
       category: "jovenesClasses",
       title: subject,
-      body: open ? "Abre tu clase para ver el cambio." : "Abre el calendario de Jóvenes para ver tus clases.",
+      ...(changes.length === 1
+        ? { body: `${upperFirst(classChangeWords(changes[0]))}.` }
+        : composeChange(groupWords(lineOf(changes[0]).group), changes.map(classChangeWords))),
       path: open ? meetingPath(lineOf(open).id) : "/jovenes/calendario",
     });
   }
@@ -175,7 +206,7 @@ export function classReminderPush(o: Parameters<typeof buildClassReminderEmail>[
 export async function sendJovenesPushes(
   planned: readonly PlannedPush[],
   boundMs: number,
-  send: (memberIds: string[], category: JovenesCategory, payload: { title: string; body: string; path: string }) => Promise<unknown>,
+  send: (memberIds: string[], category: JovenesCategory, payload: { title: string; body: string; path: string; detail?: string }) => Promise<unknown>,
   label: string,
 ): Promise<void> {
   if (planned.length === 0) return;

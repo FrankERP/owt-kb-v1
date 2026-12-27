@@ -69,8 +69,9 @@ function PartsItem({ section, active, parts, name, onPick }: {
             <Label text={section.label} />
             <span aria-hidden className="h-4 w-px bg-ink/20" />
             {/* Every name in the same place: as wide as the longest, so the tabs after it stay still. A heading is free
-                text, so a long one is cut before it pushes the arrow off a small phone. */}
-            <span className="grid max-w-[9.5rem] text-left">
+                text, so a long one is cut before it pushes the arrow off a phone, more so once the bar carries the
+                practice controls too. */}
+            <span className="grid max-w-[min(9.5rem,26vw)] text-left">
               {parts.list.map((part, i) => (
                 <span key={i} className={`col-start-1 row-start-1 truncate font-semibold transition-opacity duration-fast ${i === parts.active ? "" : "invisible opacity-0"} ${active ? "text-ink" : ""}`}>
                   {part.name}
@@ -85,9 +86,10 @@ function PartsItem({ section, active, parts, name, onPick }: {
     >
       {parts.list.map((part, i) => (
         <MenuItem key={i} selected={i === parts.active} onSelect={() => parts.onPick(i)}>
-          <span className="min-w-0 max-w-[18rem]">
-            <span className="block font-semibold">{part.name}</span>
-            {part.first && <span className="block truncate text-[13px] text-ink-muted">{part.first}</span>}
+          {/* One line each: two filled the panel at exactly five parts, and nothing said that a sixth was below. */}
+          <span className="flex min-w-0 max-w-[min(17rem,calc(100vw-5rem))] items-baseline gap-3">
+            <span className={`max-w-[9.5rem] shrink-0 truncate font-semibold ${i === parts.active ? "text-accent" : "text-ink"}`}>{part.name}</span>
+            {part.first && <span className="truncate text-[13px] text-ink-muted">{part.first}</span>}
           </span>
         </MenuItem>
       ))}

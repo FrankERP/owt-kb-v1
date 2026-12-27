@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -108,11 +109,14 @@ class ServiceMessagesHandlers(
     /** «Eliminar»: the sheet asks first. */
     val delete: (ThreadMessage) -> Unit = {},
     val outboxChanged: (MessageOutbox) -> Unit = {},
+    /** A part of the sheet («pastor», «equipo») holds text nobody saved, or no longer does: the sheet asks before closing. */
+    val unsavedChanged: (part: String, holdsText: Boolean) -> Unit = { _, _ -> },
 )
 
 /**
  * The sheet: loads the door, runs every write one at a time, and cannot be swiped away (nor «Cerrar» tapped) while a
- * message's fate is unknown or a write is on its way. [close] closes it.
+ * message's fate is unknown or a write is on its way. With text typed and not saved, a swipe, the scrim and back leave
+ * it open and «Cerrar» asks «¿Descartar los cambios?» first. [close] closes it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,11 +125,16 @@ fun ServiceMessagesSheet(controller: ServiceMessagesController, runner: AdminRun
     var unsettled by remember(controller) { mutableStateOf(false) }
     var editing by remember(controller) { mutableStateOf<ThreadMessage?>(null) }
     var deleting by remember(controller) { mutableStateOf<ThreadMessage?>(null) }
+    /** The parts of the sheet holding text nobody saved. */
+    var unsaved by remember(controller) { mutableStateOf(emptySet<String>()) }
+    var confirmLeave by remember(controller) { mutableStateOf(false) }
     LaunchedEffect(controller) { if (controller.state.value.sheet == null) runner.act { controller.reload(explicit = false) } }
 
     // Only a sheet showing the conversation can hold a message: once it shows a refusal nothing is left to wait for.
     val locked = state.phase == ServiceMessagesController.Phase.Ready && (unsettled || state.sheet?.writing == true)
     val lockedNow by rememberUpdatedState(locked)
+    val dirty = state.phase == ServiceMessagesController.Phase.Ready && unsaved.isNotEmpty()
+    val dirtyNow by rememberUpdatedState(dirty)
     val handlers = remember(controller, runner) {
         ServiceMessagesHandlers(
             runner = runner,
@@ -142,14 +151,15 @@ fun ServiceMessagesSheet(controller: ServiceMessagesController, runner: AdminRun
                 val busy = box.inFlight
                 runner.act { controller.outboxChanged(busy) }
             },
+            unsavedChanged = { part, holdsText -> unsaved = if (holdsText) unsaved + part else unsaved - part },
         )
     }
 
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { it != SheetValue.Hidden || !lockedNow },
+        confirmValueChange = { it != SheetValue.Hidden || (!lockedNow && !dirtyNow) },
     )
-    BrandSheet(onDismissRequest = { if (!lockedNow) close() }, sheetState = sheetState) {
+    BrandSheet(onDismissRequest = { if (!lockedNow && !dirtyNow) close() }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -158,7 +168,7 @@ fun ServiceMessagesSheet(controller: ServiceMessagesController, runner: AdminRun
                     color = BS.ink,
                     modifier = Modifier.weight(1f).semantics { heading() },
                 )
-                AdminTextButton(ServiceMessagesCopy.CLOSE, close, enabled = !locked, strong = false)
+                AdminTextButton(ServiceMessagesCopy.CLOSE, { if (dirty) confirmLeave = true else close() }, enabled = !locked, strong = false)
             }
             Column(
                 Modifier
@@ -192,6 +202,7 @@ fun ServiceMessagesSheet(controller: ServiceMessagesController, runner: AdminRun
             close = { editing = null },
         )
     }
+    if (confirmLeave) PlannerDiscardDialog(onDiscard = close, onDismiss = { confirmLeave = false })
     deleting?.let { message ->
         ChoicesDialog(
             ServiceMessagesCopy.DELETE_QUESTION,
@@ -308,6 +319,12 @@ private fun PastorMessageSection(
     var problem by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmAdopt by remember { mutableStateOf(false) }
+    // Typed and not saved: the sheet asks before it closes (the iPhone's `reportUnsaved("pastor")`).
+    val holdsText = draft?.let { it.body != (message?.body ?: "") } ?: false
+    DisposableEffect(holdsText) {
+        handlers.unsavedChanged("pastor", holdsText)
+        onDispose { handlers.unsavedChanged("pastor", false) }
+    }
 
     fun savePastorText(body: String, observed: String?) {
         if (saving) return
@@ -426,6 +443,13 @@ private fun TeamNotesSection(
     var stale by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     var confirmMove by remember { mutableStateOf<TeamDraft?>(null) }
+    // Typed and not saved: the sheet asks before it closes (the iPhone's `reportUnsaved("equipo")`).
+    val stored = (notes as? ServiceMessages.TeamNotes.Target)?.text ?: ""
+    val holdsText = draft?.let { it.text != stored } ?: false
+    DisposableEffect(holdsText) {
+        handlers.unsavedChanged("equipo", holdsText)
+        onDispose { handlers.unsavedChanged("equipo", false) }
+    }
 
     fun settle(result: ServiceWriteResult) {
         saving = false
@@ -601,18 +625,21 @@ private fun Hint(text: String) {
 
 /**
  * «Editar» on one of the admin's own messages: the text and «Guardar». A resend notifies nobody, so a failed save
- * simply stays open to be tried again. [save] answers through its `done`.
+ * simply stays open to be tried again. [save] answers through its `done`. A changed text asks «¿Descartar los
+ * cambios?» before «Cancelar», the scrim or back throw it away.
  */
 @Composable
 fun EditServiceMessageDialog(initial: String, save: (String, (ServiceWriteResult) -> Unit) -> Unit, close: () -> Unit) {
     var text by remember { mutableStateOf(initial) }
     var saving by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var confirmLeave by remember { mutableStateOf(false) }
+    val leave: () -> Unit = { if (!saving) { if (text != initial) confirmLeave = true else close() } }
     val trimmed = MessageOutbox.trimmed(text)
     val canSave = !saving && trimmed.isNotEmpty() && ProposalLimits.fits(text) && trimmed != MessageOutbox.trimmed(initial)
     val fits = ProposalLimits.fits(text)
     AlertDialog(
-        onDismissRequest = { if (!saving) close() },
+        onDismissRequest = leave,
         containerColor = BS.raised,
         title = { Text(ServiceMessagesCopy.EDIT_SHEET_TITLE, style = bsBody(18, BodyWeight.Semibold), color = BS.ink) },
         text = {
@@ -646,7 +673,8 @@ fun EditServiceMessageDialog(initial: String, save: (String, (ServiceWriteResult
             }
         },
         dismissButton = {
-            TextButton(onClick = close, enabled = !saving) { Text(ServiceMessagesCopy.CANCEL, style = bsBody(16), color = BS.inkMuted) }
+            TextButton(onClick = leave, enabled = !saving) { Text(ServiceMessagesCopy.CANCEL, style = bsBody(16), color = BS.inkMuted) }
         },
     )
+    if (confirmLeave) PlannerDiscardDialog(onDiscard = close, onDismiss = { confirmLeave = false })
 }

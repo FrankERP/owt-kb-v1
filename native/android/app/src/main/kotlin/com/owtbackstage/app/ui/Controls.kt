@@ -143,22 +143,36 @@ internal fun SegmentSpot(on: Boolean, onClick: () -> Unit, enabled: Boolean = tr
     ) { pill() }
 }
 
-/** A quiet pill button: the accent's words on a faint accent wash («Marcar fechas», «Hoy»). */
+/**
+ * A quiet outlined pill button (the iPhone's `JovenesQuietStyle`): ink words on a faint ink wash with a hairline edge
+ * («Mi disponibilidad», «Planear Kids», «Hoy», «Abrir el servicio»). 48 dp to the finger, Android's least; the pill drawn
+ * inside it is 44, as iOS's. A [trailingIcon] follows the words («Ver el calendario →»); a wide [modifier] centres them.
+ */
 @Composable
-fun QuietChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) {
+fun QuietChip(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    trailingIcon: ImageVector? = null,
+) {
     Row(
         modifier
-            .defaultMinSize(minHeight = 40.dp)
+            .defaultMinSize(minHeight = 48.dp)
             .enabledLook(enabled)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(vertical = 2.dp)
             .clip(CircleShape)
-            .background(BS.accent.copy(alpha = 0.10f))
-            .padding(horizontal = 14.dp),
+            .background(BS.ink.copy(alpha = 0.05f))
+            .border(1.dp, BS.ink.copy(alpha = 0.14f), CircleShape)
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        if (icon != null) LineIcon(icon, 15.dp, BS.accent)
-        Text(text, style = bsBody(14, BodyWeight.Semibold), color = BS.accent, maxLines = 1)
+        if (icon != null) LineIcon(icon, 15.dp, BS.ink)
+        Text(text, style = bsBody(15, BodyWeight.Semibold), color = BS.ink, maxLines = 1)
+        if (trailingIcon != null) LineIcon(trailingIcon, 13.dp, BS.ink)
     }
 }
 

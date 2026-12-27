@@ -163,6 +163,14 @@ export const notificationOutbox = defineType({
         "Setlist only: who already got «Setlist listo» from this notice. Survives a writer's re-queue.",
     },
 
+    // `setlist` only (ADR-0106): «Setlist de la semana» went for these songs, so the flush does not say them again.
+    {
+      name: "songsAnnounced",
+      title: "Songs announced",
+      type: "boolean",
+      description: "Setlist only: «Setlist de la semana» already told everyone this notice's songs.",
+    },
+
     // `role` only: the members whose writes queued this notice (N-P1 D11.4), appended at each upsert.
     // The flush's «Cambió el equipo» push leaves out an admin who made every change.
     {

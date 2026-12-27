@@ -162,4 +162,55 @@ class CalendarTest {
         transport.enqueue("/api/app/v1/jovenes", ScriptedTransport.Reply(503, "{}"))
         assertEquals(CalendarRead.Failed, api.jovenesForMonth("2026-12"))
     }
+
+    // A tablet's Calendario: what stands beside the list (iOS CalendarMath.beside / opened).
+
+    private val besideWindow = CalendarWindow(
+        month = "2026-12",
+        today = "2026-12-17",
+        services = listOf(service("pasado", "2026-12-13"), service("dom", "2026-12-20", time = "11:00"), service("ene", "2027-01-03")),
+        kids = listOf(KidsMemberSunday("2026-12-20")),
+        jovenes = listOf(JovenesMeeting(token = "t1", date = "2026-12-19", time = "17:00", heading = "Reunión", published = true)),
+    )
+
+    @Test fun besideShowsWhatWasChosen() {
+        val entries = besideWindow.entries(CalendarMinistry.All)
+        assertEquals(listOf("j-t1"), CalendarMath.beside(CalendarPick.Entry("j-t1"), entries, "2026-12-17").map { it.id })
+        assertEquals(listOf("s-dom", "k-2026-12-20"), CalendarMath.beside(CalendarPick.Day("2026-12-20"), entries, "2026-12-17").map { it.id })
+        assertEquals(listOf("s-pasado"), CalendarMath.beside(CalendarPick.Entry("s-pasado"), entries, "2026-12-17").map { it.id })
+    }
+
+    @Test fun besideFallsBackToTheNextDay() {
+        val entries = besideWindow.entries(CalendarMinistry.All)
+        assertEquals("nothing chosen: the next day", listOf("j-t1"), CalendarMath.beside(null, entries, "2026-12-17").map { it.id })
+        assertEquals("a choice the filter hides: the next day of what shows", listOf("s-dom"),
+            CalendarMath.beside(CalendarPick.Entry("j-t1"), besideWindow.entries(CalendarMinistry.Worship), "2026-12-17").map { it.id })
+        assertEquals("an empty day: the next day", listOf("j-t1"), CalendarMath.beside(CalendarPick.Day("2026-12-18"), entries, "2026-12-17").map { it.id })
+        assertEquals("past the last one: that one", listOf("s-ene"), CalendarMath.beside(null, entries, "2027-02-01").map { it.id })
+        assertEquals(emptyList<String>(), CalendarMath.beside(null, emptyList(), "2026-12-17").map { it.id })
+    }
+
+    @Test fun onlyAChoiceOrWhatComesNextCountsAsOpened() {
+        val entries = besideWindow.entries(CalendarMinistry.All)
+        val next = CalendarMath.beside(null, entries, "2026-12-17")
+        assertTrue("the next day of today's month", CalendarMath.opened(null, next, besideWindow))
+        val later = besideWindow.copy(month = "2027-01")
+        assertFalse("what another month shows by itself", CalendarMath.opened(null, listOf(CalendarEntry.Service(service("ene", "2027-01-03"))), later))
+        val chosen = CalendarMath.beside(CalendarPick.Entry("s-pasado"), entries, "2026-12-17")
+        assertTrue("a past service chosen", CalendarMath.opened(CalendarPick.Entry("s-pasado"), chosen, besideWindow))
+        assertFalse("a past service shown by nobody's choice", CalendarMath.opened(null, chosen, besideWindow))
+        assertTrue(CalendarMath.opened(CalendarPick.Day("2026-12-13"), chosen, besideWindow))
+        assertFalse(CalendarMath.opened(null, emptyList(), besideWindow))
+    }
+
+    @Test fun aPickKeepsAcrossARotation() {
+        assertEquals(CalendarPick.Day("2026-12-05"), CalendarPick.from(CalendarPick.Day("2026-12-05").wire))
+        assertEquals(CalendarPick.Entry("s-abc"), CalendarPick.from(CalendarPick.Entry("s-abc").wire))
+        assertNull(CalendarPick.from(null))
+        assertNull(CalendarPick.from("x:1"))
+        assertNull(CalendarPick.from("d:"))
+        val entries = besideWindow.entries(CalendarMinistry.All)
+        assertEquals(listOf("s-dom"), CalendarMath.beside(CalendarPick.service("dom"), entries, "2026-12-17").map { it.id })
+        assertEquals(listOf("j-t1"), CalendarMath.beside(CalendarPick.meeting("t1"), entries, "2026-12-17").map { it.id })
+    }
 }

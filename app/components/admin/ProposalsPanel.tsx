@@ -574,11 +574,11 @@ export default function ProposalsPanel({ target = null, onResolved, viewerId = n
     failed: "Pero no se pudo pasar el mensaje del pastor. Pásalo desde Mensajes.",
   };
   /** The approval's own words: a draft service is not published by it, and «se avisó» only when it was. */
-  const approvedToast = (data: { servicePublished?: boolean; teamNotified?: boolean; pastorMessage?: string }) =>
+  const approvedToast = (data: { servicePublished?: boolean; teamNotified?: boolean; teamToNotify?: boolean; pastorMessage?: string }) =>
     [
       data.servicePublished === false
         ? DRAFT_SERVICE_NOTE
-        : `Setlist publicado.${data.teamNotified ? " Se avisó al equipo." : ""}`,
+        : `Setlist publicado.${data.teamNotified ? " Se avisó al equipo." : data.teamToNotify ? " En unos minutos se avisa al equipo qué cambió." : ""}`,
       PASTOR_MESSAGE_TOAST[data.pastorMessage ?? ""],
     ].filter(Boolean).join(" ");
   const ACTION_TOAST: Record<Exclude<ProposalAction, "approve">, string> = {
@@ -675,7 +675,7 @@ export default function ProposalsPanel({ target = null, onResolved, viewerId = n
         // also appends a thread message: a repeat with the same note is a
         // no-write retry, and a success toast would tell the admin a message
         // was delivered that was not.
-        const data: { idempotent?: boolean; pastorMessage?: string; servicePublished?: boolean; teamNotified?: boolean } =
+        const data: { idempotent?: boolean; pastorMessage?: string; servicePublished?: boolean; teamNotified?: boolean; teamToNotify?: boolean } =
           await res.json().catch(() => ({}));
         toast({
           message: data.idempotent ? "Sin cambios" : action === "approve" ? approvedToast(data) : ACTION_TOAST[action],

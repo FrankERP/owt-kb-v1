@@ -156,6 +156,8 @@ interface World {
    *  never populates it keeps a participants-only audience. */
   team: Doc[];
   titles: Record<string, string>;
+  /** The catalogue's own key of a song: what the app shows on a row with no `play_key`. */
+  songKeys: Record<string, string>;
 }
 
 let world: World;
@@ -252,6 +254,7 @@ function emptyWorld(): World {
     members: {},
     team: [],
     titles: {},
+    songKeys: {},
   };
 }
 
@@ -314,6 +317,9 @@ function routeRead(query: string, params: Doc): unknown {
     const doc = world.proposals[p.proposalId ?? ""];
     // The roles ride along so `service_ref->` resolves the way Sanity resolves it.
     return doc ? runGroq(query, [doc, ...Object.values(world.roles)], params) : null;
+  }
+  if (query.includes('_type == "post"') && query.includes("_id, key }")) {
+    return (p.ids ?? []).filter((id) => world.songKeys[id]).map((id) => ({ _id: id, key: world.songKeys[id] }));
   }
   if (query.includes('_type == "post"')) {
     return (p.ids ?? [])
@@ -757,10 +763,10 @@ describe("sweepOutbox — a worship night's song leaders", () => {
     const sent = sendEmailMock.mock.calls[0][0] as { subject: string; html: string };
     expect(sent.subject).toContain("El setlist cambió");
     expect(sent.html).toContain("— dirige Beto");
-    // One names read, for the leaders only, in the read stage.
+    // One names read, for who leads and who led, in the read stage.
     const nameReads = readsMatching(LEADER_NAMES_FRAGMENT);
     expect(nameReads).toHaveLength(1);
-    expect((nameReads[0].params as { ids: string[] }).ids).toEqual(["m2"]);
+    expect((nameReads[0].params as { ids: string[] }).ids.sort()).toEqual(["m1", "m2"]);
   });
 
   it("tells every participant when every leader is cleared", async () => {
@@ -770,9 +776,9 @@ describe("sweepOutbox — a worship night's song leaders", () => {
 
     expect(sendEmailMock).toHaveBeenCalledTimes(team.length);
     expect(report.emailed).toBe(team.length);
-    expect((sendEmailMock.mock.calls[0][0] as { html: string }).html).not.toContain("dirige");
-    // No live leader to name, so no names read at all.
-    expect(readsMatching(LEADER_NAMES_FRAGMENT)).toHaveLength(0);
+    expect((sendEmailMock.mock.calls[0][0] as { html: string }).html).not.toContain("— dirige");
+    // Who led it before is still named, in «Qué cambió» (ADR-0106).
+    expect(readsMatching(LEADER_NAMES_FRAGMENT)).toHaveLength(1);
   });
 
   it("still sends, without names, when the leader-names read fails", async () => {
@@ -793,7 +799,7 @@ describe("sweepOutbox — a worship night's song leaders", () => {
     expect(report.skipped).toBe(0);
     expect(report.consumed).toBe(1);
     for (const call of sendEmailMock.mock.calls) {
-      expect((call[0] as { html: string }).html).not.toContain("dirige");
+      expect((call[0] as { html: string }).html).not.toContain("— dirige");
     }
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("notify_sweep_leader_names_failed"), expect.anything());
     // It was the names read that failed, not the sweep.
@@ -1959,6 +1965,62 @@ describe("sweepOutbox — stage 9, the flush pushes (N-P1 D11.4)", () => {
     expect(input.pairsByNotice.get("outbox.role.aaa")?.map((p) => [p.recipientId, p.line.kind])).toEqual([["m1", "removed"]]);
     // After stage 8: the delete was already committed when stage 9 ran.
     expect(writeClientDelete.mock.invocationCallOrder[0]).toBeLessThan(runFlushPushStageMock.mock.invocationCallOrder[0]);
+  });
+
+  it("ADR-0106: hands stage 9 a setlist's own line, live songs against the notice's first snapshot", async () => {
+    world.roles = { r2: roleDoc({ _id: "r2", _type: "saturday_role", week: "2026-08-08" }) };
+    world.recipients = { r2: ["m1"] };
+    world.weekendSongs = { "saturdarSongs:2026-08-08": [storedSong("song1")] };
+    world.notices = [setlistNotice({ before: { beforeSongs: [snapshotRow("old")] }, knownRecipients: ["m1"] })];
+    world.members = members(["m1"]);
+    await sweepOutbox({ routeDeadlineAt: ROUTE() });
+    const lines = (runFlushPushStageMock.mock.calls[0][0] as { setlistLines: Map<string, { kind: string; beforeSongs: { ref: string }[]; songs: { ref: string }[] }> }).setlistLines;
+    const line = lines.get("outbox.setlist.bbb");
+    expect(line?.kind).toBe("setlistChanged");
+    expect(line?.beforeSongs.map((s) => s.ref)).toEqual(["old"]);
+    expect(line?.songs.length).toBeGreaterThan(0);
+  });
+
+  /** One song, `s1` (catalogue key G), whose own key went from `from` to `to`. */
+  function keyWorld(from: string, to: string, over: Doc = {}) {
+    world.roles = { r2: roleDoc({ _id: "r2", _type: "saturday_role", week: "2026-08-08" }) };
+    world.recipients = { r2: ["m1"] };
+    world.songKeys = { s1: "G" };
+    world.weekendSongs = { "saturdarSongs:2026-08-08": [{ ...storedSong("s1"), play_key: to }] };
+    world.notices = [setlistNotice({ before: { beforeSongs: [{ ...snapshotRow("s1"), key: from }] }, knownRecipients: ["m1"], ...over })];
+    world.members = members(["m1"]);
+  }
+  const stageLine = () =>
+    (runFlushPushStageMock.mock.calls[0][0] as { setlistLines: Map<string, { beforeSongs: { key: string }[]; songs: { key: string }[] }> }).setlistLines.get("outbox.setlist.bbb");
+
+  it("ADR-0106: a row with no key of its own counts in the song's key, as the app shows it", async () => {
+    keyWorld("", "A");
+    await sweepOutbox({ routeDeadlineAt: ROUTE() });
+    expect(stageLine()?.beforeSongs[0].key).toBe("G");
+    expect(stageLine()?.songs[0].key).toBe("A");
+  });
+
+  it("ADR-0106: writing down the key the app already showed changes nothing", async () => {
+    keyWorld("", "G");
+    const report = await sweepOutbox({ routeDeadlineAt: ROUTE() });
+    expect(sendEmailMock).not.toHaveBeenCalled();
+    expect(report.consumed).toBe(1);
+    expect(stageLine()).toBeUndefined();
+  });
+
+  it("ADR-0106: a setlist that could not be read waits for the next sweep, until a little past its deadline", async () => {
+    const unread = async (query: string, params: Doc = {}) => {
+      reads.push({ query, params });
+      if (query.includes("$setlistType")) throw new Error("read failed");
+      return routeRead(query, params);
+    };
+    keyWorld("G", "A", { deadline: "2026-08-01T17:50:00.000Z" });
+    operationalFetch.mockImplementation(unread);
+    const waits = await sweepOutbox({ routeDeadlineAt: ROUTE() });
+    expect([waits.repended, waits.consumed]).toEqual([1, 0]);
+    keyWorld("G", "A", { deadline: "2026-08-01T17:44:00.000Z" });
+    const gone = await sweepOutbox({ routeDeadlineAt: ROUTE() });
+    expect([gone.repended, gone.consumed]).toEqual([0, 1]);
   });
 
   it("projects the notice's actors in the due-notices read", async () => {

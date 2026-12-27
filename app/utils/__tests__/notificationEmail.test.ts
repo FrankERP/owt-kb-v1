@@ -211,7 +211,7 @@ describe("buildGroupedEmail — a worship night's song leaders", () => {
     expect(one).toContain("— dirige Ani<");
     expect(one).not.toContain("ghost");
     const none = buildGroupedEmail({ name: "Anel", lines: [leaderLine(["ghost"])] }, titles, leaders).html;
-    expect(none).not.toContain("dirige");
+    expect(none).not.toContain("— dirige");
   });
 
   it("escapes a leader's name", () => {
@@ -222,6 +222,16 @@ describe("buildGroupedEmail — a worship night's song leaders", () => {
     );
     expect(html).not.toContain("<b>Ani</b>");
     expect(html).toContain("— dirige &lt;b&gt;Ani&lt;/b&gt;");
+  });
+
+  it("lists what changed in words before the table, on a change only (ADR-0106)", () => {
+    const { html } = buildGroupedEmail({ name: "Anel", lines: [leaderLine(["m1"], { beforeSongs: [led("a", "E", ["m2"]), song("b", "D"), song("c", "A")] })] }, titles, leaders);
+    expect(html).toContain("• Cambió el tono de");
+    expect(html).toContain("de E a G");
+    expect(html).toContain("de Beto a Ani");
+    expect(html.indexOf("Cambió el tono")).toBeLessThan(html.indexOf("Canción</span>"));
+    const ready = buildGroupedEmail({ name: "Anel", lines: [leaderLine(["m1"], { kind: "setlistReady", beforeSongs: [] })] }, titles, leaders).html;
+    expect(ready).not.toContain("•");
   });
 
   it("never names a departed song's leaders", () => {
@@ -239,7 +249,8 @@ describe("buildGroupedEmail — a worship night's song leaders", () => {
     // Every leaderless setlist, and every caller that passes no map, must mail
     // exactly what it mailed before leaders existed.
     const today = buildGroupedEmail({ name: "Anel", lines: [leaderLine([])] }, titles).html;
-    expect(buildGroupedEmail({ name: "Anel", lines: [leaderLine(["m1", "m2"])] }, titles).html).toBe(today);
+    const unnamed = buildGroupedEmail({ name: "Anel", lines: [leaderLine(["m1", "m2"])] }, titles).html;
+    expect(unnamed).not.toContain("— dirige");
     expect(buildGroupedEmail({ name: "Anel", lines: [leaderLine([])] }, titles, leaders).html).toBe(today);
   });
 });

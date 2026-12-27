@@ -49,6 +49,7 @@ import com.owtbackstage.core.AppPerson
 import com.owtbackstage.core.AppSection
 import com.owtbackstage.core.AppService
 import com.owtbackstage.core.AppSong
+import com.owtbackstage.core.RehearsalCopy
 import com.owtbackstage.core.ServicePart
 import com.owtbackstage.core.SongSeed
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -175,7 +176,7 @@ fun ServiceFullCard(service: AppService, today: String) {
                 }
             }
             LocalPropose.current?.let { open -> ProposeEntry(service) { open(service) } }
-            Box(Modifier.landing(ServicePart.Setlist, 16.dp, room = 8.dp)) { Setlist(service.songs, live = true) }
+            Box(Modifier.landing(ServicePart.Setlist, 16.dp, room = 8.dp)) { Setlist(service.songs, live = true, rehearse = LocalRehearse.current?.let { open -> { open(service) } }) }
             if (service.sections.isNotEmpty()) {
                 val starting = service.openSections(all = LocalServiceAdmin.current != null)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -225,9 +226,12 @@ fun NoteBox(title: String, text: String, icon: androidx.compose.ui.graphics.vect
     }
 }
 
+/** Opens «Ensayar el setlist» for a service; null where a sheet already covers the page, and the player with it. */
+val LocalRehearse = androidx.compose.runtime.compositionLocalOf<((AppService) -> Unit)?> { null }
+
 /** [live]: a service's own set, whose songs open with the rest behind them («Sigue», «Atril»); a past day's is only read. */
 @Composable
-internal fun Setlist(songs: List<AppSong>, live: Boolean = false) {
+internal fun Setlist(songs: List<AppSong>, live: Boolean = false, rehearse: (() -> Unit)? = null) {
     val set = if (live) songs else emptyList()
     // Only where a tap on a song has a page to open: elsewhere (the calendar's day sheet) the set is a preview.
     val openStage = if (LocalOpenSong.current != null && set.any { !it.slug.isNullOrEmpty() }) LocalOpenStage.current else null
@@ -243,6 +247,10 @@ internal fun Setlist(songs: List<AppSong>, live: Boolean = false) {
             )
             // The whole set on a stand, from its first song (ADR-0102).
             openStage?.let { open -> SongPill("Atril", { open(Stage(set)) }, icon = LineIcons.expand) }
+        }
+        // «Ensayar el setlist», the card's one filled button, as on the web's.
+        if (rehearse != null && songs.isNotEmpty()) {
+            BrandButton(RehearsalCopy.TITLE, rehearse, Modifier.padding(bottom = 6.dp), icon = LineIcons.headphones)
         }
         if (songs.isEmpty()) {
             Row(

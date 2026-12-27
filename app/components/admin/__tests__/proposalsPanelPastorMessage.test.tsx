@@ -70,6 +70,7 @@ describe("ProposalsPanel — the leads' pastor's message", () => {
   it.each([
     ["a draft service: saved, not published", { servicePublished: false, teamNotified: false }, "Setlist guardado. El servicio sigue en borrador: todavía no lo ve el equipo."],
     ["a published one whose push went out", { servicePublished: true, teamNotified: true }, "Setlist publicado. Se avisó al equipo."],
+    ["a published one whose songs changed: said at the flush", { servicePublished: true, teamNotified: false, teamToNotify: true }, "Setlist publicado. En unos minutos se avisa al equipo qué cambió."],
     ["a published one with nobody told", { servicePublished: true, teamNotified: false }, "Setlist publicado."],
   ])("an approval on %s", async (_label, answer, text) => {
     stubApi({ ok: true, status: "approved", ...answer });

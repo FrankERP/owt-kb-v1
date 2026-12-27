@@ -111,6 +111,9 @@ describe("backstage.json", () => {
   });
 
   it("the page the app opens is this one", () => {
+    const kotlin = readFileSync(path.join(REPO, "native/android/core/src/main/kotlin/com/owtbackstage/core/AppUpdate.kt"), "utf8");
+    expect(kotlin).toContain('const val PAGE_PATH = "/android"');
+    expect(kotlin).toContain('const val LATEST_PATH = "/android/latest.json"');
     expect(ANDROID_PAGE_URL).toBe("https://owt-backstage.vercel.app/android");
   });
 

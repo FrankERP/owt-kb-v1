@@ -11,7 +11,8 @@ vi.mock("../email", () => ({ sendEmail: h.sendEmail, SEND_CONCURRENCY: 8, SEND_T
 vi.mock("../push", () => ({ sendPush: h.sendPush }));
 
 import { NOTICE_PEOPLE_QUERY, sendClassNotices, sendMinistryEventNotices, type ClassNoticeEffects, type EventNoticeEffects } from "../ministryEventNotify";
-import { planClassPushes, planEventPushes, pushRecipient, sendJovenesPushes } from "../ministryEventPush";
+import { classChangeWords,
+  planClassPushes, planEventPushes, pushRecipient, sendJovenesPushes } from "../ministryEventPush";
 import { pushTargets } from "../jovenesPushTargets";
 import { planReminderPushes, planClassReminderPushes } from "../ministryEventReminder";
 import { categoryMinistry, resolvedPushPrefs, JOVENES_PUSH_FIELDS, PUSH_PREF_FIELDS } from "../pushPrefs";
@@ -106,8 +107,9 @@ describe("planEventPushes", () => {
   });
 
   it("a moved meeting is «Cambió de fecha» under its own switch", async () => {
-    const out = planEventPushes(effects({ assigned: [{ memberId: "jacinto", moved: true, roles: [{ kind: "part", id: "oracion", label: "Oración", partners: [] }] }] }), await read(), []);
+    const out = planEventPushes(effects({ moved: true, movedFrom: "2027-01-23", assigned: [{ memberId: "jacinto", moved: true, roles: [{ kind: "part", id: "oracion", label: "Oración", partners: [] }] }] }), await read(), []);
     expect(out[0]).toMatchObject({ category: "jovenesDates", title: "Cambió de fecha: Oración — sábado 30 de enero" });
+    expect(out[0].body).toBe("Pasó del sábado 23 de enero al sábado 30 de enero. Reunión general · 18:00 · llegada 17:45 · Oasis Tlalpan");
   });
 
   it("someone with no email is still pushed; the actor, a non-member and a disabled member are not", async () => {
@@ -151,13 +153,29 @@ describe("planClassPushes", () => {
         memberId: "jacinto",
         category: "jovenesClasses",
         title: "Te toca dar la clase — domingo 29 de noviembre",
-        body: "Abre tu clase para ver el cambio.",
+        body: "Te toca «Cap 6» el domingo 29 de noviembre · 11:40 · Oasis Tepepan.",
         path: "/jovenes/reunion/00000000-0000-4000-8000-0000000000c6",
       },
     ]);
     expect(planClassPushes(classEffects([{ memberId: "jacinto", changes: [{ kind: "removed", was: line() }] }]), rows)[0].path).toBe("/jovenes/calendario");
     expect(planClassPushes(classEffects([{ memberId: "jacinto", changes: [{ kind: "added", now: line({ group: "invencibles" }) }] }]), rows)).toEqual([]);
     expect(planClassPushes(classEffects([{ memberId: "jacinto", changes: [{ kind: "added", now: line() }] }], "jacinto"), rows)).toEqual([]);
+  });
+
+  it("says what changed in the class, with what it was (ADR-0106)", async () => {
+    const changed = (was: Partial<ClassLine>, now: Partial<ClassLine>) => classChangeWords({ kind: "changed", was: line(was), now: line(now) });
+    expect(changed({}, { date: "2026-12-06" })).toBe("«Cap 6» pasó del domingo 29 de noviembre al domingo 6 de diciembre");
+    expect(changed({}, { time: "12:00" })).toBe("«Cap 6» del domingo 29 de noviembre cambió de hora: de 11:40 a 12:00");
+    expect(changed({}, { time: null, place: "Oasis Tlalpan", label: "Cap 7" })).toBe(
+      "«Cap 6» del domingo 29 de noviembre ya no tiene hora (era 11:40), cambió de lugar: de Oasis Tepepan a Oasis Tlalpan y ahora es «Cap 7»",
+    );
+    const [push] = planClassPushes(
+      classEffects([{ memberId: "jacinto", changes: [{ kind: "changed", was: line(), now: line({ date: "2026-12-06" }) }, { kind: "removed", was: line({ label: "Cap 7", date: "2026-12-06" }) }] }]),
+      await read(),
+    );
+    expect(push.detail).toBe(
+      "Otro Nivel, 2 cambios:\n• «Cap 6» pasó del domingo 29 de noviembre al domingo 6 de diciembre\n• Ya no te toca «Cap 7» el domingo 6 de diciembre",
+    );
   });
 });
 

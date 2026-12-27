@@ -161,6 +161,15 @@ class JovenesPlannerTest {
             PlannerSheetEnd.Close(AppToast.good("Reunión guardada para el sábado 2 de enero"), "2027-01"),
             PlannerSheetEnd.of(PlannerWrite.Saved("r"), false, false, "2027-01-02", "2026-12"),
         )
+        // A draft says nobody sees it yet (the iPhone's JovenesPlannerTests).
+        assertEquals(
+            PlannerSheetEnd.Close(AppToast.good("Reunión guardada como borrador: todavía no la ve nadie"), null),
+            PlannerSheetEnd.of(PlannerWrite.Saved("r"), true, false, "2026-12-19", "2026-12", published = false),
+        )
+        assertEquals(
+            PlannerSheetEnd.Close(AppToast.good("Reunión guardada como borrador para el sábado 2 de enero: todavía no la ve nadie"), "2027-01"),
+            PlannerSheetEnd.of(PlannerWrite.Saved("r"), false, false, "2027-01-02", "2026-12", published = false),
+        )
         assertEquals(PlannerSheetEnd.Close(AppToast.good("Reunión borrada"), null), PlannerSheetEnd.of(PlannerWrite.Saved(null), false, true, "2026-12-19", "2026-12"))
         assertEquals(PlannerSheetEnd.Close(AppToast.info(PlannerCopy.ALREADY_CREATED), null), PlannerSheetEnd.of(PlannerWrite.AlreadyCreated, true, false, "2026-12-19", "2026-12"))
         assertEquals(PlannerSheetEnd.Close(AppToast.info(PlannerCopy.ALREADY_CREATED), "2027-01"), PlannerSheetEnd.of(PlannerWrite.AlreadyCreated, true, false, "2027-01-09", "2026-12"))
@@ -380,7 +389,7 @@ class JovenesPlannerControllerTest {
         val form = (sent.form as PlannerForm.Saturday).form
         assertEquals("18:10", form.time)
         assertEquals("Emprendedores de la casa", form.picks.encargado.name)
-        assertEquals(listOf(AppToast.good("Reunión creada para el sábado 2 de enero")), r.toasts)
+        assertEquals(listOf(AppToast.good("Reunión guardada como borrador para el sábado 2 de enero: todavía no la ve nadie")), r.toasts)
         assertTrue(sheet.state.value.status.closed)
         r.launched.single().invoke()
         assertEquals("2027-01", r.asked.last())
@@ -394,7 +403,7 @@ class JovenesPlannerControllerTest {
         sheet.edit { it.copy(published = true) }
         sheet.save()
         val status = sheet.state.value.status
-        assertEquals(PublishedResult("Reunión publicada", "Posada · Sábado 19 de diciembre", told = null), status.published)
+        assertEquals(PublishedResult("Reunión publicada", "Posada · Sábado 19 de diciembre · 18:10", told = null), status.published)
         assertFalse("it stays until «Listo»", status.closed)
         assertTrue(status.locked)
         assertTrue("the sheet already says it", r.toasts.isEmpty())

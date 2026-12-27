@@ -343,7 +343,18 @@ class AdminProposalTest {
         assertEquals(ProposalDecisionOutcome.Invalid, from(400, "{}"))
         assertEquals(ProposalDecisionOutcome.Failed, from(503, "{}"))
         assertEquals("Ya estaba aplicado.", ProposalDecisionOutcome.doneText(ProposalDecisionResponse(idempotent = true), ProposalAction.Approve))
-        assertEquals("Setlist publicado.", ProposalDecisionOutcome.doneText(ProposalDecisionResponse(), ProposalAction.Approve))
+        // «Publicado» only when the team sees the service (the iPhone's AdminProposalTests).
+        val approved = ProposalDecisionResponse(status = "approved")
+        assertEquals("Setlist publicado.", ProposalDecisionOutcome.doneText(approved, ProposalAction.Approve, published = true))
+        assertEquals(
+            "Setlist guardado en el servicio, que sigue en borrador: todavía no lo ve nadie.",
+            ProposalDecisionOutcome.doneText(approved, ProposalAction.Approve, published = false),
+        )
+        assertEquals("Setlist aprobado.", ProposalDecisionOutcome.doneText(approved, ProposalAction.Approve))
+        assertEquals("¿Aprobar este setlist?", AdminProposalCopy.sheetTitle(ProposalAction.Approve, published = false))
+        assertEquals("¿Aprobar y publicar este setlist?", AdminProposalCopy.sheetTitle(ProposalAction.Approve, published = null))
+        assertTrue(AdminProposalCopy.approveExplainer(false).endsWith("El servicio sigue en borrador: el equipo lo ve cuando lo publiques."))
+        assertTrue(AdminProposalCopy.approveExplainer(true).endsWith("Si el servicio está publicado, el equipo recibe el aviso del setlist."))
         assertEquals("Cambios solicitados.", ProposalDecisionOutcome.doneText(ProposalDecisionResponse(), ProposalAction.RequestChanges))
         assertEquals("Propuesta reabierta.", ProposalDecisionOutcome.doneText(ProposalDecisionResponse(), ProposalAction.Reopen))
     }
@@ -539,14 +550,69 @@ class AdminProposalsStoreTest {
         val decisions = ArrayDeque<ProposalDecisionOutcome>()
         val posts = ArrayDeque<ProposalMessageOutcome>()
         val sentDecisions = mutableListOf<Pair<String, ProposalDecisionBody>>()
+        /** Inicio's list as the app holds it, and the list a read of it brings. */
+        var services: ServicesState = ServicesState.Loading
+        var servicesAfterRead: ServicesState? = null
+        var serviceReads = 0
         val store = AdminProposalsStore(
             AdminProposalsStore.Calls(
                 list = { lists.removeFirstOrNull() ?: AdminRead.Failed(AppController.NO_CONNECTION) },
                 history = { AdminRead.Loaded(emptyList()) },
                 decide = { id, body -> sentDecisions.add(id to body); decisions.removeFirst() },
                 postMessage = { _, _ -> posts.removeFirst() },
+                published = { id, date -> AdminProposalCopy.servicePublished(id, date, services) },
+                reloadServices = {
+                    serviceReads++
+                    servicesAfterRead?.let { services = it }
+                },
             ),
         )
+    }
+
+    private fun service(id: String) = AppService(id = id, kind = ServiceKind.Sunday, date = "2027-01-03", title = "Domingo")
+
+    /** The iPhone's AppModel `isPublished`: in the list is seen; a day the list covers but lacks is a draft; else unknown. */
+    @Test fun whetherTheTeamSeesAService() {
+        val list = ServicesState.Loaded("2026-12-27", listOf(service("sun-3")))
+        assertEquals(true, AdminProposalCopy.servicePublished("sun-3", "2027-01-03", list))
+        assertEquals(false, AdminProposalCopy.servicePublished("sun-10", "2027-01-10", list))
+        assertNull("beyond the three months the list covers", AdminProposalCopy.servicePublished("sun-x", "2027-06-06", list))
+        assertNull("a day already past", AdminProposalCopy.servicePublished("sun-x", "2026-12-20", list))
+        assertNull("an older server's proposal", AdminProposalCopy.servicePublished(null, "2027-01-03", list))
+        assertNull(AdminProposalCopy.servicePublished("sun-3", "2027-01-03", ServicesState.NotInWorship))
+    }
+
+    @Test fun approvingADraftsSetlistSaysNobodySeesItYet() = runBlocking {
+        val r = Rig()
+        r.services = ServicesState.Loaded("2026-12-27", emptyList())
+        r.lists.add(AdminRead.Loaded(listOf(adminProposal(date = "2027-01-10", serviceId = "sun-10"))))
+        r.store.load()
+        val review = AdminProposalReview("setlistProposal.a", r.store)
+        review.open()
+        assertEquals(false, review.state.value.published)
+        val sheet = review.openSheet(ProposalAction.Approve)!!
+        r.decisions.add(ProposalDecisionOutcome.Done(ProposalDecisionResponse(status = "approved")))
+        r.lists.add(AdminRead.Loaded(listOf(adminProposal(rev = "r2", status = "approved", date = "2027-01-10", serviceId = "sun-10"))))
+        review.decide(sheet, "")
+        assertEquals("the approval reads Inicio's list again", 1, r.serviceReads)
+        assertEquals("Setlist guardado en el servicio, que sigue en borrador: todavía no lo ve nadie.", review.state.value.note)
+    }
+
+    @Test fun approvingAPublishedServicesSetlistSaysPublished() = runBlocking {
+        val r = Rig()
+        r.services = ServicesState.Loaded("2026-12-27", emptyList())
+        // Published by another admin meanwhile: the read after the approval is the one that says it.
+        r.servicesAfterRead = ServicesState.Loaded("2026-12-27", listOf(service("sun-10")))
+        r.lists.add(AdminRead.Loaded(listOf(adminProposal(date = "2027-01-10", serviceId = "sun-10"))))
+        r.store.load()
+        val review = AdminProposalReview("setlistProposal.a", r.store)
+        review.open()
+        val sheet = review.openSheet(ProposalAction.Approve)!!
+        r.decisions.add(ProposalDecisionOutcome.Done(ProposalDecisionResponse(status = "approved")))
+        r.lists.add(AdminRead.Loaded(listOf(adminProposal(rev = "r2", status = "approved", date = "2027-01-10", serviceId = "sun-10"))))
+        review.decide(sheet, "")
+        assertEquals("Setlist publicado.", review.state.value.note)
+        assertEquals(true, review.state.value.published)
     }
 
     @Test fun theListLandsNumberedAndAFailedRefreshKeepsIt() = runBlocking {

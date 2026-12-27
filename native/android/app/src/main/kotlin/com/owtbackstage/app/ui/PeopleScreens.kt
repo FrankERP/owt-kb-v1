@@ -845,6 +845,8 @@ private fun PersonFormHost(
 ) {
     val form = state.form ?: return
     var reauthLine by remember(form.original?.token) { mutableStateOf<Pair<String, Boolean>?>(null) }
+    // «Cancelar» with something typed asks first, on «Agregar miembro» too (the swipe is held meanwhile).
+    var confirmLeave by remember(form.original?.token) { mutableStateOf(false) }
     LaunchedEffect(form.saving) { if (form.saving) reauthLine = null }
     AdminSheet(
         onDismiss = controller::closeForm,
@@ -853,7 +855,7 @@ private fun PersonFormHost(
             AdminSheetBar(
                 title = if (form.original == null) PeopleCopy.ADD_TITLE else PeopleCopy.EDIT_TITLE,
                 leading = PeopleCopy.CANCEL,
-                onLeading = controller::closeForm,
+                onLeading = { if (state.formDirty) confirmLeave = true else controller.closeForm() },
                 leadingEnabled = !form.saving,
                 trailing = PeopleCopy.SAVE,
                 onTrailing = { runner.act { controller.saveForm() } },
@@ -866,6 +868,15 @@ private fun PersonFormHost(
         },
     ) {
         PersonFormContent(form, options, controller::editDraft)
+    }
+    if (confirmLeave) {
+        PlannerDiscardDialog(
+            onDiscard = {
+                confirmLeave = false
+                controller.closeForm()
+            },
+            onDismiss = { confirmLeave = false },
+        )
     }
 }
 

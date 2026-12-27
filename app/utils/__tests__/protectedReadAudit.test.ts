@@ -679,6 +679,8 @@ describe("git-tracked protected read inventory", () => {
       "app/api/song/[id]/route.ts",
       // W1: the play-history read moved into the helper the app's «Tonos anteriores» shares.
       "app/utils/songPreviousKeys.ts",
+      // «Ver tonos»: the same plays, with who led them.
+      "app/utils/songKeyHistoryRead.ts",
       "app/api/notifications/count/route.ts",
       "app/api/cue/route.ts",
       // A-W1: the admin list read moved into the helper the app's admin list shares.

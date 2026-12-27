@@ -124,7 +124,8 @@ describe("submit-confirmation modal", () => {
     openConfirm();
     fireEvent.click(screen.getByRole("button", { name: /cancelar/i }));
     expect(screen.queryByRole("button", { name: /^confirmar$/i })).toBeNull();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    // The songs' key history is read on opening; nothing is sent.
+    expect(fetchSpy.mock.calls.filter(([input]) => String(input).startsWith("/api/me/proposals"))).toEqual([]);
     fetchSpy.mockRestore();
   });
 });

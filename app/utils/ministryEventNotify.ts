@@ -106,6 +106,7 @@ export function planEventEmails(
       meeting: effects.meeting,
       roles,
       moved: a.moved === true,
+      movedFrom: effects.movedFrom,
       link,
       settingsLink,
     });
