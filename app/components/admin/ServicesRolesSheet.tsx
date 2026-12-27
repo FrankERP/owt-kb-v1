@@ -34,6 +34,12 @@ const LEAF: Record<OverviewColumn["type"], string> = {
   special_role: "bg-info-fg/[0.16] text-info-fg",
 };
 
+/** A fifth of a phone holds about eight letters at the body size: a longer word is written smaller, never cut in two. */
+function nameSize(name: string): string {
+  const longest = Math.max(...name.split(/\s+/).map((word) => word.length));
+  return longest <= 8 ? "text-sm" : longest <= 10 ? "text-xs" : "text-[10.5px]";
+}
+
 function monthTitle(ym: string): string {
   const text = new Date(`${ym}-01T12:00:00`).toLocaleDateString("es-MX", { month: "long", year: "numeric" });
   return text.charAt(0).toUpperCase() + text.slice(1);
@@ -106,7 +112,9 @@ function ServiceCard({
   const others = model.rows
     .filter((row) => row.category !== "voz" && !known.has(row.id))
     .map((row) => ({ id: row.id, label: row.label, people: model.people(column.id, row.id) ?? [] }))
-    .filter((seat) => seat.people.length > 0);
+    .filter((seat) => seat.people.length > 0)
+    // The band's own first, as the apps have it.
+    .sort((a, b) => Number(a.id.startsWith("foh:")) - Number(b.id.startsWith("foh:")));
   const band = BAND.map((seat) => ({ ...seat, people: model.people(column.id, seat.id) ?? [] }));
   // Nobody at all is one thing missing, not five.
   const seats = band.some((seat) => seat.people.length > 0) ? [...band, ...others] : [{ id: "band", label: "Banda", people: [] }, ...others];
@@ -152,7 +160,7 @@ function ServiceCard({
           })}
         </span>
       </span>
-      <span className="mt-3 grid grid-cols-5 gap-x-2 gap-y-2 border-t border-ink/[0.08] pt-2">
+      <span className="mt-3 grid grid-cols-5 gap-x-1.5 gap-y-2 border-t border-ink/[0.08] pt-2">
         {seats.map((seat) => (
           <span key={seat.id} data-roles-seat={seat.label} className={`min-w-0 font-body ${CARD_STYLE.longText}`}>
             <span className="block text-xs text-ink-dim">{seat.label}</span>
@@ -160,7 +168,7 @@ function ServiceCard({
               <span className="block text-sm font-semibold text-warning-strong">Falta</span>
             ) : (
               seat.people.map((p, i) => (
-                <span key={`${p.name}-${i}`} className={`block text-sm font-semibold ${p.mine ? "text-positive-fg" : "text-ink"}`}>
+                <span key={`${p.name}-${i}`} data-roles-mine={p.mine ? "" : undefined} className={`block ${nameSize(p.name)} font-semibold ${p.mine ? "text-positive-fg" : "text-ink"}`}>
                   {p.name}
                   <Marks person={p} />
                 </span>

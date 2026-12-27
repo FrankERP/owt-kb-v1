@@ -296,8 +296,11 @@ describe("the cards of «Roles del mes»", () => {
     const dialog = await open();
     expect(dialog.querySelectorAll("[data-roles-month]").length).toBe(2);
     for (const name of ["Xime", "Beto", "Caro", "Dani"]) expect(within(cell("role-a")).getAllByText(name).length).toBeGreaterThan(0);
-    expect(cell("role-a").querySelector("[data-roles-draft]")).toBeNull();
-    expect(cell("role-s").querySelector("[data-roles-draft]")).toBeTruthy();
+    // The first month has a published service and a draft, so the draft shows its word; the second is all drafts or none,
+    // and its heading already says it.
+    const draft = (id: string) => cell(id).querySelector("[data-roles-draft]");
+    expect(draft("role-a")).toBeNull();
+    expect(draft("role-s")?.className).not.toContain("sr-only");
     // A Saturday has no Coro; its empty BGV is somebody still missing.
     expect(cell("role-s").textContent).not.toContain("Coro");
     expect(cell("role-s").textContent).toContain("BGVsFalta");
@@ -319,10 +322,17 @@ describe("the cards of «Roles del mes»", () => {
     expect(seats("role-b")).toEqual({ Banda: "BandaFalta" });
   });
 
+  it("a month whose services are all unpublished says so once, over the cards", async () => {
+    PAYLOAD[SOURCE_ENDPOINTS.roles] = (PAYLOAD[SOURCE_ENDPOINTS.roles] as object[]).map((r) => ({ ...r, published: false }));
+    const dialog = await open();
+    expect(within(dialog).getAllByText(/sin publicar/).map((el) => el.textContent)).toEqual(["2 servicios · todos sin publicar", "1 servicio · sin publicar"]);
+    for (const el of Array.from(dialog.querySelectorAll("[data-roles-draft]"))) expect(el.className).toBe("sr-only");
+  });
+
   it("marks who is reading, and who marked that day as one they cannot serve", async () => {
     PAYLOAD[SOURCE_ENDPOINTS.members] = [{ ...m("b", "Beto"), unavailableDates: [`${MONTH_A}-01`] }];
     const dialog = await open("x");
-    expect(Array.from(dialog.querySelectorAll("[data-roles-mine]")).map((el) => el.textContent)).toEqual(["Xime (tú), "]);
+    expect(Array.from(dialog.querySelectorAll("[data-roles-mine]")).map((el) => el.textContent)).toEqual(["Xime (tú), ", "Xime (tú), "]);
     await waitFor(() => expect(cell("role-a").querySelectorAll("[data-roles-away]").length).toBe(1));
     expect(cell("role-a").textContent).toContain("Beto (marcó que no puede)");
     expect(within(dialog).getByText("Marcó que no puede ese día")).toBeTruthy();

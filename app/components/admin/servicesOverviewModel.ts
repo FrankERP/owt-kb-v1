@@ -1,6 +1,6 @@
-// «Pantalla completa» on the Servicios board: the services the month filter is
-// showing, laid out as the month editor's grid (dates across, seats down), READ
-// ONLY. This module decides the shape; `ServicesOverview.tsx` only paints it.
+// «Roles del mes» on the Servicios board: the services the month filter is showing,
+// as the month editor's grid (dates across, seats down), READ ONLY; the cards read
+// the same columns and rows. This module decides the shape; `ServicesOverview.tsx` only paints it.
 //
 // Why a separate read model rather than `PlannerGrid` in a read-only mode:
 // `PlannerGrid` is the month EDITOR — controlled by `MonthGenerator`, one month
