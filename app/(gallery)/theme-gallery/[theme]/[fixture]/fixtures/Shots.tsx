@@ -105,11 +105,13 @@ function Song() {
         <p className="mt-1.5 mb-3 font-body text-[15px] text-ink-muted">Endless Grace · Equipo Oasis</p>
         <SongHeroPills keyLabel="A" originalKey="A" bpm={72} timeSig="4/4" transposable mixTones={["A"]} trailing={<SongHeroPlay audio={{ songId: "s1", songTitle: "Gracia sin fin", songSlug: "gracia", mixes: MIXES, preselect: ["BASS"], track: null }} />} />
       </div>
+      <div className="contents [&>div]:-mx-5">
       <SectionNav
         sections={[{ id: "letra", label: "Letra" }, { id: "ensayo", label: "Ensayo" }, { id: "tutoriales", label: "Tutoriales" }, { id: "historial", label: "Historial" }] as never}
         practice={{ title: "Gracia sin fin", bpm: 72, audio: null } as never}
         words={{ charts: LONG_CHARTS, playKey: "G", songKey: "A", place }}
       />
+      </div>
       <section id="letra" className="mt-6">
         <SongReadingHeader title={<h2 className="font-label text-sm text-ink-muted">Letra</h2>} named="max-lg:sr-only" chords folded={<LyricsAutoscroll targetId="letra" bpm={72} lines={22} />}>
           <StageButton song={song} />

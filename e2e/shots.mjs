@@ -30,11 +30,11 @@ for (const [kind, theme] of [["phone", "dark"], ["phone", "light"], ["small", "d
   await step(`cancion ${t}`, async () => {
     const p = await open(kind, theme, g(theme, "v-cancion"));
     await shot(p, `cancion-${t}`);
-    const nav = p.locator("nav").filter({ hasText: "Ensayo" }).first();
+    const tab = p.getByRole("button", { name: /^Letra, / }).first(); const nav = { innerText: () => tab.getAttribute("aria-label") };
     console.log("NAV", t, (await nav.innerText()).replace(/\n/g, " | "));
     await p.mouse.wheel(0, 500); await p.waitForTimeout(700); await shot(p, `cancion-baja-${t}`);
-    await nav.getByRole("button").first().click(); await p.waitForTimeout(600); await shot(p, `cancion-menu-${t}`);
-    await p.getByText("Puente", { exact: true }).first().click(); await p.waitForTimeout(500); await shot(p, `cancion-salto-${t}`);
+    await tab.click(); await p.waitForTimeout(600); await shot(p, `cancion-menu-${t}`);
+    await p.getByRole("menuitemradio", { name: /^Puente/ }).or(p.getByRole("menuitem", { name: /^Puente/ })).first().click(); await p.waitForTimeout(500); await shot(p, `cancion-salto-${t}`);
     await p.waitForTimeout(1600);
     console.log("NAV2", t, (await nav.innerText()).replace(/\n/g, " | "));
     await p.getByRole("button", { name: /Tamaño de letra/ }).first().click(); await p.waitForTimeout(600); await shot(p, `cancion-aa-${t}`);
@@ -45,7 +45,7 @@ for (const [kind, theme] of [["phone", "dark"], ["small", "light"], ["wide", "da
   const t = `${kind}-${theme}`;
   await step(`reglas ${t}`, async () => {
     const p = await open(kind, theme, g(theme, "v-reglas")); await shot(p, `reglas-${t}`, true);
-    await p.getByLabel("Instrumento").selectOption("EG"); await p.getByLabel("Cuántas personas").selectOption("2");
+    await p.getByLabel("Instrumento", { exact: true }).first().selectOption("EG", { force: true }); await p.getByLabel("Cuántas personas", { exact: true }).first().selectOption("2", { force: true });
     for (const n of ["Ana", "Bruno"]) await p.getByRole("radiogroup", { name: new RegExp(`^${n} en EG`) }).getByText("Primero").click();
     await p.waitForTimeout(400); await shot(p, `reglas-llena-${t}`, true);
     await p.getByRole("button", { name: "Agregar instrumento" }).click(); await p.waitForTimeout(400); await shot(p, `reglas-repetida-${t}`, true);
