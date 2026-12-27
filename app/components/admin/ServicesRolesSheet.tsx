@@ -173,7 +173,7 @@ function ServiceCard({
               seat.people.map((p, i) => (
                 <span key={`${p.name}-${i}`} data-roles-mine={p.mine ? "" : undefined} className={`block text-sm font-semibold ${p.mine ? "text-positive-fg" : "text-ink"}`} style={fitted(p.name, 0.875, p.away ? 2 : 0)}>
                   {p.name}
-                  <Marks person={p} />
+                  <Marks person={p} sign="text-availability-fg" />
                 </span>
               ))
             )}
@@ -198,13 +198,13 @@ function Pill({ person, tone }: { person: OverviewPerson; tone: string }) {
 }
 
 /** What the colours say, for whoever does not see them; the sign shows for everybody. */
-function Marks({ person }: { person: OverviewPerson }) {
+function Marks({ person, sign = "" }: { person: OverviewPerson; /** Its own colour, where no ring says it. */ sign?: string }) {
   return (
     <>
       {person.mine && <span className="sr-only"> (tú)</span>}
       {person.away && (
         <span data-roles-away="">
-          <CalendarOffIcon size={12} className="ml-1 inline-block align-[-1px]" />
+          <CalendarOffIcon size={12} className={`ml-1 inline-block align-[-1px] ${sign}`} />
           <span className="sr-only"> (marcó que no puede)</span>
         </span>
       )}
