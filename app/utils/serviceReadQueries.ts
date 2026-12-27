@@ -676,11 +676,15 @@ export function upcomingDraftRolesQuery(from: string, to: string): BoundQuery {
   };
 }
 
+/** One person of «Roles del mes»: the name shown, and what says «tú» and «marcó que no puede». */
+const MONTH_PERSON = `{ _id, "name": coalesce(${priv("alias")}, ${priv("member_name")}), "days": ${priv("unavailableDates")} }`;
+
 /**
  * The native app's «Roles del mes» (Frank 2026-12-26: «quiero ver los integrantes de voces de cada
  * servicio y poder ver al menos un mes completo»): every service of a month, published or not, with
- * who holds each seat. Drafts are deliberate and each row says which it is; names only, behind the
- * admin check of `/api/app/v1/admin/month-roles`.
+ * who holds each seat. Drafts are deliberate and each row says which it is, behind the admin check of
+ * `/api/app/v1/admin/month-roles`. The ids and the marked days stay in the server: `buildAppMonthRoles`
+ * turns them into «tú» and «marcó que no puede».
  */
 export function monthRolesQuery(from: string, to: string): BoundQuery {
   return {
@@ -691,11 +695,11 @@ export function monthRolesQuery(from: string, to: string): BoundQuery {
       _id, _type, service_name, time,
       "date": coalesce(week, date),
       "published": coalesce(published, true),
-      "leads": Lead[defined(@->)]{ "name": @->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
-      "bgvs": BGVs[defined(@->)]{ "name": @->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
-      "chorus": Chorus[defined(@->)]{ "name": @->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
-      "band": instruments[]{ "seat": instrument, "name": person->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v },
-      "booth": foh_team[]{ "seat": role, "name": person->{ "v": coalesce(${priv("alias")}, ${priv("member_name")}) }.v }
+      "leads": Lead[defined(@->)]{ ...@->${MONTH_PERSON} },
+      "bgvs": BGVs[defined(@->)]{ ...@->${MONTH_PERSON} },
+      "chorus": Chorus[defined(@->)]{ ...@->${MONTH_PERSON} },
+      "band": instruments[]{ "seat": instrument, ...person->${MONTH_PERSON} },
+      "booth": foh_team[]{ "seat": role, ...person->${MONTH_PERSON} }
     }
   `,
     params: { from, to },

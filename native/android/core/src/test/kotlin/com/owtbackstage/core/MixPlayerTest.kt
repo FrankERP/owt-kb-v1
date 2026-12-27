@@ -21,6 +21,8 @@ class MixPlayerTest {
         override fun pause() { calls += "pause" }
         override fun seekTo(seconds: Double) { calls += "seek $seconds" }
         override fun setRate(rate: Float) { calls += "rate $rate" }
+        override fun loadRun(tracks: List<MixPlayer.Track>, index: Int) { calls += "run ${tracks.size} from $index" }
+        override fun skipTo(index: Int, play: Boolean) { calls += if (play) "skip $index" else "skip $index in silence" }
         override fun clear() { calls += "clear" }
     }
 
@@ -299,5 +301,182 @@ class MixPlayerTest {
         player.markAt(95.0)
         player.events.ended()
         assertEquals("seek 0.0", player.fake.calls.last())
+    }
+
+    // «Ensayar el setlist»
+
+    private val set = listOf("rio", "canto", "alba").map { MixPlayer.Track(it, "$it-full", it, "Banda completa") }
+
+    /** The set, playing its first song at ten seconds of a hundred. */
+    private fun rehearsing(from: Int = 0): MixPlayer {
+        val player = player(TestScope(StandardTestDispatcher()))
+        player.play(set, from)
+        player.sounds()
+        return player
+    }
+
+    private fun MixPlayer.sounds(at: Double = 10.0) {
+        events.length(100.0)
+        events.playing()
+        events.position(at)
+    }
+
+    private val MixPlayer.place get() = state.value.run?.index
+
+    @Test fun aRunGoesOnByItselfFromSongToSong() {
+        val player = rehearsing()
+        assertEquals(listOf("run 3 from 0"), player.fake.calls)
+        assertEquals("1 de 3", player.state.value.run?.place)
+        player.events.moved(1)
+        val now = player.state.value
+        assertEquals(set[1], now.track)
+        assertEquals("nothing of the last song stays", listOf(0.0, 0.0), listOf(now.elapsed, now.duration))
+        assertEquals("the engine moved by itself: nobody asks it again", listOf("run 3 from 0"), player.fake.calls)
+        player.events.moved(1)
+        assertEquals(now, player.state.value)
+    }
+
+    @Test fun theLastSongEndsAsAnyMix() {
+        val player = rehearsing(2)
+        player.events.ended()
+        assertEquals(MixPlayer.Status.Paused, player.state.value.status)
+        assertEquals(2, player.place)
+        assertEquals(listOf("pause", "seek 0.0"), player.fake.calls.takeLast(2))
+    }
+
+    @Test fun nextAndPreviousAsEveryPlayer() {
+        val player = rehearsing()
+        player.next()
+        assertEquals("skip 1" to 1, player.fake.calls.last() to player.place)
+        player.sounds(at = 2.0)
+        player.previous()
+        assertEquals("skip 0" to 0, player.fake.calls.last() to player.place)
+        player.sounds(at = 2.0)
+        player.previous()
+        assertEquals("the first has none before", "seek 0.0", player.fake.calls.last())
+        player.jump(2)
+        player.sounds(at = 30.0)
+        player.previous()
+        assertEquals("well into a song: its start", "seek 0.0" to 2, player.fake.calls.last() to player.place)
+        val calls = player.fake.calls.size
+        player.next()
+        player.jump(9)
+        assertEquals("nothing after the last", calls, player.fake.calls.size)
+    }
+
+    @Test fun aSlowSpeedAndAPartBelongToTheirSong() {
+        val player = rehearsing()
+        player.nextRate()
+        player.markLoop()
+        player.markAt(20.0)
+        player.events.moved(1)
+        assertEquals(1f, player.state.value.rate)
+        assertEquals("rate 1.0", player.fake.calls.last())
+        assertNull(player.state.value.loop)
+        // Two mixes of one song are one song.
+        val twice = player(TestScope(StandardTestDispatcher()))
+        twice.play(listOf(band, bass))
+        twice.nextRate()
+        twice.events.moved(1)
+        assertEquals(0.75f, twice.state.value.rate)
+    }
+
+    @Test fun aNewRunStartsAtItsOwnSpeed() {
+        val player = practising()
+        player.nextRate()
+        player.play(set)
+        assertEquals(1f, player.state.value.rate)
+        assertEquals(listOf("rate 1.0", "run 3 from 0"), player.fake.calls.takeLast(2))
+    }
+
+    @Test fun aPartUpToTheEndTurnsBackBeforeTheNextSongComesIn() {
+        val player = rehearsing()
+        player.markAt(90.0)
+        player.markAt(100.0)
+        assertEquals(MixPlayer.Loop(90.0, 99.5), player.state.value.loop)
+        val last = rehearsing(2)
+        last.markAt(90.0)
+        last.markAt(100.0)
+        assertEquals(MixPlayer.Loop(90.0, 100.0), last.state.value.loop)
+    }
+
+    @Test fun aMixThatIsGoneIsLeftOutAndTheRunGoesOn() {
+        val gone = MixPlayer.Source.Failed(MixPlayer.GONE, gone = true)
+        val player = rehearsing()
+        player.events.failed(gone)
+        assertEquals("skip 1" to 1, player.fake.calls.last() to player.place)
+        assertEquals(setOf(0), player.state.value.run?.missed)
+        // Asked for ahead of time, while the second still sounded: it goes to the one after the missing one, if there is one.
+        player.events.failed(gone, index = 2)
+        assertEquals(2, player.place)
+        assertEquals(MixPlayer.Status.Failed(MixPlayer.GONE), player.state.value.status)
+        assertEquals(setOf(0, 2), player.state.value.run?.missed)
+        // A tap asks for that one again.
+        player.toggle(set[2])
+        assertEquals("skip 2", player.fake.calls.last())
+        assertEquals(setOf(0), player.state.value.run?.missed)
+        assertEquals(MixPlayer.Status.Loading, player.state.value.status)
+    }
+
+    @Test fun withNoSignalTheRunWaitsWhereItIs() {
+        val player = rehearsing()
+        player.events.failed()
+        assertEquals(MixPlayer.Status.Failed(MixPlayer.CHECK_CONNECTION), player.state.value.status)
+        assertEquals(0, player.place)
+        assertFalse(player.fake.calls.any { it.startsWith("skip") })
+        player.toggle(set[0])
+        assertEquals("skip 0", player.fake.calls.last())
+        assertTrue("still the run", player.state.value.run != null)
+    }
+
+    @Test fun aRunLeftOnPauseGoesPastAMissingMixInSilence() {
+        val player = rehearsing()
+        player.events.failed(MixPlayer.Source.Failed(MixPlayer.GONE, gone = true), sounding = false)
+        assertEquals("skip 1 in silence" to 1, player.fake.calls.last() to player.place)
+    }
+
+    /** The lock screen starts the sound by itself: what is on screen may not go on saying that it failed. */
+    @Test fun theLockScreenPlaysAgainAfterAFailure() {
+        val player = rehearsing()
+        player.events.failed()
+        player.events.playing()
+        assertTrue("a late word changes nothing", player.state.value.isFailure)
+        player.events.restarted()
+        player.events.playing()
+        assertEquals(MixPlayer.Status.Playing, player.state.value.status)
+        player.events.failed()
+        player.events.moved(1)
+        assertEquals("skip 1" to 1, player.fake.calls.last() to player.place)
+        assertEquals(MixPlayer.Status.Loading, player.state.value.status)
+    }
+
+    @Test fun aSessionThatEndedClosesTheRunInSilence() {
+        val player = rehearsing()
+        player.events.failed(MixPlayer.Source.Failed(""))
+        assertEquals(MixPlayer.State(), player.state.value)
+    }
+
+    @Test fun oneMixPlayedOnItsOwnEndsTheRunAndItsOwnRowDoesNot() {
+        val scope = TestScope(StandardTestDispatcher())
+        val player = player(scope)
+        player.play(set)
+        player.sounds()
+        player.toggle(set[0])
+        assertEquals("pause" to 0, player.fake.calls.last() to player.place)
+        player.toggle(bass)
+        scope.runCurrent()
+        assertNull(player.state.value.run)
+        assertEquals(bass, player.state.value.track)
+        player.events.moved(1)
+        assertEquals("a late report of the run", bass, player.state.value.track)
+    }
+
+    @Test fun anEmptyRunIsNothingAndNoEngineSaysSo() {
+        val player = player(TestScope(StandardTestDispatcher()))
+        player.play(emptyList())
+        assertEquals(MixPlayer.State(), player.state.value)
+        val silent = MixPlayer(TestScope(StandardTestDispatcher())) { _, _ -> MixPlayer.Source.Url(url) }
+        silent.play(set)
+        assertEquals(MixPlayer.Status.Failed(MixPlayer.COULD_NOT_PLAY), silent.state.value.status)
     }
 }

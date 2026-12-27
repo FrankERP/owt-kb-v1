@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.browser.auth.AuthTabIntent
 import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -27,8 +28,10 @@ import com.owtbackstage.app.ui.OpenPartForm
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import com.owtbackstage.core.AppService
 import com.owtbackstage.core.AppToast
 import com.owtbackstage.core.ProfileCopy
+import com.owtbackstage.core.RehearsalLoad
 import com.owtbackstage.core.PushOpen
 import com.owtbackstage.core.ThemePref
 import com.owtbackstage.core.ReauthOutcome
@@ -68,6 +71,7 @@ import com.owtbackstage.core.Phase
 import com.owtbackstage.core.PushAuthorization
 import com.owtbackstage.core.SignInRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -201,6 +205,11 @@ class MainActivity : ComponentActivity() {
         override val availability get() = app.availability
         override val library get() = app.library
         override val mixes get() = app.mixPlayer
+        // On the app's one worker, like every other read of the session.
+        override suspend fun rehearsal(service: AppService) = app.scope.async {
+            RehearsalLoad.read(app.api, app.controller, service)
+        }.await()
+        override fun openList(url: String) = this@MainActivity.openList(url)
         override val notices get() = app.notices
         override val push get() = app.push
         override val pushOpens get() = app.pushOpens
@@ -482,6 +491,22 @@ class MainActivity : ComponentActivity() {
             reentryDone = null
             done(ReauthOutcome.NotCompleted)
         }
+    }
+
+    /**
+     * The list opens in a tab of the browser and not in the YouTube app: YouTube turns this kind of address into a list on
+     * its own web page, and nothing says the app reads it. From that page the person can still go on in the app.
+     */
+    private fun openList(url: String): Boolean {
+        val uri = Uri.parse(url)
+        val browser = CustomTabsClient.getPackageName(this, null)
+        return runCatching {
+            if (browser == null) {
+                startActivity(Intent(Intent.ACTION_VIEW, uri))
+            } else {
+                CustomTabsIntent.Builder().build().also { it.intent.setPackage(browser) }.launchUrl(this, uri)
+            }
+        }.isSuccess
     }
 
     private fun openTab(request: SignInRequest) {

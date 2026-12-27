@@ -98,7 +98,8 @@ extension SongDetail {
             label: mix.label,
             artist: song.artist,
             cover: song.coverLarge ?? song.cover,
-            bars: mix.bars
+            bars: mix.bars,
+            tone: mix.tone
         )
     }
 
@@ -490,6 +491,20 @@ struct MiniPlayerBar: View {
             }
             .buttonStyle(PressStyle())
             .accessibilityLabel(player.status == .playing || player.status == .loading ? "Pausar" : "Reproducir")
+            // Shrunk beside the tab bar there is no room for it: the full player has it.
+            if style != .inline, player.run?.hasNext == true {
+                Button {
+                    player.next()
+                } label: {
+                    Image(systemName: "forward.end.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(BS.ink)
+                        .frame(width: 40, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Siguiente canción")
+            }
             Button {
                 player.stop()
             } label: {
@@ -534,7 +549,7 @@ struct MiniPlayerBar: View {
 
     private var subtitle: String {
         if case .failed(let message) = player.status { return message }
-        return track.label
+        return RehearsalCopy.caption(track, in: player.run)
     }
 }
 
@@ -588,6 +603,26 @@ struct MixPlayerSheet: View {
     @State private var taps = 0
 
     var body: some View {
+        Group {
+            // A run lists its songs under the controls, and a long set is taller than the phone.
+            if player.run == nil {
+                content
+            } else {
+                ScrollView { content }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(BS.card)
+        // Stopped from here, from the lock screen or by a session that ended: nothing left to show.
+        .onChange(of: player.track == nil, initial: true) { _, gone in
+            if gone { dismiss() }
+        }
+    }
+
+    private var content: some View {
         VStack(spacing: 22) {
             if let track = player.track {
                 HStack(spacing: 14) {
@@ -614,7 +649,8 @@ struct MixPlayerSheet: View {
                 .disabled(isFailure)
                 .staysBright(isFailure)
                 .opacity(isFailure ? 0.5 : 1)
-                HStack(spacing: 36) {
+                HStack(spacing: player.run == nil ? 36 : 8) {
+                    if player.run != nil { skip("backward.end.fill", label: "Canción anterior") { player.previous() } }
                     jump(-15, symbol: "gobackward.15", label: "Regresar 15 segundos")
                     Button {
                         taps += 1
@@ -626,7 +662,12 @@ struct MixPlayerSheet: View {
                     .accessibilityLabel(player.status == .playing || player.status == .loading ? "Pausar" : "Reproducir")
                     .haptic(.toggle, trigger: taps)
                     jump(15, symbol: "goforward.15", label: "Adelantar 15 segundos")
+                    if let run = player.run {
+                        skip("forward.end.fill", label: "Siguiente canción") { player.next() }
+                            .disabled(!run.hasNext)
+                    }
                 }
+                if let run = player.run { RunList(run: run, player: player) }
             }
         }
         .padding(.horizontal, 22)
@@ -636,14 +677,19 @@ struct MixPlayerSheet: View {
         // The sheet is as tall as what it holds, measured: the words grow with the person's
         // text size, and a fixed height would either clip them or leave the sheet half empty.
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .presentationDetents([.height(height)])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(BS.card)
-        // Stopped from here, from the lock screen or by a session that ended: nothing left to show.
-        .onChange(of: player.track == nil, initial: true) { _, gone in
-            if gone { dismiss() }
+    }
+
+    /// To the song before or after, in a run.
+    private func skip(_ symbol: String, label: String, act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Image(systemName: symbol)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(BS.ink)
+                .frame(width: 52, height: 52)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(label)
     }
 
     private var isFailure: Bool {
@@ -653,7 +699,8 @@ struct MixPlayerSheet: View {
 
     private func caption(_ track: MixPlayer.Track) -> String {
         if case .failed(let message) = player.status { return message }
-        return [track.label, track.artist].compactMap { $0 }.joined(separator: " · ")
+        // In a run the place takes the artist's room.
+        return [RehearsalCopy.caption(track, in: player.run), player.run == nil ? track.artist : nil].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func jump(_ seconds: Double, symbol: String, label: String) -> some View {

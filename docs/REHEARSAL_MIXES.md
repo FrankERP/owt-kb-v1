@@ -42,6 +42,16 @@ instrument «al frente» when they serve on one that day — each in the set's k
 rendered one. A song with no mixes is skipped with a toast naming it; the YouTube playlist stays
 below a separator in the same menu (lyrics video for the voices).
 
+The iPhone, iPad, Mac and Android apps have it too since 2026-12-27, on Inicio's next service and on each
+service's page. A sheet and not a menu: it says before playing which songs have no mix and which
+sound in another key. The run goes on by itself with the phone locked, and the lock screen and
+headphones move between songs. A mix that is gone is left out and marked; with no signal the run
+waits on its song. The slow speed belongs to a song, a marked part to its mix. On Android the run
+is ExoPlayer's own playlist, whose addresses are asked for as each song loads, because a locked
+Android may not start the player's service again between two songs. On iOS the next address is
+asked for 20 seconds before the end. The YouTube lists open in a browser page inside the app: a
+`watch_videos` address becomes a list on YouTube's web page.
+
 The player's rows are hairlines and the row loaded in the player is the one that differs
 (ADR-0070's Canción pass, 2026-10-23): a filled play/pause, «Tono · BPM · 1:42 / 4:36» from
 the `<audio>`, and a seek control under the name — the waveform for an isolated instrument,

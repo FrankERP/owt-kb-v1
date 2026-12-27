@@ -52,10 +52,12 @@ import com.owtbackstage.core.ApprovedHistory
 import com.owtbackstage.core.BackstageJson
 import com.owtbackstage.core.DraftService
 import com.owtbackstage.core.DraftServicesStore
+import com.owtbackstage.core.MonthRolesPerson
 import com.owtbackstage.core.MonthRolesResponse
 import com.owtbackstage.core.MonthRolesSeat
 import com.owtbackstage.core.MonthRolesService
 import com.owtbackstage.core.MonthRolesStore
+import com.owtbackstage.core.MonthRolesVoices
 import com.owtbackstage.core.ProposalAction
 import com.owtbackstage.core.ProposalDecisionOutcome
 import com.owtbackstage.core.ProposalMessageOutcome
@@ -357,11 +359,17 @@ class AdminScreenshotTest {
         chorus: List<String>,
         title: String = "",
         time: String? = null,
-    ) = MonthRolesService(
-        id, kind, date, time, title, published, leads, bgvs, chorus,
-        band = listOf("Drums" to "Luis", "Bass" to "Pablo", "Keys" to "Elena", "AG" to "Marcos").map { (seat, name) -> MonthRolesSeat(seat, name) },
-        booth = listOf("Console" to "Rafa", "Lyrics" to "Bruno").map { (seat, name) -> MonthRolesSeat(seat, name) },
-    )
+        band: List<Pair<String, String>> = listOf("Drums" to "Luis", "Bass" to "Pablo", "EG" to "Maximiliano", "EG" to "Gina", "Keys" to "Elena"),
+        booth: List<Pair<String, String>> = emptyList(),
+    ): MonthRolesService {
+        // The admin holding the phone is Daniela, and Pablo marked the 10th.
+        fun person(name: String) = MonthRolesPerson(name, mine = name == "Daniela", away = name in listOf("Pablo", "Lilí") && date == "2027-01-10")
+        fun seats(list: List<Pair<String, String>>) = list.map { (seat, name) -> person(name).let { MonthRolesSeat(seat, it.name, it.mine, it.away) } }
+        return MonthRolesService(
+            id, kind, date, time, title, published, leads, bgvs, chorus, seats(band), seats(booth),
+            MonthRolesVoices(leads.map(::person), bgvs.map(::person), chorus.map(::person)),
+        )
+    }
 
     private val monthRoles = MonthRolesStore.State(
         "2027-01",
@@ -371,25 +379,25 @@ class AdminScreenshotTest {
                 "2027-01",
                 listOf(
                     roles("sun-3", ServiceKind.Sunday, "2027-01-03", true, listOf("Daniela", "Iván"), listOf("Susana"), listOf("Rebeca", "Tomás", "Elena", "Bruno", "Lilí")),
-                    roles("sat-9", ServiceKind.Saturday, "2027-01-09", true, listOf("Marcos"), listOf("Susana", "Iván"), emptyList()),
-                    roles("sun-10", ServiceKind.Sunday, "2027-01-10", false, listOf("Tomás", "Lilí"), listOf("Daniela"), listOf("Rebeca", "Elena", "Bruno", "Iván", "Marcos")),
-                    roles("sp-15", ServiceKind.Special, "2027-01-15", false, listOf("Rebeca"), emptyList(), listOf("Susana", "Tomás"), "Noche de alabanza", "19:30"),
-                    roles("sun-17", ServiceKind.Sunday, "2027-01-17", false, emptyList(), emptyList(), emptyList()),
+                    roles("sat-9", ServiceKind.Saturday, "2027-01-09", true, listOf("Marcos"), listOf("Susana", "Iván"), emptyList(), band = listOf("Drums" to "Daniela", "EG" to "Luis", "Keys" to "Elena", "Sax" to "Tomás"), booth = listOf("Console" to "Rafa", "Lyrics" to "Bruno")),
+                    roles("sun-10", ServiceKind.Sunday, "2027-01-10", false, listOf("Tomás", "Lilí"), listOf("Daniela", "Juan Carlos", "Luis Tomás", "Eva Elena"), listOf("Rebeca", "Elena", "Bruno", "Iván", "Marcos")),
+                    roles("sp-15", ServiceKind.Special, "2027-01-15", false, listOf("Rebeca"), emptyList(), listOf("Susana", "Tomás"), "Noche de alabanza", "19:30", band = emptyList()),
+                    roles("sun-17", ServiceKind.Sunday, "2027-01-17", false, emptyList(), emptyList(), emptyList(), band = emptyList()),
                 ),
             ),
         ),
     )
 
     @Composable
-    private fun Roles(players: Boolean = false) = Column(Modifier.fillMaxWidth().background(BS.base)) {
-        MonthRolesContent(monthRoles, move = {}, open = {}, retry = {}, startsWithPlayers = players)
+    private fun Roles() = Column(Modifier.fillMaxWidth().background(BS.base)) {
+        MonthRolesContent(monthRoles, move = {}, open = {}, retry = {})
     }
 
-    @Config(qualifiers = "+h1000dp")
-    @Test fun monthRolesVoices() = shot("157-roles-del-mes") { Roles() }
+    @Config(qualifiers = "+h1500dp")
+    @Test fun monthRoles() = shot("157-roles-del-mes") { Roles() }
 
-    @Config(qualifiers = "+h1000dp")
-    @Test fun monthRolesPlayersLight() = shot("158-roles-del-mes-banda-claro", dark = false) { Roles(players = true) }
+    @Config(qualifiers = "+h1500dp")
+    @Test fun monthRolesLight() = shot("158-roles-del-mes-claro", dark = false) { Roles() }
 
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
     @Test fun monthRolesTablet() = shot("159-roles-del-mes-tableta") { Roles() }

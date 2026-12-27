@@ -288,7 +288,7 @@ fun NoticeDetail(notice: MemberNotice, service: AppService?, today: String, cloc
             // Whole, as a day of the Calendario shows it: it was chosen, so it counts as opened.
             val opened = LocalServiceOpened.current
             LaunchedEffect(service.id) { opened(service.id) }
-            CompositionLocalProvider(LocalPropose provides null) { ServiceFullCard(service, today) }
+            CompositionLocalProvider(LocalPropose provides null, LocalRehearse provides null) { ServiceFullCard(service, today) }
         }
         BrandButton(NoticesCopy.open(notice.path), open, wide = false)
     }

@@ -275,6 +275,38 @@ export function buildAppSongs(rows: Array<AppSongRow | null> | null | undefined)
   return out;
 }
 
+export type PlayableMix = { _key: string; kind: "full" | "up"; track?: string; family?: string; tone: string; peaks: number[] };
+
+/** Only the mixes that can play: a key to ask for it by, a kind, and a file behind it. */
+export function playableMixes(row: Pick<AppSongDetailRow, "rehearsalMixes" | "hiddenAudioKeys">): PlayableMix[] {
+  const playable: PlayableMix[] = [];
+  const hiddenAudio = new Set((Array.isArray(row.hiddenAudioKeys) ? row.hiddenAudioKeys : []).filter((k): k is string => typeof k === "string"));
+  for (const m of Array.isArray(row.rehearsalMixes) ? row.rehearsalMixes : []) {
+    const key = text(m?._key);
+    if (!m || !key || (m.hasAudio !== true && !hiddenAudio.has(key)) || (m.kind !== "full" && m.kind !== "up")) continue;
+    if (playable.some((p) => p._key === key)) continue;
+    playable.push({
+      _key: key,
+      kind: m.kind,
+      track: text(m.track) ?? undefined,
+      family: text(m.family) ?? undefined,
+      tone: text(m.tone) ?? "",
+      peaks: mixPeaks(m.peaks),
+    });
+  }
+  return playable;
+}
+
+/** A stored envelope, without anything that is not a height. */
+export function mixPeaks(v: unknown): number[] {
+  return Array.isArray(v) ? v.filter((n): n is number => typeof n === "number" && Number.isFinite(n)) : [];
+}
+
+/** The waveform as the apps draw it: `MIX_BARS` heights, 0–100; empty for a mix with no envelope. */
+export function mixBars(peaks: number[]): number[] {
+  return peaks.length === 0 ? [] : waveformBars(peaks, MIX_BARS).map((b) => Math.round(Math.min(1, Math.max(0, b)) * 100));
+}
+
 export function buildAppSong(row: AppSongDetailRow | null | undefined): AppSongDetail | null {
   const base = librarySong(row);
   if (!row || !base) return null;
@@ -297,22 +329,7 @@ export function buildAppSong(row: AppSongDetailRow | null | undefined): AppSongD
   for (const l of Array.isArray(row.referenceLinks) ? row.referenceLinks : []) add("reference", text(l?.label), l?.url, "Referencia");
   for (const t of Array.isArray(row.tutorials2) ? row.tutorials2 : []) add("tutorial", text(t?.title), t?.url, "Tutorial");
 
-  // Only a mix that can play: a key to ask for it by, a kind, and a file behind it.
-  const playable: Array<{ _key: string; kind: "full" | "up"; track?: string; family?: string; tone: string; peaks: number[] }> = [];
-  const hiddenAudio = new Set((Array.isArray(row.hiddenAudioKeys) ? row.hiddenAudioKeys : []).filter((k): k is string => typeof k === "string"));
-  for (const m of Array.isArray(row.rehearsalMixes) ? row.rehearsalMixes : []) {
-    const key = text(m?._key);
-    if (!m || !key || (m.hasAudio !== true && !hiddenAudio.has(key)) || (m.kind !== "full" && m.kind !== "up")) continue;
-    if (playable.some((p) => p._key === key)) continue;
-    playable.push({
-      _key: key,
-      kind: m.kind,
-      track: text(m.track) ?? undefined,
-      family: text(m.family) ?? undefined,
-      tone: text(m.tone) ?? "",
-      peaks: Array.isArray(m.peaks) ? m.peaks.filter((n): n is number => typeof n === "number" && Number.isFinite(n)) : [],
-    });
-  }
+  const playable = playableMixes(row);
   const mixes: AppMix[] = [];
   for (const group of groupMixes(playable)) {
     for (const m of group.mixes) {
@@ -322,7 +339,7 @@ export function buildAppSong(row: AppSongDetailRow | null | undefined): AppSongD
         family: group.family,
         familyLabel: group.label,
         tone: m.tone === "" ? null : m.tone,
-        bars: m.peaks.length === 0 ? [] : waveformBars(m.peaks, MIX_BARS).map((b) => Math.round(Math.min(1, Math.max(0, b)) * 100)),
+        bars: mixBars(m.peaks),
       });
     }
   }

@@ -643,11 +643,11 @@ final class AppModel {
         do {
             let answer = try await api.mixAudio(slug: slug, key: key)
             guard let url = URL(string: answer.url), url.scheme == "https", url.host == "cdn.sanity.io" else {
-                return .failed("Esta mezcla no está disponible.")
+                return .gone("Esta mezcla no está disponible.")
             }
             return .url(url)
         } catch APIError.notFound {
-            return .failed("Esta mezcla ya no está disponible.")
+            return .gone("Esta mezcla ya no está disponible.")
         } catch APIError.forbidden {
             return .failed("Las mezclas de ensayo son para el equipo de Alabanza.")
         } catch {
@@ -656,6 +656,26 @@ final class AppModel {
             case .signedOut, .accountDisabled:
                 show(cause)
                 return .failed("")
+            case .network, .unavailable, .server:
+                return .failed(Self.message(for: cause))
+            }
+        }
+    }
+
+    /// «Ensayar el setlist»: read when the sheet opens. Nil when the session ended: the sign-in says so.
+    func rehearsal(for service: AppService) async -> RehearsalLoad? {
+        do {
+            return .loaded(try await api.rehearsal(serviceId: service.id, date: service.date))
+        } catch APIError.notFound {
+            return .failed(RehearsalCopy.gone)
+        } catch APIError.forbidden {
+            return .failed("Las mezclas de ensayo son para el equipo de Alabanza.")
+        } catch {
+            let cause = Self.sessionError(from: error)
+            switch cause {
+            case .signedOut, .accountDisabled:
+                show(cause)
+                return nil
             case .network, .unavailable, .server:
                 return .failed(Self.message(for: cause))
             }

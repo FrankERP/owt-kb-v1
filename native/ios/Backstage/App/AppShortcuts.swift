@@ -139,6 +139,13 @@ struct AppCommands: Commands {
                 if let track = player.track { player.toggle(track) }
             }
             .keyboardShortcut("p", modifiers: [.command, .option])
+            // While a setlist is being rehearsed.
+            Button("Siguiente canción") { player.next() }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                .disabled(player.run?.hasNext != true)
+            Button("Canción anterior") { player.previous() }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                .disabled(player.run == nil)
             Button("Enviar mensaje") { shortcuts.send() }
                 .keyboardShortcut(.return, modifiers: .command)
         }

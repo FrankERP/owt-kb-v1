@@ -239,14 +239,16 @@ class BackstageApplication : Application() {
      * only the question «where is this mix's audio» goes to the worker, like every other read.
      */
     private val mixLazy = lazy {
-        MixPlayer(MainScope()) { slug, key -> withContext(worker) { MixPlayer.live(api, controller)(slug, key) } }
-            .also { it.engine = mixAudio }
+        MixPlayer(MainScope(), mixAddress).also { it.engine = mixAudio }
+    }
+    private val mixAddress: suspend (String, String) -> MixPlayer.Source = { slug, key ->
+        withContext(worker) { MixPlayer.live(api, controller)(slug, key) }
     }
     val mixPlayer: MixPlayer by mixLazy
 
     /** The sound itself (ExoPlayer), told what to play by [mixPlayer]. */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    val mixAudio: MixAudio by lazy { MixAudio(this) { mixPlayer.events } }
+    val mixAudio: MixAudio by lazy { MixAudio(this, mixAddress) { mixPlayer.events } }
 
     override fun onCreate() {
         super.onCreate()

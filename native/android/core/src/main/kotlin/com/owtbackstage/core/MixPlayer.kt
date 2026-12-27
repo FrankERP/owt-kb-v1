@@ -8,7 +8,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The app's one audio player, as on the iPhone's `MixPlayer.swift`: one rehearsal mix at a time, app-wide,
- * so a mix keeps sounding when its song's page closes, when another app comes forward and when the phone
+ * or a setlist's one after another ([Run]), so a mix keeps sounding when its song's page closes, when another app comes forward and when the phone
  * locks. This is the decision half: what a tap does, which answer belongs to which mix, when a mix is over.
  * The sound itself is an [Engine] (Media3 on the phone, a fake in the tests), which reports back through
  * [EngineEvents].
@@ -32,6 +32,8 @@ class MixPlayer(
         val cover: String? = null,
         /** The mix's waveform (bar heights, 0–100), for the full player; empty when it has none. */
         val bars: List<Int> = emptyList(),
+        /** The key it sounds in: said in a run, where each song has its own. */
+        val tone: String? = null,
     ) {
         /** The same mix of the same song, whatever words came with it. */
         fun isSameMix(other: Track?) = other != null && other.slug == slug && other.mixKey == mixKey
@@ -45,8 +47,22 @@ class MixPlayer(
                 artist = song.song.artist,
                 cover = song.song.coverLarge ?: song.song.cover,
                 bars = mix.bars,
+                tone = mix.tone,
             )
         }
+    }
+
+    /** «Ensayar el setlist»: the set's mixes one after another, by themselves, as the web's `PlayerQueue`. */
+    data class Run(
+        val tracks: List<Track>,
+        val index: Int = 0,
+        /** The ones that could not be played this time, by their place: the run went on without them. */
+        val missed: Set<Int> = emptySet(),
+    ) {
+        val hasNext: Boolean get() = index + 1 < tracks.size
+        val next: Track? get() = tracks.getOrNull(index + 1)
+        /** «2 de 6». */
+        val place: String get() = "${index + 1} de ${tracks.size}"
     }
 
     /** A part played over and over, in seconds. [end] is null while only its start is marked. */
@@ -64,7 +80,8 @@ class MixPlayer(
     /** `resolve`'s answer. An empty failure means the session ended: nothing to say here. */
     sealed interface Source {
         data class Url(val url: String) : Source
-        data class Failed(val message: String) : Source
+        /** [gone]: this mix alone cannot play, and another one might; a run goes on to the next. */
+        data class Failed(val message: String, val gone: Boolean = false) : Source
     }
 
     data class State(
@@ -77,6 +94,8 @@ class MixPlayer(
         val rate: Float = 1f,
         /** «Repetir una parte». */
         val loop: Loop? = null,
+        /** The set being rehearsed; null when one mix was played on its own. */
+        val run: Run? = null,
     ) {
         val progress: Double get() = if (duration > 0) (elapsed / duration).coerceIn(0.0, 1.0) else 0.0
         val isFailure: Boolean get() = status is Status.Failed
@@ -85,6 +104,13 @@ class MixPlayer(
     /** What makes the sound. Every call comes from the player; the engine answers through [events]. */
     interface Engine {
         fun load(url: String, track: Track)
+        /**
+         * The whole run, sounding from [index]. The engine goes from one to the next by itself (the phone may be locked,
+         * and the app asleep) and asks for each address when its turn comes, never before.
+         */
+        fun loadRun(tracks: List<Track>, index: Int)
+        /** To another mix of the run, from its start; sounding unless [play] is false. */
+        fun skipTo(index: Int, play: Boolean = true)
         fun play()
         fun pause()
         fun seekTo(seconds: Double)
@@ -126,8 +152,63 @@ class MixPlayer(
             // Still asking where the mix lives: the tap takes it back. Buffering mid-song on a weak
             // signal: the tap is a pause, and the place in the mix is kept.
             Status.Loading -> if (hasItem) pause() else stop()
-            is Status.Failed -> start(wanted)
+            is Status.Failed -> now.run?.let { jump(it.index) } ?: start(wanted)
         }
+    }
+
+    // «Ensayar el setlist»
+
+    /** The set's mixes one after another, from [index]. Each starts at its own speed, whatever sounded before. */
+    fun play(tracks: List<Track>, index: Int = 0) {
+        if (tracks.isEmpty()) return
+        val engine = engine
+        val run = Run(tracks, index.coerceIn(tracks.indices))
+        generation += 1
+        val rate = _state.value.rate
+        _state.value = State(track = tracks[run.index], status = Status.Loading, run = run)
+        if (engine == null) {
+            hasItem = false
+            _state.value = _state.value.copy(status = Status.Failed(COULD_NOT_PLAY))
+            return
+        }
+        hasItem = true
+        if (rate != 1f) engine.setRate(1f)
+        engine.loadRun(tracks, run.index)
+    }
+
+    fun next() {
+        val run = _state.value.run ?: return
+        if (run.hasNext) jump(run.index + 1)
+    }
+
+    /** Back to the start of the song; within its first seconds, to the one before, as every player does. */
+    fun previous() {
+        val now = _state.value
+        val run = now.run ?: return
+        if (now.elapsed > RESTART_AFTER || run.index == 0) {
+            if (now.isFailure) jump(run.index) else seekTo(0.0)
+        } else {
+            jump(run.index - 1)
+        }
+    }
+
+    /** To any song of the run: its row in the full player, or the same one again after it failed. */
+    fun jump(index: Int) {
+        val run = _state.value.run ?: return
+        if (index !in run.tracks.indices) return
+        moveTo(index, run.missed - index)
+        engine?.skipTo(index)
+    }
+
+    /** What is on screen follows the sound to another song: from its start, whole, and at its own speed. */
+    private fun moveTo(index: Int, missed: Set<Int>) {
+        val now = _state.value
+        val run = now.run ?: return
+        val track = run.tracks[index]
+        // The band's mix and the bass's are one song: a slow speed was chosen for the song.
+        val rate = if (now.track?.slug == track.slug) now.rate else 1f
+        if (rate != now.rate) engine?.setRate(rate)
+        _state.value = State(track = track, status = Status.Loading, rate = rate, run = run.copy(index = index, missed = missed))
     }
 
     fun pause() {
@@ -185,7 +266,9 @@ class MixPlayer(
             return
         }
         val from = minOf(at, started.start)
-        val to = maxOf(at, started.start)
+        // In a run the next song comes in at the very end: the part turns back just before.
+        val last = if (now.run?.hasNext == true && now.duration > 0) now.duration - LOOP_MARGIN else Double.MAX_VALUE
+        val to = minOf(maxOf(at, started.start), last)
         if (to - from < MIN_LOOP_SECONDS) return
         _state.value = now.copy(loop = Loop(from, to), elapsed = from)
         engine?.seekTo(from)
@@ -285,10 +368,39 @@ class MixPlayer(
             _state.value = _state.value.copy(elapsed = 0.0, status = Status.Paused)
         }
 
-        override fun failed() {
+        override fun moved(index: Int) {
+            val run = _state.value.run ?: return
+            if (!hasItem || index == run.index || index !in run.tracks.indices) return
+            val waiting = _state.value.isFailure
+            moveTo(index, run.missed)
+            // It had stopped at a song that failed: asking for the next is asking to hear it.
+            if (waiting) engine?.skipTo(index)
+        }
+
+        override fun restarted() {
+            if (hasItem && _state.value.isFailure) _state.value = _state.value.copy(status = Status.Loading)
+        }
+
+        override fun failed(why: Source.Failed, index: Int?, sounding: Boolean) {
             if (!hasItem) return
+            // The session ended: the sign-in says so.
+            if (why.message.isEmpty()) return stop()
+            val run = _state.value.run
+            val at = index ?: run?.index ?: 0
+            if (run != null && at in run.tracks.indices) {
+                val missed = run.missed + at
+                // One mix that is not there does not leave a locked phone in silence. With no signal the next would fail
+                // too, and the whole set would go by in a blink: that one waits for the person.
+                if (why.gone && at + 1 < run.tracks.size) {
+                    moveTo(at + 1, missed)
+                    engine?.skipTo(at + 1, play = sounding)
+                    return
+                }
+                if (at != run.index) moveTo(at, run.missed)
+                if (why.gone) _state.value = _state.value.copy(run = _state.value.run?.copy(missed = missed))
+            }
             engine?.pause()
-            _state.value = _state.value.copy(status = Status.Failed(CHECK_CONNECTION))
+            _state.value = _state.value.copy(status = Status.Failed(why.message))
         }
     }
 
@@ -310,7 +422,15 @@ class MixPlayer(
          */
         fun sought(seconds: Double)
         fun ended()
-        fun failed()
+        /** The run went on to its mix number [index]: by itself, or from the lock screen, the headphones or the car. */
+        fun moved(index: Int)
+        /** Asked to play again after a failure, by the lock screen or the headphones, which do not go through the player. */
+        fun restarted()
+        /**
+         * [index]: which mix of the run could not play, when it is known not to be the one sounding. [sounding]: it was
+         * meant to be heard; a run left on pause goes past a mix that is gone without breaking the silence.
+         */
+        fun failed(why: Source.Failed = Source.Failed(CHECK_CONNECTION), index: Int? = null, sounding: Boolean = true)
     }
 
     companion object {
@@ -319,6 +439,8 @@ class MixPlayer(
         private const val MIN_LOOP_SECONDS = 1.0
         /** A seek this close before the part's start is still the part. */
         private const val LOOP_MARGIN = 0.5
+        /** Past this, «anterior» starts the song again. Media3's own number, which the lock screen follows. */
+        private const val RESTART_AFTER = 3.0
 
         const val COULD_NOT_PLAY = "No se pudo reproducir esta mezcla."
         const val CHECK_CONNECTION = "No se pudo reproducir esta mezcla. Revisa tu conexión."
@@ -336,11 +458,11 @@ class MixPlayer(
         fun live(api: ApiClient, app: AppController): suspend (String, String) -> Source = { slug, key ->
             try {
                 val url = api.mixAudio(slug, key).url
-                if (playable(url)) Source.Url(url) else Source.Failed(UNAVAILABLE)
+                if (playable(url)) Source.Url(url) else Source.Failed(UNAVAILABLE, gone = true)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: ApiException.NotFound) {
-                Source.Failed(GONE)
+                Source.Failed(GONE, gone = true)
             } catch (e: ApiException.Forbidden) {
                 Source.Failed(NOT_IN_WORSHIP)
             } catch (e: Exception) {

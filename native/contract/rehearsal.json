@@ -1,0 +1,151 @@
+{
+  "_comment": "«Ensayar el setlist». GET /api/app/v1/services/[roleId]/rehearsal. Built by app/appAuth/__tests__/rehearsalDoor.test.ts. Regenerate with UPDATE_REHEARSAL_CONTRACT=1.",
+  "answer": {
+    "rehearsal": {
+      "songs": 4,
+      "full": {
+        "tracks": [
+          {
+            "slug": "rio-slug",
+            "key": "rio-d",
+            "title": "Río de gracia",
+            "label": "Banda completa",
+            "artist": "Banda Prueba",
+            "cover": null,
+            "tone": "D",
+            "wanted": null,
+            "bars": []
+          },
+          {
+            "slug": "canto-slug",
+            "key": "canto-bb",
+            "title": "Tu nombre es mi canto",
+            "label": "Banda completa",
+            "artist": "Banda Prueba",
+            "cover": null,
+            "tone": "Bb",
+            "wanted": "B",
+            "bars": []
+          },
+          {
+            "slug": "alba-slug",
+            "key": "alba-g",
+            "title": "Alba",
+            "label": "Banda completa",
+            "artist": "Banda Prueba",
+            "cover": null,
+            "tone": "G",
+            "wanted": null,
+            "bars": []
+          }
+        ],
+        "skipped": [
+          "Canción nueva"
+        ]
+      },
+      "mine": {
+        "label": "Guitarra eléctrica",
+        "tracks": [
+          {
+            "slug": "rio-slug",
+            "key": "rio-d-eg1",
+            "title": "Río de gracia",
+            "label": "EG 1",
+            "artist": "Banda Prueba",
+            "cover": null,
+            "tone": "D",
+            "wanted": null,
+            "bars": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
+          },
+          {
+            "slug": "canto-slug",
+            "key": "canto-bb",
+            "title": "Tu nombre es mi canto",
+            "label": "Banda completa",
+            "artist": "Banda Prueba",
+            "cover": null,
+            "tone": "Bb",
+            "wanted": "B",
+            "bars": []
+          },
+          {
+            "slug": "alba-slug",
+            "key": "alba-g-eg",
+            "title": "Alba",
+            "label": "EG",
+            "artist": "Banda Prueba",
+            "cover": null,
+            "tone": "G",
+            "wanted": null,
+            "bars": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
+          }
+        ],
+        "skipped": [
+          "Canción nueva"
+        ]
+      },
+      "letras": {
+        "url": "https://www.youtube.com/watch_videos?video_ids=VIDEO000002,VIDEO000003,VIDEO000004",
+        "count": 3
+      },
+      "musica": {
+        "url": "https://www.youtube.com/watch_videos?video_ids=VIDEO000001,VIDEO000003,VIDEO000004",
+        "count": 3
+      }
+    }
+  },
+  "watching": {
+    "rehearsal": {
+      "songs": 4,
+      "full": {
+        "tracks": [
+          {
+            "slug": "rio-slug",
+            "key": "rio-d",
+            "title": "Río de gracia",
+            "label": "Banda completa",
+            "artist": "Banda Prueba",
+            "cover": null,
+            "tone": "D",
+            "wanted": null,
+            "bars": []
+          },
+          {
+            "slug": "canto-slug",
+            "key": "canto-bb",
+            "title": "Tu nombre es mi canto",
+            "label": "Banda completa",
+            "artist": "Banda Prueba",
+            "cover": null,
+            "tone": "Bb",
+            "wanted": "B",
+            "bars": []
+          },
+          {
+            "slug": "alba-slug",
+            "key": "alba-g",
+            "title": "Alba",
+            "label": "Banda completa",
+            "artist": "Banda Prueba",
+            "cover": null,
+            "tone": "G",
+            "wanted": null,
+            "bars": []
+          }
+        ],
+        "skipped": [
+          "Canción nueva"
+        ]
+      },
+      "mine": null,
+      "letras": {
+        "url": "https://www.youtube.com/watch_videos?video_ids=VIDEO000002,VIDEO000003,VIDEO000004",
+        "count": 3
+      },
+      "musica": {
+        "url": "https://www.youtube.com/watch_videos?video_ids=VIDEO000001,VIDEO000003,VIDEO000004",
+        "count": 3
+      }
+    }
+  }
+}

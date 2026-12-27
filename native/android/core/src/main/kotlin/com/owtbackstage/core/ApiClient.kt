@@ -162,6 +162,10 @@ class ApiClient(
     suspend fun mixAudio(slug: String, key: String): MixAudioResponse =
         get("/api/app/v1/songs/${segment(slug)}/mixes/${segment(key)}")
 
+    /** «Ensayar el setlist»: a service's mixes in order and its YouTube lists (404 = no longer published on that day). */
+    suspend fun rehearsal(serviceId: String, date: String): Rehearsal =
+        get<RehearsalResponse>("/api/app/v1/services/${segment(serviceId)}/rehearsal?date=${segment(date)}").rehearsal
+
     // Calendario (N-C1) and «Mi disponibilidad» (M-D1): doors whose every status means something, so they
     // answer the raw response and the caller reads the status.
 
