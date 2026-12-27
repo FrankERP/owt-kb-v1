@@ -12,6 +12,7 @@ import sharp from "sharp";
 import type { FakeLake } from "@/app/utils/__tests__/__fixtures__/fakeLake";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/app/utils/leakedPassword", () => ({ LEAKED_PASSWORD_ERROR: "leaked", checkLeakedPassword: vi.fn(async () => "clear") }));
 
 const h = vi.hoisted(() => ({
   lake: null as null | FakeLake,
@@ -122,6 +123,15 @@ describe("POST /api/admin/set-password — answers unchanged", () => {
     const res = await SET_PASSWORD(req({ sanityMemberId: "m-anel", password: "short" }));
     expect(res.status).toBe(400);
     expect(h.reads).toEqual([]);
+    expect(lake().writes).toEqual([]);
+  });
+
+  it("a password found in a known leak is 400 with its reason, not a 404 (ADR-0109)", async () => {
+    const { checkLeakedPassword } = await import("@/app/utils/leakedPassword");
+    vi.mocked(checkLeakedPassword).mockResolvedValueOnce("leaked");
+    const res = await SET_PASSWORD(req({ sanityMemberId: "m-anel", password: "password123" }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "leaked", code: "leaked_password" });
     expect(lake().writes).toEqual([]);
   });
 

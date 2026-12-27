@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/app/utils/leakedPassword", () => ({ LEAKED_PASSWORD_ERROR: "leaked", checkLeakedPassword: vi.fn(async () => "clear") }));
 
 const EVENT_ID = "ministryEvent.0f8e6a52-1c1b-4d7e-9a43-6a2b1c0d9e11";
 

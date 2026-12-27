@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireActiveManager } from "@/app/utils/authGuards";
+import { LEAKED_PASSWORD_ERROR } from "@/app/utils/leakedPassword";
 import { setMemberPasswordAsAdmin } from "@/app/utils/memberPasswordCommit";
 import { endOtherSessions } from "@/app/utils/accountStepUp";
 import { MemberDeletedError } from "@/app/utils/memberPrivateWrite";
@@ -36,6 +37,9 @@ async function postHandler(req: NextRequest) {
     // writer's own location read finds `deleted` and throws BEFORE its commit, so nothing was written.
     if (err instanceof MemberDeletedError) return NextResponse.json(accountDeletedBody(), { status: 409 });
     throw err;
+  }
+  if (!outcome.ok && outcome.code === "leaked") {
+    return NextResponse.json({ error: LEAKED_PASSWORD_ERROR, code: "leaked_password" }, { status: 400 });
   }
   if (!outcome.ok) {
     return NextResponse.json({ error: "Miembro no encontrado." }, { status: 404 });

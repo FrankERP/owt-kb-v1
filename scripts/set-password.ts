@@ -17,6 +17,7 @@ import fs from "fs";
 import path from "path";
 import bcrypt from "bcryptjs";
 import { createClient } from "@sanity/client";
+import { checkLeakedPassword } from "../app/utils/leakedPassword";
 import { setMemberFieldsForScript } from "./lib/memberPrivateScript.mjs";
 
 // ─── Load .env.local ──────────────────────────────────────────────────────────
@@ -62,6 +63,11 @@ if (!projectId || !token) {
 }
 
 (async () => {
+  // The same rule as the app's (ADR-0109).
+  if ((await checkLeakedPassword(plaintext)) === "leaked") {
+    console.error("That password appears in known leaks. Choose another one.");
+    process.exit(1);
+  }
   console.log(`Hashing password for member: ${memberId}`);
   const hash = await bcrypt.hash(plaintext, 12);
 

@@ -91,6 +91,8 @@ export const PROTECTED_STUDIO_TYPES = [
   // A member's password-change attempt counter (N-PF1 D4): machine state written only by
   // `app/utils/memberPasswordCommit.ts`. Internal, like `calendarFeed`.
   "passwordAttempts",
+  // The sign-in counters (ADR-0108): machine state written only by `app/utils/signInLimit.ts`.
+  "signInAttempts",
   // The admin assistant's per-admin monthly spend counter (ADR-0060): machine state written only
   // by `POST /api/admin/chat`. Internal, like `calendarFeed`.
   "adminChatUsage",
@@ -219,6 +221,7 @@ export const INTERNAL_STUDIO_TYPES = [
   "appAuthCodeRedemption",
   "calendarFeed",
   "passwordAttempts",
+  "signInAttempts",
   "adminChatUsage",
   "mcpProposal",
   "availabilityConflict",
@@ -338,6 +341,7 @@ export const INTERNAL_STUDIO_FIELDS: Readonly<Record<string, readonly string[]>>
   appAuthCodeRedemption: ["redeemedAt"],
   calendarFeed: ["member", "generation", "rotatedAt"],
   passwordAttempts: ["member", "count", "windowStart", "sessionsValidAfter"],
+  signInAttempts: ["window", "failed", "pending", "count", "windowStart"],
   memberActivity: [
     "member", "webDays", "appDays", "views", "availabilityChanges", "noticeSeenAt", "updatedAt",
     // MA2 D2, D4.
@@ -664,6 +668,7 @@ export const PROTECTED_STUDIO_TITLES: Readonly<Record<ProtectedStudioType, strin
   appAuthCodeRedemption: "App — Códigos canjeados (solo lectura)",
   calendarFeed: "Enlaces de calendario (solo lectura)",
   passwordAttempts: "Intentos de contraseña (solo lectura)",
+  signInAttempts: "Intentos de entrar (solo lectura)",
   adminChatUsage: "Asistente — Gasto por admin (solo lectura)",
   mcpProposal: "MCP — Propuestas de mes (solo lectura)",
   serviceThread: "Mensajes del servicio (solo lectura)",

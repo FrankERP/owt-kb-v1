@@ -93,7 +93,7 @@ if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) die(`--email does not look like a
 // base64url: 43 chars, no quoting hazards in a dotenv file, no shell metacharacters.
 const password = randomBytes(32).toString("base64url");
 const bcrypt = (await import("bcryptjs")).default;
-const passwordHash = bcrypt.hashSync(password, 10);
+const passwordHash = bcrypt.hashSync(password, 12);
 
 const childEnv = { ...process.env };
 for (const line of raw.split("\n")) {

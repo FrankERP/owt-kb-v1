@@ -115,6 +115,8 @@ final class PeopleTests: XCTestCase {
         XCTAssertFalse(refs.deleted)
         guard case .refused(let cleanup) = try outcome("cleanupFailed") else { return XCTFail("cleanupFailed") }
         XCTAssertTrue(cleanup.deleted)
+        guard case .refused(let leaked) = try outcome("passwordLeaked") else { return XCTFail("passwordLeaked") }
+        XCTAssertTrue(leaked.text.hasPrefix("Esa contraseña ya apareció en filtraciones"))
         guard case .refused(let self_) = try outcome("selfDelete") else { return XCTFail("selfDelete") }
         XCTAssertEqual(self_.text, "No puedes eliminarte a ti mismo.")
         guard case .refused(let taken) = try outcome("writerRefusal") else { return XCTFail("writerRefusal") }

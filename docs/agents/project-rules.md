@@ -760,6 +760,11 @@ several exist precisely to stop a plausible-looking change.
   three tries, then 503), fail-closed without the read token, a success resets the count to 0 (never a
   delete), a hash-write conflict re-compares against the re-read hash without a second reservation; a
   missing `current` with a stored hash answers 400 before counting. The counter is on the web route too.
+  A new password found in a known leak is refused inside both writers (`checkLeakedPassword`, ADR-0109), before
+  anything is reserved. A password SIGN-IN goes only through `checkSignIn` (`signInLimit.ts`, ADR-0108): the
+  account's lock is read first, writing nothing; then a place on the network's counter, always settled in a
+  `finally`; then the member's counter, or a shared one for an email nobody has, with the same work and answers.
+  Its documents are a FIXED set: never one per address or per email, which anyone could use to fill the dataset.
   The «Personas» doors (N-PE1) call it too: create, password, access and delete always; a PATCH only when
   the translated body carries `email`, `role`, `ministries`, `ministryRoles` or `managesMinistries` (renaming,
   Tipo, instruments, email switches, a photo and closing someone's app sessions need none — said in the ADR).

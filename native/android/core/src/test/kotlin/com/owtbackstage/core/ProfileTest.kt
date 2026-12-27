@@ -89,6 +89,12 @@ class ProfileWireTest {
         )
         assertEquals(ProfileWrite.Refused("Para salir de este iPhone usa «Cerrar sesión»."), ProfileWrite.from(400, body("ownRevoke")) { })
         assertEquals(ProfileWrite.Refused("Preferencia no válida."), ProfileWrite.from(400, """{"error":"Preferencia no válida."}""".encodeToByteArray()) { })
+        // ADR-0109: the server says why a new password is refused, and every installed build shows it.
+        val leaked = """{"error":"Esa contraseña ya apareció en filtraciones de otros sitios y es fácil de adivinar. Elige otra."}"""
+        assertEquals(
+            ProfileWrite.Refused("Esa contraseña ya apareció en filtraciones de otros sitios y es fácil de adivinar. Elige otra."),
+            ProfileWrite.from(400, leaked.encodeToByteArray()) { },
+        )
         assertEquals(ProfileWrite.Failed, ProfileWrite.from(500, """{"error":"boom"}""".encodeToByteArray()) { })
         assertEquals(ProfileWrite.Failed, ProfileWrite.from(200, "not json".encodeToByteArray()) { it })
         val theme = ProfileWrite.from(200, body("theme")) { (it as JsonObject)["themePref"]!!.jsonPrimitive.content.let(ThemePref::from) }
