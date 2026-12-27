@@ -21,13 +21,24 @@ import {
   LEGACY_PATTERN_ALIASES,
   memberFitsPool,
   rolesOfPatternV3,
+  type InstrumentRule,
+  type InstrumentRuleDay,
   type PersonRestriction,
   type RestrictionCap,
   type SolverConfig,
 } from "@/app/components/admin/plannerModel";
 import {
+  INSTRUMENT_SEATS_MAX,
+  INSTRUMENT_SEATS_MIN,
+  instrumentRuleWarnings,
+  isEmptyInstrumentRule,
+} from "@/app/components/admin/instrumentRules";
+import { DEFAULT_INSTRUMENT_SEATS, occupantDeclaresInstrument } from "@/app/components/admin/seatModel";
+import {
   CAP_OP_WORD,
   conflictSentence,
+  instrumentSentence,
+  instrumentSubject,
   isRulePattern,
   presenceSentence,
   restrictionText,
@@ -53,6 +64,9 @@ export type RuleDay = (typeof RULE_DAYS)[number];
 export type RuleSeat = (typeof RULE_SEATS)[number];
 export type RuleLimit = (typeof RULE_LIMITS)[number];
 export type RulePool = (typeof RULE_POOLS)[number];
+/** ADR-0103: the days an instrument rule names. No «ambos»: one card per day, so two edits say it. */
+export const INSTRUMENT_DAYS = ["domingo", "sábado"] as const;
+export type InstrumentDay = (typeof INSTRUMENT_DAYS)[number];
 export interface WirePattern {
   day: RuleDay;
   seat: RuleSeat;
@@ -72,7 +86,10 @@ export type RuleEdit =
   | { op: "notTogether"; a: string; b: string; pattern: WirePattern }
   | { op: "removeNotTogether"; a: string; b: string; pattern?: WirePattern }
   | { op: "together"; persons: string[]; pattern: WirePattern }
-  | { op: "removeTogether"; persons: string[]; pattern?: WirePattern };
+  | { op: "removeTogether"; persons: string[]; pattern?: WirePattern }
+  | { op: "instrumentSeats"; instrument: string; day: InstrumentDay; seats: number }
+  | { op: "instrumentFirst"; person: string; instrument: string; day: InstrumentDay; on: boolean }
+  | { op: "instrumentNever"; person: string; instrument: string; day: InstrumentDay; on: boolean };
 
 /** At most this many edits per call (§4). */
 export const MAX_RULE_EDITS = 30;
@@ -82,7 +99,7 @@ export const MAX_RULE_EDITS = 30;
  * `accountDeletedAt` (AD1): a deleted account's «Exmiembro» placeholder stays in it, so a rule that
  * still names it reads by name; the pickers leave it out (`rulePickerRoster`).
  */
-export type RuleRosterMember = EligibilityMember & { accountDeletedAt?: string | null };
+export type RuleRosterMember = EligibilityMember & { accountDeletedAt?: string | null; instruments?: string[] };
 
 /**
  * AD1 D4: the people a rule picker offers. The placeholder has no Tipo and every writer refuses it, so a
@@ -93,7 +110,7 @@ export function rulePickerRoster<T extends RuleRosterMember>(roster: readonly T[
 }
 
 /** An id for the `j`-th item edit `i` creates (R8). */
-export type NewRuleId = (prefix: "r" | "c" | "p" | "cap" | "we", i: number, j: number) => string;
+export type NewRuleId = (prefix: "r" | "c" | "p" | "cap" | "we" | "in", i: number, j: number) => string;
 
 // ── Patterns (R12) ───────────────────────────────────────────────────────────
 
@@ -163,15 +180,21 @@ function unresolvedMessage(name: string, roster: readonly RuleRosterMember[], ma
   return `«${name}» no nombra a nadie de Alabanza.${close.length ? ` ¿Quisiste decir: ${close.join(", ")}?` : ""}`;
 }
 
-/** R5: a person an ADD names — exactly one worship member, with `voz`, whose stored text names only them. */
-function personToAdd(name: string, roster: readonly RuleRosterMember[]): { member: RuleRosterMember; text: string } {
+/**
+ * R5: a person an ADD names — exactly one worship member, with the Tipo the rule is about (`voz`, or
+ * `instrumento` for an instrument rule), whose stored text names only them.
+ */
+function personToAdd(name: string, roster: readonly RuleRosterMember[], tipo: "voz" | "instrumento" = "voz"): { member: RuleRosterMember; text: string } {
   const found = resolveRulePersonId(name, [...roster]);
   if (!found.ok) return refuse(unresolvedMessage(name, roster, found.matches));
   const member = roster.find((m) => m._id === found.id) as RuleRosterMember;
   // AD1 D4: the placeholder is never added to a rule (the rules write would refuse it anyway).
   if (isAccountDeleted(member)) return refuse(unresolvedMessage(name, roster, []));
   const text = (normalizeLabel(displayMemberName(member)) ?? displayMemberName(member));
-  if (!(member.memberType ?? []).includes("voz")) {
+  if (tipo === "instrumento" && !(member.memberType ?? []).includes("instrumento")) {
+    return refuse(`${text} no toca en Alabanza (su Tipo no incluye Instrumento). Cámbialo en Personas.`);
+  }
+  if (tipo === "voz" && !(member.memberType ?? []).includes("voz")) {
     return refuse(`${text} no canta en Alabanza (su Tipo no incluye Voz); las reglas solo aplican a quien canta. Cámbialo en Personas.`);
   }
   // §9.2: the text the rule will carry must name this member alone, or the solver reads it as ambiguous.
@@ -351,6 +374,16 @@ function ruleLineItems(before: SolverConfig, after: SolverConfig): RuleLineItem[
   };
   diff(before.conflicts, after.conflicts, (c) => sentenceText(conflictSentence(c)));
   diff(before.presence, after.presence, (p) => sentenceText(presenceSentence(p)));
+  // An instrument rule is edited in place, so a change reads «antes → después», as a person's does.
+  const text = (r: InstrumentRule) => sentenceText(instrumentSentence(r));
+  const was = new Map((before.instrumentRules ?? []).map((r) => [r.id, r]));
+  const is = new Map((after.instrumentRules ?? []).map((r) => [r.id, r]));
+  for (const [id, r] of was) {
+    const now = is.get(id);
+    if (!now) items.push({ kind: "removed", text: text(r) });
+    else if (text(now) !== text(r)) items.push({ kind: "changed", person: instrumentSubject(r), before: text(r), after: text(now) });
+  }
+  for (const [id, r] of is) if (!was.has(id)) items.push({ kind: "new", text: text(r) });
   return items;
 }
 
@@ -403,6 +436,24 @@ function addPattern(p: WirePattern, use: PatternUse): string {
   return code;
 }
 
+const INSTRUMENT_DAY: Record<InstrumentDay, InstrumentRuleDay> = { domingo: "Sun", "sábado": "Sat" };
+
+/** The one card of (instrument, day), or a new one not yet in the config (`add` puts it there). */
+function instrumentCard(config: SolverConfig, e: { instrument: string; day: InstrumentDay }, newId: NewRuleId, i: number): InstrumentRule {
+  if (!DEFAULT_INSTRUMENT_SEATS.includes(e.instrument)) refuse(`«${e.instrument}» no es un instrumento de la lista (${DEFAULT_INSTRUMENT_SEATS.join(", ")}).`);
+  const day = INSTRUMENT_DAY[e.day];
+  const found = (config.instrumentRules ?? []).find((r) => r.instrument === e.instrument && r.day === day);
+  return found ?? { id: newId("in", i, 0), instrument: e.instrument, day, seats: INSTRUMENT_SEATS_MIN, first: [], never: [] };
+}
+
+/** Put an edited instrument card back: added when new, taken out when it no longer says anything. */
+function putInstrumentCard(config: SolverConfig, card: InstrumentRule): void {
+  const rules = config.instrumentRules ?? [];
+  const kept = rules.some((r) => r.id === card.id) ? rules.map((r) => (r.id === card.id ? card : r)) : [...rules, card];
+  const next = kept.filter((r) => r.id !== card.id || !isEmptyInstrumentRule(r));
+  if (next.length || config.instrumentRules) config.instrumentRules = next;
+}
+
 const LIMIT_OP: Record<RuleLimit, RestrictionCap["op"]> = { exactamente: "==", "al menos": ">=", "como máximo": "<=" };
 
 function describe(e: RuleEdit): string {
@@ -412,6 +463,9 @@ function describe(e: RuleEdit): string {
     case "removeNotTogether": return `${e.a} y ${e.b}`;
     case "together":
     case "removeTogether": return e.persons.join(", ");
+    case "instrumentSeats": return `${e.instrument} en ${e.day}`;
+    case "instrumentFirst":
+    case "instrumentNever": return `${e.person}, ${e.instrument} en ${e.day}`;
     default: return e.person;
   }
 }
@@ -433,6 +487,7 @@ export function applyRuleEdits(
       ...config.restrictions.map((r) => r.person),
       ...config.conflicts.flatMap((c) => [c.personA, c.personB]),
       ...config.presence.flatMap((p) => p.persons),
+      ...(config.instrumentRules ?? []).flatMap((r) => [...r.first, ...r.never]),
     ];
 
     edits.forEach((e, i) => {
@@ -608,6 +663,37 @@ export function applyRuleEdits(
           config.presence = config.presence.filter((r) => r !== matching[0]);
           break;
         }
+        case "instrumentSeats": {
+          if (!Number.isInteger(e.seats) || e.seats < INSTRUMENT_SEATS_MIN || e.seats > INSTRUMENT_SEATS_MAX) {
+            refuse(`Un instrumento lleva de ${INSTRUMENT_SEATS_MIN} a ${INSTRUMENT_SEATS_MAX} personas.`);
+          }
+          putInstrumentCard(config, { ...instrumentCard(config, e, newId, i), seats: e.seats });
+          break;
+        }
+        case "instrumentFirst":
+        case "instrumentNever": {
+          const list = e.op === "instrumentFirst" ? "first" : "never";
+          const card = instrumentCard(config, e, newId, i);
+          if (!e.on) {
+            const who = personToChange(e.person, roster, storedTexts());
+            putInstrumentCard(config, { ...card, [list]: card[list].filter((t) => !names(who, t)) });
+            break;
+          }
+          const who = personToAdd(e.person, roster, "instrumento");
+          if (list === "first" && !occupantDeclaresInstrument(who.member, e.instrument)) {
+            refuse(`${who.text} no tiene ${e.instrument} en sus instrumentos; agrégalo en Personas.`);
+          }
+          const other = list === "first" ? "never" : "first";
+          if (card[other].some((t) => names(who, t))) {
+            refuse(
+              list === "first"
+                ? `${who.text} está en «nunca» para ${instrumentSubject(card)}: quita eso antes.`
+                : `${who.text} va primero en ${instrumentSubject(card)}: quita eso antes.`,
+            );
+          }
+          if (!card[list].some((t) => names(who, t))) putInstrumentCard(config, { ...card, [list]: [...card[list], who.text] });
+          break;
+        }
       }
       if (same(before, config)) noops.push(`Ya estaba así: ${describe(e)}.`);
     });
@@ -634,6 +720,10 @@ export function applyRuleEdits(
     const outside = new Set(cadenceOutsideSundayPool(stored, [...roster]).map((x) => x.id));
     for (const x of cadenceOutsideSundayPool(config, [...roster])) {
       if (!outside.has(x.id)) notes.push(`${x.name} tiene «Mes por medio» pero no está en Líder Domingo: no hace nada hasta que dirija domingos.`);
+    }
+    for (const r of config.instrumentRules ?? []) {
+      const was = (stored.instrumentRules ?? []).find((x) => x.id === r.id);
+      if (!same(was, r)) for (const w of instrumentRuleWarnings(r, roster)) notes.push(`${instrumentSubject(r)}: ${w}`);
     }
     const flagsMoved = config.restrictions.some((r) => {
       const was = stored.restrictions.find((x) => x.id === r.id);

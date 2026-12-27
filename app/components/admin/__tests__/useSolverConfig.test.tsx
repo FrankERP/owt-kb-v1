@@ -88,7 +88,7 @@ describe("useSolverConfig — saving", () => {
     });
     const post = fetchMock.mock.calls.find((c) => c[1]?.method === "POST");
     // C3 §6.2: the version rides on EVERY save; the route refuses a body without it.
-    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ rev: "rev-1", config: edited, configVersion: 2 });
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ rev: "rev-1", config: edited, configVersion: 3 });
     // Adopting the new rev is what lets a SECOND save succeed without a reload.
     expect(result.current.source).toMatchObject({ status: "ready", rev: "rev-2" });
   });
@@ -155,7 +155,7 @@ describe("useSolverConfig — the config version (C3 §6.2, T6)", () => {
       outcome = await result.current.save(DEFAULT_SOLVER_CONFIG, "rev-1");
     });
     expect(outcome).toEqual({ ok: false, message: SAVE_OUTDATED_TAB_MESSAGE, stale: false });
-    expect(result.current.source).toMatchObject({ status: "ready", rev: "rev-1", configVersion: 2 });
+    expect(result.current.source).toMatchObject({ status: "ready", rev: "rev-1", configVersion: 3 });
   });
 
   it("an echo from a server speaking another version lands as an outdated `ready` source", async () => {

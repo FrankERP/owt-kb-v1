@@ -389,6 +389,7 @@ internal fun RulesContent(
         RulesCardsSection(state, base, query, onlyChanged, act)
         RulesPairsSection(state, base, query, onlyChanged, act)
         RulesGroupsSection(state, base, query, onlyChanged, act)
+        if (base.instruments.isNotEmpty() && query.isEmpty() && !onlyChanged) RulesInstrumentsSection(state, base)
         Text(RulesCopy.RULES_FOOTNOTE, style = bsBody(13), color = BS.inkDim)
     }
 }
@@ -622,6 +623,25 @@ private fun RulesGroupsSection(state: RulesController.State, base: RulesView, qu
         }
         if (rows.isEmpty()) RulesEmptyBox(RulesLogic.noGroups(query))
         rows.forEach { RulesRuleRowView(it, state, act, group = true) }
+    }
+}
+
+/** The instrument rules, read only (ADR-0103): no draft key names one, so there is nothing to open. */
+@Composable
+private fun RulesInstrumentsSection(state: RulesController.State, base: RulesView) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SheetTitle(RulesCopy.INSTRUMENTS, count = base.instruments.size)
+        Text(RulesCopy.INSTRUMENTS_LEDE, style = bsBody(14), color = BS.inkDim)
+        base.instruments.forEach { rule ->
+            Column(
+                Modifier.fillMaxWidth().cardSurface().semantics(mergeDescendants = true) {}.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                RulesSentence(rule.sentence)
+                if (state.showNotation) RulesMono(rule.notation)
+                rule.warnings.forEach { Text(it, style = bsBody(12), color = BS.warning) }
+            }
+        }
     }
 }
 

@@ -65,6 +65,7 @@ data class RulesView(
     val cards: List<Card> = emptyList(),
     val pairs: List<Pair> = emptyList(),
     val groups: List<Group> = emptyList(),
+    val instruments: List<Instrument> = emptyList(),
     val warnings: List<Warning> = emptyList(),
 ) {
     @Serializable
@@ -196,6 +197,18 @@ data class RulesView(
     ) {
         val key: RuleKey? get() = pattern?.let { RuleKey.group(persons.map { p -> p.pkey }, it) }
     }
+
+    /**
+     * How many people an instrument takes one weekend day, who goes first and who never plays it there
+     * (ADR-0103). Shown here; changed on the web or from the chat.
+     */
+    @Serializable
+    data class Instrument(
+        val id: String = "",
+        val sentence: List<SentencePart> = emptyList(),
+        val notation: String = "",
+        val warnings: List<String> = emptyList(),
+    )
 
     @Serializable
     data class Warning(val kind: String = "", val text: String = "", val target: String? = null)
@@ -872,6 +885,8 @@ object RulesCopy {
     const val NO_NOTES = "Ninguno. Auto puede correr con estas reglas."
     const val EXISTING_LEDE = "No los causan estos cambios, y guardar no los arregla."
     const val LISTS_FOOTNOTE = "Un mes que ya tiene guardado su registro de equidad conserva sus listas como estaban."
+    const val INSTRUMENTS = "Instrumentos"
+    const val INSTRUMENTS_LEDE = "Cuántas personas pone Auto en un instrumento, quién va primero y quién no lo toca ese día. Se cambian en la web, en Admin → Generar mes → Reglas."
     const val RULES_FOOTNOTE = "Las reglas son las mismas para todos los administradores. «Nunca…», las semanas libres y «no coinciden» también se revisan cuando editas un servicio a mano; los números al mes y «cada semana» solo los sigue Auto."
     const val SAVE_FOOTNOTE = "Se revisa otra vez al guardar; si alguien más cambió las reglas mientras tanto, te lo decimos."
     const val DRAFT_FOOTNOTE = "Nada se guarda todavía: después falta «Revisar y guardar»."

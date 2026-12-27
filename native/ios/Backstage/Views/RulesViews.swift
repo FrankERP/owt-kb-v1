@@ -170,6 +170,7 @@ struct RulesScreen: View {
                         cards(base)
                         pairs(base)
                         groups(base)
+                        instruments(base)
                         Text(RulesCopy.rulesFootnote)
                             .font(.bsBody(13))
                             .foregroundStyle(BS.inkDim)
@@ -472,6 +473,37 @@ struct RulesScreen: View {
                     } else {
                         RulesPendingRow(names: key.people.map { base.name($0) }, place: placeLabel(key, base), undo: { Task { await controller.drop([key]) } })
                     }
+                }
+            }
+        }
+    }
+
+    /// The instrument rules, read only (ADR-0103): no draft key names one, so there is nothing to open.
+    /// Left out while searching for a person or showing only what changed, and when there are none.
+    @ViewBuilder
+    private func instruments(_ base: RulesView) -> some View {
+        let rules = base.instruments ?? []
+        if !rules.isEmpty && query.isEmpty && !onlyChanged {
+            VStack(alignment: .leading, spacing: 10) {
+                SheetTitle(text: RulesCopy.instruments, count: rules.count)
+                Text(RulesCopy.instrumentsLede)
+                    .font(.bsBody(14))
+                    .foregroundStyle(BS.inkDim)
+                ForEach(rules) { rule in
+                    VStack(alignment: .leading, spacing: 4) {
+                        RulesSentenceText(parts: rule.sentence)
+                            .multilineTextAlignment(.leading)
+                        if controller.showNotation {
+                            Text(rule.notation).font(.system(size: 11, design: .monospaced)).foregroundStyle(BS.inkDim)
+                        }
+                        ForEach(rule.warnings, id: \.self) { warning in
+                            Text(warning).font(.bsBody(12)).foregroundStyle(BS.warning)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .cardSurface()
+                    .accessibilityElement(children: .combine)
                 }
             }
         }

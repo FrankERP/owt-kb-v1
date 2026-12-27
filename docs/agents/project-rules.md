@@ -309,6 +309,10 @@ several exist precisely to stop a plausible-looking change.
   rule write and no orphan warning. Without the marker both translations are the identity. **Before
   reverting the PR, an instant rollback to an older deployment, or an ADR-0056 restore of a names-era
   snapshot, run `--to-names --apply`.**
+  **Instrument rules (ADR-0103).** How many people an instrument takes on a Saturday or a Sunday, who goes
+  first and who never plays it there live in `instrumentRules[]`, one item per (instrument, day). They are
+  never patterns: `rolesOfPattern`, the eligibility record and both Python solvers know only voice roles.
+  Only `instrumentFill.ts` and `ruleEnforcement.ts` act on them.
 - **The fairness ledger has one definition, and its records one writer** (solver v3 C2,
   ADR-0050). `app/utils/fairnessLedger.ts` is the only TypeScript definition of F2–F7 and X1;
   `fixtures/fairness/golden.json` is asserted by both suites (vitest and C5's Python,

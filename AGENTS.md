@@ -178,6 +178,7 @@ looks wrong** — several exist to stop a plausible-looking change.
   reader goes through `solverConfigGetBody` (or, for the app's rules view, `readRulesForApp` through
   `losslessRules` as the chat's plan does), every write through `solverConfigWrite.ts`
   (`solverConfigReadCoverage.test.ts`). Run `--to-names` BEFORE any revert or rollback (ADR-0092).
+  Instruments by day are `instrumentRules[]`, never patterns: the solvers do not see them (ADR-0103).
 - **The fairness ledger has one definition, and its records one writer** (ADR-0050).
   `app/utils/fairnessLedger.ts` is the only TS definition of F2–F7 and X1;
   `fixtures/fairness/golden.json` is asserted by vitest and `gcf_v3/tests/test_golden.py` and

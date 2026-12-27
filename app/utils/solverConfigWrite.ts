@@ -11,7 +11,7 @@
 // `executeFairnessMonthWrites`. Only those two may import it (`solverConfigReadCoverage.test.ts`).
 //
 // Why the marker is written ONLY here and only with `setMarker`: a client save carries names and the
-// six rule fields; it can neither set nor clear `personTokens`, so no ordinary save can flip storage
+// rule fields; it can neither set nor clear `personTokens`, so no ordinary save can flip storage
 // before Frank saw the migration's dry run (ADR-0092, «converting on every save» rejected).
 
 import type { SanityClient } from "@sanity/client";
@@ -48,7 +48,7 @@ export type PreparedSolverConfigWrite =
       config: SolverConfig;
       /** The rules as stored after this write (ids in id mode). */
       written: SolverConfig;
-      /** The six rule fields (+ `personTokens: "id"` when `setMarker` is `"id"`), each item with its `_key`. */
+      /** The rule fields (+ `personTokens: "id"` when `setMarker` is `"id"`), each item with its `_key`. */
       fields: Record<string, unknown>;
     }
   | { ok: false; kind: "invalid"; issues: string[] }
@@ -108,8 +108,8 @@ export async function writeSolverConfig(
 
 // ── The lossless gate (ADR-0084 R4), shared with the migration script ────────
 
-/** The six rule fields a save writes (the marker and the stamp are not rule fields). */
-export const RULE_FIELDS = ["sundayLeads", "saturdayLeads", "support", "restrictions", "conflicts", "presence"] as const;
+/** The rule fields a save writes (the marker and the stamp are not rule fields). */
+export const RULE_FIELDS = ["sundayLeads", "saturdayLeads", "support", "restrictions", "conflicts", "presence", "instrumentRules"] as const;
 
 /** JSON with object keys sorted: the lossless gate ignores key order, nothing else. */
 export function sortedJson(value: unknown): string {

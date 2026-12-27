@@ -9,7 +9,7 @@
   ],
   "summary": {
     "literalRows": 342,
-    "filesScanned": 965,
+    "filesScanned": 967,
     "filesWithColour": 74,
     "byCategory": {
       "2": 2,
@@ -2528,7 +2528,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 779,
+      "line": 800,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2540,7 +2540,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2653,
+      "line": 2715,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2552,7 +2552,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2659,
+      "line": 2721,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2564,7 +2564,7 @@
       "alpha": null,
       "utility": "disabled:hover:bg",
       "carrier": null,
-      "line": 1490,
+      "line": 1551,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2576,7 +2576,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 5644,
+      "line": 5706,
       "disposition": "B",
       "reason": null
     },
@@ -2588,7 +2588,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 5726,
+      "line": 5788,
       "disposition": "B",
       "reason": null
     },
@@ -2600,7 +2600,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2775,
+      "line": 2780,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2612,7 +2612,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 3654,
+      "line": 3659,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2624,7 +2624,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 3494,
+      "line": 3499,
       "disposition": "B",
       "reason": null
     },

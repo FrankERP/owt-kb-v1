@@ -38,6 +38,8 @@ import {
 import { mutationErrorMessage } from "./serviceMutationErrors";
 import type { RoleDomainSummary } from "@/app/utils/serviceReadSummary";
 import { isInstrumentRowId } from "./instrumentFill";
+import { InstrumentRuleForm } from "./InstrumentRuleForm";
+import { instrumentRuleWarnings } from "./instrumentRules";
 import { fillSpecialGroup, orderGroup } from "./groupFill";
 import {
   PIN_HANDSHAKE_REFUSAL,
@@ -80,7 +82,7 @@ import SegmentedControl from "@/app/components/ui/SegmentedControl";
 import Switch from "@/app/components/ui/Switch";
 import {
   CAP_OP_WORD, EXCLUSION_PATTERN_ORDER, RULE_PATTERNS, conflictNotation, conflictSentence, exclusionSentence, patternLabel, patternPill, presenceNotation,
-  presenceSentence, capSentence, restrictionChips, SLACK_STALE_NOTE, cadenceNameChip, type CadenceNameIssue, type RuleChip, type RuleSentence, type RuleTone,
+  presenceSentence, instrumentNotation, instrumentSentence, capSentence, restrictionChips, SLACK_STALE_NOTE, cadenceNameChip, type CadenceNameIssue, type RuleChip, type RuleSentence, type RuleTone,
 } from "./ruleCopy";
 import {
   CADENCE_OUTSIDE_HEADING,
@@ -130,6 +132,7 @@ import {
   type PersonRestriction,
   type SavedRole,
   type ConflictRule,
+  type InstrumentRule,
   type PresenceRule,
   type SolverConfig,
   type SolverHistoryEntry,
@@ -774,6 +777,24 @@ function PresenceCard({ r, onDelete, onEdit, notation }: { r: PresenceRule; onDe
   );
 }
 
+/** An instrument rule (ADR-0103), with what it asks for that the people cannot give. */
+function InstrumentCard({ r, members, onDelete, onEdit, notation }: { r: InstrumentRule; members: MemberOption[]; onDelete: () => void; onEdit: () => void; notation: boolean }) {
+  return (
+    <div data-rule-card="" className={`${RULE_ROW} items-center`}>
+      <div className="flex-1 min-w-0 space-y-1">
+        <span className="font-body text-[15px] leading-snug" title={instrumentNotation(r)}>
+          <SentenceText parts={instrumentSentence(r)} />
+          {notation && <code className="ml-2 font-mono text-[11px] text-mono-500">{instrumentNotation(r)}</code>}
+        </span>
+        {instrumentRuleWarnings(r, members).map(w => (
+          <p key={w} className="font-body text-sm text-warning-strong">{w}</p>
+        ))}
+      </div>
+      <RuleRowActions onEdit={onEdit} onDelete={onDelete} />
+    </div>
+  );
+}
+
 // ─── Rule builder — add forms ─────────────────────────────────────────────────
 
 const rbIn  = "px-2 py-1 rounded border border-accent/15 bg-transparent font-body text-[16px] sm:text-xs focus:outline-none focus:border-accent";
@@ -1209,13 +1230,15 @@ function PresenceForm({ members, onAdd, onCancel, initialValues }: {
 
 // ─── Rule builder — main orchestrator ────────────────────────────────────────
 
-function RuleBuilder({ config, onChange, members, source, cadenceNameIssues, engine = "v2" }: {
+function RuleBuilder({ config, onChange, members, roster, source, cadenceNameIssues, engine = "v2" }: {
   config: SolverConfig;
   /** C6 CTL-1, forwarded to each `RestrictionCard`. */
   engine?: SolverEngine;
   onChange: (c: SolverConfig) => void;
   /** The PERSONA dropdown's list — `voz` members. Never what a name is resolved against. */
   members: MemberOption[];
+  /** Everyone, whatever their Tipo: who plays an instrument, for the instrument rules (ADR-0103). */
+  roster: MemberOption[];
   /** Restriction id → its «Mes por medio» name issue, resolved over the unfiltered roster by the panel. */
   cadenceNameIssues: ReadonlyMap<string, CadenceNameIssue>;
   /**
@@ -1229,7 +1252,7 @@ function RuleBuilder({ config, onChange, members, source, cadenceNameIssues, eng
    */
   source: SolverConfigSource;
 }) {
-  const [adding,    setAdding]    = useState<"restriction" | "conflict" | "presence" | null>(null);
+  const [adding,    setAdding]    = useState<"restriction" | "conflict" | "presence" | "instrument" | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   // «Mostrar notación del solver» (bloque 2): a view aid for this visit, off by default and
   // never load-bearing — the notation is on every chip's `title` regardless.
@@ -1238,6 +1261,13 @@ function RuleBuilder({ config, onChange, members, source, cadenceNameIssues, eng
   const rmRestriction = (id: string) => onChange({ ...config, restrictions: config.restrictions.filter(r => r.id !== id) });
   const rmConflict    = (id: string) => onChange({ ...config, conflicts:    config.conflicts.filter(r => r.id !== id) });
   const rmPresence    = (id: string) => onChange({ ...config, presence:     config.presence.filter(r => r.id !== id) });
+  const instrumentRules = config.instrumentRules ?? [];
+  /** With none left and none stored, no key at all: an added-then-removed rule reads as «Guardado». */
+  const setInstruments = (next: InstrumentRule[]) => {
+    const { instrumentRules: _before, ...rest } = config;
+    void _before;
+    onChange(next.length || storedConfig?.instrumentRules ? { ...rest, instrumentRules: next } : rest);
+  };
   /** The «quitar» beside a struck-through «Holgura N»: back to «Normal», on screen (see `RestrictionCard`). */
   const clearSlack    = (id: string) => onChange({ ...config, restrictions: config.restrictions.map(r => r.id === id ? { ...r, fairness: "none", fairnessSlack: 1 } : r) });
   // The stored rule set, for «Holgura»'s offer in the form after an on-screen «quitar» (see `PersonRestrictionForm`).
@@ -1258,7 +1288,7 @@ function RuleBuilder({ config, onChange, members, source, cadenceNameIssues, eng
 
   const cancelEdit = () => setEditingId(null);
 
-  const total = config.restrictions.length + config.conflicts.length + config.presence.length;
+  const total = config.restrictions.length + config.conflicts.length + config.presence.length + instrumentRules.length;
   const isFormOpen = !!adding || !!editingId;
 
   // Parent A38 on the on-screen config: a pair saved before C3 marks both of its
@@ -1274,7 +1304,7 @@ function RuleBuilder({ config, onChange, members, source, cadenceNameIssues, eng
   return (
     <div className="space-y-2">
       {/*
-        The three "add" buttons live in the HEADER, not under the list. The
+        The four "add" buttons live in the HEADER, not under the list. The
         default config seeds twelve rules, so at the foot of the section they sat
         below twelve cards inside a scrolling panel and were effectively
         undiscoverable — the reason this section reads as having no way to add a
@@ -1315,6 +1345,13 @@ function RuleBuilder({ config, onChange, members, source, cadenceNameIssues, eng
             disabled={isFormOpen}
             onClick={() => setAdding("presence")}
           />
+          <AddRuleButton
+            label="♪ Instrumento"
+            title="Cuántas personas lleva un instrumento un día, quién va primero y quién no lo toca"
+            tone="border-accent/40 text-accent hover:bg-accent/10"
+            disabled={isFormOpen}
+            onClick={() => setAdding("instrument")}
+          />
         </div>
       </div>
 
@@ -1343,6 +1380,16 @@ function RuleBuilder({ config, onChange, members, source, cadenceNameIssues, eng
         <PresenceForm
           members={members}
           onAdd={r => { onChange({ ...config, presence: [...config.presence, r] }); setAdding(null); }}
+          onCancel={() => setAdding(null)}
+        />
+      )}
+
+      {adding === "instrument" && (
+        <InstrumentRuleForm
+          members={roster}
+          siblings={instrumentRules}
+          newId={uid}
+          onAdd={r => { setInstruments([...instrumentRules, r]); setAdding(null); }}
           onCancel={() => setAdding(null)}
         />
       )}
@@ -1384,6 +1431,19 @@ function RuleBuilder({ config, onChange, members, source, cadenceNameIssues, eng
         ) : (
           <PresenceCard key={r.id} r={r} notation={notation}
             onDelete={() => rmPresence(r.id)}
+            onEdit={() => { setEditingId(r.id); setAdding(null); }} />
+        )
+      )}
+
+      {/* Instrument cards / edit forms */}
+      {instrumentRules.map(r =>
+        editingId === r.id ? (
+          <InstrumentRuleForm key={r.id} members={roster} siblings={instrumentRules.filter(x => x.id !== r.id)} newId={uid} initialValues={r}
+            onAdd={next => { setInstruments(instrumentRules.map(x => x.id === next.id ? next : x)); setEditingId(null); }}
+            onCancel={cancelEdit} />
+        ) : (
+          <InstrumentCard key={r.id} r={r} members={roster} notation={notation}
+            onDelete={() => setInstruments(instrumentRules.filter(x => x.id !== r.id))}
             onEdit={() => { setEditingId(r.id); setAdding(null); }} />
         )
       )}
@@ -1467,7 +1527,8 @@ function RuleBuilder({ config, onChange, members, source, cadenceNameIssues, eng
       <p className="font-body text-[13px] leading-snug text-ink-dim">
         Los <span className="text-mono-400">topes</span> y la{" "}
         <span className="text-mono-400">presencia</span> solo los resuelve el solver en domingos y
-        sábados: en servicios especiales y al asignar a mano no se verifican.
+        sábados: en servicios especiales y al asignar a mano no se verifican. Las reglas de{" "}
+        <span className="text-mono-400">instrumento</span> valen en domingos y sábados, no en especiales.
       </p>
     </div>
   );
@@ -2052,6 +2113,7 @@ function SolverConfigPanel({ members, config, onChange, rules, history, onRemove
         config={config}
         onChange={onChange}
         members={members.filter(m => m.memberType?.includes("voz"))}
+        roster={members}
         source={rules.source}
         cadenceNameIssues={cadenceNameIssues}
         engine={engine}

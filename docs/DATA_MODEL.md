@@ -515,7 +515,8 @@ migration route moves it ([`solverConfig.ts`](../sanity/schemas/solverConfig.ts)
 every writer writes to the `_id` that read returned, under its `_rev`. The seed refuses when either id
 exists and creates only `solverConfig.rules`. It holds the rules the planner
 enforces — the pools (`sundayLeads`, `saturdayLeads`, `support`), `restrictions[]` (with nested
-`weekExclusions[]` and `caps[]`), `conflicts[]` and `presence[]` — plus `updatedAt` / `updatedBy`.
+`weekExclusions[]` and `caps[]`), `conflicts[]`, `presence[]` and the optional `instrumentRules[]` — plus
+`updatedAt` / `updatedBy`.
 Shape mirrors `SolverConfig` in `app/components/admin/plannerModel.ts`.
 
 The `_id` is fixed and deterministic because two rules depend on there being exactly one document:
@@ -539,10 +540,17 @@ never stored. v2 ignores it: `v2View` (`plannerModel.ts`) removes it, and every 
 carried only it, wherever v2 reads restriction persons. It resolves to a member id only through
 `app/utils/sundayCadence.ts` (exactly one worship member, or a named refusal).
 
+**Instrument rules (`instrumentRules[]`, ADR-0103).** One item per (instrument, weekend day): how many
+people Auto seats there (`seats`, 1–4), who goes `first` and who `never` plays it that day. The two solvers
+never read it; `instrumentFill.ts` and `ruleEnforcement.ts` do. An absent field stays absent on every save, so
+a document without rules keeps its bytes; removing the last one writes `[]`. A second item for the same
+instrument and day, or a person in both lists, is refused by the parser. Its people
+are member ids in id mode, like every rule person (ADR-0092).
+
 **The config version guard.** The POST replaces the whole document and the reader keeps only the
 fields it knows, so a client that predates a field would read it away and erase it on its next
 save. Every save therefore carries `configVersion`, and the route refuses anything but exactly
-`SOLVER_CONFIG_VERSION` (2) with `400 invalid_request` after auth and the body's JSON/shape check,
+`SOLVER_CONFIG_VERSION` (3 since ADR-0103) with `400 invalid_request` after auth and the body's JSON/shape check,
 before the stored document is read or `config` is parsed; GET and POST echo the version. **Bump
 rule:** a change that adds a field, or an allowed value, that an older client would drop or rewrite
 bumps `SOLVER_CONFIG_VERSION` in the same change —
@@ -722,6 +730,7 @@ long ids already removed), `route` (empty for a logged one), `count`, `firstAt`,
 | `solverCap` | `{ id, pattern, op, value, relative, relOffset }` | `solverConfig.restrictions[].caps` |
 | `solverConflict` | `{ id, personA, personB, pattern }` | `solverConfig.conflicts` |
 | `solverPresence` | `{ id, persons[], pattern }` | `solverConfig.presence` |
+| `solverInstrumentRule` | `{ id, instrument, day: "Sun" \| "Sat", seats 1–4, first[], never[] }` | `solverConfig.instrumentRules` |
 | `fairnessPerson` | `{ member (weak ref), name, roles{six}, exactRules[], sundayCadence?, exempt, blocks[] }` — `_key` = `p` + 24 hex of SHA-256(member id) | `fairnessMonth.people` |
 | `fairnessExactRule` | `{ roles[], count }` — `_key` = `x` + 24 hex of SHA-256(canonical role list) | `fairnessMonth.people[].exactRules` |
 | `fairnessBlock` | `{ date, unavailable, excludedRoles[] }` — `_key` = `d` + YYYYMMDD | `fairnessMonth.people[].blocks` |

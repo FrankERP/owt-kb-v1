@@ -323,6 +323,12 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   (`solverConfigRead.ts`) is the read boundary; `prepareSolverConfigWrite`/`writeSolverConfig`/
   `losslessRules` (`app/utils/solverConfigWrite.ts`, no `server-only`) the one write core, imported only
   by `solverConfigCommit.ts` and `scripts/lib/rekeySolverRulePeople.ts` (the migration's core).
+- **`instrumentRules.ts`** ([app/components/admin/instrumentRules.ts](../app/components/admin/instrumentRules.ts),
+  pure; ADR-0103) — the lookups for an instrument's rule on a weekend day: `instrumentRuleFor`,
+  `instrumentSeatsFor`, `INSTRUMENT_SEATS_MIN`/`MAX`, `isEmptyInstrumentRule`, and `instrumentRuleWarnings` (what
+  the rule asks for that the people cannot give; the form, the card and the chat print it).
+  `InstrumentRuleForm.tsx` is its form in Reglas. The words are `instrumentSentence` and its siblings in
+  `ruleCopy.ts`.
 - **`ruleCopy.ts`** ([app/components/admin/ruleCopy.ts](../app/components/admin/ruleCopy.ts), pure;
   diseño para admins bloque 2, 2026-10-22) — the ONE Spanish wording of a rule: `restrictionChips`
   (one chip per clause of a person restriction, with its tone and the notation it replaced),

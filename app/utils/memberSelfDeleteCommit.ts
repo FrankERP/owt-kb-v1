@@ -75,7 +75,7 @@ export type DeleteAccountOutcome =
   | { status: 503; body: { error: string; code: "unavailable" } };
 
 const RULES_QUERY = solverConfigPickGroq(
-  "{ _id, _rev, personTokens, sundayLeads, saturdayLeads, support, restrictions, conflicts, presence }",
+  "{ _id, _rev, personTokens, sundayLeads, saturdayLeads, support, restrictions, conflicts, presence, instrumentRules }",
 );
 
 type StoredRules = StoredRulesForCleanup & { _id?: string; _rev?: string };

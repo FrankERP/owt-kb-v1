@@ -166,9 +166,9 @@ import { PERSON_CONFIRMS_RULE } from "@/app/mcp/writes/confirmRule";
  * The tool-list digests (ADR-0069), pinned. `SLICE_A_READ_DIGEST` is what a worship admin's slice A
  * connection holds: `adminRead` must keep it, so that connection sees no change and no refresh note.
  */
-const FULL_DIGEST_PIN = "52998a41";
-const FULL_NO_APPS_DIGEST_PIN = "26e3429a";
-const ADMIN_DIGEST_PIN = "e536b710";
+const FULL_DIGEST_PIN = "6bf4dc95";
+const FULL_NO_APPS_DIGEST_PIN = "2bd0af53";
+const ADMIN_DIGEST_PIN = "67d94b15";
 const ADMIN_NO_APPS_DIGEST_PIN = "1bd2dab2";
 const SLICE_A_READ_DIGEST = "f75b2615";
 import { buildGrantDocument, newGrantId } from "@/app/mcp/oauth/grantDocument";

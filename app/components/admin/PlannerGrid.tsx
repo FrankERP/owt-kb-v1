@@ -133,6 +133,7 @@ import {
   type SeatCategory,
 } from "./seatModel";
 import { renderableUnfilled } from "./instrumentFill";
+import { instrumentSeatsFor } from "./instrumentRules";
 import { pinSeatKey, type PinConflictKind } from "./pinModel";
 import type { ParticipantRole } from "@/app/utils/computeParticipation";
 import { WORSHIP_NIGHT_FORMAT } from "@/app/utils/serviceFormat";
@@ -777,8 +778,12 @@ export default function PlannerGrid(props: PlannerGridProps) {
   // occupant (a human filled it after Auto) drops out of both the count and
   // the per-cell marker. Voice and special entries are per SLOT and pass
   // through untouched — computed once here so both readers agree by
-  // construction rather than by two call sites staying in sync.
-  const visibleUnfilled = useMemo(() => renderableUnfilled(unfilled, cells), [unfilled, cells]);
+  // construction rather than by two call sites staying in sync. An instrument rule may
+  // ask for two people on a row, so the gate is told how many it takes (ADR-0103).
+  const visibleUnfilled = useMemo(() => {
+    const columnById = new Map(columns.map((c) => [c.columnId, c]));
+    return renderableUnfilled(unfilled, cells, (columnId, rowId) => instrumentSeatsFor(config, columnById.get(columnId), rowId));
+  }, [unfilled, cells, columns, config]);
 
   const unfilledReasonByKey = useMemo(() => {
     const m = new Map<string, string>();

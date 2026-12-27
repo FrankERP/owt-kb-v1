@@ -156,6 +156,7 @@ export interface StoredRulesForCleanup extends StoredSolverPools {
   restrictions?: unknown;
   conflicts?: unknown;
   presence?: unknown;
+  instrumentRules?: unknown;
   /** `"id"` (ADR-0092): rules name people by `_id`; otherwise by name or alias. */
   personTokens?: unknown;
 }
@@ -174,6 +175,7 @@ export interface RuleCleanupFields {
   restrictions?: unknown[];
   conflicts?: unknown[];
   presence?: unknown[];
+  instrumentRules?: unknown[];
 }
 
 /**
@@ -181,7 +183,8 @@ export interface RuleCleanupFields {
  *
  * Pools lose the id (`solverPoolCleanupPatch`); a restriction whose `person` is the person goes; a
  * conflict naming them on either side goes; a presence loses them from `persons`, and a presence then
- * under `RECORD_LIMITS.presenceMembersMin` goes whole (Auto refuses it, `presence_members`). Every
+ * under `RECORD_LIMITS.presenceMembersMin` goes whole (Auto refuses it, `presence_members`); an
+ * instrument rule loses them from both lists, and goes whole when nothing is left to say. Every
  * other item keeps its bytes and its `_key`. Only the changed fields are returned.
  *
  * WHY a targeted change and not the rules writer's full chain: the chain re-parses every rule, so any
@@ -232,6 +235,22 @@ export function memberRuleCleanupPatch(stored: StoredRulesForCleanup, match: Rul
     keptPresence.push({ ...(p as Record<string, unknown>), persons: left });
   }
   if (presenceChanged) out.presence = keptPresence;
+
+  let instrumentsChanged = false;
+  const keptInstruments: unknown[] = [];
+  for (const r of items(stored.instrumentRules)) {
+    const first = items(field(r, "first"));
+    const never = items(field(r, "never"));
+    if (!first.some(names) && !never.some(names)) {
+      keptInstruments.push(r);
+      continue;
+    }
+    instrumentsChanged = true;
+    const left = { first: first.filter((x) => !names(x)), never: never.filter((x) => !names(x)) };
+    const saysNothing = left.first.length === 0 && left.never.length === 0 && field(r, "seats") === 1;
+    if (!saysNothing) keptInstruments.push({ ...(r as Record<string, unknown>), ...left });
+  }
+  if (instrumentsChanged) out.instrumentRules = keptInstruments;
 
   return Object.keys(out).length ? out : null;
 }

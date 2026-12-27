@@ -16,6 +16,7 @@ import type { CallToolResult, McpServer, ServerContext } from "@modelcontextprot
 import { z } from "zod";
 
 import {
+  INSTRUMENT_DAYS,
   MAX_RULE_EDITS,
   RULE_DAYS,
   RULE_LIMITS,
@@ -24,6 +25,8 @@ import {
   type RuleEdit,
 } from "@/app/utils/ruleEdits";
 import { checkRuleEdits, saveRuleEdits, type RuleEditsRefusal } from "@/app/utils/solverConfigCommit";
+import { INSTRUMENT_SEATS_MAX, INSTRUMENT_SEATS_MIN } from "@/app/components/admin/instrumentRules";
+import { DEFAULT_INSTRUMENT_SEATS } from "@/app/components/admin/seatModel";
 import { V3_CONNECTOR_LINES as L } from "@/app/components/admin/v3Copy";
 import { refusalResult, runReadTool } from "../reads/errors";
 import { runWriteTool, type WriteFailureCopy } from "../writes/runWriteTool";
@@ -56,6 +59,8 @@ const FAILURE: WriteFailureCopy = {
 
 const NAME = z.string().min(1).max(120);
 const PATTERN = z.object({ day: z.enum(RULE_DAYS), seat: z.enum(RULE_SEATS) }).strict();
+const INSTRUMENT = z.enum(DEFAULT_INSTRUMENT_SEATS as [string, ...string[]]);
+const INSTRUMENT_DAY = z.enum(INSTRUMENT_DAYS);
 const EDIT = z.discriminatedUnion("op", [
   z.object({ op: z.literal("pool"), pool: z.enum(RULE_POOLS), add: z.array(NAME).max(40).optional(), remove: z.array(NAME).max(40).optional() }).strict(),
   z.object({ op: z.literal("never"), person: NAME, pattern: PATTERN }).strict(),
@@ -80,6 +85,9 @@ const EDIT = z.discriminatedUnion("op", [
   z.object({ op: z.literal("removeNotTogether"), a: NAME, b: NAME, pattern: PATTERN.optional() }).strict(),
   z.object({ op: z.literal("together"), persons: z.array(NAME).min(2).max(12), pattern: PATTERN }).strict(),
   z.object({ op: z.literal("removeTogether"), persons: z.array(NAME).min(1).max(12), pattern: PATTERN.optional() }).strict(),
+  z.object({ op: z.literal("instrumentSeats"), instrument: INSTRUMENT, day: INSTRUMENT_DAY, seats: z.number().int().min(INSTRUMENT_SEATS_MIN).max(INSTRUMENT_SEATS_MAX) }).strict(),
+  z.object({ op: z.literal("instrumentFirst"), person: NAME, instrument: INSTRUMENT, day: INSTRUMENT_DAY, on: z.boolean() }).strict(),
+  z.object({ op: z.literal("instrumentNever"), person: NAME, instrument: INSTRUMENT, day: INSTRUMENT_DAY, on: z.boolean() }).strict(),
 ]);
 
 export const CHECK_RULE_EDITS_INPUT = z.object({ edits: z.array(EDIT).min(1).max(MAX_RULE_EDITS) }).strict();
@@ -99,6 +107,8 @@ export function cleanRuleEdits(edits: readonly RuleEdit[]): RuleEdit[] {
       case "together":
       case "removeTogether":
         return { ...e, persons: e.persons.map(clean) };
+      case "instrumentSeats":
+        return e;
       default:
         return { ...e, person: clean(e.person) };
     }
@@ -152,9 +162,12 @@ export const CHECK_RULE_EDITS_DESCRIPTION =
   "exactamente | al menos | como máximo, value 0–31 O relative {minus 0–5} (los domingos del mes menos N)}; removeCount " +
   "{person, pattern, limit}; cadence {person, alternate} («Mes por medio»); balance {person, exempt} («Fuera del balance " +
   "total»); removePerson {person} (quita toda su regla); notTogether / removeNotTogether {a, b, pattern} («no coinciden»); " +
-  "together / removeTogether {persons, pattern} («cada semana», de 2 a 12 personas). pattern = {day: domingo | sábado | " +
+  "together / removeTogether {persons, pattern} («cada semana», de 2 a 12 personas); instrumentSeats {instrument: Bass | " +
+  "Keys | Drums | EG | AG, day: domingo | sábado, seats 1–4} (cuántas personas pone Auto en ese instrumento ese día); " +
+  "instrumentFirst / instrumentNever {person, instrument, day, on} (va primero ahí / no lo toca ese día; on: false lo " +
+  "quita; Tipo Instrumento). pattern = {day: domingo | sábado | " +
   "ambos, seat: líder | BGV | coro | líder o BGV | todo}; solo valen los lugares que ofrece el panel. Personas por nombre " +
-  "o alias, de Alabanza y con Tipo Voz. Contesta las líneas antes → después, avisos, y un token (vale 30 minutos). " +
+  "o alias, de Alabanza y con Tipo Voz (Instrumento en las de instrumentos). Contesta las líneas antes → después, avisos, y un token (vale 30 minutos). " +
   CONFIRM_RULE;
 
 export async function checkRuleEditsResult(args: z.infer<typeof CHECK_RULE_EDITS_INPUT>, deps: RuleToolDeps = defaultRuleToolDeps()): Promise<CallToolResult> {
