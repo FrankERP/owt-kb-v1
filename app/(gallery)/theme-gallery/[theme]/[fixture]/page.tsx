@@ -26,8 +26,9 @@ import { KidsPlannerFixture } from "./fixtures/KidsPlannerFixture";
 import { ControlsFixture } from "./fixtures/ControlsFixture";
 import { SongPracticeFixture } from "./fixtures/SongPracticeFixture";
 import { NavFixture } from "./fixtures/NavFixture";
+import { Shots } from "./fixtures/ShotsLazy";
 
-const FIXTURES = ["swatches", "dialog", "planner", "kids-planner", "controls", "song", "nav"] as const;
+const FIXTURES = ["swatches", "dialog", "planner", "kids-planner", "controls", "song", "nav", "v-cancion", "v-reglas", "v-roles", "v-programa", "v-calendario"] as const;
 type Fixture = (typeof FIXTURES)[number];
 
 /**
@@ -57,7 +58,7 @@ export default async function ThemeGalleryFixture({
   if (!FIXTURES.includes(fixture as Fixture)) notFound();
 
   return (
-    <main data-gallery-fixture={fixture} data-gallery-theme={theme} className="mx-auto max-w-7xl px-6 py-10">
+    <main data-gallery-fixture={fixture} data-gallery-theme={theme} className="mx-auto max-w-7xl px-5 py-6">
       {fixture === "swatches" && <SwatchesFixture />}
       {fixture === "dialog" && <DialogFixture />}
       {fixture === "planner" && <PlannerFixture />}
@@ -65,6 +66,7 @@ export default async function ThemeGalleryFixture({
       {fixture === "controls" && <ControlsFixture />}
       {fixture === "song" && <SongPracticeFixture />}
       {fixture === "nav" && <NavFixture />}
+      {fixture.startsWith("v-") && <Shots view={fixture} />}
     </main>
   );
 }
