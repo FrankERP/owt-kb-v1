@@ -133,7 +133,7 @@ struct MonthRolesPlace: Hashable, Identifiable, Sendable {
 extension MonthRolesService {
     /// The band every service is read against, in the order it is said, so whoever is missing shows.
     private static let band: [(seat: String, label: String)] = [
-        ("Drums", "Batería"), ("Bass", "Bajo"), ("EG", "Eléctrica"), ("AG", "Acústica"), ("Keys", "Teclas"),
+        ("Drums", "Batería"), ("Bass", "Bajo"), ("EG", "Eléctrica"), ("AG", "Acústica"), ("Keys", "Keys"),
     ]
 
     /// Líderes, BGVs and Coro; a Saturday has no Coro, so nobody is missing there.

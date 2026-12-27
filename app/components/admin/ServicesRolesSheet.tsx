@@ -25,7 +25,7 @@ const BAND = [
   { id: "instrumento:Bass", label: "Bajo" },
   { id: "instrumento:EG", label: "Eléctrica" },
   { id: "instrumento:AG", label: "Acústica" },
-  { id: "instrumento:Keys", label: "Teclas" },
+  { id: "instrumento:Keys", label: "Keys" },
 ] as const;
 
 const LEAF: Record<OverviewColumn["type"], string> = {

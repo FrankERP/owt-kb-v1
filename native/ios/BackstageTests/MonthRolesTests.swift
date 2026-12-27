@@ -50,7 +50,7 @@ final class MonthRolesTests: XCTestCase {
         let sunday = month.services[0]
         XCTAssertEqual(sunday.singers.map(\.label), ["Líderes", "BGVs", "Coro"])
         XCTAssertEqual(names(sunday.singers), ["Líderes": ["Anel", "Bruno"], "BGVs": ["Carla", "Diego", "Elisa"], "Coro": ["Fabián", "Gina", "Héctor"]])
-        XCTAssertEqual(sunday.players.map(\.label), ["Batería", "Bajo", "Eléctrica", "Acústica", "Teclas", "Sax", "Console"])
+        XCTAssertEqual(sunday.players.map(\.label), ["Batería", "Bajo", "Eléctrica", "Acústica", "Keys", "Sax", "Console"])
         XCTAssertEqual(names(sunday.players)["Eléctrica"], ["Julio", "Anel"])
         XCTAssertEqual(names(sunday.players)["Acústica"], [], "nobody is «Falta», not hidden")
         XCTAssertTrue(sunday.someoneAway)
@@ -79,7 +79,7 @@ final class MonthRolesTests: XCTestCase {
         XCTAssertEqual(
             services[0].spoken,
             "Domingo 3 de enero. Líderes: Anel (tú) y Bruno. BGVs: Carla (marcó que no puede), Diego y Elisa. Coro: Fabián, Gina y Héctor. "
-                + "Batería: Óscar. Bajo: Mateo (marcó que no puede). Eléctrica: Julio y Anel (tú). Acústica: falta. Teclas: Nora. Sax: Leo. Console: Paula"
+                + "Batería: Óscar. Bajo: Mateo (marcó que no puede). Eléctrica: Julio y Anel (tú). Acústica: falta. Keys: Nora. Sax: Leo. Console: Paula"
         )
         XCTAssertEqual(
             services[4].spoken,
