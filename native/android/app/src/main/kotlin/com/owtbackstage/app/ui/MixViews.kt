@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.owtbackstage.core.MixPlayer
 import com.owtbackstage.core.Mixes
+import com.owtbackstage.core.RehearsalCopy
 import com.owtbackstage.core.ServiceTone
 import com.owtbackstage.core.SongDetail
 import com.owtbackstage.core.SongMix
@@ -388,7 +391,7 @@ private fun DrawScope.drawWave(bars: List<Int>, progress: Double, played: Color,
 fun MiniPlayerBar(now: MixPlayer.State, player: MixPlayer, expand: (() -> Unit)?) {
     val track = now.track ?: return
     val failure = (now.status as? MixPlayer.Status.Failed)?.message
-    val subtitle = failure ?: track.label
+    val subtitle = failure ?: RehearsalCopy.caption(now)
     val busy = now.status == MixPlayer.Status.Playing || now.status == MixPlayer.Status.Loading
     Row(
         Modifier
@@ -427,6 +430,16 @@ fun MiniPlayerBar(now: MixPlayer.State, player: MixPlayer, expand: (() -> Unit)?
                 .clearAndSetSemantics { contentDescription = if (busy) "Pausar" else "Reproducir" },
             contentAlignment = Alignment.Center,
         ) { MiniToggle(now) }
+        if (now.run?.hasNext == true) {
+            Box(
+                Modifier
+                    .size(width = 40.dp, height = 44.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = felt(Haptic.Toggle) { player.next() })
+                    .clearAndSetSemantics { contentDescription = "Siguiente canción" },
+                contentAlignment = Alignment.Center,
+            ) { LineIcon(LineIcons.skipForward, 17.dp, BS.ink) }
+        }
         Box(
             Modifier
                 .size(width = 40.dp, height = 44.dp)
@@ -477,7 +490,8 @@ fun MixPlayerSheet(now: MixPlayer.State, player: MixPlayer) {
     val failure = (now.status as? MixPlayer.Status.Failed)?.message
     val busy = now.status == MixPlayer.Status.Playing || now.status == MixPlayer.Status.Loading
     Column(
-        Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 22.dp),
+        // A run lists its songs under the controls, and a long set is taller than the phone.
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 22.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -485,7 +499,7 @@ fun MixPlayerSheet(now: MixPlayer.State, player: MixPlayer) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(track.title, style = bsBody(19, BodyWeight.Semibold), color = BS.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    failure ?: listOfNotNull(track.label, track.artist).joinToString(" · "),
+                    failure ?: RehearsalCopy.fullCaption(now),
                     style = bsBody(15),
                     color = if (failure != null) BS.warning else BS.inkMuted,
                     maxLines = 2,
@@ -504,8 +518,10 @@ fun MixPlayerSheet(now: MixPlayer.State, player: MixPlayer) {
             }
             MixPractice(now, player, enabled = failure == null)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        val run = now.run
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (run == null) 36.dp else 8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             val canJump = now.duration > 0 && failure == null
+            if (run != null) Skip(LineIcons.skipBack, "Canción anterior", enabled = true) { player.previous() }
             Jump(-15, "Regresar 15 segundos", canJump) { player.seekTo(now.elapsed - 15) }
             Box(
                 Modifier
@@ -514,8 +530,24 @@ fun MixPlayerSheet(now: MixPlayer.State, player: MixPlayer) {
                     .clearAndSetSemantics { contentDescription = if (busy) "Pausar" else "Reproducir" },
             ) { PlayGlyph(now.status, 64.dp) }
             Jump(15, "Adelantar 15 segundos", canJump) { player.seekTo(now.elapsed + 15) }
+            if (run != null) Skip(LineIcons.skipForward, "Siguiente canción", enabled = run.hasNext) { player.next() }
         }
+        RunList(now, player)
     }
+}
+
+/** To the song before or after, in a run. */
+@Composable
+private fun Skip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, act: () -> Unit) {
+    Box(
+        Modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .enabledLook(enabled)
+            .clickable(enabled = enabled, onClick = felt(Haptic.Toggle, act))
+            .clearAndSetSemantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { LineIcon(icon, 24.dp, BS.ink) }
 }
 
 /** A circular arrow with «15» inside, as on the lock screen. */

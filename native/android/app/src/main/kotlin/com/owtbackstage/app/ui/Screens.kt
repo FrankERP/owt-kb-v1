@@ -121,6 +121,7 @@ import com.owtbackstage.core.ProfileCopy
 import com.owtbackstage.core.ProfileState
 import com.owtbackstage.core.ProfileStore
 import com.owtbackstage.core.ReauthOutcome
+import com.owtbackstage.core.RehearsalLoad
 import com.owtbackstage.core.AppMinistry
 import com.owtbackstage.core.AdminProposal
 import com.owtbackstage.core.AdminProposalReview
@@ -198,6 +199,12 @@ interface AppActions {
 
     /** The rehearsal mixes' player; none in a drawing test, where the mixes draw at rest. */
     val mixes: MixPlayer? get() = null
+
+    /** «Ensayar el setlist»: a service's mixes in order and its YouTube lists; null when the session ended. */
+    suspend fun rehearsal(service: AppService): RehearsalLoad? = null
+
+    /** A YouTube list, in the browser; false when nothing could open it. */
+    fun openList(url: String): Boolean = false
 
     /** «Avisos»: the bell's count and the sheet's list; none in a drawing test that does not show the bell. */
     val notices: NoticesStore? get() = null
@@ -768,6 +775,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         proposingTab = tab.name
         proposingId = service.id
     }
+    var rehearsing by remember { mutableStateOf<AppService?>(null) }
+    val rehearseOpener: ((AppService) -> Unit)? = remember(mixes == null) { if (mixes == null) null else { service -> rehearsing = service } }
     val kidsRoot = MainDestinations.kidsOpensPlanner(me)
     val plannerKey: String? = when (tab) {
         MainTab.Kids -> if (kidsPlanOn && !kidsRoot) "kplan" else null
@@ -982,6 +991,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         LocalServiceOpened provides actions::serviceOpened,
         LocalServiceAdmin provides adminHost,
         LocalPropose provides proposeOpener,
+        LocalRehearse provides rehearseOpener,
         LocalOpenStage provides stageOpener,
         LocalSongReading provides songReading,
         LocalFootBars provides footBars,
@@ -1623,6 +1633,12 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
 
     if (showingPlayer && mixes != null && mix.track != null) {
         BrandSheet(onDismissRequest = { showingPlayer = false }) { MixPlayerSheet(mix, mixes) }
+    }
+
+    rehearsing?.let { service ->
+        if (mixes != null) {
+            RehearsalSheet(service, actions, mixes, said = { appToast = it }) { rehearsing = null }
+        }
     }
 
     val filtering = catalogue as? Catalogue.Loaded

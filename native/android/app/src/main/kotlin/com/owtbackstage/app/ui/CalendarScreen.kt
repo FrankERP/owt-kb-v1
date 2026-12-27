@@ -522,8 +522,8 @@ private fun CalendarDayEntries(entries: List<CalendarEntry>, today: String, open
             is CalendarEntry.Service -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val opened = LocalServiceOpened.current
                 LaunchedEffect(entry.service.id) { opened(entry.service.id) }
-                // «Proponer setlist» lives on the service's own page.
-                CompositionLocalProvider(LocalPropose provides null) { ServiceFullCard(entry.service, today) }
+                // «Proponer setlist» and «Ensayar el setlist» live on the service's own page.
+                CompositionLocalProvider(LocalPropose provides null, LocalRehearse provides null) { ServiceFullCard(entry.service, today) }
                 QuietChip("Abrir el servicio", { open(entry.service) })
             }
             is CalendarEntry.Kids -> KidsSundayCard(entry.sunday, today)
