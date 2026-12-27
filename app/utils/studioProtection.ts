@@ -397,6 +397,7 @@ export const INTERNAL_STUDIO_FIELDS: Readonly<Record<string, readonly string[]>>
     "place",
     "seats",
     "program",
+    "programOrder",
     "notes",
     "published",
     "createdBy",

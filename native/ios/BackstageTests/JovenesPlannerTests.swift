@@ -307,11 +307,37 @@ final class JovenesPlannerTests: XCTestCase {
         XCTAssertNil(PlannerChecks.twice([line("Oración", part: "oracion")]))
     }
 
-    func testOnlyFreeLinesMove() {
-        let lines = [line("Oración", part: "oracion"), line("Bienvenida"), line("Anuncios")]
-        XCTAssertEqual(PlannerChecks.move(lines, 1, by: 1).map(\.label), ["Oración", "Anuncios", "Bienvenida"])
-        XCTAssertEqual(PlannerChecks.move(lines, 1, by: -1).map(\.label), ["Oración", "Bienvenida", "Anuncios"], "a part keeps its place")
-        XCTAssertEqual(PlannerChecks.move(lines, 2, by: 1).map(\.label), ["Oración", "Bienvenida", "Anuncios"])
+    func testTheOrderMovesAsOnTheWeb() throws {
+        for c in try XCTUnwrap(cases["moveStep"] as? [[String: Any]]) {
+            let order = try XCTUnwrap(c["order"] as? [String])
+            let from = try XCTUnwrap(c["from"] as? Int)
+            let to = try XCTUnwrap(c["to"] as? Int)
+            XCTAssertEqual(ProgramOrder.move(order, from: from, to: to), c["moved"] as? [String], "\(from) to \(to)")
+        }
+        for c in try XCTUnwrap(cases["addLineStep"] as? [[String: Any]]) {
+            let line = try XCTUnwrap(c["line"] as? Int)
+            XCTAssertEqual(ProgramOrder.adding(line: line, to: try XCTUnwrap(c["order"] as? [String])), c["added"] as? [String])
+        }
+        for c in try XCTUnwrap(cases["removeLineStep"] as? [[String: Any]]) {
+            let line = try XCTUnwrap(c["line"] as? Int)
+            XCTAssertEqual(ProgramOrder.removing(line: line, from: try XCTUnwrap(c["order"] as? [String])), c["left"] as? [String], "\(line)")
+        }
+    }
+
+    func testTheOrderIsSentOnlyWhenTheServerKnowsIt() throws {
+        let e = try entry(bodies["program"])
+        guard case .loaded(let program) = PlannerRead<PlannerProgram>.from(status: e.status, data: e.data) else { return XCTFail() }
+        XCTAssertEqual(ProgramOrder.opened(program), ["part-alabanza", "part-oracion", "part-dinamica1", "part-dinamica2", "part-platica", "line-3"])
+        XCTAssertEqual(program.steps?.map(\.label), ["Alabanza", "Oración", "Dinámica 1", "Dinámica 2", "Plática", "Anuncios"])
+        let sent = try object(PlannerProgramBody(rev: "rev-sat", seenDate: program.date, lines: program.lines, order: ProgramOrder.opened(program)))
+        XCTAssertEqual(Set(sent.keys), ["rev", "seenDate", "lines", "order"])
+
+        var body = try XCTUnwrap(JSONSerialization.jsonObject(with: e.data) as? [String: Any])
+        body["steps"] = nil
+        let older = try JSONSerialization.data(withJSONObject: body)
+        guard case .loaded(let plain) = PlannerRead<PlannerProgram>.from(status: 200, data: older) else { return XCTFail() }
+        XCTAssertNil(plain.steps)
+        XCTAssertEqual(ProgramOrder.opened(plain), ["line-3"], "the free lines still have their forms")
     }
 
     func testWords() {

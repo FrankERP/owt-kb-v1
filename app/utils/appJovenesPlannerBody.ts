@@ -26,6 +26,7 @@ import {
   monthTitle,
   plannerLede,
   programForm,
+  programSteps,
   saturdayForm,
   saturdayRows,
   seatNames,
@@ -35,6 +36,7 @@ import {
   type GroupEventForm,
   type LineForm,
   type PlannerViewer,
+  type ProgramStep,
   type SaturdayForm,
   type SaturdayPick,
 } from "./jovenesPlannerModel";
@@ -257,6 +259,11 @@ export type ProgramBody = {
    * keeps no copy of the parts table.
    */
   parts: Array<{ part: string; people: 0 | 1 | 2; filled: string | null }>;
+  /**
+   * Every step in the meeting's order (ADR-0104): `part-<id>`, Alabanza included, or `line-<i>` for the free line at
+   * `i` of `lines`. An app that knows it sends the refs back as `order`; one from before ignores it and sends none.
+   */
+  steps: ProgramStep[];
   speakers: string[];
   people: Array<{ token: string; name: string; groups: string[] }>;
   max: number;
@@ -285,6 +292,7 @@ export function buildProgramBody(e: MinistryEventView, people: readonly JovenesP
     name: eventName(e) ?? audienceLabel(e.audience),
     lines: wireLines(form, e, tokenOf),
     parts,
+    steps: programSteps(e, form),
     speakers: e.seats.filter((s) => s.role === PLATICA_SEAT && s.name).map((s) => s.name as string),
     people: people.map((p) => ({ token: tokenOf(p.id), name: p.name, groups: [...p.groups] })),
     max: PROGRAM_MAX_LINES,

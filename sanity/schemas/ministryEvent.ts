@@ -90,6 +90,9 @@ export const ministryEvent = defineType({
         },
       ],
     },
+    // The program's order when someone changed it (ADR-0104; `app/utils/programOrder.ts`): each step's
+    // name, `part-<id>` (Alabanza included) or a free line's `_key`. Absent: Alabanza, the parts, the lines.
+    { name: "programOrder", title: "Orden del programa", type: "array", of: [{ type: "string" }] },
     {
       // A group's class (plan 2026-11-12 L0): only on a ONE-group meeting. `series` is the roster
       // (the book), `track` libro | corazon | sin_clase, `done` the sheet's «Hecho».

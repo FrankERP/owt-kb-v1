@@ -23,6 +23,7 @@ import type { MemberAccess } from "./memberAccess";
 import { groupsIn, isMinistryManager, isMinistryMember, ledGroupsIn } from "./ministryAccess";
 import { lessonOf, type Lesson } from "./ministryLesson";
 import { isPartMusic, partSpec, type PartId, type PartMusic } from "./ministryParts";
+import { readOrder } from "./programOrder";
 
 export const MINISTRY_EVENT_TYPE = "ministryEvent";
 
@@ -117,6 +118,7 @@ const PROJECTION = `{
   "published": coalesce(published, false),
   "seats": seats[]{ _key, role, ${SEAT_PERSON} },
   "program": program[]{ _key, label, note, part, music, helpers, ${PERSON}, ${SECOND_PERSON}, ${OTHER_PEOPLE} },
+  programOrder,
   "createdById": createdBy._ref,
   "createdByName": createdBy->${NAME}
 }`;
@@ -236,6 +238,8 @@ export type MinistryEventView = {
   /** A seat's `name` is its member's live name, or — with `memberId` null — a typed name. */
   seats: MinistryEventSeat[];
   program: MinistryEventLine[];
+  /** The order somebody gave the program (ADR-0104), or null: the code's. Read it only through `orderSteps`. */
+  programOrder?: string[] | null;
   createdById: string | null;
   createdByName: string | null;
 };
@@ -306,6 +310,7 @@ function viewOf(row: Record<string, unknown>): MinistryEventView | null {
                 .filter((o) => o.memberId !== null),
         };
       }),
+    programOrder: readOrder(row.programOrder),
     createdById: str(row.createdById),
     createdByName: str(row.createdByName),
   };

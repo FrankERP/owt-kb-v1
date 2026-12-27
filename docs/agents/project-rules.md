@@ -1202,9 +1202,13 @@ pass.
   whatever the body says (`keepFilledParts`), and refuses a body that names a part line's `_key`
   without its `part` — do not «simplify» that into trusting the body, or a stale tab erases what a
   responsable wrote. W10 (`updateMinistryEventPart`) is the only writer of those three fields once
-  the line exists (called by the web's part route and, since J1, by the native app's
+  the line exists. **The order is a field of its own** (ADR-0104): `programOrder` names the steps,
+  Alabanza and the parts with no line included; draw a program only through `orderSteps`, never in
+  `program`'s order, and a writer of `program` that is given no order keeps the stored one
+  (`storedOrder`), or a save from an older app undoes it. W10 is called by the web's part
+  route and, since J1, by the native app's
   `PATCH /api/app/v1/jovenes/meetings/[token]/parts/[part]`, which forwards only `_rev`, `note`, `music`,
-  `helpers` and sends the notices in `after()` on success, ADR-0091 addendum 2026-12-10); it rebuilds `program` from the STORED array with one change. **Emails:** the
+  `helpers` and sends the notices in `after()` on success (ADR-0091 addendum 2026-12-10); it rebuilds `program` from the STORED array with one change. **Emails:** the
   writer computes them (`ministryEventNotices.ts`, pure) from the row it read BEFORE the commit and
   returns them in `effects.notices`; the four routes send in `after()`
   (`ministryEventNotify.ts`). Only a whole-ministry, published, not-past meeting announces; only

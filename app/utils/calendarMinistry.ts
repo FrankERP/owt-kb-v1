@@ -17,6 +17,7 @@ import type { MinistryEventView } from "./ministryEventReads";
 import { audienceLabel, eventName, seatRoleLabel } from "./jovenesEventView";
 import { freeLines, partPending, partViews, type PartView } from "./jovenesPartView";
 import { ALABANZA_LABEL, hasFixedProgram, musicChip } from "./ministryParts";
+import { orderSteps, partStepKey } from "./programOrder";
 
 /** That Saturday's worship setlist as `readSaturdaySets` answers it: titles and keys. */
 export type JovenesDaySongs = ReadonlyArray<{ title: string; key: string | null }>;
@@ -25,7 +26,7 @@ export type JovenesDaySongs = ReadonlyArray<{ title: string; key: string | null 
  *  holds the «Comparte» seat, and `mySeats` would name the same thing twice («Comparte · Plática»). */
 function partStep(p: PartView): JovenesDayStep {
   return {
-    key: `part-${p.id}`,
+    key: partStepKey(p.id),
     label: p.label,
     name: p.people[0]?.name ?? null,
     photo: p.people[0]?.photo ?? null,
@@ -136,16 +137,16 @@ export const JOVENES_DAY_LABEL = MINISTRIES.jovenes.name;
  * A meeting's people, program and notes as both the Calendario's day sheet and `/jovenes` show
  * them (`JovenesMeetingBody`), so the two can never word a seat differently.
  *
- * The program (ADR-0089): the Saturday meeting always opens with Alabanza and its four parts,
- * filled or not; any other meeting shows only the parts it holds; then the free lines, in their
- * stored order. `songs` is that Saturday's worship setlist — a list, `null` when the page read it
+ * The program (ADR-0089): the Saturday meeting always has Alabanza and its four parts, filled or
+ * not; any other meeting shows only the parts it holds; then the free lines, in their stored order
+ * — unless somebody gave the meeting an order of its own (ADR-0104). `songs` is that Saturday's worship setlist — a list, `null` when the page read it
  * and there is none published, `undefined` when the page did not read it. `links: false` when the
  * meeting's page no longer opens this date (`meetingPageOpens`): its parts then carry no link.
  */
 export function jovenesDayEntry(e: MinistryEventView, songs?: JovenesDaySongs | null, links = true): JovenesDayEntry {
   const fixed = hasFixedProgram(e);
   const alabanza: JovenesDayStep[] = fixed
-    ? [{ key: "part-alabanza", label: ALABANZA_LABEL, name: null, photo: null, mine: false, note: null, part: "alabanza", ...(songs === undefined ? {} : { songs: songs ? [...songs] : null }) }]
+    ? [{ key: partStepKey("alabanza"), label: ALABANZA_LABEL, name: null, photo: null, mine: false, note: null, part: "alabanza", ...(songs === undefined ? {} : { songs: songs ? [...songs] : null }) }]
     : [];
   // Off a Saturday: the part lines the meeting holds — and Plática for whoever SHARES there, with
   // no line yet, so the way in to «Mi parte» never depends on an email having arrived.
@@ -156,11 +157,7 @@ export function jovenesDayEntry(e: MinistryEventView, songs?: JovenesDaySongs | 
     arrival: e.arrival,
     place: e.place,
     seats: e.seats.map((s) => ({ key: s._key, label: seatRoleLabel(s.role), name: s.name, photo: s.photo, mine: s.mine })),
-    program: [
-      ...alabanza,
-      ...parts,
-      ...freeLines(e.program).map(freeStep),
-    ],
+    program: orderSteps([...alabanza, ...parts, ...freeLines(e.program).map(freeStep)], e.programOrder),
     notes: e.notes,
     ...(links ? {} : { partLinks: false as const }),
   };

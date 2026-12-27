@@ -8,14 +8,14 @@
     "An unrecognised disposition is an error, not a silent inclusion."
   ],
   "summary": {
-    "literalRows": 342,
-    "filesScanned": 967,
-    "filesWithColour": 74,
+    "literalRows": 343,
+    "filesScanned": 969,
+    "filesWithColour": 75,
     "byCategory": {
       "2": 2,
       "4": 74,
       "5": 2,
-      "8": 78,
+      "8": 79,
       "9": 10,
       "11": 22,
       "12": 154
@@ -23,7 +23,7 @@
     "byDisposition": {
       "exempt": 63,
       "keep": 269,
-      "B": 123,
+      "B": 124,
       "C": 7,
       "D": 13
     },
@@ -3453,6 +3453,18 @@
       "utility": null,
       "carrier": null,
       "line": 155,
+      "disposition": "B",
+      "reason": null
+    },
+    {
+      "file": "app/components/jovenes/ProgramOrder.tsx",
+      "category": 8,
+      "categoryName": "svg-attribute",
+      "value": "fill=\"currentColor\"",
+      "alpha": null,
+      "utility": null,
+      "carrier": "fill",
+      "line": 16,
       "disposition": "B",
       "reason": null
     },

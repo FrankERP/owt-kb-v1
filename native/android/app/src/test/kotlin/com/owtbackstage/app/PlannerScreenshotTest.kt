@@ -64,6 +64,7 @@ import com.owtbackstage.core.PlannerRead
 import com.owtbackstage.core.PlannerSection
 import com.owtbackstage.core.PlannerSheetStatus
 import com.owtbackstage.core.ProgramEditor
+import com.owtbackstage.core.ProgramOrder
 import com.owtbackstage.core.ShiftPreview
 import com.owtbackstage.core.ShiftSheet
 import kotlinx.serialization.KSerializer
@@ -204,7 +205,7 @@ class PlannerScreenshotTest {
     @Test
     @Config(qualifiers = "+h1700dp")
     fun jovenesProgram() = shot("87-jovenes-programa") {
-        val state = ProgramEditor.State(phase = ProgramEditor.Phase.Loaded, program = program, lines = program.lines, opened = program.lines)
+        val state = ProgramEditor.State(phase = ProgramEditor.Phase.Loaded, program = program, lines = program.lines, opened = program.lines, order = ProgramOrder.opened(program), openedOrder = ProgramOrder.opened(program))
         Sheet("Programa") {
             ProgramEditorContent(state, ProgramEditorHandlers(), fillForOthers = {}, plannerPeople = plannerBody.people)
         }

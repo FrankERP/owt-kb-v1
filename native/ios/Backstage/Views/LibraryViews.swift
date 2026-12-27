@@ -798,7 +798,7 @@ private struct SongScreen: View {
         }
         .animation(Motion.fade, value: autoscroll.mode == .off)
         .background(BS.base.ignoresSafeArea())
-        .closablePage(action: editAction, songAlone: songAlone)
+        .closablePage(action: editAction, songAlone: songAlone, veiled: false)
         // Chords and lyrics are read on a music stand: the screen must not dim mid-song (Fable review 2026-12-23).
         // Every way to a song (the Biblioteca, a service's setlist, Inicio) opens this page, so this covers them.
         .onAppear { ScreenAwake.hold() }

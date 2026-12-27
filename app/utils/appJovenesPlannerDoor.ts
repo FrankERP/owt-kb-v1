@@ -18,7 +18,7 @@ import { JOVENES_TOKEN_ROOT, isParseError, parseGroupForm, parseLines, parseSatu
 import { defaultPlannerReadDeps, pageMode, type PlannerReadDeps } from "./appJovenesPlannerRead";
 import type { CommitOutcome } from "./commitOutcome";
 import { meetingToken } from "./jovenesPartView";
-import { groupEventBody, groupEventProblem, programBody, saturdayBody, saturdayProblem } from "./jovenesPlannerModel";
+import { PROGRAM_MAX_LINES, groupEventBody, groupEventProblem, programBody, programSave, saturdayBody, saturdayProblem } from "./jovenesPlannerModel";
 import { ledGroupsIn, isMinistryManager } from "./ministryAccess";
 import {
   EVENT_ERROR,
@@ -29,6 +29,7 @@ import {
   type EventEffects,
 } from "./ministryEventCommit";
 import type { MinistryEventView } from "./ministryEventReads";
+import { FIXED_STEPS } from "./programOrder";
 
 type Session = Pick<AppSession, "sanityId" | "access">;
 
@@ -231,12 +232,17 @@ export async function deleteMeeting(session: Session, token: string, request: Re
 
 // ── PATCH /meetings/[token]/program ──────────────────────────────────────────────────────────────────
 
+/** A belt against a huge list: the fixed steps and the writer's cap on lines. */
+const MAX_STEPS = FIXED_STEPS.length + PROGRAM_MAX_LINES;
+
 export async function saveProgram(session: Session, token: string, request: Request, deps: PlannerDoorDeps = defaultPlannerDoorDeps()): Promise<DoorAnswer> {
   const closed = jovenesRolloutClosed(session);
   if (closed) return answer(closed);
   if (!UUID.test(token)) return refusal(404, "gone");
   const raw = await readJson(request);
-  if (!raw || !exactKeys(raw, ["rev", "seenDate", "lines"]) || typeof raw.rev !== "string" || !raw.rev) return invalidBody();
+  // `order` only from an app that shows it (ADR-0104); its refs name places of `lines`, and the writer judges them.
+  const ordered = !!raw && Object.hasOwn(raw, "order");
+  if (!raw || !exactKeys(raw, ["rev", "seenDate", "lines", ...(ordered ? ["order"] : [])]) || typeof raw.rev !== "string" || !raw.rev) return invalidBody();
   const stored = await storedRow(session, token, raw.seenDate, deps);
   if (!stored.ok) return stored.answer;
   if (stored.row.rev !== raw.rev) return stale();
@@ -244,5 +250,7 @@ export async function saveProgram(session: Session, token: string, request: Requ
   if (!rev.ok) return rev.answer;
   const lines = parseLines(raw.lines, rev.idOf);
   if (isParseError(lines)) return lines.error === "invalid_member" ? invalidMember() : invalidBody();
-  return callWriter("program", () => deps.program(session.sanityId, "jovenes", token, { _rev: raw.rev, program: programBody(lines) }));
+  if (ordered && !(Array.isArray(raw.order) && raw.order.length <= MAX_STEPS && raw.order.every((r) => typeof r === "string"))) return invalidBody();
+  const body = ordered ? programSave(lines, raw.order as string[]) : { program: programBody(lines) };
+  return callWriter("program", () => deps.program(session.sanityId, "jovenes", token, { _rev: raw.rev, ...body }));
 }

@@ -1101,6 +1101,8 @@ private struct ClosablePage: ViewModifier {
     var action: PageAction?
     /// The Biblioteca's song on an iPad: a button to put the list away, and the same one to bring it back.
     var songAlone: SongAlone?
+    /// Off on a song, whose cover's colours reach the top edge.
+    var veiled = true
 
     func body(content: Content) -> some View {
         if besideList {
@@ -1147,7 +1149,21 @@ private struct ClosablePage: ViewModifier {
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 2)
+                .background { if veiled { veil } }
             }
+    }
+
+    /// What scrolls under the corner fades into the page's own colour first: the arrow sits where a list has its
+    /// numbers, and covered them. The same colour as the page, so nothing shows until something passes behind.
+    private var veil: some View {
+        LinearGradient(
+            stops: [.init(color: BS.base, location: 0), .init(color: BS.base, location: 0.85), .init(color: BS.base.opacity(0), location: 1)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .padding(.bottom, -12)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
     }
 }
 
@@ -1183,8 +1199,8 @@ struct PageAction {
 }
 
 extension View {
-    func closablePage(action: PageAction? = nil, songAlone: SongAlone? = nil) -> some View {
-        modifier(ClosablePage(action: action, songAlone: songAlone))
+    func closablePage(action: PageAction? = nil, songAlone: SongAlone? = nil, veiled: Bool = true) -> some View {
+        modifier(ClosablePage(action: action, songAlone: songAlone, veiled: veiled))
     }
 
     /// `back` is what the page's own arrow does, its question about unsaved work included.

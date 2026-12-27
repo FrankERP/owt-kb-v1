@@ -996,6 +996,12 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   ([jovenesPlannerModel.ts](../app/utils/jovenesPlannerModel.ts)) gained `SATURDAY_PICKS`/`pickRole`
   (the second «Comparte»), `programForm`/`programBody` for part lines (a stored part goes with its
   people only) and `PROGRAM_MAX_LINES`.
+  **`orderSteps`** ([programOrder.ts](../app/utils/programOrder.ts), ADR-0104) — THE order of a
+  meeting's steps; every screen that draws a program goes through it (`jovenesDayEntry`,
+  `whatsappRoster`, `programSteps`). `parseOrder`/`storedOrder` are the writer's half,
+  `moveStep`/`addLineStep`/`removeLineStep` the editors' (repeated by both phones over
+  `jovenes-planner-cases.json`), and `programSteps`/`programSave` (`jovenesPlannerModel.ts`) list an
+  editor's steps and build its body. `ProgramOrder` (`components/jovenes/`) is the web's list.
   **`readSaturdaySets(dates)`**/**`saturdaySetsFrom`**
   ([jovenesWorshipSet.ts](../app/utils/jovenesWorshipSet.ts), `server-only`) — Alabanza's songs for
   a Jóvenes Saturday: titles and keys of that date's worship setlist, only when its role is
