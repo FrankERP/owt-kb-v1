@@ -205,6 +205,8 @@ interface StoredNotice {
   actors?: string[] | null;
   /** `setlist` only — see the schema field and ADR-0054. */
   announcedRecipients?: string[] | null;
+  /** `setlist` only: «Setlist de la semana» already went for this notice's songs (ADR-0106). */
+  songsAnnounced?: boolean | null;
   firstQueuedAt: string;
   notifyAfter: string;
   deadline: string;
@@ -241,7 +243,7 @@ interface Pair {
  */
 const DUE_NOTICES_QUERY = `*[_type == "notificationOutbox" && (status == "sending" || notifyAfter <= $now || deadline <= $now)] | order(firstQueuedAt asc) [0...${SCAN_LIMIT}] {
   _id, _rev, kind, subjectKey, memberId, roleId, proposalId, serviceDate, roleType,
-  before, knownRecipients, servedRecipients, actors, announcedRecipients, firstQueuedAt, notifyAfter, deadline, status, claimedAt
+  before, knownRecipients, servedRecipients, actors, announcedRecipients, songsAnnounced, firstQueuedAt, notifyAfter, deadline, status, claimedAt
 }`;
 
 /**
@@ -289,6 +291,12 @@ const ROLE_QUERY = `*[_type == $roleType && _id == $roleId][0]{
 }`;
 
 const WEEKEND_SONGS_QUERY = `*[_type == $setlistType && week == $week][0].songs`;
+
+/** A setlist due BECAUSE of its deadline still gets a few more sweeps when its read fails (ADR-0106). */
+const UNREAD_GRACE_MS = 15 * 60_000;
+
+/** The catalogue's own keys: a row with no `play_key` is SHOWN in its song's key on every screen (ADR-0106). */
+const SONG_KEYS_QUERY = `*[_type == "post" && _id in $ids]{ _id, key }`;
 
 const SONG_TITLES_QUERY = `*[_type == "post" && _id in $ids]{ _id, title }`;
 
@@ -457,14 +465,40 @@ async function liveSetlistRows(
   return songRowsFrom(songs);
 }
 
-async function classifySetlistNotice(notice: StoredNotice, today: string): Promise<Pair[]> {
+/**
+ * Both sides of a setlist with the key the app shows for each row: its own, or the song's when it has none. So «blank →
+ * A» on a song in G reads «de G a A», and «blank → G» is no change at all. One read, only when a row is blank; if it
+ * fails the rows stay as stored.
+ */
+async function withShownKeys(before: OutboxSongRow[], after: OutboxSongRow[]): Promise<[OutboxSongRow[], OutboxSongRow[]]> {
+  const blank = unique([...before, ...after].filter((r) => !r.key.trim()).map((r) => r.ref));
+  if (!blank.length) return [before, after];
+  try {
+    const rows = await operationalClient.fetch<{ _id: string; key?: unknown }[] | null>(SONG_KEYS_QUERY, { ids: blank });
+    const keys = new Map((rows ?? []).flatMap((r) => (typeof r?.key === "string" && r.key.trim() ? [[r._id, r.key] as const] : [])));
+    const shown = (r: OutboxSongRow) => (r.key.trim() ? r : { ...r, key: keys.get(r.ref) ?? r.key });
+    return [before.map(shown), after.map(shown)];
+  } catch (err) {
+    logError("notify_sweep_song_keys_failed", { ids: blank.length }, err);
+    return [before, after];
+  }
+}
+
+async function classifySetlistNotice(
+  notice: StoredNotice,
+  today: string,
+  setlistLines: Map<string, Line>,
+): Promise<Pair[]> {
   const role = await fetchRole(notice);
   // §4: a `setlist` notice whose role is gone is dropped, silently. Stated
   // rather than left to converge by accident on an empty audience.
   if (!role) return [];
 
   const liveDate = storedRoleDate(role);
-  const after = await liveSetlistRows(notice, role);
+  const [before, after] = await withShownKeys(
+    normalizeSnapshotRows(notice.before?.beforeSongs),
+    await liveSetlistRows(notice, role),
+  );
   const common = {
     after,
     serviceDate: liveDate ?? notice.serviceDate,
@@ -477,10 +511,11 @@ async function classifySetlistNotice(notice: StoredNotice, today: string): Promi
     dateMatches: liveDate === notice.serviceDate,
   };
 
-  const classified = classifySetlist({ ...common, before: normalizeSnapshotRows(notice.before?.beforeSongs) });
+  const classified = classifySetlist({ ...common, before });
   // Nothing changed for the subject → nothing to introduce anybody to either.
   if (!classified) return [];
   const changed = withServiceIdentity(classified, role);
+  setlistLines.set(notice._id, changed);
   // A recipient absent from `knownRecipients` is new to the subject and is
   // INTRODUCED ("Setlist listo") rather than sent a diff against a list they
   // never saw. The `role` kind needs no equivalent (its snapshot is that one
@@ -582,10 +617,10 @@ function withProposalService(line: Line, proposal: Record<string, unknown> | nul
   return withServiceIdentity({ ...line, roleType: "special_role" }, service);
 }
 
-function classifyNotice(notice: StoredNotice, today: string): Promise<Pair[]> {
+function classifyNotice(notice: StoredNotice, today: string, setlistLines: Map<string, Line>): Promise<Pair[]> {
   if (notice.kind === "role") return classifyRoleNotice(notice, today);
   if (notice.kind === "leadNotes") return classifyLeadNotesNotice(notice, today);
-  return classifySetlistNotice(notice, today);
+  return classifySetlistNotice(notice, today, setlistLines);
 }
 
 // ── Stage 8: consume ────────────────────────────────────────────────────────
@@ -913,6 +948,9 @@ export async function sweepOutbox(opts: SweepOptions = {}): Promise<SweepReport>
   // email-preference filter, kept outside the `try` so stage 9 sees them on every
   // path that claimed something (the early returns and the `catch` included).
   const pairsByNotice = new Map<string, Pair[]>();
+  // ADR-0106: a setlist notice's own line, kept apart from who is left to email: a notice finished over several
+  // sweeps can reach its last one with nobody left, and its push still has to go.
+  const setlistLines = new Map<string, Line>();
   try {
     // ── 4. Classify ─────────────────────────────────────────────────────────
     const pairs: Pair[] = [];
@@ -941,7 +979,7 @@ export async function sweepOutbox(opts: SweepOptions = {}): Promise<SweepReport>
       classified++;
       classifiedIds.add(c.notice._id);
       try {
-        const noticePairs = await classifyNotice(c.notice, today);
+        const noticePairs = await classifyNotice(c.notice, today, setlistLines);
         pairsByNotice.set(c.notice._id, noticePairs);
         const served = new Set(c.notice.servedRecipients ?? []);
         for (const p of noticePairs) {
@@ -957,6 +995,9 @@ export async function sweepOutbox(opts: SweepOptions = {}): Promise<SweepReport>
       } catch (err) {
         // One unreadable subject must not cost the rest of the batch its email.
         logError("notify_sweep_classify_failed", { id: c.notice._id }, err);
+        // A setlist's push rides this flush too (ADR-0106): a failed read re-pends it instead of deleting it unsaid,
+        // until a little past the notice's own ceiling, so an unreadable one cannot hold the outbox.
+        if (c.notice.kind === "setlist" && now.getTime() < Date.parse(c.notice.deadline) + UNREAD_GRACE_MS) classifiedIds.delete(c.notice._id);
       }
     }
     if (!pairs.length) return report;
@@ -1006,13 +1047,13 @@ export async function sweepOutbox(opts: SweepOptions = {}): Promise<SweepReport>
       for (const row of rows ?? []) if (row?._id && row.title) titles.set(row._id, row.title);
     }
 
-    // A worship night's song leaders, named after each title (spec §8). Live
-    // rows only: a departed song's row carries no leaders. Same read stage as
+    // A worship night's song leaders, named after each title (spec §8), and in
+    // «Qué cambió» with who led before (ADR-0106). Same read stage as
     // the titles — BEFORE `sendStartedAt`, so the budget never pays for it.
     // BEST-EFFORT: the leader change is already classified and its recipients
     // already chosen, so a failed read costs the email its names, never its send.
     const leaderIds = unique(
-      [...grouped.values()].flat().flatMap((l) => (l.songs ?? []).flatMap((s) => s.leads ?? [])),
+      [...grouped.values()].flat().flatMap((l) => [...(l.beforeSongs ?? []), ...(l.songs ?? [])].flatMap((s) => s.leads ?? [])),
     );
     const leaders = new Map<string, string>();
     if (leaderIds.length) {
@@ -1188,6 +1229,7 @@ export async function sweepOutbox(opts: SweepOptions = {}): Promise<SweepReport>
         routeDeadlineAt: opts.routeDeadlineAt,
         consumed: toConsume.filter((c) => deleted.has(c.notice._id)).map((c) => c.notice),
         pairsByNotice,
+        setlistLines,
       });
     }
   }

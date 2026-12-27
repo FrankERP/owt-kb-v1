@@ -55,7 +55,6 @@ vi.mock("@/app/utils/setlistSaveCommit", async (orig) => {
 });
 
 import { PUT as setlistPUT } from "@/app/api/admin/setlists/route";
-import { SETLIST_NOTICE_BEFORE_QUERY } from "@/app/utils/serviceMutationSideEffects";
 import { SETLIST_PUSH_ASSIGNED_QUERY, SETLIST_PUSH_PREFS_QUERY, SETLIST_PUSH_WORSHIP_QUERY } from "@/app/utils/notifyTargets";
 import { buildClaimedLock, roleTargetLockId } from "@/app/utils/roleTargetLock";
 import { ROLE_TYPES, roleTargetKey } from "@/app/utils/serviceReadModel";
@@ -86,7 +85,7 @@ import {
 } from "../../writes/__tests__/twinRun";
 import { BOOTSTRAP_COMPLETED_RELOAD_MESSAGE, NOTHING_WRITTEN, STALE_COPY } from "../../writes/refusals";
 import { WRITE_PRE_FAILURE_MESSAGE, WRITE_UNKNOWN_OUTCOME_MESSAGE } from "../../writes/runWriteTool";
-import { OUTBOX_SWEEP_NOTE, WHEN_AFTER_RESPONSE } from "../../writes/reports";
+import { OUTBOX_SWEEP_NOTE, WHEN_DEBOUNCED } from "../../writes/reports";
 import {
   CHANGED_AGAIN_TEXT,
   EDIT_SETLIST_INPUT,
@@ -201,8 +200,6 @@ const ROWS: Record<string, Rows> = {
     canonicalDocs(store, [...ROLE_TYPES])
       .filter((d) => strings(p.days).includes(String(d.week ?? d.date)) && d.published !== false)
       .map((d) => ({ _id: d._id, date: d.week ?? d.date, members: [...new Set(seatRefs(d))] })),
-  "setlist notice before": (store, p) =>
-    canonicalDocs(store, ["notificationOutbox"]).find((d) => d._id === p.id) ?? null,
   "assigned prefs": (store, p) =>
     canonicalDocs(store, ["teamMembers"])
       .filter((d) => strings(p.assigned).includes(d._id))
@@ -241,8 +238,6 @@ const BOUND: Record<string, { client: TwinQuery["client"]; bound: TwinQuery["bou
   "worship audience": { client: "operational", bound: { query: WORSHIP_AUDIENCE_QUERY, params: {} }, fixedParams: true },
   "assigned that week": { client: "operational", bound: { query: SETLIST_PUSH_ASSIGNED_QUERY, params: {} } },
   "assigned prefs": { client: "operational", bound: { query: ASSIGNED_PREFS_QUERY, params: {} } },
-  // N-P1 D9: the CHANGED push's leading-edge debounce reads the pending notice's «before».
-  "setlist notice before": { client: "operational", bound: { query: SETLIST_NOTICE_BEFORE_QUERY, params: {} } },
   // The repeat hint.
   "recent setlists": { client: "operational", bound: editorRecentSetlistsQuery("2029-01-01") },
 };
@@ -831,19 +826,9 @@ describe("twin: the admin setlist PUT and edit_setlist", () => {
     ]);
     const { route: r, tool } = await twinOf(args, route);
     // Worship members on `all` (the default), plus Beto (`assigned`, and assigned); never Caro (`off`) or the Kids member.
-    expect(r.pushes).toEqual([
-      {
-        memberIds: ["mem-anel", "mem-beto", "mem-dani", "mem-eli", "mem-feli"],
-        category: "setlist",
-        payload: {
-          title: "El setlist cambió",
-          body: expect.stringMatching(/^Cambiaron las canciones del servicio del .+\.$/),
-          path: `/?service=${SUN._id}`,
-        },
-      },
-    ]);
-    // N-N1 D2: Caro (`off`) keeps the same aviso, silently: no buzz, the same message.
-    expect(r.silentPushes).toEqual([{ memberIds: ["mem-caro"], category: "setlist", payload: r.pushes[0].payload }]);
+    // ADR-0106: neither the push nor Caro's silent aviso leaves with the save: both ride the flush, with what changed.
+    expect(r.pushes).toEqual([]);
+    expect(r.silentPushes).toEqual([]);
     const report = sc<{ notifications: { channel: string; status: string; when: string; audience: { name: string }[] }[] }>(
       tool.response,
     );
@@ -851,7 +836,7 @@ describe("twin: the admin setlist PUT and edit_setlist", () => {
       ["push", "encolada", ["Anel", "Beto", "Dani", "Eli", "Feli"]],
       ["outbox_email", "encolada", ["Anel", "Beto"]],
     ]);
-    expect(report.notifications[0].when).toBe(WHEN_AFTER_RESPONSE);
+    expect(report.notifications[0].when).toBe(WHEN_DEBOUNCED);
     expect(r.outboxUpserts).toHaveLength(1);
     expect(textOf(tool.response)).toContain(OUTBOX_SWEEP_NOTE);
     expect(textOf(tool.response)).not.toMatch(/enviad|entregad/);

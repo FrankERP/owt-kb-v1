@@ -84,3 +84,9 @@ card, «Sí, a quienes sirven ese día»).
   canciones» uncorrected and a third change buzzes again; a failed read of the pending notice sends CHANGED;
   a notice re-pended by an interrupted sweep keeps its `before`, so one later song change may be skipped.
   Each is one extra buzz or, rarely, one missed; never a silent first song change.
+
+## Addendum 2026-12-27
+
+The CHANGED push of the addendum above no longer leaves with the save: it rides the flush and says what changed
+([ADR-0106](0106-a-change-notice-says-what-changed-with-its-before-and-after.md)). Its audience is the same, and the leading-edge
+debounce with its known imperfections is gone.

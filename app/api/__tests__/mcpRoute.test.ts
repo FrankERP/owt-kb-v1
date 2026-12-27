@@ -166,10 +166,10 @@ import { PERSON_CONFIRMS_RULE } from "@/app/mcp/writes/confirmRule";
  * The tool-list digests (ADR-0069), pinned. `SLICE_A_READ_DIGEST` is what a worship admin's slice A
  * connection holds: `adminRead` must keep it, so that connection sees no change and no refresh note.
  */
-const FULL_DIGEST_PIN = "6bf4dc95";
-const FULL_NO_APPS_DIGEST_PIN = "2bd0af53";
-const ADMIN_DIGEST_PIN = "67d94b15";
-const ADMIN_NO_APPS_DIGEST_PIN = "1bd2dab2";
+const FULL_DIGEST_PIN = "95e39dc5";
+const FULL_NO_APPS_DIGEST_PIN = "aa83f9ab";
+const ADMIN_DIGEST_PIN = "ef5745d6";
+const ADMIN_NO_APPS_DIGEST_PIN = "b5cf035d";
 const SLICE_A_READ_DIGEST = "f75b2615";
 import { buildGrantDocument, newGrantId } from "@/app/mcp/oauth/grantDocument";
 import { __clearGrantCache, createGrant, revokeGrant } from "@/app/mcp/oauth/grantStore";
@@ -1771,7 +1771,8 @@ describe("/api/mcp — five tool lists: who you are (live), which agent holds th
     // grant rule), by slice R (ADR-0084, the two rule tools), 2026-11-11/12 (per-group leadership:
     // the people tools' `groups` bound and `leaderOf`), 2026-11-12 (ADR-0087: the leads' pastor's
     // message), with slice B (every model-visible write carries PERSON_CONFIRMS_RULE), and 2026-12-23 (the
-    // three Kids writes say who they notify; only the two full lists hold them).
+    // three Kids writes say who they notify; only the two full lists hold them), and by ADR-0106 (edit_setlist says when
+    // its push leaves).
     expect(TOOL_LIST_VERSIONS.full).toBe(FULL_DIGEST_PIN);
     expect(TOOL_LIST_VERSIONS.fullNoApps).toBe(FULL_NO_APPS_DIGEST_PIN);
     expect(TOOL_LIST_VERSIONS.admin).toBe(ADMIN_DIGEST_PIN);

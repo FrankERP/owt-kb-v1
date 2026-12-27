@@ -38,7 +38,8 @@ import { categoryMinistry, optedIn, type NotifCategory } from "./pushPrefs";
 export type { NotifCategory };
 /** The one reading of the four push switches (N-N1 D9), beside the filter that uses it. */
 export { resolvedPushPrefs } from "./pushPrefs";
-export type PushPayload = { title: string; body: string; path: string };
+/** `detail` is the aviso's body when the bell has more to say than a banner holds (ADR-0106); the push never carries it. */
+export type PushPayload = { title: string; body: string; path: string; detail?: string };
 
 type MemberRow = {
   _id: string;
@@ -330,7 +331,7 @@ async function recordWithin(memberIds: string[], category: NotifCategory, payloa
     ministry: categoryMinistry(category),
     kind: category,
     title: payload.title,
-    body: payload.body,
+    body: payload.detail ?? payload.body,
     path: payload.path,
   }).then(
     () => "done" as const,

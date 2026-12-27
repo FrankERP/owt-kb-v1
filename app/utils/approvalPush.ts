@@ -2,17 +2,16 @@
 //
 // An approval writes the live setlist (READY or CHANGED, D9) and may adopt a
 // «Mensaje del pastor» and a «Mensaje para el equipo» where none was (D11.2). One
-// approval never sends one person three pushes: whoever gets the setlist push gets
-// ONE «Setlist de la semana» / «El setlist cambió» whose body adds «Hay un mensaje
-// del pastor.» / «Hay un mensaje para el equipo.»; whoever is only in a message's
-// audience gets that message push alone. When the setlist push is not sent
-// (debounced away), the message pushes go standalone.
+// approval never sends one person three pushes: whoever gets the READY push gets
+// ONE «Setlist de la semana» whose body adds «Hay un mensaje del pastor.» / «Hay un
+// mensaje para el equipo.»; whoever is only in a message's audience gets that
+// message push alone. Songs that CHANGED are said at the flush, with what changed
+// (ADR-0106), so there the message pushes go standalone: a message appearing over a
+// setlist that already had songs is a reopened proposal, rare.
 //
-// ONE `after()` block, registered by the approval AFTER the adoption answered; it
-// decides the CHANGED debounce itself (`changedPushDue`, the same verdict before or
-// after the notice's upsert). The authors — the proposal's lead and contributors and
-// the approving admin — are left out of the message pushes (never the setlist push:
-// no exclusions there, D9.3).
+// ONE `after()` block, registered by the approval AFTER the adoption answered. The
+// authors — the proposal's lead and contributors and the approving admin — are left
+// out of the message pushes (never the setlist push: no exclusions there, D9.3).
 //
 // N-N1 D2: the members whose setlist push is off (the descriptor's `muted`) get one
 // SILENT `setlist` group with the base payload: the aviso is kept, the phone does
@@ -24,7 +23,6 @@ import { sendPush, type NotifCategory, type PushPayload } from "./push";
 import {
   attempt,
   attemptSync,
-  changedPushDue,
   pushBlockBound,
   runPushBlock,
   setlistPushPayload,
@@ -45,8 +43,6 @@ export interface ApprovalPushInput {
   role: unknown;
   /** The setlist push the approval is due (`planSetlistPush`), or null. */
   setlistPush: SetlistPushDescriptor | null;
-  /** The live songs before the approval, for the CHANGED debounce. */
-  beforeSongs: unknown;
   /** A pastor's message was adopted where none was (`adoptProposalPastorMessage` → `copied`). */
   pastorAppeared: boolean;
   /** The approval wrote a team note where the stored one was empty. */
@@ -90,7 +86,7 @@ export function approvalPushGroups(input: {
     if (pastor.has(memberId)) kinds.push("pastor");
     if (team.has(memberId)) kinds.push("team");
     if (input.setlist && setlist.has(memberId)) {
-      const base = setlistPushPayload(input.setlist.kind, input.roleId, input.serviceDate);
+      const base = setlistPushPayload(input.roleId, input.serviceDate);
       const extra = [
         ...(kinds.includes("pastor") ? ["Hay un mensaje del pastor."] : []),
         ...(kinds.includes("team") ? ["Hay un mensaje para el equipo."] : []),
@@ -107,7 +103,7 @@ export function approvalPushGroups(input: {
       out.push({
         recipients: muted,
         category: "setlist",
-        payload: setlistPushPayload(input.setlist.kind, input.roleId, input.serviceDate),
+        payload: setlistPushPayload(input.roleId, input.serviceDate),
         silent: true,
       });
     }
@@ -128,20 +124,20 @@ export function registerApprovalPushes(input: ApprovalPushInput): { pastorRecipi
       messagesAllowed && input.pastorAppeared ? teamMessageRecipients(input.role, "pastor", input.authorIds) : [];
     teamRecipients =
       messagesAllowed && input.teamNoteAppeared ? teamMessageRecipients(input.role, "team", input.authorIds) : [];
-    const muted = input.setlistPush?.muted ?? [];
+    // Songs that CHANGED push at the flush (ADR-0106); only songs that appeared are folded here.
+    const ready = input.setlistPush?.kind === "ready" ? input.setlistPush : null;
+    const muted = ready?.muted ?? [];
     // N-N1 D2: a setlist whose whole push audience is muted still keeps its aviso, so it counts here.
-    const setlist =
-      input.setlistPush && (input.setlistPush.recipients.length || muted.length) ? input.setlistPush : null;
+    const setlist = ready && (ready.recipients.length || muted.length) ? ready : null;
     if (!setlist && !pastorRecipients.length && !teamRecipients.length) return;
     const pastor = [...pastorRecipients];
     const team = [...teamRecipients];
     after(() =>
       attempt("approval push", async () => {
-        const due = setlist?.kind === "changed" ? await changedPushDue(input.roleId, input.beforeSongs) : true;
         const groups = approvalPushGroups({
           roleId: input.roleId,
           serviceDate: input.serviceDate,
-          setlist: setlist && due ? setlist : null,
+          setlist,
           pastorRecipients: pastor,
           teamRecipients: team,
           ...(muted.length ? { mutedSetlist: [...muted] } : {}),

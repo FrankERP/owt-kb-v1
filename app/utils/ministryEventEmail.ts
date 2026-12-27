@@ -75,6 +75,8 @@ export function buildAssignedEmail(o: {
   meeting: EmailMeeting;
   roles: Array<Pick<AssignedRole, "kind" | "id" | "label"> & { partnerNames: string[] }>;
   moved: boolean;
+  /** With `moved`: the day it was on. */
+  movedFrom?: string;
   link: string;
   settingsLink: string;
 }): { subject: string; html: string } {
@@ -96,6 +98,7 @@ export function buildAssignedEmail(o: {
   ));
   const intro = tr(td(
     `<p style="${P};margin:0 0 6px">${greeting} Te toca <strong style="color:${C.accent}">${esc(labels)}</strong> el <strong style="color:${C.ink}">${esc(when)}</strong>.</p>` +
+    (o.moved && o.movedFrom ? `<p style="${P};margin:0 0 6px">La reunión pasó del ${esc(dayWords(o.movedFrom))} al ${esc(when)}.</p>` : "") +
     (line ? `<p style="margin:0;font:13px system-ui,sans-serif;color:${C.muted}">${esc(line)}</p>` : ""),
     { style: "padding:0 24px 14px" },
   ));

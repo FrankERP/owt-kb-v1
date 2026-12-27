@@ -225,6 +225,7 @@ looks wrong** — several exist to stop a plausible-looking change.
   sends nothing (`docs/NOTIFICATIONS.md`). **A push never runs before an email of the same moment**
   and a block of pushes shares one bound (N-P1 D12); the flush's pushes are sweep stage 9
   (`outboxFlushPush.ts`, only for notices `consume()` deleted, only with the caller's `routeDeadlineAt`).
+  A change notice says WHAT changed, before and after, in `changeWords.ts`' words; its title never changes: installed apps read it (ADR-0106).
 - **A Server Component may never CALL a value imported from a `"use client"` module**
   (rendering it as JSX or forwarding it as a prop is fine). It took `/` down for 56 minutes
   (ADR-0028); no gate sees it except `clientBoundary.test.ts`.

@@ -375,7 +375,7 @@ fun NoticeRow(notice: MemberNotice, time: String, spokenTime: String = time, cho
             }
             Text(notice.title, style = bsBody(16, if (notice.unread) BodyWeight.Semibold else BodyWeight.Regular), color = BS.ink)
             if (notice.body.isNotEmpty()) {
-                Text(notice.body, style = bsBody(14), color = BS.inkMuted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(notice.body, style = bsBody(14), color = BS.inkMuted, maxLines = 9, overflow = TextOverflow.Ellipsis)
             }
         }
     }
