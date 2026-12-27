@@ -127,7 +127,7 @@ class PeopleSongsScreenshotTest {
         return controller
     }
 
-    private val anel = "moewS60x0go_VO58pGcfrA"
+    private val anel = "PXLvFZhGRRuBxWPXjr9wzA"
 
     @Test
     @Config(qualifiers = "+h1300dp")
