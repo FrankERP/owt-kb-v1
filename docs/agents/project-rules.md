@@ -383,7 +383,11 @@ several exist precisely to stop a plausible-looking change.
   one canonical spelling, then the HMAC over member id + generation — all with zero I/O — and only
   then reads Sanity. That order is what keeps junk traffic from spending the Free-plan quota the
   production app shares (and, in the first draft, from filling `getMemberAccess`'s never-evicted
-  cache); `calendarFeedRoute.test.ts` asserts zero fetches for every pre-signature refusal.
+  cache); `calendarFeedRoute.test.ts` asserts zero fetches for every pre-signature refusal. What it answers is
+  `readFeedICS` (`calendarFeedRead.ts`), for the ministries `feedMinistries` gives the person: Kids published only,
+  Jóvenes only through `readMinistryEvents` in `member` mode, a failed read a 503. An event leaves the app for good,
+  so it never carries notes, a part's text, helpers (youths), a free line's label or a typed name
+  (`calendarFeedMinistries.test.ts` plants a sentinel in each).
 - **`/api/health` and `/api/health/backup` are excluded from the matcher too** (ADR-0100): an uptime
   monitor has no session, and the sign-in redirect it would get looks healthy. They answer yes or no and
   reuse one answer, so a loop cannot spend Sanity's requests or the Blob store's operations.

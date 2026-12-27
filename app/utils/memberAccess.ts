@@ -48,7 +48,8 @@ export type MemberAccessDoc = {
 // of the stub would find no `disabled` and no `ministries` — an active worship member.
 // `sessionsValidAfter` is not a member field: it sits on the private `passwordAttempts.<id>` document
 // the password limiter already keeps (and account deletion already removes), so no member schema change.
-const ACCESS_PROJECTION = `{ _id, ${memberFields(["disabled", "accountDeletedAt", "role", "ministries", "managesMinistries", "ministryRoles"])}, "sessionsValidAfter": *[_id == "passwordAttempts." + ^._id][0].sessionsValidAfter }`;
+// Exported for the calendar feed's one combined read (`/api/calendar/…`), which runs it through `accessFromDoc` too.
+export const MEMBER_ACCESS_PROJECTION = `{ _id, ${memberFields(["disabled", "accountDeletedAt", "role", "ministries", "managesMinistries", "ministryRoles"])}, "sessionsValidAfter": *[_id == "passwordAttempts." + ^._id][0].sessionsValidAfter }`;
 
 /**
  * THE normalization from a stored member to its access snapshot — pure, so the
@@ -113,7 +114,7 @@ export async function getMemberAccess(
   }
 
   const doc = await serverClient.fetch<MemberAccessDoc | null>(
-    `*[_type == "teamMembers" && _id == $id][0]${ACCESS_PROJECTION}`,
+    `*[_type == "teamMembers" && _id == $id][0]${MEMBER_ACCESS_PROJECTION}`,
     { id: sanityId },
   );
   const access = accessFromDoc(doc);
@@ -129,7 +130,7 @@ export async function getMemberAccess(
 export async function fetchMemberAccessFresh(sanityId: string | undefined | null): Promise<MemberAccess> {
   if (!sanityId) return accessFromDoc(null);
   const doc = await serverClient.fetch<MemberAccessDoc | null>(
-    `*[_type == "teamMembers" && _id == $id][0]${ACCESS_PROJECTION}`,
+    `*[_type == "teamMembers" && _id == $id][0]${MEMBER_ACCESS_PROJECTION}`,
     { id: sanityId },
   );
   return accessFromDoc(doc);

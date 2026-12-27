@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   description: "Qué datos guarda Backstage, para qué y cómo pedir que se borren.",
 };
 
-const UPDATED = "26 de diciembre de 2026";
+const UPDATED = "27 de diciembre de 2026";
 
 export default function PrivacyPage() {
   return (
@@ -84,7 +84,10 @@ export default function PrivacyPage() {
           administradores dentro de Backstage para planear y que lee los datos del equipo necesarios para
           responder. Además, los administradores pueden conectar su propio asistente, como Claude (de Anthropic) o
           ChatGPT (de OpenAI), que también puede leer los datos del equipo que necesite. Cuando abres un video de
-          tutorial de YouTube dentro de Backstage, tu teléfono o navegador se conecta a YouTube (de Google).
+          tutorial de YouTube dentro de Backstage, tu teléfono o navegador se conecta a YouTube (de Google). Si te
+          suscribes al calendario o descargas tus servicios, tu app de calendario (como la de Google o la de Apple)
+          guarda una copia de los servicios y reuniones que ya puedes ver en Backstage, con los nombres de quienes
+          sirven.
         </p>
         <p>
           Estas empresas guardan los datos en servidores fuera de México, en Estados Unidos y en Europa. Al usar

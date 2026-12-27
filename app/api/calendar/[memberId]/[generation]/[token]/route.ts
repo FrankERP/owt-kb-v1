@@ -1,20 +1,10 @@
 import { NextRequest } from "next/server";
 
-import { operationalClient } from "@/sanity/lib/operationalClient";
 import { serverClient } from "@/sanity/lib/serverClient";
-import { normalizeMinistries } from "@/app/ministries";
-import { memberFields } from "@/app/utils/memberPrivateGroq";
-import { buildICS } from "@/app/utils/ics";
-import { canonicalOrigin } from "@/app/mcp/oauth/origin";
-import {
-  buildFeedEvents,
-  calendarFeedQuery,
-  feedCalendarName,
-  feedScopeFromSearch,
-  feedWindow,
-  isCanonicalFeedSearch,
-  type FeedData,
-} from "@/app/utils/calendarFeed";
+import { MEMBER_ACCESS_PROJECTION, accessFromDoc, type MemberAccessDoc } from "@/app/utils/memberAccess";
+import { feedScopeFromSearch, feedWindow, isCanonicalFeedSearch } from "@/app/utils/calendarFeed";
+import { feedMinistries } from "@/app/utils/calendarFeedMinistries";
+import { readFeedICS } from "@/app/utils/calendarFeedRead";
 import {
   FEED_TOKEN_RE,
   calendarFeedDocId,
@@ -34,14 +24,17 @@ import {
  * the `proxy.ts` matcher and this handler is its own gate. The order is the contract (D3):
  *
  *   secret + read token configured → shapes → HMAC (NO I/O) → one combined read
- *   (member + stored generation) → active, in worship, generation current → schedule read.
+ *   (member + stored generation) → active, with a ministry the feed carries, generation current →
+ *   the reads of those ministries (`calendarFeedRead.ts`).
  *
  * A caller without a valid signature costs one HMAC and zero Sanity requests — the dataset is on
  * the Free plan and shared with the production app. Every refusal after the configuration checks
  * is the same 404.
  *
  * `getMemberAccess` is deliberately not used: its cache is keyed by the caller's id and never
- * evicted, and the feed needs a fresh answer anyway.
+ * evicted, and the feed needs a fresh answer anyway. Its projection and normalization ARE used, so
+ * «disabled», a level and a group mean here what they mean to every guard: a person moved out of a
+ * Jóvenes group stops receiving its meetings at the next uncached fetch.
  */
 export const dynamic = "force-dynamic";
 
@@ -54,7 +47,7 @@ const NOT_FOUND = () => plain("Not found", 404);
 const UNAVAILABLE = () => plain("Unavailable", 503);
 
 type Gate = {
-  member: { disabled?: boolean | null; ministries?: unknown } | null;
+  member: MemberAccessDoc | null;
   generation?: unknown;
 } | null;
 
@@ -85,7 +78,7 @@ export async function GET(
   try {
     gate = await serverClient.fetch<Gate>(
       `{
-        "member": *[_type == "teamMembers" && _id == $id][0]{ ${memberFields(["disabled", "ministries"])} }, // through priv() (ADR-0095)
+        "member": *[_type == "teamMembers" && _id == $id][0]${MEMBER_ACCESS_PROJECTION},
         "generation": *[_id == $feedId][0].generation
       }`,
       { id: memberId, feedId: calendarFeedDocId(memberId) },
@@ -93,27 +86,21 @@ export async function GET(
   } catch {
     return UNAVAILABLE();
   }
-  const member = gate?.member;
-  if (!member || member.disabled === true) return NOT_FOUND();
-  if (!normalizeMinistries(member.ministries).includes("worship")) return NOT_FOUND();
+  const access = accessFromDoc(gate?.member ?? null);
+  if (feedMinistries(access).length === 0) return NOT_FOUND(); // unknown, disabled or deleted too
   const stored = parseStoredGeneration(gate?.generation);
   if (stored === null) return UNAVAILABLE(); // a corrupt counter is refused, never read as 0
   if (stored !== generation) return NOT_FOUND();
 
   const scope = feedScopeFromSearch(req.nextUrl.searchParams);
-  const { from, to } = feedWindow();
-  let data: FeedData;
+  let ics: string;
   try {
-    data = await operationalClient.fetch<FeedData>(calendarFeedQuery(scope), { from, to, id: memberId });
+    // The UID domain is never renamed (not even in the 2026-11-10 «Backstage» rename): a subscriber's
+    // calendar matches events by UID, so a new one would show every service twice until the old copies age out.
+    ics = await readFeedICS(access, memberId, scope, feedWindow(), "owt-backstage");
   } catch {
-    return UNAVAILABLE();
+    return UNAVAILABLE(); // never a 200 with one ministry missing (`readFeedEvents`)
   }
-  const ics = buildICS(buildFeedEvents(data, canonicalOrigin() ?? ""), feedCalendarName(scope), {
-    // Never rename (not even in the 2026-11-10 «Backstage» rename): a subscriber's calendar matches events by
-    // UID, so a new domain would show every service twice until the old copies age out.
-    uidDomain: "owt-backstage",
-    refreshMinutes: 180,
-  });
 
   return new Response(ics, {
     status: 200,

@@ -83,9 +83,8 @@ struct ProfileSheet: View {
 
     private var showsCalendar: Bool {
         switch profile.settings?.calendar {
-        case .ready?: true
-        // «Solo para alabanza» is not news to someone outside it.
-        case .unavailable?: me.ministries.contains("worship")
+        // Every ministry has a calendar, so «no disponible» is news to anyone.
+        case .ready?, .unavailable?: true
         case nil: false
         }
     }
@@ -483,8 +482,8 @@ private struct CalendarBlock: View {
 
     var body: some View {
         switch profile.settings?.calendar {
-        case .ready(let urls, let preview)?:
-            ready(urls: urls, preview: preview)
+        case .ready(let urls, let preview, let intro)?:
+            ready(urls: urls, preview: preview, intro: intro ?? ProfileCopy.calendarIntro)
         case .unavailable(let message)?:
             ProfileLine(text: message, tone: BS.inkDim)
         case nil:
@@ -492,9 +491,9 @@ private struct CalendarBlock: View {
         }
     }
 
-    private func ready(urls: FeedUrls, preview: Bool) -> some View {
+    private func ready(urls: FeedUrls, preview: Bool, intro: String) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Suscríbete y tus servicios aparecen en el calendario de tu teléfono, con canciones, tonos y equipo. Se actualiza solo; los servicios donde te toca servir llevan una ⭐.")
+            Text(intro)
                 .font(.bsBody(15))
                 .foregroundStyle(BS.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -541,7 +540,7 @@ private struct CalendarBlock: View {
                 if !Task.isCancelled { copied = false }
             }
             if let downloadLine {
-                ProfileLine(text: downloadLine, tone: BS.warning)
+                ProfileLine(text: downloadLine, tone: downloadLine == ProfileCopy.icsEmpty ? BS.inkMuted : BS.warning)
             }
             if preview {
                 ProfileLine(
@@ -566,7 +565,7 @@ private struct CalendarBlock: View {
                 .buttonStyle(PressStyle())
                 .accessibilityAddTraits(howOpen ? .isSelected : [])
                 if howOpen {
-                    Text("En el iPhone, «Suscribirme» agrega el calendario a la app Calendario y se actualiza solo. Google Calendar se agrega desde una computadora (calendar.google.com); después aparece también en tu celular. Google revisa los cambios cada varias horas; el iPhone, más seguido. «Solo los míos» trae únicamente los servicios donde te toca servir. El enlace es personal: no lo compartas. Si antes descargaste tus servicios, borra esos eventos para no verlos dos veces.")
+                    Text("En el iPhone, «Suscribirme» agrega el calendario a la app Calendario y se actualiza solo. Google Calendar se agrega desde una computadora (calendar.google.com); después aparece también en tu celular. Google revisa los cambios cada varias horas; el iPhone, más seguido. «Solo los míos» trae únicamente donde te toca servir, en todos tus ministerios. El enlace es personal: quien lo tenga ve lo mismo que tú, así que no lo compartas. Si antes descargaste tus servicios, borra esos eventos para no verlos dos veces.")
                         .font(.bsBody(14))
                         .foregroundStyle(BS.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -615,10 +614,10 @@ private struct CalendarBlock: View {
         downloading = true
         downloadLine = nil
         defer { downloading = false }
-        if let url = await profile.downloadICS() {
-            shared = SharedFile(url: url)
-        } else {
-            downloadLine = ProfileCopy.icsFailed
+        switch await profile.downloadICS() {
+        case .file(let url): shared = SharedFile(url: url)
+        case .empty: downloadLine = ProfileCopy.icsEmpty
+        case .failed: downloadLine = ProfileCopy.icsFailed
         }
     }
 }

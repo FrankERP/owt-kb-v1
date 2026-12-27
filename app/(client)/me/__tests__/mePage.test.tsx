@@ -217,19 +217,13 @@ describe("/me worship gating", () => {
     expect(html).not.toContain('id="ajustes"');
   });
 
-  it("lists «Tu cuenta» for everyone — Ajustes — and both calendar rows only for worship", async () => {
+  it.each([[["worship"]], [["kids"]], [["jovenes"]], [["worship", "kids", "jovenes"]]])("lists «Tu cuenta» with Ajustes and both calendar rows for %j", async (ministries) => {
     // Design pass C (2026-10-22): the page ends on one list, not on a lone link.
-    // The subscription panel answers a kids-only member «solo para el equipo de
-    // alabanza» (`calendarFeedState`), so neither calendar row is offered to them.
-    getMemberAccess.mockResolvedValue(access(["kids"]));
-    let html = await renderPage();
+    // Both calendar rows were Alabanza's until the feed carried every ministry (2026-12-26).
+    getMemberAccess.mockResolvedValue(access(ministries as Parameters<typeof access>[0]));
+    const html = await renderPage();
     expect(html).toContain("Tu cuenta");
     expect(html).toContain('href="/me/ajustes"');
-    expect(html).not.toContain('href="/me/ajustes#calendario"');
-    expect(html).not.toContain("DESCARGA");
-
-    getMemberAccess.mockResolvedValue(access(["worship"]));
-    html = await renderPage();
     expect(html).toContain('href="/me/ajustes#calendario"');
     expect(html).toContain("DESCARGA");
   });

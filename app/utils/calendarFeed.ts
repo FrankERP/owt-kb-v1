@@ -1,5 +1,6 @@
-// The member calendar feed's read model and event builder
-// (docs/superpowers/specs/2026-10-15-member-calendar-feed-design.md, D4).
+// The member calendar feed's read model and event builder: Alabanza's half, and what the whole feed
+// shares (docs/superpowers/specs/2026-10-15-member-calendar-feed-design.md, D4). Oasis Kids, Jóvenes
+// and who gets which are `calendarFeedMinistries.ts`; the read of all three is `calendarFeedRead.ts`.
 //
 // NEUTRAL and pure — no Sanity client, no secret, no "use client" — so the route handler calls it
 // and every rule is unit-testable over plain objects. The token half lives in
@@ -278,9 +279,10 @@ export type FeedUrls = {
 };
 
 /** What `/me/ajustes` hands `CalendarFeedPanel`: signed URLs, or one line saying why not.
- *  `preview` marks a dev deployment, where outside calendar apps cannot reach the feed. */
+ *  `preview` marks a dev deployment, where outside calendar apps cannot reach the feed; `intro` is
+ *  what the reader's own calendar carries, in words (`feedIntro`). */
 export type CalendarFeedState =
-  | { kind: "ready"; urls: FeedUrls; preview?: boolean }
+  | { kind: "ready"; urls: FeedUrls; preview?: boolean; intro: string }
   | { kind: "unavailable"; message: string };
 
 /**
@@ -291,9 +293,4 @@ export function feedLinks(urls: FeedUrls, scope: FeedScope): { google: string; w
   return scope === "mine"
     ? { google: urls.googleMine, webcal: urls.webcalMine, https: urls.mine }
     : { google: urls.googleAll, webcal: urls.webcalAll, https: urls.all };
-}
-
-/** The calendar's name in the subscribing app. */
-export function feedCalendarName(scope: FeedScope): string {
-  return scope === "mine" ? "Oasis Worship · mis servicios" : "Oasis Worship";
 }

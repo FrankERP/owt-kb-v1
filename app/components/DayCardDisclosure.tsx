@@ -76,8 +76,8 @@ export default function DayCardDisclosure(props: DayCardProps) {
     ...(seats.length ? [`te toca: ${seats.join(", ")}`] : []),
   ].join(", ");
 
-  // The same `downloadICS` as `DownloadCalendarRow` on `/me`, for the ONE service
-  // this row stands for rather than the member's whole upcoming list. The UID
+  // The ONE service this row stands for, built here; the member's whole upcoming
+  // list is `/me`'s `DownloadCalendarRow`, which the server writes. The UID
   // prefers `serviceId` (the service document's own `_id`, set at both call
   // sites) over `roleId` (only ever set for a special) so a weekend service
   // gets a stable per-document UID too, matching `/me`'s `<_id>@owt` form.

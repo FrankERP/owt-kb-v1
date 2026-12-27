@@ -70,7 +70,8 @@
             "googleAll": "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fexample.test%2Fall",
             "googleMine": "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fexample.test%2Fmine"
           },
-          "preview": false
+          "preview": false,
+          "intro": "Suscríbete y en el calendario de tu teléfono aparecen los servicios de Alabanza con canciones, tonos y equipo, los domingos de Oasis Kids con sus parejas y las reuniones de Jóvenes con hora, lugar y equipo. Se actualiza solo; donde te toca servir lleva una ⭐."
         },
         "devices": [
           {
@@ -149,6 +150,7 @@
           "googleAll": "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fexample.test%2Fall",
           "googleMine": "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fexample.test%2Fmine"
         },
+        "intro": "Suscríbete y en el calendario de tu teléfono aparecen los servicios de Alabanza con canciones, tonos y equipo, los domingos de Oasis Kids con sus parejas y las reuniones de Jóvenes con hora, lugar y equipo. Se actualiza solo; donde te toca servir lleva una ⭐.",
         "preview": false
       }
     },

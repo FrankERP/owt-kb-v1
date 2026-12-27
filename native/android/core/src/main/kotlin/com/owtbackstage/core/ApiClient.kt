@@ -297,6 +297,12 @@ class ApiClient(
     /** «Generar un enlace nuevo»: every calendar subscribed with the old link stops updating. */
     suspend fun rotateCalendarFeed(): ProfileWrite<CalendarFeed> = profileWrite("/calendar-feed", "{}".encodeToByteArray()) { CalendarFeed.from(it) }
 
+    /** «Descargar mis servicios (.ics)»: the subscription's own events. Null when the answer is no calendar. */
+    suspend fun calendarIcs(): ByteArray? {
+        val response = send("$ME/calendar.ics")
+        return response.body.takeIf { response.status in 200..299 && it.decodeToString().startsWith("BEGIN:VCALENDAR") }
+    }
+
     /** «Cerrar sesión ahí» on another device. This phone's own session answers 400 `use_sign_out`. */
     suspend fun revokeDevice(id: String): ProfileWrite<Unit> = profileWrite("/app-sessions/${segment(id)}/revoke", "{}".encodeToByteArray()) { }
 

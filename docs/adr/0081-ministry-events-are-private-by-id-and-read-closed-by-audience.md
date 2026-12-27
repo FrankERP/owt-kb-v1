@@ -151,3 +151,15 @@ before Jóvenes opens to the pastors. Plan `docs/superpowers/plans/2026-11-12-jo
   (W3b).
 - No reader filter changed: the projection gained the line's new fields and a second person,
   whose «mine» is decided by member id in the query like the first.
+
+## Addendum — the calendar subscription reads meetings too (2026-12-26)
+
+- The member calendar feed ([ADR-0057](0057-the-calendar-feed-is-signed-not-stored.md), addendum) carries a
+  person's meetings, through this ADR's one reader in `member` mode, whoever they are: a leader's or an admin's
+  drafts never leave the app. The access is read fresh on every uncached fetch.
+- It is the ONE place a person's result is cached (the access plan's R5 and R6 are about pages): up to an hour
+  at the edge, under that person's own signed URL. Someone moved out of a group may see its meetings for that
+  hour plus their calendar's own refresh. The module that wraps the reader for it (`calendarFeedRead.ts`) has
+  its importers pinned in `ministryEventCoverage.test.ts`, because that scan cannot see a cache header.
+- A published meeting of a group is now readable by whoever holds a member's link; «Generar un enlace nuevo»
+  revokes it, and the event says less than the app.

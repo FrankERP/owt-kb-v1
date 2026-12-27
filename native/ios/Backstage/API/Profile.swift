@@ -31,10 +31,11 @@ struct FeedUrls: Decodable, Equatable, Sendable {
 
 /// `calendar` in `/settings`, and the answer of «Generar un enlace nuevo».
 enum CalendarFeed: Decodable, Equatable, Sendable {
-    case ready(urls: FeedUrls, preview: Bool)
+    /// `intro`: what this person's calendar carries, worded by the server. `nil` from a server that does not say it.
+    case ready(urls: FeedUrls, preview: Bool, intro: String?)
     case unavailable(message: String)
 
-    private enum Keys: String, CodingKey { case kind, urls, preview, message }
+    private enum Keys: String, CodingKey { case kind, urls, preview, intro, message }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
@@ -42,7 +43,8 @@ enum CalendarFeed: Decodable, Equatable, Sendable {
         case "ready":
             self = .ready(
                 urls: try c.decode(FeedUrls.self, forKey: .urls),
-                preview: (try? c.decode(Bool.self, forKey: .preview)) ?? false
+                preview: (try? c.decode(Bool.self, forKey: .preview)) ?? false,
+                intro: try? c.decode(String.self, forKey: .intro)
             )
         default:
             self = .unavailable(message: (try? c.decode(String.self, forKey: .message)) ?? ProfileCopy.calendarUnavailable)

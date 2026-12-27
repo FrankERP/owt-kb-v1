@@ -71,12 +71,21 @@ extension ThemePref {
     }
 }
 
+/// How «Descargar mis servicios (.ics)» ended: a file to share, a calendar with nothing in it, or no calendar.
+enum ICSDownload: Equatable, Sendable {
+    case file(URL)
+    case empty
+    case failed
+}
+
 enum ProfileCopy {
     static let title = "Tu perfil"
     static let loadFailed = "No se pudo cargar tu perfil."
     static let retry = "Intentar de nuevo"
     static let notSaved = "No se guardó. Intenta de nuevo."
     static let calendarUnavailable = "El calendario no está disponible en este momento."
+    /// The calendar's first line when the server sent no `intro`.
+    static let calendarIntro = "Suscríbete y tus servicios aparecen en el calendario de tu teléfono. Se actualiza solo; donde te toca servir lleva una ⭐."
     static let reauthNeeded = "Por seguridad, vuelve a entrar para hacer este cambio."
     static let reauthEmail = "Por seguridad, vuelve a entrar para cambiar tu correo."
     static let reauthPassword = "Por seguridad, vuelve a entrar para cambiar tu contraseña."
@@ -91,6 +100,7 @@ enum ProfileCopy {
     static let feedRotateFailed = "No se pudo generar el enlace nuevo. Intenta otra vez."
     static let feedCopied = "Enlace copiado"
     static let icsFailed = "No se pudo descargar. Intenta de nuevo."
+    static let icsEmpty = "Por ahora no tienes servicios próximos."
     static let deviceClosed = "Sesión cerrada en ese dispositivo."
     static let deviceFailed = "No se pudo cerrar la sesión. Intenta de nuevo."
     static let devicesUnavailable = "No se pudo cargar la lista de dispositivos."
@@ -377,18 +387,19 @@ final class ProfileStore {
         }
     }
 
-    /// The .ics to share, written to a temporary file named as the web's download. `nil`: say so.
+    /// The .ics to share, written to a temporary file named as the web's download.
     static var icsFile: URL { FileManager.default.temporaryDirectory.appendingPathComponent("mis-servicios.ics") }
 
-    func downloadICS() async -> URL? {
+    func downloadICS() async -> ICSDownload {
         let started = session
-        guard let data = await calls.calendarICS(), started == session else { return nil }
+        guard let data = await calls.calendarICS(), started == session else { return .failed }
+        guard data.range(of: Data("BEGIN:VEVENT".utf8)) != nil else { return .empty }
         let url = Self.icsFile
         do {
             try data.write(to: url, options: .atomic)
-            return url
+            return .file(url)
         } catch {
-            return nil
+            return .failed
         }
     }
 

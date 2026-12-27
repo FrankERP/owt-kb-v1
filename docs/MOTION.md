@@ -1150,8 +1150,8 @@ motion-relevant pieces:
     refused through `useToast`) — «Practicar» is deliberately absent, since the
     player exposes exactly one song entry point and a second button calling it
     would be two names for one action. `DayCardDisclosure`: «Ver en calendario»
-    and «Añadir a mi calendario» (this one service as an `.ics`, the same
-    `downloadICS` the «Tu cuenta» row uses for the whole list). Neither sheet
+    and «Añadir a mi calendario» (this one service as an `.ics`, built in the
+    browser; the «Tu cuenta» row downloads the whole list from the server). Neither sheet
     carries a destructive action — a quick-actions sheet is for a second
     convenience, not for something that needs its own confirmation step.
 

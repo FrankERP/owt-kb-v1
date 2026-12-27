@@ -152,8 +152,10 @@ in `callbackUrl`. `/app/authorize` and its POST stay gated.
 The member calendar feed (`/api/calendar/<memberId>/<generation>/<token>.ics`)
 is fetched by calendar apps with no session; its handler verifies an HMAC under
 `CALENDAR_FEED_SECRET` over the member id and generation with zero I/O before any read, then
-checks the member is active, in worship, and that the generation is current (ADR-0057). Its
-rotate route, `POST /api/me/calendar-feed`, stays session-gated.
+checks the member is active, has a ministry the feed carries (`feedMinistries`, the Calendario's own
+rule) and that the generation is current (ADR-0057). A Jóvenes meeting reaches it only through
+`readMinistryEvents` in `member` mode (ADR-0081). Its rotate route, `POST /api/me/calendar-feed`, and
+the download, `GET /api/me/calendar.ics`, stay session-gated.
 
 > **Invariant:** the matcher string is inlined in `proxy.ts` (Next requires a statically
 > analyzable literal) but must stay **byte-for-byte equal** to `MIDDLEWARE_MATCHER` in

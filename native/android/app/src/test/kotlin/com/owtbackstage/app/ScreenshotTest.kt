@@ -548,6 +548,7 @@ class ScreenshotTest {
         calendar = CalendarFeed.Ready(
             FeedUrls("https://x/a.ics", "https://x/a.ics?solo=mios", "webcal://x/a.ics", "webcal://x/m.ics", "https://calendar.google.com/a", "https://calendar.google.com/m"),
             preview = false,
+            intro = "Suscríbete y en el calendario de tu teléfono aparecen los servicios de Alabanza con canciones, tonos y equipo, los domingos de Oasis Kids con sus parejas y las reuniones de Jóvenes con hora, lugar y equipo. Se actualiza solo; donde te toca servir lleva una ⭐.",
         ),
         devices = listOf(
             ConnectedDevice("d1", "android", "2026-12-10T11:58:00.000Z", null, current = true),

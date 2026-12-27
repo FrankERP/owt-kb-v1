@@ -41,7 +41,8 @@ data class FeedUrls(
 )
 
 sealed interface CalendarFeed {
-    data class Ready(val urls: FeedUrls, val preview: Boolean) : CalendarFeed
+    /** [intro]: what this person's calendar carries, worded by the server; null from one that does not say it. */
+    data class Ready(val urls: FeedUrls, val preview: Boolean, val intro: String? = null) : CalendarFeed
     data class Unavailable(val message: String) : CalendarFeed
 
     companion object {
@@ -58,7 +59,7 @@ sealed interface CalendarFeed {
                         webcalMine = url("webcalMine") ?: return null,
                         googleAll = url("googleAll") ?: return null,
                         googleMine = url("googleMine") ?: return null,
-                    ).let { Ready(it, obj.bool("preview") ?: false) }
+                    ).let { Ready(it, obj.bool("preview") ?: false, obj.string("intro")) }
                 }
                 null -> null
                 else -> Unavailable(obj.string("message") ?: ProfileCopy.CALENDAR_UNAVAILABLE)
@@ -284,6 +285,12 @@ object ProfileCopy {
     const val RETRY = "Intentar de nuevo"
     const val NOT_SAVED = "No se guardó. Intenta de nuevo."
     const val CALENDAR_UNAVAILABLE = "El calendario no está disponible en este momento."
+    /** The calendar's first line when the server sent no `intro`. */
+    const val CALENDAR_INTRO = "Suscríbete y tus servicios aparecen en el calendario de tu teléfono. Se actualiza solo; donde te toca servir lleva una ⭐."
+    const val ICS_NAME = "mis-servicios.ics"
+    const val ICS_SAVED = "Listo, se guardó. Abre el archivo para agregarlo a tu calendario."
+    const val ICS_EMPTY = "Por ahora no tienes servicios próximos."
+    const val ICS_FAILED = "No se pudo descargar. Intenta de nuevo."
     const val THEME_FOOTNOTE = "También cambia en la web."
     const val FEED_ROTATED = "Listo. Suscríbete otra vez con el enlace nuevo."
     const val FEED_ROTATE_FAILED = "No se pudo generar el enlace nuevo. Intenta otra vez."
@@ -409,6 +416,9 @@ data class ProfileState(
     val themeLine: String? = null,
     val feedBusy: Boolean = false,
     val feedLine: String? = null,
+    /** «Descargar mis servicios (.ics)»: reading it, and how it went. */
+    val icsBusy: Boolean = false,
+    val icsLine: String? = null,
     val closingDevice: String? = null,
     val deviceLine: String? = null,
     val photoBusy: Boolean = false,
@@ -442,6 +452,8 @@ class ProfileStore(private val calls: Calls, private val memory: KeyValueStore) 
         val uploadPhoto: suspend (ByteArray) -> ProfileWrite<String> = { ProfileWrite.Failed },
         /** A new photo landed: the face everywhere follows. */
         val photoLanded: (String) -> Unit = {},
+        /** The `.ics` of the person's own places; null on any failure. */
+        val calendarIcs: suspend () -> ByteArray? = { null },
         /** The one POST. On [AccountDeletion.Deleted] the app has already signed out. */
         val deleteAccount: suspend () -> AccountDeletion = { AccountDeletion.Failed },
     ) {
@@ -459,6 +471,7 @@ class ProfileStore(private val calls: Calls, private val memory: KeyValueStore) 
                 changePassword = { current, next -> guarded(app, ProfileWrite.Failed) { api.changePassword(current, next) } },
                 uploadPhoto = { guarded(app, ProfileWrite.Failed) { api.uploadPhoto(it) } },
                 photoLanded = photoLanded,
+                calendarIcs = { guarded(app, null) { api.calendarIcs() } },
                 deleteAccount = {
                     val outcome = guarded(app, AccountDeletion.Failed) { app.deleting { api.deleteAccount() } }
                     when (outcome) {
@@ -699,6 +712,34 @@ class ProfileStore(private val calls: Calls, private val memory: KeyValueStore) 
         }
     }
 
+    /** The file waiting for the place the person picks. Held here and not on the screen: the phone's own
+     *  «save as» may outlive the activity. In memory only, and gone with the session. */
+    private var ics: ByteArray? = null
+
+    /** «Descargar mis servicios (.ics)»: true when there is a file to save ([takeIcs]). */
+    suspend fun downloadIcs(): Boolean {
+        if (_state.value.icsBusy) return false
+        _state.update { it.copy(icsBusy = true, icsLine = null) }
+        val started = session
+        val file = calls.calendarIcs()
+        if (started != session) return false
+        val events = file?.decodeToString()?.contains("BEGIN:VEVENT") == true
+        ics = file.takeIf { events }
+        _state.update {
+            it.copy(icsBusy = false, icsLine = if (file == null) ProfileCopy.ICS_FAILED else if (!events) ProfileCopy.ICS_EMPTY else null)
+        }
+        return events
+    }
+
+    /** The downloaded file, once. */
+    fun takeIcs(): ByteArray? = ics.also { ics = null }
+
+    /** How writing it where the person chose went. Said only to somebody whose profile is open. */
+    fun icsSaved(ok: Boolean) {
+        if (_state.value.settings == null) return
+        _state.update { it.copy(icsLine = if (ok) ProfileCopy.ICS_SAVED else ProfileCopy.ICS_FAILED) }
+    }
+
     // Dispositivos
 
     /** «Cerrar sesión ahí» on another device. Removed from the list only once the server says so. */
@@ -735,6 +776,7 @@ class ProfileStore(private val calls: Calls, private val memory: KeyValueStore) 
         readTicket++
         themeTicket++
         savingTheme = false
+        ics = null
         memory[THEME_KEY] = null
         _state.value = ProfileState()
     }

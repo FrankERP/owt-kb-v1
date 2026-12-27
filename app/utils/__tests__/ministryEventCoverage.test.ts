@@ -19,8 +19,8 @@
 // and `proxy.ts`, exempt by exception), so a surface added tomorrow in a directory nobody thought of
 // is covered by default. It reads `git ls-files`: stage a new file before running it.
 //
-// What it does NOT see, accepted: a wrapper module that a page caches (none exists, and a page that
-// reads the session is dynamic anyway); a type name built at run time. One such reader exists and is
+// What it does NOT see, accepted: a wrapper module that a page caches (one wrapper exists,
+// `calendarFeedRead.ts`, and its importers are pinned below; a page that reads the session is dynamic anyway); a type name built at run time. One such reader exists and is
 // accepted by ADR-0081: `sanity/structure.ts` lists every protected type by `_type == $type` from
 // `PROTECTED_STUDIO_TYPES` — the Studio, open to Sanity project members, who read everything anyway.
 // A `_type match "ministry*"` or `string::startsWith(_type, …)` prefix read is flagged below.
@@ -149,6 +149,21 @@ describe("G1: ministryEvent read coverage", () => {
   it("only the reminder module names the cron's personless read", () => {
     const naming = files.filter((f) => /\b(readAnnouncedMeetings|buildAnnouncedMeetingsQuery)\b/.test(load(f)));
     expect(naming.sort()).toEqual([`${READER}.ts`, "app/utils/ministryEventReminder.ts"].sort());
+  });
+
+  // The calendar file wraps the reader, and a header can cache a response where no marker above shows it. One
+  // route may: the subscription, at the edge, under the person's own signed URL (ADR-0057, addendum). The two
+  // downloads answer `no-store`. Another caller is a reviewed change to this list.
+  it("only the three calendar doors import the module that wraps it for the .ics", () => {
+    const wrapper = "app/utils/calendarFeedRead";
+    const importers = files.filter((f) => importsOf(f, load(f)).includes(wrapper));
+    expect(importers.sort()).toEqual([
+      "app/api/app/v1/me/calendar.ics/route.ts",
+      "app/api/calendar/[memberId]/[generation]/[token]/route.ts",
+      "app/api/me/calendar.ics/route.ts",
+    ]);
+    const cached = importers.filter((f) => /cdn-cache-control/i.test(load(f)));
+    expect(cached).toEqual(["app/api/calendar/[memberId]/[generation]/[token]/route.ts"]);
   });
 
   it("neither MCP nor the admin assistant imports the reader or the writer", () => {

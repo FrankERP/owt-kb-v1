@@ -28,6 +28,7 @@ import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import com.owtbackstage.core.AppToast
+import com.owtbackstage.core.ProfileCopy
 import com.owtbackstage.core.PushOpen
 import com.owtbackstage.core.ThemePref
 import com.owtbackstage.core.ReauthOutcome
@@ -145,6 +146,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // «Descargar mis servicios (.ics)»: the person picks where it goes (no permission needed). Backing out saves
+    // nothing and says nothing.
+    private val calendarSaver = registerForActivityResult(ActivityResultContracts.CreateDocument("text/calendar")) { uri ->
+        val file = app.profile.takeIcs()
+        if (uri == null) return@registerForActivityResult
+        app.scope.launch {
+            // No file: the app was restarted while the person chose, or they signed out. The document is left as it
+            // is, since it may be an earlier download they picked to replace.
+            val saved = file != null && withContext(Dispatchers.IO) {
+                runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(file) } }.isSuccess
+            }
+            app.profile.icsSaved(saved)
+        }
+    }
+
     // Android 13+'s notification prompt, run only by «Activar». Whatever the answer, the prompt has now run, so a
     // later «no» shows «Notificaciones apagadas» with the phone's settings instead of asking again.
     private val notificationPrompt = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -258,6 +274,13 @@ class MainActivity : ComponentActivity() {
             set(value) { app.heldPart = value }
         override fun pickPhoto() {
             runCatching { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+        }
+        override fun saveCalendarFile() {
+            // A phone with no app to pick a place answers here.
+            runCatching { calendarSaver.launch(ProfileCopy.ICS_NAME) }.onFailure {
+                app.profile.takeIcs()
+                app.profile.icsSaved(false)
+            }
         }
         override fun serviceOpened(id: String) {
             app.scope.launch { app.activity.serviceOpened((controller.state.value.phase as? Phase.SignedIn)?.me, id) }

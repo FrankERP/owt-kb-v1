@@ -52,3 +52,18 @@ and its review log.
   that member's production link. Rehearse rotation only with the «Verificador (bot)» member.
 - Rotating `CALENDAR_FEED_SECRET` kills every link in that environment; members re-subscribe.
 - Undo: revert the change; the `calendarFeed` documents are inert.
+
+## Addendum — every ministry of the person's (2026-12-26)
+
+Frank: «Agrega Jóvenes y Kids». Spec, reviews and rejected options:
+[`2026-12-26-calendar-feed-ministries-design.md`](../superpowers/specs/2026-12-26-calendar-feed-ministries-design.md).
+
+- The feed carries what the person already sees in the in-app Calendario, decided by one function
+  (`feedMinistries`), and «in worship» above now reads «with a ministry the feed carries». The URL, the
+  signature, the counter and the order did not change, so existing links simply carry more.
+- **On by default, with no switch per ministry.** A switch is a third spelling of the URL (another
+  edge-cache key) or a stored preference with its own writer; «Solo los míos» is the smaller calendar.
+- **A failed read is a 503, never a 200 with less:** a subscribed phone deletes what a 200 leaves out.
+- **What an event says is less than the app says.** The copy lives with Google, Apple and whoever shares
+  that calendar, so a Jóvenes event has when, where, who it is for and who runs it, and no note, topic,
+  helper (a youth), free line or typed name. Do not «complete» it with the program.

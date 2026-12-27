@@ -226,6 +226,9 @@ interface AppActions {
     /** «Cambiar foto»: the phone's photo picker; the photo goes to the profile store. */
     fun pickPhoto() {}
 
+    /** «Descargar mis servicios (.ics)»: the phone's own «save as», for the file the profile store holds. */
+    fun saveCalendarFile() {}
+
     /** Jóvenes' page data; none in a drawing test that does not show it. */
     val jovenes: MinistryStore<JovenesBody>? get() = null
 
@@ -1670,6 +1673,7 @@ private fun profileHandlers(actions: AppActions, store: ProfileStore?): ProfileH
         setEmailPref = { field, on -> actions.act { store.setEmailPref(field, on) } },
         chooseTheme = { actions.act { store.chooseTheme(it) } },
         rotateFeed = { actions.act { store.rotateFeed() } },
+        downloadIcs = { actions.perform({ store.downloadIcs() }) { ready -> if (ready) actions.saveCalendarFile() } },
         closeDevice = { id, done -> actions.perform({ store.closeDevice(id) }, done) },
         saveEmail = { email, done -> actions.perform({ store.saveEmail(email) }, done) },
         changePassword = { current, next, done -> actions.perform({ store.changePassword(current, next) }, done) },
@@ -2057,7 +2061,7 @@ fun ProfileSheet(
             }
             EmailPrefsBlock(me, state, handlers)
         }
-        if (showsCalendar(me, state)) ProfileSection("Calendario") { CalendarBlock(state, handlers) }
+        if (showsCalendar(state)) ProfileSection("Calendario") { CalendarBlock(state, handlers) }
         ProfileSection("Apariencia") { AppearanceBlock(state, handlers) }
         ProfileSection("Seguridad") {
             SecurityBlock(state, handlers)
