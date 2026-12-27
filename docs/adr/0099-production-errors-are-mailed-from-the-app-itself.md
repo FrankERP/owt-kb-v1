@@ -24,7 +24,10 @@ for one member was found when that member said so. The app already has a way to 
 - The alert's own failures are not heard (`serverErrorMute.ts`); otherwise one bad address would make an
   error a day about itself, for ever.
 - `QUIET_PREFIXES` names the few logged errors that are normal or already have their own alarm, each
-  with its reason.
+  with its reason. So does `NODE_NOTICE` (2026-12-27) for Node's own `ExperimentalWarning` and
+  `DeprecationWarning`: Node prints them through `console.error`, nothing has failed, and one of them, which
+  no code or package of ours causes, would have been mailed every day. Node's other warnings are still mailed. The sweep asks the
+  same question again, so an error stored before it became quiet is settled without a mail.
 
 ## Rejected
 
@@ -33,6 +36,8 @@ for one member was found when that member said so. The app already has a way to 
   distinct error in the seven days Vercel can show. Worth another look if these mails become many.
 - **Only `onRequestError`.** Would have missed nearly every `console.error` in the app.
 - **Mailing at the moment of the error.** An outage would send one mail per request.
+- **`NODE_OPTIONS=--disable-warning=ExperimentalWarning` in Vercel.** Would hide the notice from the logs too,
+  from a setting no test sees.
 - **Asking Vercel's log API from a job.** Needs an account-wide token stored in the app.
 
 ## Consequences

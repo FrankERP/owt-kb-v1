@@ -54,6 +54,26 @@ describe("fromConsole", () => {
     [[" ⨯", new Error("already reported")]],
     [[{ only: "an object" }]],
   ])("stays quiet for %j", (args) => expect(fromConsole(args)).toBeNull());
+  // Printed by Node itself; `process.emitWarning` ends in one `console.error` with one text.
+  const HINT = "\n(Use `node --trace-warnings ...` to show where the warning was created)";
+  it.each([
+    [`(node:8) ExperimentalWarning: vm.USE_MAIN_CONTEXT_DEFAULT_LOADER is an experimental feature and might change at any time${HINT}`],
+    ["(node:8) DeprecationWarning: x is deprecated"],
+    [`(node:1234) [DEP0169] DeprecationWarning: \`url.parse()\` behavior is not standardized${HINT}`],
+  ])("stays quiet for Node's own notice %j", (line) => expect(fromConsole([line])).toBeNull());
+  it.each([
+    ["(node:8) MaxListenersExceededWarning: Possible EventEmitter memory leak detected. 11 listeners added"],
+    ["(node:8) UnhandledPromiseRejectionWarning: TypeError: x is undefined"],
+    ["(node:8) [DEP0018] UnhandledPromiseRejectionWarning: DeprecationWarning: x"],
+    ["(node:8) Warning: ExperimentalWarning: x"],
+    ["[solver] failed after (node:8) ExperimentalWarning: x"],
+    ["ExperimentalWarning: thrown by the app"],
+    ["[songs] save failed: DeprecationWarning: x"],
+  ])("still hears %j", (line) => expect(fromConsole([line])).not.toBeNull());
+  it("still hears an error of the app that only names one", () => {
+    const err = Object.assign(new Error("x"), { name: "ExperimentalWarning" });
+    expect(fromConsole(["[songs] save failed:", err])?.message).toBe("[songs] save failed: ExperimentalWarning: x");
+  });
   it("a quiet name does not silence a longer one", () => {
     expect(fromConsole([JSON.stringify({ event: "notify_sweep_destroyed_failed" })])).not.toBeNull();
   });
@@ -173,6 +193,27 @@ describe("sweepServerErrors", () => {
     const w = world([e], { mailed: false });
     expect((await sweepServerErrors(now, w.deps)).mailed).toBe(0);
     expect(w.ops).toEqual([{ id: "serverError.a", rev: "r1", notifiedAt: "2026-12-25T13:00:00.000Z", attempts: 1 }]);
+  });
+  const nodeNotice = { _id: "serverError.n", _rev: "r2", message: "(node:8) ExperimentalWarning: vm.X is an experimental feature", route: "", count: 130, countAtNotice: 126 };
+  it("settles without a mail what was stored before it was made quiet", async () => {
+    const w = world([nodeNotice]);
+    expect(await sweepServerErrors(now, w.deps)).toEqual({ mailed: 0, pruned: 0 });
+    expect(w.alert).not.toHaveBeenCalled();
+    expect(w.ops.at(-1)).toEqual({ id: "serverError.n", notifiedAt: "2026-12-26T12:00:00.000Z", countAtNotice: 130, attempts: 0 });
+  });
+  it("mails only the real error when a quiet one is due beside it", async () => {
+    const w = world([nodeNotice, e]);
+    expect((await sweepServerErrors(now, w.deps)).mailed).toBe(1);
+    const mail = w.alert.mock.calls[0][0];
+    expect(mail.title).toBe("Backstage tuvo un error");
+    expect(mail.paragraphs.join(" ")).not.toContain("node:8");
+  });
+  it("settles neither while the real one is still owed a mail, and never quiets a route's own error", async () => {
+    const owed = world([nodeNotice, e], { mailed: false });
+    expect((await sweepServerErrors(now, owed.deps)).mailed).toBe(0);
+    expect(owed.ops.map((o) => o.attempts)).toEqual([1, 1]);
+    const routed = world([{ ...nodeNotice, route: "/api/x" }]);
+    expect((await sweepServerErrors(now, routed.deps)).mailed).toBe(1);
   });
   it("the real query: due when new, due again while a mail is owed, quiet for a day once mailed", async () => {
     const at = (h: number) => new Date(now - h * 3_600_000).toISOString();

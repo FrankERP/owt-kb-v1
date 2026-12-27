@@ -34,6 +34,7 @@ at Google Cloud → Monitoring → Uptime checks (project `eloquent-figure-42140
 ## The error mails
 
 - An error that is normal goes in `QUIET_PREFIXES` (`app/utils/serverErrors.ts`) with its reason, or becomes
-  a `console.warn` where it is logged. Do not raise the interval to silence it.
+  a `console.warn` where it is logged. Do not raise the interval to silence it. Node's own experimental and
+  deprecation notices are already quiet (`NODE_NOTICE`, same file).
 - Everything recorded is in the hidden `serverError` documents, 60 days.
 - To turn it off in an emergency, remove the `register` body in `instrumentation.ts` and deploy.

@@ -5,6 +5,7 @@ import { operationalClient } from "@/sanity/lib/operationalClient";
 import { writeClient } from "@/sanity/lib/serverClient";
 
 import { alertSuperAdmins, type OpsAlert } from "./opsAlert";
+import { isQuiet } from "./serverErrors";
 import { SERVER_ERROR_ID_PREFIX, SERVER_ERROR_TYPE } from "./serverErrorType";
 
 /** An error that keeps happening is mailed again after a day, not every five minutes. */
@@ -96,11 +97,13 @@ export async function sweepServerErrors(now: number = Date.now(), deps: ErrorSwe
       // The other caller took them, or one happened again this second. The next tick decides.
       return { mailed: 0, pruned: 0 };
     }
-    if (await deps.alert(errorAlert(due))) {
+    // A route's error is never quiet: the names are for logged lines.
+    const loud = due.filter((e) => e.route || !isQuiet(e.message ?? ""));
+    if (!loud.length || (await deps.alert(errorAlert(loud)))) {
       let done = deps.write.transaction();
       for (const e of due) done = done.patch(e._id, (p) => p.set({ notifiedAt: new Date(now).toISOString(), countAtNotice: e.count ?? 0, attempts: 0 }));
       await done.commit();
-      mailed = due.length;
+      mailed = loud.length;
     }
   }
   const old = (await deps.read.fetch(OLD_ERRORS_QUERY, { before: hoursBefore(now, KEEP_DAYS * 24) })) as unknown;
