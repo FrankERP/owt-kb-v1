@@ -117,13 +117,13 @@ class MixAudio(
         startSessionService()
     }
 
-    override fun skipTo(index: Int) {
+    override fun skipTo(index: Int, play: Boolean) {
         val exo = player ?: return
         if (index !in 0 until exo.mediaItemCount) return
         exo.seekTo(index, 0L)
         // After a failure the player stands idle until it is asked again.
         if (exo.playbackState == Player.STATE_IDLE) exo.prepare()
-        exo.play()
+        if (play) exo.play()
         startSessionService()
     }
 
@@ -165,7 +165,7 @@ class MixAudio(
                 spec.withUri(Uri.parse(answer.url))
             }
             // A connection that failed is worth another try, which ExoPlayer makes by itself; a refusal is not.
-            is MixPlayer.Source.Failed -> throw if (answer.isRefusal) MixRefused(answer, "$slug/$key") else IOException(answer.message)
+            is MixPlayer.Source.Failed -> throw if (answer.isRefusal) MixRefused(answer, "$slug/$key") else MixUnanswered(answer)
         }
     }
 
@@ -173,6 +173,9 @@ class MixAudio(
 
     /** The server's no. ExoPlayer never retries a [FileNotFoundException]. */
     private class MixRefused(val why: MixPlayer.Source.Failed, val id: String) : FileNotFoundException(why.message)
+
+    /** No answer, or a server in trouble: retried, and its words are kept for when that is not enough. */
+    private class MixUnanswered(val why: MixPlayer.Source.Failed) : IOException(why.message)
 
     override fun play() {
         val exo = player ?: return
@@ -243,6 +246,11 @@ class MixAudio(
             if (exo.playbackState == Player.STATE_IDLE) exo.prepare()
         }
 
+        /** The lock screen and the headphones start a player that had failed without asking [MixPlayer]. */
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (loaded && playWhenReady) events().restarted()
+        }
+
         override fun onEvents(player: Player, changes: Player.Events) {
             if (!loaded || player.playerError != null) return
             if (changes.contains(Player.EVENT_PLAYBACK_STATE_CHANGED) && player.playbackState == Player.STATE_ENDED) {
@@ -256,13 +264,19 @@ class MixAudio(
         override fun onPlayerError(error: PlaybackException) {
             if (!loaded) return
             main.removeCallbacks(tick)
-            val refused = generateSequence(error as Throwable) { it.cause }.filterIsInstance<MixRefused>().firstOrNull()
+            val causes = generateSequence(error as Throwable) { it.cause }
+            val refused = causes.filterIsInstance<MixRefused>().firstOrNull()
+            val unanswered = causes.filterIsInstance<MixUnanswered>().firstOrNull()
+            // Paused by the person, a call or the headphones while it loaded: whatever comes next waits in silence too.
+            val sounding = player?.playWhenReady == true
             when {
-                refused != null -> events().failed(refused.why, placeOf(refused.id))
+                refused != null -> events().failed(refused.why, placeOf(refused.id), sounding)
+                unanswered != null -> events().failed(unanswered.why)
+                (player?.mediaItemCount ?: 0) < 2 -> events().failed()
                 // The file itself: another song may well play.
                 error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
                     error.errorCode in PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
-                    events().failed(MixPlayer.Source.Failed(MixPlayer.COULD_NOT_PLAY, gone = true))
+                    events().failed(MixPlayer.Source.Failed(MixPlayer.COULD_NOT_PLAY, gone = true), sounding = sounding)
                 else -> events().failed()
             }
         }

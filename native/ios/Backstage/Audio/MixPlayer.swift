@@ -96,6 +96,8 @@ final class MixPlayer {
     /// The person wants the mix sounding: set by a play, cleared by their pause, a stop or the mix's end. A call or
     /// an alarm pauses the player without clearing it, so its end may resume; it never starts a mix left paused.
     @ObservationIgnored private var wantsToPlay = false
+    /// A call or an alarm holds the phone's sound: nothing of a run starts over it.
+    @ObservationIgnored private var soundTaken = false
     @ObservationIgnored private var artwork: MPMediaItemArtwork?
     /// The next song's address, asked for a little before its turn, so a locked phone goes from one to the other with
     /// nothing to wait for in between.
@@ -186,7 +188,15 @@ final class MixPlayer {
         run.missed.insert(run.index)
         if run.hasNext {
             run.index += 1
+            // Paused by the person, a call or the headphones while it loaded: the next one waits in silence too.
+            let wanted = wantsToPlay
+            let held = hasItem && (!wanted || soundTaken)
+            if held { ahead = nil }
             start(run: run)
+            if held {
+                pause()
+                wantsToPlay = wanted
+            }
         } else {
             self.run = run
             fail(message)
@@ -321,6 +331,7 @@ final class MixPlayer {
         loop = nil
         run = nil
         ahead = nil
+        soundTaken = false
         letSleep()
         offerCommands()
         speed = 1
@@ -414,18 +425,16 @@ final class MixPlayer {
     private func makePlayer() -> AVPlayer {
         let player = AVPlayer()
         self.player = player
-        rateObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
-            let value = player.timeControlStatus
+        rateObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
             Task { @MainActor [weak self] in
-                self?.playerChanged(value)
+                self?.playerChanged()
             }
         }
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main
-        ) { [weak self] time in
-            let seconds = time.seconds
+        ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.tick(seconds)
+                self?.tick()
             }
         }
         return player
@@ -446,10 +455,13 @@ final class MixPlayer {
 
     // MARK: What the player reports
 
-    private func playerChanged(_ value: AVPlayer.TimeControlStatus) {
-        guard track != nil, hasItem else { return }
+    // Both read the player as it is now: in a run the next song starts at once, and what was said about the last one,
+    // arriving late, would land on it.
+
+    private func playerChanged() {
+        guard track != nil, hasItem, let player else { return }
         if case .failed = status { return }
-        switch value {
+        switch player.timeControlStatus {
         case .playing:
             status = .playing
             letSleep()
@@ -487,8 +499,8 @@ final class MixPlayer {
         }
     }
 
-    private func tick(_ seconds: Double) {
-        guard track != nil, hasItem, seconds.isFinite, seconds >= 0 else { return }
+    private func tick() {
+        guard track != nil, hasItem, let seconds = player?.currentTime().seconds, seconds.isFinite, seconds >= 0 else { return }
         if case .failed = status { return }
         elapsed = duration > 0 ? min(seconds, duration) : seconds
         if duration == 0, let length = player?.currentItem?.duration.seconds, length.isFinite, length > 0 {
@@ -523,6 +535,7 @@ final class MixPlayer {
     // MARK: The phone's side: the audio session, the lock screen
 
     private func activateSession() {
+        soundTaken = false
         SoundSession.mixSounds = { [weak self] in
             guard let self, let player = self.player else { return false }
             return player.timeControlStatus != .paused
@@ -588,6 +601,7 @@ final class MixPlayer {
         guard track != nil, hasItem || run != nil else { return }
         switch Self.interruptionAction(typeRaw: typeRaw, optionsRaw: optionsRaw, wantedPlaying: wantsToPlay) {
         case .pause:
+            soundTaken = true
             // The player's pause alone: `wantsToPlay` stays, so the interruption's end can resume. Between two songs
             // of a run there is no sound yet, and the next must not start over the call.
             if hasItem {
@@ -599,6 +613,7 @@ final class MixPlayer {
         case .resume:
             resume()
         case .stayPaused:
+            soundTaken = false
             wantsToPlay = false
         case .ignore:
             break

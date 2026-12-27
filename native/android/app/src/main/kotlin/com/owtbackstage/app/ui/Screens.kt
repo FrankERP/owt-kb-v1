@@ -859,6 +859,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         showingNotices = false
         showingProfile = false
         showingPlayer = false
+        rehearsing = null
         stage = null
         availabilityOn = false
         val ministry = route.ministry ?: fallback ?: AppMinistry.Worship

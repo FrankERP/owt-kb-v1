@@ -109,8 +109,8 @@ class MixPlayer(
          * and the app asleep) and asks for each address when its turn comes, never before.
          */
         fun loadRun(tracks: List<Track>, index: Int)
-        /** To another mix of the run, from its start, and playing. */
-        fun skipTo(index: Int)
+        /** To another mix of the run, from its start; sounding unless [play] is false. */
+        fun skipTo(index: Int, play: Boolean = true)
         fun play()
         fun pause()
         fun seekTo(seconds: Double)
@@ -371,10 +371,17 @@ class MixPlayer(
         override fun moved(index: Int) {
             val run = _state.value.run ?: return
             if (!hasItem || index == run.index || index !in run.tracks.indices) return
+            val waiting = _state.value.isFailure
             moveTo(index, run.missed)
+            // It had stopped at a song that failed: asking for the next is asking to hear it.
+            if (waiting) engine?.skipTo(index)
         }
 
-        override fun failed(why: Source.Failed, index: Int?) {
+        override fun restarted() {
+            if (hasItem && _state.value.isFailure) _state.value = _state.value.copy(status = Status.Loading)
+        }
+
+        override fun failed(why: Source.Failed, index: Int?, sounding: Boolean) {
             if (!hasItem) return
             // The session ended: the sign-in says so.
             if (why.message.isEmpty()) return stop()
@@ -386,7 +393,7 @@ class MixPlayer(
                 // too, and the whole set would go by in a blink: that one waits for the person.
                 if (why.gone && at + 1 < run.tracks.size) {
                     moveTo(at + 1, missed)
-                    engine?.skipTo(at + 1)
+                    engine?.skipTo(at + 1, play = sounding)
                     return
                 }
                 if (at != run.index) moveTo(at, run.missed)
@@ -417,8 +424,13 @@ class MixPlayer(
         fun ended()
         /** The run went on to its mix number [index]: by itself, or from the lock screen, the headphones or the car. */
         fun moved(index: Int)
-        /** [index]: which mix of the run could not play, when it is known not to be the one sounding. */
-        fun failed(why: Source.Failed = Source.Failed(CHECK_CONNECTION), index: Int? = null)
+        /** Asked to play again after a failure, by the lock screen or the headphones, which do not go through the player. */
+        fun restarted()
+        /**
+         * [index]: which mix of the run could not play, when it is known not to be the one sounding. [sounding]: it was
+         * meant to be heard; a run left on pause goes past a mix that is gone without breaking the silence.
+         */
+        fun failed(why: Source.Failed = Source.Failed(CHECK_CONNECTION), index: Int? = null, sounding: Boolean = true)
     }
 
     companion object {

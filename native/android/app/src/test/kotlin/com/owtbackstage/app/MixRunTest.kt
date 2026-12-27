@@ -2,6 +2,7 @@ package com.owtbackstage.app
 
 import android.net.Uri
 import android.os.Looper
+import androidx.media3.common.C
 import com.owtbackstage.core.MixPlayer
 import kotlinx.coroutines.MainScope
 import org.junit.After
@@ -66,6 +67,8 @@ class MixRunTest {
     @Test fun theSetPlaysToItsLastSongByItself() {
         val player = player()
         player.play(set)
+        // Nothing comes out of a test's loudspeaker, so its clock never moves: without sound the player keeps its own.
+        audio.player!!.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build() }
         player.waitUntil("the second song") { it.run?.index == 1 }
         player.waitUntil("the last song") { it.run?.index == 2 }
         player.waitUntil("the end") { it.status == MixPlayer.Status.Paused }

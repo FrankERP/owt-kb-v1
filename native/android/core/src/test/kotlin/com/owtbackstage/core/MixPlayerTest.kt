@@ -22,7 +22,7 @@ class MixPlayerTest {
         override fun seekTo(seconds: Double) { calls += "seek $seconds" }
         override fun setRate(rate: Float) { calls += "rate $rate" }
         override fun loadRun(tracks: List<MixPlayer.Track>, index: Int) { calls += "run ${tracks.size} from $index" }
-        override fun skipTo(index: Int) { calls += "skip $index" }
+        override fun skipTo(index: Int, play: Boolean) { calls += if (play) "skip $index" else "skip $index in silence" }
         override fun clear() { calls += "clear" }
     }
 
@@ -427,6 +427,27 @@ class MixPlayerTest {
         player.toggle(set[0])
         assertEquals("skip 0", player.fake.calls.last())
         assertTrue("still the run", player.state.value.run != null)
+    }
+
+    @Test fun aRunLeftOnPauseGoesPastAMissingMixInSilence() {
+        val player = rehearsing()
+        player.events.failed(MixPlayer.Source.Failed(MixPlayer.GONE, gone = true), sounding = false)
+        assertEquals("skip 1 in silence" to 1, player.fake.calls.last() to player.place)
+    }
+
+    /** The lock screen starts the sound by itself: what is on screen may not go on saying that it failed. */
+    @Test fun theLockScreenPlaysAgainAfterAFailure() {
+        val player = rehearsing()
+        player.events.failed()
+        player.events.playing()
+        assertTrue("a late word changes nothing", player.state.value.isFailure)
+        player.events.restarted()
+        player.events.playing()
+        assertEquals(MixPlayer.Status.Playing, player.state.value.status)
+        player.events.failed()
+        player.events.moved(1)
+        assertEquals("skip 1" to 1, player.fake.calls.last() to player.place)
+        assertEquals(MixPlayer.Status.Loading, player.state.value.status)
     }
 
     @Test fun aSessionThatEndedClosesTheRunInSilence() {
