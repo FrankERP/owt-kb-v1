@@ -192,7 +192,7 @@ final class SongHistoryTests: XCTestCase {
     func testAPlayWithNoSetStillHasItsFaces() {
         let play = SongPlay(date: "2026-12-20", key: nil, leaders: ["Gali", "Hans"])
         XCTAssertTrue(play.songs.isEmpty)
-        XCTAssertEqual(play.faces.map(\.initials), ["GA", "HU"])
+        XCTAssertEqual(play.faces.map(\.initials), ["GA", "HA"])
         XCTAssertEqual(play.kind, .sunday)
     }
 

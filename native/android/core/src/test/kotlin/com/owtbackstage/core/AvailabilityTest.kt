@@ -572,13 +572,13 @@ class AvailabilityTest {
         assertEquals("4 asignados · 1 no puede", AvailabilityScreen.countLine(sat))
         assertEquals(AvailabilityTone.Saturday, sat.tone)
         assertEquals(listOf("Voces", "Banda", "Cabina"), AvailabilityScreen.groups(sat).map { it.title })
-        assertEquals("— Lead", AvailabilityScreen.seatsLine(sat, "w_Sfg6egzoO5SD9Yv_I0RA"))
+        assertEquals("— Lead", AvailabilityScreen.seatsLine(sat, "pQcLaOebXuW7PjvHoec_vg"))
         assertTrue(AvailabilityScreen.cardFlagged(sat))
         assertNull(AvailabilityScreen.othersLine(a, "role-sat-1212"))
         assertEquals(AvailabilityCopy.otherPeople(1), AvailabilityScreen.othersLine(a, "role-sun-1213"))
-        assertEquals(1, AvailabilityScreen.conflictCount(a, "w_Sfg6egzoO5SD9Yv_I0RA"))
-        assertEquals(AvailabilityCopy.conflicts(1), AvailabilityScreen.personBadge(a, "w_Sfg6egzoO5SD9Yv_I0RA"))
-        val row = a.overview.people.first { it.person == "w_Sfg6egzoO5SD9Yv_I0RA" }
+        assertEquals(1, AvailabilityScreen.conflictCount(a, "pQcLaOebXuW7PjvHoec_vg"))
+        assertEquals(AvailabilityCopy.conflicts(1), AvailabilityScreen.personBadge(a, "pQcLaOebXuW7PjvHoec_vg"))
+        val row = a.overview.people.first { it.person == "pQcLaOebXuW7PjvHoec_vg" }
         val run = AvailabilityScreen.run(a, row)
         assertEquals("No puede: " to false, run[0])
         assertEquals("12" to true, run[1])

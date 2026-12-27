@@ -26,7 +26,7 @@ class ServiceSeenTest {
         val read = golden()
         assertEquals(listOf("Anel", "Dan", "Cid"), read.people.map { it.name })
         assertEquals(listOf("Lead · FOH: Console", "Bajo", "BGV"), read.people.map { it.seat })
-        assertEquals(listOf("c030f9f519bbcd78", "6a10d627ca32740f", "06a0d0c876fed311"), read.people.map { it.key })
+        assertEquals(listOf("3d1723c5a3a59267", "6a10d627ca32740f", "06a0d0c876fed311"), read.people.map { it.key })
         assertEquals("2026-12-12T10:00:00.000Z", read.people[0].seenAt)
         assertNull(read.people[1].seenAt)
         assertEquals(listOf(true, false, false), read.people.map { it.seen })

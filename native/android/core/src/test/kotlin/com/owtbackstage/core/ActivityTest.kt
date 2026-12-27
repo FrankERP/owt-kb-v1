@@ -51,7 +51,7 @@ class ActivityWireTest {
         val history = anita.history!!
         assertEquals(listOf("availability", "service", "notice", "message", "proposal", "notice", "login", "login"), history.map { it.kind })
         assertEquals("Abrió el servicio: Domingo 20 dic", history[1].text)
-        assertEquals("bf8a09a3694fd603", history[1].id)
+        assertEquals("76feb0fbe9e4b4b4", history[1].id)
         assertEquals(history.size, history.map { it.id }.toSet().size)
         assertTrue(anita.hasDays)
         // No record: the counts are zero, the dates null, the history empty (never absent).

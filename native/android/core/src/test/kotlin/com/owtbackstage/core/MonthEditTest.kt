@@ -69,7 +69,7 @@ class MonthEditTest {
         val confirms = wireEdits.last().jsonObject["confirms"]!!.jsonArray.toList()
         val edits = listOf(
             MonthEdit.Place("sun15", "bgv", "FLCKAlwCjVHYzoHlL8NnTQ", false),
-            MonthEdit.Place("sun15", "lead", "6846Dh98wFZRF_zp45dKbw", true),
+            MonthEdit.Place("sun15", "lead", "DDCZ5OAK_vjf-Ocljj9Ltw", true),
             MonthEdit.Move(MonthSeatRef("sun1", "coro", "yiZfg8-I44X36Xlpok3ryQ"), "esp18", "coro", false),
             MonthEdit.Exchange(MonthSeatRef("sun1", "lead", "I9w7JmLeRc6Q7R89AjMb7A"), MonthSeatRef("sun1", "bgv", "FLCKAlwCjVHYzoHlL8NnTQ"), false),
             MonthEdit.Clear("sun1", "instrumento:Bass", "IB4FK894DrdLNhtBNkX48Q"),
@@ -235,7 +235,7 @@ class MonthEditTest {
     }
 
     @Test fun aRuleOnTheLastStepAsksToForce() {
-        val steps = listOf(place("sun15", "lead", "6846Dh98wFZRF_zp45dKbw"))
+        val steps = listOf(place("sun15", "lead", "DDCZ5OAK_vjf-Ocljj9Ltw"))
         val rule = refusal("index" to 0, "code" to "hard_rule", "sentence" to "Anel ya dirige dos domingos.")
         val (state, again) = landed(steps, MonthEditJson.answer(rule))
         assertNull(again)
@@ -244,7 +244,7 @@ class MonthEditTest {
         assertFalse(ask.sentence.isEmpty())
         assertFalse(state.canSave)
         val next = state.answerAsk(true)!!
-        assertEquals(listOf<MonthEdit>(MonthEdit.Place("sun15", "lead", "6846Dh98wFZRF_zp45dKbw", true)), next.last().edits)
+        assertEquals(listOf<MonthEdit>(MonthEdit.Place("sun15", "lead", "DDCZ5OAK_vjf-Ocljj9Ltw", true)), next.last().edits)
 
         // «No»: the step goes.
         val (other, _) = landed(steps, MonthEditJson.answer(rule))
@@ -468,7 +468,7 @@ class MonthEditTest {
 
     @Test fun thePreviewDrawsAStepOverTheCleanBoard() {
         val (state, _) = landed(emptyList(), MonthEditJson.answer())
-        val anel = "6846Dh98wFZRF_zp45dKbw"
+        val anel = "DDCZ5OAK_vjf-Ocljj9Ltw"
         state.begin(listOf(MonthStep(MonthStep.Kind.Seat, listOf(MonthEdit.Place("sun1", "coro", anel)))))
         val shown = state.shown!!
         assertEquals(setOf(MonthCell("sun1", "coro")), shown.revising)

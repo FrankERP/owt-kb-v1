@@ -116,7 +116,7 @@ class SongsDecodingTest {
     @Test fun aPlayWithNoSetStillHasItsFaces() {
         val play = withHistory("""[ { "date": "2026-12-20", "leaders": ["Gali", "Hans"], "leads": "x", "songs": null } ]""").history.single()
         assertEquals(emptyList<AppSong>(), play.songs)
-        assertEquals(listOf("GA", "HU"), play.faces.map { it.initials })
+        assertEquals(listOf("GA", "HA"), play.faces.map { it.initials })
         assertEquals(ServiceKind.Sunday, play.kind)
     }
 

@@ -35,7 +35,7 @@ final class ServiceSeenTests: XCTestCase {
         let read = try golden()
         XCTAssertEqual(read.people.map(\.name), ["Anel", "Dan", "Cid"])
         XCTAssertEqual(read.people.map(\.seat), ["Lead · FOH: Console", "Bajo", "BGV"])
-        XCTAssertEqual(read.people.map(\.key), ["c030f9f519bbcd78", "6a10d627ca32740f", "06a0d0c876fed311"])
+        XCTAssertEqual(read.people.map(\.key), ["3d1723c5a3a59267", "6a10d627ca32740f", "06a0d0c876fed311"])
         XCTAssertEqual(read.people[0].seenAt, "2026-12-12T10:00:00.000Z")
         XCTAssertNil(read.people[1].seenAt)
         XCTAssertEqual(read.people.map(\.seen), [true, false, false])

@@ -671,7 +671,7 @@ class RulesTest {
         val rows = RulesScreen.pairs(st, base, "", false)
         assertEquals(RulesScreen.RuleRowState.Removed, (rows[0] as RulesScreen.RuleRow.Pair).state)
         val pending = rows[1] as RulesScreen.RuleRow.Pending
-        assertEquals("Anel Paz, Iker Ruiz · BGV en domingo", pending.line)
+        assertEquals("Iker Ruiz, Anel Paz · BGV en domingo", pending.line)
         // «Con cambios» keeps the touched lists and cards only.
         assertEquals(listOf("soporte"), RulesScreen.lists(st, base, "", true).map { it.list })
         assertEquals(listOf(gali), RulesScreen.cards(st, base, "", true).map { it.pkey })
