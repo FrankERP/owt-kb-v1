@@ -11,6 +11,15 @@ const store = vi.hoisted(() => ({ failRead: false }));
 const compares = vi.hoisted(() => ({ n: 0, onCompare: null as null | (() => void) }));
 const lake = vi.hoisted(() => ({ ref: null as null | import("./__fixtures__/fakeLake").FakeLake }));
 
+const leak = vi.hoisted(() => ({ answer: "clear" as "clear" | "leaked" | "unknown", asked: [] as string[] }));
+vi.mock("@/app/utils/leakedPassword", async (original) => ({
+  ...(await original<typeof import("@/app/utils/leakedPassword")>()),
+  checkLeakedPassword: async (p: string) => {
+    leak.asked.push(p);
+    return leak.answer;
+  },
+}));
+
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 vi.mock("bcryptjs", () => ({
@@ -62,7 +71,7 @@ vi.mock("@/sanity/lib/serverClient", async () => {
   return { serverClient: { fetch }, writeClient };
 });
 
-import { MAX_ATTEMPTS, PASSWORD_ERROR, nextReservation, passwordAttemptsDocId, setOwnPassword } from "../memberPasswordCommit";
+import { MAX_ATTEMPTS, PASSWORD_ERROR, nextReservation, passwordAttemptsDocId, setMemberPasswordAsAdmin, setOwnPassword } from "../memberPasswordCommit";
 
 const M = "member-1";
 const COUNTER = passwordAttemptsDocId(M);
@@ -84,6 +93,8 @@ beforeEach(() => {
   store.failRead = false;
   compares.n = 0;
   compares.onCompare = null;
+  leak.answer = "clear";
+  leak.asked = [];
   process.env.SANITY_API_READ_TOKEN = "t";
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -136,6 +147,27 @@ describe("setOwnPassword — the web's answers", () => {
     const r = await setOwnPassword(M, { newPassword: "brand-new-1" }, { now });
     expect(r).toEqual({ status: 404, body: { error: PASSWORD_ERROR.notFound } });
     expect(L().writes).toEqual([]);
+  });
+});
+
+describe("a password found in a known leak (ADR-0109)", () => {
+  it("is refused with its reason, asked about the NEW one only, and spends no try", async () => {
+    seedMember("h(old)");
+    leak.answer = "leaked";
+    const r = await setOwnPassword(M, { currentPassword: "old", newPassword: "password123" }, { now });
+    expect(r).toEqual({ status: 400, body: { error: PASSWORD_ERROR.leaked } });
+    expect(leak.asked).toEqual(["password123"]);
+    expect(L().writes).toEqual([]);
+    expect(await setMemberPasswordAsAdmin(M, "password123")).toEqual({ ok: false, code: "leaked" });
+    expect(hashOf()).toBe("h(old)");
+  });
+
+  it("is accepted when the service does not answer", async () => {
+    seedMember("h(old)");
+    leak.answer = "unknown";
+    expect((await setOwnPassword(M, { currentPassword: "old", newPassword: "brand-new-1" }, { now })).status).toBe(200);
+    expect(await setMemberPasswordAsAdmin(M, "brand-new-2")).toEqual({ ok: true });
+    expect(hashOf()).toBe("h(brand-new-2)");
   });
 });
 

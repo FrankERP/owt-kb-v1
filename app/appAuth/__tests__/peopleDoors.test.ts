@@ -393,6 +393,8 @@ describe("contract fixture", () => {
     const access = await body(call(ACCESS, "PATCH", ANEL, { disabled: true }, "/access"));
     const password = await body(call(PASSWORD, "POST", ANEL, { password: "longenough" }, "/password"));
     const passwordShort = await body(call(PASSWORD, "POST", ANEL, { password: "short" }, "/password"));
+    setMemberPasswordAsAdmin.mockResolvedValueOnce({ ok: false, code: "leaked" });
+    const passwordLeaked = await body(call(PASSWORD, "POST", ANEL, { password: "password123" }, "/password"));
     const revoked = await body(call(REVOKE, "POST", ANEL, undefined, "/app-sessions/revoke"));
     const deleted = await body(call(REMOVE, "DELETE", ANEL));
     deleteMember.mockResolvedValue({ status: 409, body: { error: "member_has_references", message: "No se puede eliminar: tiene servicios.", offerRetire: true } });
@@ -407,7 +409,7 @@ describe("contract fixture", () => {
       _comment:
         "N-PE1 spec D15. The «Personas» doors under /api/app/v1/admin/people. Built by app/appAuth/__tests__/peopleDoors.test.ts from the real handlers. Regenerate with UPDATE_PEOPLE_CONTRACT=1.",
       list: listed, create: created, edit: edited, access, password, revoke: revoked, delete: deleted,
-      errors: { reauth, gone, noChanges, selfRole, selfDelete, selfRevoke, passwordShort, hasReferences, cleanupFailed, writerRefusal, unknown },
+      errors: { reauth, gone, noChanges, selfRole, selfDelete, selfRevoke, passwordShort, passwordLeaked, hasReferences, cleanupFailed, writerRefusal, unknown },
     };
     const built = `${JSON.stringify(contract, null, 2)}\n`;
     if (process.env.UPDATE_PEOPLE_CONTRACT === "1") writeFileSync(FIXTURE, built);

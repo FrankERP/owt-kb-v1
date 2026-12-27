@@ -174,7 +174,8 @@
       "tooMany": "Demasiados intentos. Espera unos minutos.",
       "unavailable": "No se pudo cambiar la contraseña. Intenta de nuevo.",
       "changed": "Tu cuenta cambió mientras guardabas. Intenta de nuevo.",
-      "notFound": "Miembro no encontrado."
+      "notFound": "Miembro no encontrado.",
+      "leaked": "Esa contraseña ya apareció en filtraciones de otros sitios y es fácil de adivinar. Elige otra."
     },
     "pushPrefs": {
       "error": "Preferencia no válida."

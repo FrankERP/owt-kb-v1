@@ -238,6 +238,8 @@ const EXPECTED_CALLERS: Record<string, string[]> = {
     "app/utils/memberSelfDeleteCommit.ts",
     // Fable review 2026-12-23: the sign-in limiter and the session stamp share its counter.
     "app/utils/accountStepUp.ts",
+    // ADR-0108: the unknown-email counters are the same implementation; no password is written there.
+    "app/utils/signInLimit.ts",
   ],
   memberPhotoCommit: [
     "app/api/admin/members/[id]/photo/route.ts",

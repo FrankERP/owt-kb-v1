@@ -102,6 +102,10 @@ final class ProfileContractTests: XCTestCase {
         let tooMany = try XCTUnwrap(password["tooMany"])
         let body = try JSONSerialization.data(withJSONObject: ["error": tooMany])
         XCTAssertEqual(ProfileWrite<Done>.from(status: 429, data: body) { _ in Done() }, .refused(tooMany))
+        // ADR-0109: the server says why a new password is refused, and every installed build shows it.
+        let leaked = try XCTUnwrap(password["leaked"])
+        let leakedBody = try JSONSerialization.data(withJSONObject: ["error": leaked])
+        XCTAssertEqual(ProfileWrite<Done>.from(status: 400, data: leakedBody) { _ in Done() }, .refused(leaked))
         XCTAssertEqual(ProfileWrite<Done>.from(status: 500, data: Data("{}".utf8)) { _ in Done() }, .failed)
         XCTAssertEqual(ProfileWrite<Done>.from(status: 403, data: Data("{}".utf8)) { _ in Done() }, .failed, "a 403 that is not reauth is no reauth")
     }

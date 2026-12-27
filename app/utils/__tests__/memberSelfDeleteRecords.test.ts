@@ -98,6 +98,8 @@ const CLASSIFICATION: Record<string, Kind> = {
   rehearsalMixAudio: NONE,
   // A production error (ADR-0099): `redact` takes emails and ids out before it is stored.
   serverError: NONE,
+  // The sign-in counters (ADR-0108): a bucket number and counts, no member, email or address.
+  signInAttempts: NONE,
   appPushDevice: personal("forgetMemberDevices", "app/utils/appPushDeviceCommit.ts"),
   memberNoticeState: personal("deleteMemberNoticeState", "app/utils/memberNoticeCommit.ts"),
 
