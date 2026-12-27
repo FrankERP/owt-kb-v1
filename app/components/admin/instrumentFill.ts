@@ -184,18 +184,10 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
     if (pool.length === 0) return false;
     const playedPrevious = previousColumnId ? instrumentalistsOn(working, previousColumnId) : new Set<string>();
     const pick = orderForFill(pool, seatCounts(working), playedPrevious)[0];
-    const ids = [...seated, pick.id];
-    const startedByHand = !!existing && existing.occupants.length > 0 && existing.origin !== "auto";
-    // A row with two people reads «EG 1, EG 2» from top to bottom, so whoever the rule names first is
-    // listed first, whatever the balance seated first. A cell a human started keeps their order.
-    if (only && !startedByHand) {
-      const order = [...only];
-      ids.sort((a, b) => order.indexOf(a) - order.indexOf(b));
-    }
-    working = withAutoCell(working, column.columnId, row.id, ids);
+    working = withAutoCell(working, column.columnId, row.id, [...seated, pick.id]);
     // A cell a human started stays theirs: `vacateAutoInstrumentCells` empties whole cells, so
     // marking a topped-up one "auto" would drop the human's pick on the next Auto.
-    if (existing && startedByHand) {
+    if (existing && existing.occupants.length > 0 && existing.origin !== "auto") {
       working = working.map((c) =>
         c.columnId === column.columnId && c.rowId === row.id ? { ...c, origin: existing.origin } : c,
       );

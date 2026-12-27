@@ -41,16 +41,6 @@ describe("InstrumentRuleForm", () => {
     expect(onAdd).toHaveBeenCalledWith({ ...SAVED, id: "in-new" });
   });
 
-  it("keeps the order in which people were marked «Primero», and a saved one", () => {
-    const onAdd = mount({ initialValues: { ...SAVED, first: ["Bruno", "Ana"] } });
-    fireEvent.click(submit("Guardar cambios"));
-    expect(onAdd).toHaveBeenLastCalledWith({ ...SAVED, first: ["Bruno", "Ana"] });
-    mark("Bruno en EG en sábado", "Normal");
-    mark("Bruno en EG en sábado", "Primero");
-    fireEvent.click(submit("Guardar cambios"));
-    expect(onAdd).toHaveBeenLastCalledWith({ ...SAVED, first: ["Ana", "Bruno"] });
-  });
-
   it("lists only who plays the instrument, and says who is left when the rule bars them", () => {
     const onAdd = mount();
     choose("Instrumento", "Bass");

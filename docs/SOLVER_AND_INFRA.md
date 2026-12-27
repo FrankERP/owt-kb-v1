@@ -455,7 +455,7 @@ picks are never touched.
 **Instrument rules by day (ADR-0103).** A weekend row may carry a rule from `solverConfig.instrumentRules`.
 `never` drops the person through the same hard-rule gate as a hand-made assignment. `seats` asks for more than
 one person. `first` people are seated in a pass of their own, before the thinnest-pool order, whatever they
-already hold, and listed in the rule's order; those seats still count, so the balance moves to the other day. A manual cell with room is
+already hold; those seats still count, so the balance moves to the other day. A manual cell with room is
 completed and stays manual. Each seat left empty is one `unfilled` entry. No rule = exactly the fill above. The
 solvers never see any of this, and specials never answer to it.
 Rows nobody declares are skipped with no marker; custom planner rows are outside the

@@ -44,12 +44,6 @@ export function InstrumentRuleForm({ members, siblings, newId, onAdd, onCancel, 
   // declaring it stays visible, so their mark can be taken off here.
   const onItsInstrument = initialValues?.instrument === instrument;
   const kept = onItsInstrument ? [...(initialValues?.first ?? []), ...(initialValues?.never ?? [])] : [];
-  // Marks are kept in the order they were given: `first` is also the order of the seats (EG 1, EG 2).
-  const setMark = (name: string, mark: Mark) =>
-    setMarks(({ [name]: _before, ...rest }) => {
-      void _before;
-      return { ...rest, [name]: mark };
-    });
   const names = personNameOptions(members.filter((m) => occupantDeclaresInstrument(m, instrument)), kept);
 
   const draft: InstrumentRule = {
@@ -57,7 +51,7 @@ export function InstrumentRuleForm({ members, siblings, newId, onAdd, onCancel, 
     instrument,
     day,
     seats,
-    first: Object.keys(marks).filter((n) => marks[n] === "first" && names.includes(n)),
+    first: names.filter((n) => marks[n] === "first"),
     never: names.filter((n) => marks[n] === "never"),
   };
   const taken = siblings.some((r) => r.instrument === instrument && r.day === day);
@@ -105,7 +99,7 @@ export function InstrumentRuleForm({ members, siblings, newId, onAdd, onCancel, 
                 label={`${n} en ${instrumentSubject(draft)}`}
                 size="sm"
                 value={marks[n] ?? "normal"}
-                onChange={(v) => setMark(n, v)}
+                onChange={(v) => setMarks((m) => ({ ...m, [n]: v }))}
                 options={[
                   { value: "normal", label: "Normal" },
                   { value: "first", label: "Primero" },
@@ -116,8 +110,7 @@ export function InstrumentRuleForm({ members, siblings, newId, onAdd, onCancel, 
           ))}
         </div>
         <p className="font-body text-[11px] text-mono-500 mt-1">
-          «Primero»: Auto le pone antes que a los demás, aunque ya haya tocado más ese mes. Si caben dos,
-          quien marques antes queda arriba. «Nunca»: ni Auto ni a mano,
+          «Primero»: Auto le pone antes que a los demás, aunque ya haya tocado más ese mes. «Nunca»: ni Auto ni a mano,
           salvo que lo fuerces. Si alguien no puede ese día, entra otra persona; si no hay nadie, el lugar queda vacío
           y marcado.
         </p>

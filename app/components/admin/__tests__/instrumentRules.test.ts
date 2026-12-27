@@ -59,19 +59,6 @@ describe("fillInstruments — two people, and who goes first", () => {
     expect(on(out.cells, SUNS, EG).slice(0, 2)).toEqual([["c"], ["c"]]);
   });
 
-  it("lists them in the rule's order every week, whoever the balance seats first", () => {
-    // Bruno never plays on Sundays, so from the second week on he has fewer seats than Ana.
-    const sundays = rule({ id: "in-2", day: "Sun", never: ["Bruno"] });
-    const of = (first: string[]) => on(run([ANA, BRUNO], config(rule({ seats: 2, first }), sundays)).cells, SATS, EG);
-    expect(of(["Ana", "Bruno"])).toEqual(SATS.map(() => ["a", "b"]));
-    expect(of(["Bruno", "Ana"])).toEqual(SATS.map(() => ["b", "a"]));
-  });
-
-  it("keeps the order of a cell a person started", () => {
-    const out = run([ANA, BRUNO], twoFirst, [cell(SATS[0].columnId, EG, ["b"])]);
-    expect(seated(out.cells, SATS[0].columnId, EG)).toEqual(["b", "a"]);
-  });
-
   it("someone first on EG is not taken by the thinner AG row a moment before", () => {
     // Ana is the only AG player, so AG has the thinnest pool and used to be filled first.
     const out = run([ANA, BRUNO], twoFirst);

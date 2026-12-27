@@ -22,9 +22,6 @@ enough people.
 - **`first` is a group, not an order.** It wins over the month's balance and over the thinnest-pool order.
   Inside the group, whoever has played less goes in first. Those seats still count for the balance, so Sundays
   go to the others.
-- **When the whole group fits, its order is the order of the seats** (added 2026-12-27; Frank: one player is
-  always «EG2»). The app has no EG 1 and EG 2 seats, only a row that lists its people, so the first name of the
-  rule is the first name of the row. It never decides who plays.
 - **`seats` is a target.** If somebody cannot come, the next person enters. If there is nobody, the seat stays
   empty and is reported once per seat.
 - **Specials have no instrument rules**, as `Sat.*` never reaches them.
