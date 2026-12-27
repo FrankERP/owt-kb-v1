@@ -17,7 +17,8 @@ No session, no detail, answers reused so they cost nothing to call.
 
 ## Setting up the outside checks
 
-Once, on a computer with `gcloud` signed in, **after** both routes answer 200 in production:
+**Done 2026-12-27**: both checks, their alerts and the email channel are active. To set them up again, on a
+computer with `gcloud` signed in, **after** both routes answer 200 in production:
 
 ```bash
 scripts/setup-uptime-checks.sh you@example.com           # what it would create
