@@ -1,0 +1,297 @@
+{
+  "_comment": "«Ver tonos». GET /api/app/v1/songs/key-history and the words each app writes about it. Built by app/utils/__tests__/songKeyHistory.test.ts. Regenerate with UPDATE_KEY_HISTORY_CONTRACT=1.",
+  "answer": {
+    "rio": {
+      "slug": "rio-slug",
+      "total": 29,
+      "unkeyed": 0,
+      "known": 5,
+      "keys": [
+        {
+          "key": "C",
+          "count": 21,
+          "run": 0
+        },
+        {
+          "key": "Db",
+          "count": 6,
+          "run": 3
+        },
+        {
+          "key": "D",
+          "count": 2,
+          "run": 0
+        }
+      ],
+      "mine": {
+        "plays": [
+          {
+            "key": "Db",
+            "date": "2098-11-15",
+            "with": [
+              "Ximena"
+            ]
+          },
+          {
+            "key": "C",
+            "date": "2098-07-12",
+            "with": [
+              "Toño"
+            ]
+          }
+        ],
+        "more": 0
+      },
+      "partners": [
+        {
+          "name": "Beto",
+          "plays": [
+            {
+              "key": "C",
+              "date": "2098-09-06",
+              "with": [
+                "Lore"
+              ]
+            }
+          ],
+          "more": 0
+        }
+      ],
+      "apart": {
+        "mine": "Db",
+        "name": "Beto",
+        "theirs": "C"
+      }
+    },
+    "canto": {
+      "slug": "canto-slug",
+      "total": 13,
+      "unkeyed": 1,
+      "known": 3,
+      "keys": [
+        {
+          "key": "G",
+          "count": 9,
+          "run": 2
+        },
+        {
+          "key": "A",
+          "count": 3,
+          "run": 0
+        }
+      ],
+      "mine": {
+        "plays": [],
+        "more": 0
+      },
+      "partners": [
+        {
+          "name": "Beto",
+          "plays": [
+            {
+              "key": "G",
+              "date": "2098-11-29",
+              "with": [
+                "Lore"
+              ]
+            }
+          ],
+          "more": 0
+        }
+      ],
+      "apart": null
+    },
+    "nueva": {
+      "slug": "nueva-slug",
+      "total": 0,
+      "unkeyed": 0,
+      "known": 0,
+      "keys": [],
+      "mine": {
+        "plays": [],
+        "more": 0
+      },
+      "partners": [],
+      "apart": null
+    },
+    "noche": {
+      "slug": "noche-slug",
+      "total": 2,
+      "unkeyed": 0,
+      "known": 2,
+      "keys": [
+        {
+          "key": "F",
+          "count": 1,
+          "run": 1
+        },
+        {
+          "key": "E",
+          "count": 1,
+          "run": 0
+        }
+      ],
+      "mine": {
+        "plays": [
+          {
+            "key": "F",
+            "date": "2098-12-24",
+            "with": [
+              "Beto",
+              "Ximena"
+            ]
+          }
+        ],
+        "more": 0
+      },
+      "partners": [
+        {
+          "name": "Beto",
+          "plays": [
+            {
+              "key": "F",
+              "date": "2098-12-24",
+              "with": [
+                "Majo",
+                "Ximena"
+              ]
+            },
+            {
+              "key": "E",
+              "date": "2098-08-08",
+              "with": [
+                "Lore"
+              ]
+            }
+          ],
+          "more": 0
+        }
+      ],
+      "apart": null
+    },
+    "vieja": {
+      "slug": "vieja-slug",
+      "total": 3,
+      "unkeyed": 0,
+      "known": 0,
+      "keys": [
+        {
+          "key": "B",
+          "count": 3,
+          "run": 0
+        }
+      ],
+      "mine": {
+        "plays": [],
+        "more": 0
+      },
+      "partners": [],
+      "apart": null
+    }
+  },
+  "fixed": {
+    "button": "Ver tonos",
+    "never": "Aún no se toca aquí",
+    "mine": "Cuando dirigiste tú",
+    "partner": "Beto, que dirige contigo",
+    "apart": [
+      "La última vez tú la dirigiste en ",
+      " y Beto en ",
+      "."
+    ],
+    "openPlays": "Ver las últimas veces tocada",
+    "done": "Listo"
+  },
+  "words": {
+    "rio": {
+      "original": "D",
+      "times": "29 veces",
+      "title": "Se ha tocado 29 veces",
+      "tags": [
+        null,
+        "las últimas 3",
+        "original"
+      ],
+      "unkeyed": null,
+      "mine": [
+        "15 nov 2098, con Ximena",
+        "12 jul 2098, con Toño"
+      ],
+      "more": null,
+      "notMine": "No apareces en las 5 veces que sabemos quién dirigió. De las otras 24 no hay dato.",
+      "partners": [
+        [
+          "6 sep 2098, con Lore"
+        ]
+      ],
+      "foot": "Quién dirigió se guarda desde abril de 2026: lo sabemos en 5 de las 29 veces."
+    },
+    "canto": {
+      "original": "G",
+      "times": "13 veces",
+      "title": "Se ha tocado 13 veces",
+      "tags": [
+        "las últimas 2",
+        null
+      ],
+      "unkeyed": "1 vez no tiene tono guardado.",
+      "mine": [],
+      "more": null,
+      "notMine": "No apareces en las 3 veces que sabemos quién dirigió. De las otras 10 no hay dato.",
+      "partners": [
+        [
+          "29 nov 2098, con Lore"
+        ]
+      ],
+      "foot": "Quién dirigió se guarda desde abril de 2026: lo sabemos en 3 de las 13 veces."
+    },
+    "nueva": {
+      "original": "E",
+      "times": "0 veces",
+      "title": "Se ha tocado 0 veces",
+      "tags": [],
+      "unkeyed": null,
+      "mine": [],
+      "more": null,
+      "notMine": "No sabemos quién la dirigió: eso se guarda desde abril de 2026.",
+      "partners": [],
+      "foot": null
+    },
+    "noche": {
+      "original": "E",
+      "times": "2 veces",
+      "title": "Se ha tocado 2 veces",
+      "tags": [
+        null,
+        "original"
+      ],
+      "unkeyed": null,
+      "mine": [
+        "24 dic 2098, con Beto y Ximena"
+      ],
+      "more": null,
+      "notMine": "No apareces en las 2 veces que sabemos quién dirigió.",
+      "partners": [
+        [
+          "24 dic 2098, con Majo y Ximena",
+          "8 ago 2098, con Lore"
+        ]
+      ],
+      "foot": null
+    },
+    "vieja": {
+      "original": "B",
+      "times": "3 veces",
+      "title": "Se ha tocado 3 veces",
+      "tags": [
+        "original"
+      ],
+      "unkeyed": null,
+      "mine": [],
+      "more": null,
+      "notMine": "No sabemos quién la dirigió: eso se guarda desde abril de 2026.",
+      "partners": [],
+      "foot": null
+    }
+  }
+}

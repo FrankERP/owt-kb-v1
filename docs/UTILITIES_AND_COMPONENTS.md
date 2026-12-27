@@ -789,6 +789,13 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
 - **`previousKeysFor(songIds, today)`** ([songPreviousKeys.ts](../app/utils/songPreviousKeys.ts)) —
   «Tonos anteriores»: the keys each song was played in at past services, newest first. Called by
   `/api/me/songs`, the app's editor read and `/api/app/v1/songs/previous-keys`.
+- **`songKeyHistoriesFor(songIds, roleId, me, today)`** ([songKeyHistoryRead.ts](../app/utils/songKeyHistoryRead.ts)),
+  **`buildSongKeyHistories(...)`**, **`songKeyHistoryCopy`** ([songKeyHistory.ts](../app/utils/songKeyHistory.ts))
+  — «Ver tonos» (ADR-0107): the first reads (null unless `me` leads that published service), the second
+  counts, the third holds the words the three apps say. Called by `/api/me/song-keys` and
+  `/api/app/v1/songs/key-history`; the count and the words are checked by the Swift and Kotlin suites
+  against `native/contract/song-key-history.json` (regenerate with `UPDATE_KEY_HISTORY_CONTRACT=1`).
+  `useKeyHistories` and `SongKeysSheet` beside `ProposalEditor` are its web screen.
 - **`mergeContributor(existing, editorId, newKey)`**, **`describeContributors(contributors, myId)`**
   ([proposalContributors.ts](../app/utils/proposalContributors.ts)) — preserve contributor `_key`s
   + append the current editor once; "con Anel, Beto" label.

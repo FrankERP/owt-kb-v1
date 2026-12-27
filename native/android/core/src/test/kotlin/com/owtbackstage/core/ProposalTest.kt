@@ -490,6 +490,9 @@ class ProposalComposerTest {
         val posts = mutableListOf<String>()
         val postReplies = ArrayDeque<ProposalMessageOutcome>()
         var servicesChanged = 0
+        /** What «Ver tonos» was asked, and the songs it cannot read. */
+        val asked = mutableListOf<List<String>>()
+        val unread = mutableSetOf<String>()
         val composer = ProposalComposer(
             "sun-1",
             ProposalComposer.Calls(
@@ -498,9 +501,44 @@ class ProposalComposerTest {
                 save = { body -> saves.add(body); saveReplies.removeFirstOrNull() ?: ProposalSaveOutcome.Failed },
                 postMessage = { _, text -> posts.add(text); postReplies.removeFirstOrNull() ?: ProposalMessageOutcome.Failed },
                 servicesChanged = { servicesChanged++ },
+                keyHistories = { role, ids ->
+                    assertEquals("sun-1", role)
+                    asked.add(ids)
+                    ids.filter { it !in unread }.associateWith { played(3) }
+                },
             ),
         )
         val s get() = composer.state.value
+        private fun played(times: Int) = SongKeyHistory("s", times, 0, 0, listOf(SongKeyHistory.Key("G", times, 0)), SongKeyHistory.Led(emptyList(), 0), emptyList())
+    }
+
+    @Test fun theKeysPlayedAreReadOnceForEachSongAndAgainWhenAReadFailed() = runBlocking {
+        val r = Rig()
+        r.loads.add(ProposalLoad.Loaded(ProposalJson.editor()))
+        r.composer.load()
+        val opening = r.s.draft!!.songs.map { it.songId }.distinct()
+        assertEquals(listOf(opening), r.asked)
+        assertEquals(opening.toSet(), r.s.keyHistories.keys)
+        // A song whose read failed has none, and the next one added asks for both.
+        r.unread.add("song-5")
+        r.composer.add(LibrarySong(id = "song-5", slug = "s", title = "Cinco", key = "E"))
+        assertFalse("song-5" in r.s.keyHistories)
+        r.unread.clear()
+        r.composer.add(LibrarySong(id = "song-6", slug = "t", title = "Seis", key = "E"))
+        assertEquals(listOf(opening, listOf("song-5"), listOf("song-5", "song-6")), r.asked)
+        assertEquals(opening.toSet() + setOf("song-5", "song-6"), r.s.keyHistories.keys)
+        // They never touch the draft: reading is not an edit.
+        val before = r.asked.size
+        r.composer.edit { it.setPlayKey("G", 0) }
+        assertEquals(before, r.asked.size)
+    }
+
+    @Test fun anApprovedSetlistAsksForNoKeys() = runBlocking {
+        val r = Rig()
+        r.loads.add(ProposalLoad.Loaded(ProposalJson.editor(ProposalJson.EDITOR.replace("changes_requested", "approved"))))
+        r.composer.load()
+        assertTrue(r.s.draft!!.isApproved)
+        assertEquals(emptyList<List<String>>(), r.asked)
     }
 
     @Test fun loadsTheProposalAndItsConversationOldestFirst() = runBlocking {
@@ -631,6 +669,10 @@ class ProposalComposerTest {
         assertEquals(mapOf("song-1" to listOf("A", "G")), client.previousKeys(listOf("song-1", "song 2")))
         assertTrue(transport.requests("/api/app/v1/songs/previous-keys").single().url.endsWith("?ids=song-1,song%202"))
         assertEquals(emptyMap<String, List<String>>(), client.previousKeys(emptyList()))
+        transport.enqueue("/api/app/v1/songs/key-history", ScriptedTransport.Reply(200, """{"song-1":{"slug":null,"total":0,"unkeyed":0,"known":0,"keys":[],"mine":{"plays":[],"more":0},"partners":[],"apart":null}}"""))
+        assertEquals(0, client.keyHistories("sun 1", listOf("song-1", "song 2"))["song-1"]?.total)
+        assertTrue(transport.requests("/api/app/v1/songs/key-history").single().url.endsWith("?role=sun%201&ids=song-1,song%202"))
+        assertEquals(emptyMap<String, SongKeyHistory>(), client.keyHistories("sun-1", emptyList()))
         val body = ProposalDraftState.loaded(editor).body(ProposalStatus.Draft)
         assertEquals(ProposalSaveOutcome.Conflict("stale_revision"), client.saveProposal(body))
         assertEquals(body.json(), BackstageJson.parseToJsonElement(transport.requests("/api/app/v1/proposals").single().bodyText!!))

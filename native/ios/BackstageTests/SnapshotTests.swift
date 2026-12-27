@@ -109,6 +109,34 @@ final class SnapshotTests: XCTestCase {
                 .padding(16),
                 scheme: scheme, to: "\(dir)/10-propuesta-\(suffix).png"
             )
+            // «Ver tonos»: the rows with their button, a song nobody has played, and the sheet the button opens.
+            let histories = try SongKeyHistoryTests.answer()
+            let toned = ProposalDraftState(
+                roleId: "sun-6", observed: editor.observed, status: .draft,
+                songs: [("rio", "Río de gracia", "D"), ("canto", "Tu nombre es mi canto", "G"), ("nueva", "Nueva misericordia", "E")].map {
+                    DraftSong(songId: $0.0, title: $0.1, author: "Casa Alba", key: $0.2, playKey: $0.2, medleyTag: nil, previousKeys: [])
+                },
+                teamNotes: "", leadNotes: "", pastorMessage: ""
+            )
+            try render(
+                ProposalEditorContent(
+                    service: services[1], editor: editor, draft: .constant(toned), covers: [:], messages: [],
+                    showsPastorField: false, keyHistories: histories
+                )
+                .padding(16),
+                scheme: scheme, to: "\(dir)/10d-propuesta-ver-tonos-\(suffix).png"
+            )
+            for song in toned.songs.prefix(2) {
+                let history = try XCTUnwrap(histories[song.songId])
+                try render(
+                    VStack(alignment: .leading, spacing: 20) {
+                        SongKeysHead(song: song, cover: nil, done: {})
+                        SongKeysContent(song: song, history: history, pick: { _ in })
+                    }
+                    .padding(20),
+                    scheme: scheme, to: "\(dir)/10e-tonos-\(song.songId)-\(suffix).png"
+                )
+            }
             // The same one with changes asked: the reviewer's words right under the head, and the end of a publish.
             let asked = try JSONDecoder().decode(
                 ProposalEditorResponse.self,

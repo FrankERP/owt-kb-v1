@@ -181,6 +181,17 @@ struct APIClient: Sendable {
         return try await get("/api/app/v1/songs/previous-keys?\(components.percentEncodedQuery ?? "")")
     }
 
+    /// «Ver tonos» for a proposal's songs, for a lead of that service: `{ songId: history }`.
+    func keyHistories(roleId: String, songIds: [String]) async throws -> [String: SongKeyHistory] {
+        guard !songIds.isEmpty else { return [:] }
+        var components = URLComponents()
+        components.queryItems = [
+            URLQueryItem(name: "role", value: roleId),
+            URLQueryItem(name: "ids", value: songIds.prefix(50).joined(separator: ",")),
+        ]
+        return try await get("/api/app/v1/songs/key-history?\(components.percentEncodedQuery ?? "")")
+    }
+
     /// Saves the shared proposal. Never retried by itself: a lost answer is `.failed`, and the
     /// lead's own retry is what the server judges (a 409 if the first one had landed). A session
     /// problem still throws, as on every other call; a 401 is answered before the writer runs, so

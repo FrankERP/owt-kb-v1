@@ -510,6 +510,12 @@ class ApiClient(
         return get("/api/app/v1/songs/previous-keys?ids=" + songIds.take(50).joinToString(",") { segment(it) })
     }
 
+    /** «Ver tonos» for songs of the setlist the caller leads: `{ songId: history }`, for up to 50 songs. */
+    suspend fun keyHistories(roleId: String, songIds: List<String>): Map<String, SongKeyHistory> {
+        if (songIds.isEmpty()) return emptyMap()
+        return get("/api/app/v1/songs/key-history?role=${segment(roleId)}&ids=" + songIds.take(50).joinToString(",") { segment(it) })
+    }
+
     /** Saves the shared proposal. Never retried by itself: a lost answer is `Failed` (a 409 if the first one had landed). */
     suspend fun saveProposal(body: ProposalSaveBody): ProposalSaveOutcome {
         val response = adminWrite("/api/app/v1/proposals", "POST", body.encoded()) ?: return ProposalSaveOutcome.Failed

@@ -101,6 +101,7 @@ import com.owtbackstage.core.ProposalLimits
 import com.owtbackstage.core.ProposalStatus
 import com.owtbackstage.core.Reorder
 import com.owtbackstage.core.ServicePart
+import com.owtbackstage.core.SongKeyHistory
 import com.owtbackstage.core.ThreadMessage
 import com.owtbackstage.core.Transpose
 import kotlin.math.abs
@@ -183,6 +184,8 @@ fun ProposalComposerPage(
     val catalogue = library?.catalogue?.collectAsState()?.value ?: Catalogue.Idle
     val haptics = rememberHaptics()
     var picking by remember { mutableStateOf(false) }
+    /** The row whose «Ver tonos» is open. */
+    var keysOf by remember { mutableStateOf<String?>(null) }
     var confirmSend by remember { mutableStateOf(false) }
     var confirmReload by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
@@ -250,6 +253,7 @@ fun ProposalComposerPage(
                                         runner = runner,
                                         edit = { change -> runner.act { composer.edit(change) } },
                                         addSongs = { picking = true },
+                                        openKeys = { keysOf = it },
                                         reload = { if (draft.reloadDiscardsWork) confirmReload = true else runner.act { composer.reload() } },
                                         dismissNotice = { runner.act { composer.dismissNotice() } },
                                         post = { text -> composer.postMessage(text) },
@@ -281,6 +285,21 @@ fun ProposalComposerPage(
             retry = { library?.let { runner.act { it.loadCatalogue(force = true) } } },
             close = { picking = false },
         )
+    }
+    keysOf?.let { id ->
+        val song = draft?.songs?.firstOrNull { it.id == id }
+        val history = song?.let { state.keyHistories[it.songId] }
+        if (song != null && history != null) {
+            SongKeysSheet(
+                song = song,
+                cover = ProposalCopy.covers(catalogue)[song.songId],
+                history = history,
+                library = library,
+                runner = runner,
+                pick = { key -> runner.act { composer.edit { d -> d.setSongKey(id, key) } } },
+                close = { keysOf = null },
+            )
+        }
     }
     if (confirmSend) {
         EditConfirmDialog(
@@ -321,6 +340,8 @@ class ProposalHandlers(
     val runner: AdminRunner,
     val edit: ((ProposalDraftState) -> Unit) -> Unit = {},
     val addSongs: () -> Unit = {},
+    /** «Ver tonos» of the row with this identity. */
+    val openKeys: (String) -> Unit = {},
     /** «Recargar»: the page asks first when this would throw away unsaved work. */
     val reload: () -> Unit = {},
     val dismissNotice: () -> Unit = {},
@@ -403,9 +424,14 @@ fun ProposalComposerContent(
                     },
                 ) { index, id ->
                     val song = draft.songs[index]
-                    ProposalSongRow(index + 1, song, covers[song.songId], approved) { key ->
-                        handlers.edit { d -> d.songs.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { d.setPlayKey(key, it) } }
-                    }
+                    ProposalSongRow(
+                        index + 1,
+                        song,
+                        covers[song.songId],
+                        approved,
+                        history = if (approved) null else state.keyHistories[song.songId],
+                        openKeys = { handlers.openKeys(id) },
+                    ) { key -> handlers.edit { d -> d.setSongKey(id, key) } }
                 }
                 if (!approved) AddSongsButton(handlers.addSongs, enabled = draft.songs.size < ProposalLimits.SONGS_MAX)
             }
@@ -681,12 +707,27 @@ internal fun stepOrRemove(ids: List<String>, id: String, delta: Int, move: (from
     move(i, if (delta > 0) to + 1 else to)
 }
 
+/** The row's key, by its identity: the list may have changed under the menu or the sheet that asks. */
+private fun ProposalDraftState.setSongKey(id: String, key: String) {
+    val index = songs.indexOfFirst { it.id == id }
+    if (index >= 0) setPlayKey(key, index)
+}
+
 /**
- * One song of a draft: its cover with its place, the title, the author, the keys it was played in before, the key it
- * goes in (a menu, in the key's rose, unless [approved]) and a grip.
+ * One song of a draft: its cover with its place, the title, the author, «Ver tonos» once its [history] is read (the keys
+ * it was played in before, until then), the key it goes in (a menu, in the key's rose, unless [approved]) and a grip.
  */
 @Composable
-fun ProposalSongRow(number: Int, song: DraftSong, cover: String?, approved: Boolean, modifier: Modifier = Modifier, setKey: (String) -> Unit) {
+fun ProposalSongRow(
+    number: Int,
+    song: DraftSong,
+    cover: String?,
+    approved: Boolean,
+    modifier: Modifier = Modifier,
+    history: SongKeyHistory? = null,
+    openKeys: () -> Unit = {},
+    setKey: (String) -> Unit,
+) {
     val shape = RoundedCornerShape(PanelRadius)
     Row(
         modifier
@@ -702,7 +743,9 @@ fun ProposalSongRow(number: Int, song: DraftSong, cover: String?, approved: Bool
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(song.title, style = bsBody(16, BodyWeight.Semibold), color = BS.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             song.author?.let { Text(it, style = bsBody(13), color = BS.inkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            if (song.previousKeys.isNotEmpty()) {
+            if (history != null) {
+                SongKeysButton(song.title, history, openKeys)
+            } else if (song.previousKeys.isNotEmpty()) {
                 Row(
                     Modifier.clearAndSetSemantics { contentDescription = "Tonos anteriores: ${song.previousKeys.joinToString(", ", transform = Transpose::spoken)}" },
                     verticalAlignment = Alignment.CenterVertically,

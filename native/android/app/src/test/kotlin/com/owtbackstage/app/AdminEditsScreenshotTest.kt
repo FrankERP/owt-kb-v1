@@ -27,6 +27,8 @@ import com.owtbackstage.app.ui.ServiceIntegrityEntry
 import com.owtbackstage.app.ui.ServiceIntegrityList
 import com.owtbackstage.app.ui.SetlistEditContent
 import com.owtbackstage.app.ui.SetlistEditHandlers
+import com.owtbackstage.app.ui.SongKeysContent
+import com.owtbackstage.app.ui.SongKeysHead
 import com.owtbackstage.app.ui.SongPickerContent
 import com.owtbackstage.app.ui.TeamCandidateContent
 import com.owtbackstage.app.ui.TeamEditContent
@@ -44,6 +46,7 @@ import com.owtbackstage.core.BandCopyRead
 import com.owtbackstage.core.BandCopyReadOutcome
 import com.owtbackstage.core.BandCopyState
 import com.owtbackstage.core.Catalogue
+import com.owtbackstage.core.DraftSong
 import com.owtbackstage.core.IntegrityAnswer
 import com.owtbackstage.core.IntegrityLoad
 import com.owtbackstage.core.ObservedTarget
@@ -67,6 +70,7 @@ import com.owtbackstage.core.SetlistEditState
 import com.owtbackstage.core.SetlistEditorRead
 import com.owtbackstage.core.SetlistLoad
 import com.owtbackstage.core.SetlistSaveOutcome
+import com.owtbackstage.core.SongKeyHistory
 import com.owtbackstage.core.TeamCheckAnswer
 import com.owtbackstage.core.TeamCheckOutcome
 import com.owtbackstage.core.TeamEdit
@@ -79,6 +83,8 @@ import com.owtbackstage.core.TeamSeatRef
 import com.owtbackstage.core.TeamSection
 import com.owtbackstage.core.ThreadMessage
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -219,6 +225,14 @@ class AdminEditsScreenshotTest {
         serviceThread = ProposalEditorResponse.ServiceThread(pastorMessage = "Esta semana cerramos la serie de Adviento."),
     )
 
+    /** «Ver tonos», from the contract's own answers. «Mi refugio» has none: its row waits as it was. */
+    private val keysPlayed: Map<String, SongKeyHistory> by lazy {
+        BackstageJson.decodeFromJsonElement(MapSerializer(String.serializer(), SongKeyHistory.serializer()), contract("song-key-history.json")["answer"]!!)
+    }
+    private val histories: Map<String, SongKeyHistory> by lazy {
+        mapOf("Gracia sin fin" to keysPlayed.getValue("rio"), "Ven a reinar" to keysPlayed.getValue("canto"), "Fuego nuevo" to keysPlayed.getValue("nueva"))
+    }
+
     private fun composer(): ProposalComposer = ProposalComposer(
         "sun-1",
         ProposalComposer.Calls(
@@ -226,6 +240,7 @@ class AdminEditsScreenshotTest {
             previousKeys = { emptyMap() },
             save = { ProposalSaveOutcome.Failed },
             postMessage = { _, _ -> ProposalMessageOutcome.NotSent },
+            keyHistories = { _, _ -> histories },
         ),
     ).also { runBlocking { it.load() } }
 
@@ -359,6 +374,22 @@ class AdminEditsScreenshotTest {
                 }
                 ProposalActionBar(draft, saved = null, canSend = state.canSend, saveDraft = {}, send = {})
             }
+        }
+    }
+
+    /** «Ver tonos»: a song both leads have led, in the key it goes in now, and one the reader never led. */
+    @Config(qualifiers = "+h1200dp")
+    @Test fun songKeys() = shot("161-tonos-de-una-cancion") { KeysSheetBody("Gracia sin fin", "D", "Db", "rio") }
+
+    @Config(qualifiers = "+h1200dp")
+    @Test fun songKeysNotLed() = shot("162-tonos-sin-dirigirla", dark = false) { KeysSheetBody("Ven a reinar", "G", "A", "canto") }
+
+    @Composable
+    private fun KeysSheetBody(title: String, original: String, playKey: String, id: String) {
+        Column(Modifier.fillMaxWidth().background(BS.sheet).padding(20.dp)) {
+            val song = DraftSong(title, title, "Equipo Oasis", original, playKey, null, emptyList())
+            SongKeysHead(song, cover = null, Modifier.padding(bottom = 24.dp))
+            SongKeysContent(song, keysPlayed.getValue(id), pick = {}, openPlays = {})
         }
     }
 

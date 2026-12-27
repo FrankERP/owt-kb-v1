@@ -618,6 +618,8 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
         val postMessage: suspend (proposalId: String, body: String) -> ProposalMessageOutcome,
         /** After a save that landed (or answered 403): the services read again, so the entry's status follows. */
         val servicesChanged: suspend () -> Unit = {},
+        /** «Ver tonos» for songs of this service; empty when it cannot be read. */
+        val keyHistories: suspend (roleId: String, songIds: List<String>) -> Map<String, SongKeyHistory> = { _, _ -> emptyMap() },
     ) {
         companion object {
             fun live(api: ApiClient, app: AppController): Calls = Calls(
@@ -635,6 +637,7 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
                     }
                 },
                 previousKeys = { ids -> adminGuarded(app, emptyMap()) { api.previousKeys(ids) } },
+                keyHistories = { role, ids -> adminGuarded(app, emptyMap()) { api.keyHistories(role, ids) } },
                 save = { body -> adminGuarded(app, ProposalSaveOutcome.Failed) { api.saveProposal(body) } },
                 postMessage = { id, text -> adminGuarded(app, ProposalMessageOutcome.Failed) { api.postProposalMessage(id, text) } },
                 servicesChanged = { app.loadServices() },
@@ -660,6 +663,8 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
         val saves: Int = 0,
         /** The proposal's thread as the last save or message answered it, until the next load or reload. */
         val savedMessages: List<ThreadMessage>? = null,
+        /** «Ver tonos», by song id. A song not read yet, or not read at all, has none and keeps its «Antes». */
+        val keyHistories: Map<String, SongKeyHistory> = emptyMap(),
     ) {
         /** The proposal's thread and the service's conversation, oldest first. */
         val conversation: List<ThreadMessage>
@@ -730,6 +735,7 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
             is ProposalLoad.Loaded -> {
                 draft = ProposalDraftState.loaded(read.answer)
                 publish { it.copy(editor = read.answer, savedMessages = null, phase = Phase.Ready) }
+                loadKeyHistories()
             }
             ProposalLoad.Unavailable -> publish { it.copy(phase = Phase.Unavailable) }
             is ProposalLoad.Failed -> publish { it.copy(phase = Phase.Failed(read.message.ifEmpty { ProposalCopy.LOAD_FAILED })) }
@@ -756,6 +762,20 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
             }
         } finally {
             publish { it.copy(reloading = false) }
+        }
+        loadKeyHistories()
+    }
+
+    /** «Ver tonos» for the songs that lack it. Behind everything else: a failure leaves the row as it was, and the next song asks again. */
+    private suspend fun loadKeyHistories() {
+        val now = draft ?: return
+        if (now.isApproved) return
+        val missing = now.songs.map { it.songId }.distinct().filter { it !in _state.value.keyHistories }
+        if (missing.isEmpty()) return
+        // The door takes 50 songs and a setlist holds 60.
+        for (some in missing.chunked(50)) {
+            val read = calls.keyHistories(roleId, some)
+            if (read.isNotEmpty()) publish { it.copy(keyHistories = it.keyHistories + read) }
         }
     }
 
@@ -820,11 +840,12 @@ class ProposalComposer(private val roleId: String, private val calls: Calls) {
         return merged(answer.serviceThread.messages, fresh)
     }
 
-    /** A song picked from the Biblioteca, then its «Tonos anteriores». */
+    /** A song picked from the Biblioteca, then its «Tonos anteriores» and its «Ver tonos». */
     suspend fun add(song: LibrarySong) {
         edit { it.add(song.id, song.title, song.artist, song.key, emptyList()) }
         val keys = calls.previousKeys(listOf(song.id))
         edit { it.setPreviousKeys(keys) }
+        loadKeyHistories()
     }
 
     companion object {

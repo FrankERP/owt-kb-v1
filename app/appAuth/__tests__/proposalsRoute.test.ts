@@ -7,7 +7,10 @@
 //    writer's own answers (403 non-Lead, 409, 200) pass through; the token's subject is the `leadId`;
 //  - `GET /api/app/v1/proposals/[roleId]`: 404 for a malformed id (no read), a non-Lead or a draft
 //    service; `observed` is the proposal it returns; a Sanity failure is a retry;
-//  - `GET /api/app/v1/songs/previous-keys`: at most 50 canonical ids, else 400.
+//  - `GET /api/app/v1/songs/previous-keys`: at most 50 canonical ids, else 400;
+//  - `GET /api/app/v1/songs/key-history` («Ver tonos») and the web's own door to the same helper,
+//    `GET /api/me/song-keys`: the same ids, a canonical service, 404 unless the caller leads it, and no
+//    member id in the answer. What it counts is `app/utils/__tests__/songKeyHistory.test.ts`.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -31,9 +34,15 @@ vi.mock("@/app/utils/proposalSaveCommit", () => ({ saveProposal: (...a: unknown[
 const operationalFetch = vi.fn();
 vi.mock("@/sanity/lib/operationalClient", () => ({ operationalClient: { fetch: (...a: unknown[]) => operationalFetch(...a) } }));
 
+const requireMinistryMember = vi.fn();
+vi.mock("@/app/utils/authGuards", () => ({ requireMinistryMember: (...a: unknown[]) => requireMinistryMember(...a) }));
+
+import { NextRequest } from "next/server";
 import { POST } from "@/app/api/app/v1/proposals/route";
 import { GET as GET_EDITOR } from "@/app/api/app/v1/proposals/[roleId]/route";
 import { GET as GET_PREVIOUS_KEYS } from "@/app/api/app/v1/songs/previous-keys/route";
+import { GET as GET_KEY_HISTORY } from "@/app/api/app/v1/songs/key-history/route";
+import { GET as GET_WEB_KEY_HISTORY } from "@/app/api/me/song-keys/route";
 import { signAppAccessToken } from "../tokens";
 
 const SECRET = "s".repeat(40);
@@ -274,6 +283,69 @@ describe("GET /api/app/v1/songs/previous-keys", () => {
     expect((await getKeys("?ids=drafts.a")).status).toBe(400);
     const many = Array.from({ length: 51 }, (_, i) => `s${i}`).join(",");
     expect((await getKeys(`?ids=${many}`)).status).toBe(400);
+    expect(operationalFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("«Ver tonos»: the app's door and the web's", () => {
+  const app = async (query: string, headers?: Record<string, string>) =>
+    GET_KEY_HISTORY(new Request(`${ORIGIN}/api/app/v1/songs/key-history${query}`, { headers: headers ?? (await bearer()) }));
+  const web = (query: string) => GET_WEB_KEY_HISTORY(new NextRequest(`${ORIGIN}/api/me/song-keys${query}`));
+  const doors = [["app", app], ["web", web]] as const;
+
+  /** The service being prepared (m1 and m2 lead it), one past Sunday m1 led with m3, and the song. */
+  const answers = () =>
+    operationalFetch.mockImplementation(async (query: string) => {
+      if (query.includes("$roleId")) return [{ leads: [{ id: "m1", name: "Majo" }, { id: "m2", name: "Beto" }] }];
+      if (query.includes('_type == "post"')) return [{ _id: "song-1", slug: "santo" }];
+      return [{
+        _id: "f1", _type: "featuredSongs", week: "2025-05-04", songs: [{ songId: "song-1", play_key: "B" }],
+        roles: [{ leads: [{ id: "m1", name: "Majo" }, { id: "m3", name: "Lore" }] }],
+      }];
+    });
+
+  beforeEach(() => {
+    requireMinistryMember.mockReset().mockResolvedValue({ user: { sanityId: "m1" } });
+  });
+
+  it.each(doors)("%s: counts for the lead who asks, and names nobody by id", async (_, get) => {
+    answers();
+    const res = await get("?role=sun-1&ids=song-1");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body["song-1"]).toMatchObject({ slug: "santo", total: 1, known: 1, keys: [{ key: "B", count: 1 }], mine: { plays: [{ key: "B", date: "2025-05-04", with: ["Lore"] }] } });
+    expect(JSON.stringify(body)).not.toMatch(/"m[123]"/);
+    const [query, params] = operationalFetch.mock.calls.find(([q]) => String(q).includes("$roleId"))!;
+    expect(query).toContain("$me in Lead[]._ref");
+    expect(query).toContain("published != false");
+    expect(params).toEqual({ roleId: "sun-1", me: "m1" });
+  });
+
+  it.each(doors)("%s: 404s whoever does not lead that service", async (_, get) => {
+    operationalFetch.mockResolvedValue([]);
+    expect((await get("?role=sun-1&ids=song-1")).status).toBe(404);
+  });
+
+  it.each(doors)("%s: refuses a malformed ask before any read", async (_, get) => {
+    const many = Array.from({ length: 51 }, (_, i) => `s${i}`).join(",");
+    for (const query of ["", "?role=sun-1", "?ids=song-1", "?role=drafts.sun-1&ids=song-1", "?role=sun-1&ids=drafts.x", `?role=sun-1&ids=${many}`]) {
+      expect((await get(query)).status, query).toBe(400);
+    }
+    expect(operationalFetch).not.toHaveBeenCalled();
+  });
+
+  it("app: 401 without a token, 403 outside Alabanza, 503 when Sanity fails", async () => {
+    expect((await app("?role=sun-1&ids=song-1", { host: "localhost:3000" })).status).toBe(401);
+    getMemberAccess.mockResolvedValueOnce({ ...WORSHIP, ministries: ["jovenes"] });
+    expect((await app("?role=sun-1&ids=song-1")).status).toBe(403);
+    expect(operationalFetch).not.toHaveBeenCalled();
+    operationalFetch.mockRejectedValue(new Error("down"));
+    expect((await app("?role=sun-1&ids=song-1")).status).toBe(503);
+  });
+
+  it("web: 403 outside Alabanza, with no read", async () => {
+    requireMinistryMember.mockResolvedValueOnce(null);
+    expect((await web("?role=sun-1&ids=song-1")).status).toBe(403);
     expect(operationalFetch).not.toHaveBeenCalled();
   });
 });
