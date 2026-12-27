@@ -411,7 +411,8 @@ each one owns, and its rules) and `docs/UTILITIES_AND_COMPONENTS.md`. Most are "
   `serviceLabel`/`serviceIdentity`, `findDuplicates`/`serviceConflicts`,
   `daysUntil`/`formatCountdown`, `MEMBER_TYPE_LABEL`, `isWorshipNight`, `songLeads.ts`
   (`sortedLeadIds` must agree byte for byte on the queue and flush sides), `transpose.ts`,
-  `practice.ts`, `rehearsalMixes.ts`, `rehearsalQueue.ts` (the setlist run), `themeColour`,
+  `practice.ts`, `rehearsalMixes.ts`, `rehearsalQueue.ts` (the setlist run;
+  `appRehearsal.ts` for the apps), `themeColour`,
   `songCoverUrl`/`SONG_COVER_GROQ`/`POST_COVER_GROQ` (a song's album cover, `post.albumArt` — never the
   YouTube still; three sizes only, `COVER_SIZE`), `recentSongs` (the Biblioteca's shelf),
   `servicePath`/`entryPath` (a service's ONE address, its push's path), `adminNextStep`, `shortcutFor`,

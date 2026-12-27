@@ -45,7 +45,7 @@ export function mixUrl(songId: string, mixKey: string): string {
  * that family's first track in the chosen key, else the full band, else whatever
  * the key has first.
  */
-export function pickQueueMix(mixes: QueueMix[], key: string | null | undefined, family: string | null): QueueMix | null {
+export function pickQueueMix<M extends QueueMix>(mixes: M[], key: string | null | undefined, family: string | null): M | null {
   if (mixes.length === 0) return null;
   const inKey = mixesForKey(mixes, key).mixes;
   if (family) {
@@ -55,26 +55,40 @@ export function pickQueueMix(mixes: QueueMix[], key: string | null | undefined, 
   return inKey.find((m) => m.kind === "full") ?? inKey[0] ?? null;
 }
 
+/**
+ * The run itself: each song of the set with the mix it plays, in setlist order, and the songs
+ * nothing was rendered for. The ONE rule behind the web's queue and the native apps' run
+ * (`appRehearsal.ts`), which only differ in what they need to know of each track.
+ */
+export function pickRehearsalRun<S extends Pick<QueueSong, "_id" | "play_key" | "key">, M extends QueueMix>(
+  songs: S[],
+  mixesBySong: Record<string, M[] | undefined>,
+  family: string | null,
+): { picked: { song: S; mix: M; position: number }[]; skipped: S[] } {
+  const picked: { song: S; mix: M; position: number }[] = [];
+  const skipped: S[] = [];
+  songs.forEach((song, position) => {
+    const mix = pickQueueMix(mixesBySong[song._id] ?? [], song.play_key || song.key, family);
+    if (mix) picked.push({ song, mix, position });
+    else skipped.push(song);
+  });
+  return { picked, skipped };
+}
+
 export function buildRehearsalQueue(
   songs: QueueSong[],
   mixesBySong: Record<string, QueueMix[] | undefined>,
   family: string | null,
 ): { tracks: QueueTrack[]; skipped: string[] } {
-  const tracks: QueueTrack[] = [];
-  const skipped: string[] = [];
-  for (const song of songs) {
-    const mix = pickQueueMix(mixesBySong[song._id] ?? [], song.play_key || song.key, family);
-    if (!mix) {
-      skipped.push(song.title);
-      continue;
-    }
-    tracks.push({
+  const { picked, skipped } = pickRehearsalRun(songs, mixesBySong, family);
+  return {
+    tracks: picked.map(({ song, mix }) => ({
       url: mixUrl(song._id, mix._key),
       title: mixLabel(mix),
       tone: mix.tone,
       songTitle: song.title,
       songSlug: song.slug?.current ?? "",
-    });
-  }
-  return { tracks, skipped };
+    })),
+    skipped: skipped.map((song) => song.title),
+  };
 }

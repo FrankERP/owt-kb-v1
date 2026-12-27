@@ -130,6 +130,7 @@ const PUBLIC_ROUTES = [
   "/api/app/v1/proposals", // native-app API — requireAppSession (worship member) first, then a fresh access read; a Lead saves the shared setlist proposal through the web's one writer (ADR-0091 W1)
   "/api/app/v1/proposals/sample", // native-app API — requireAppSession (worship member) first; the proposal editor's read, 404 unless the caller leads the published service (ADR-0091 W1)
   "/api/app/v1/services", // native-app API — requireAppSession (worship member) first; «Próximos servicios» (ADR-0091)
+  "/api/app/v1/services/sample/rehearsal", // native-app API — requireAppSession (worship member) first; «Ensayar el setlist»: one published service's mixes in order and its YouTube lists, never an audio address
   "/api/app/v1/songs", // native-app API — requireAppSession (worship member) first; the Biblioteca (ADR-0091)
   "/api/app/v1/songs/key-history", // native-app API — requireAppSession (worship member) first, 404 unless the caller leads the published service; «Ver tonos» for at most 50 songs
   "/api/app/v1/songs/previous-keys", // native-app API — requireAppSession (worship member) first; «Tonos anteriores» for at most 50 songs (ADR-0091 W1)
