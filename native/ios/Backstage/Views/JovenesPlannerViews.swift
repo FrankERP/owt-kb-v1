@@ -1,5 +1,6 @@
 import UIKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 // «Planear Jóvenes» on the iPhone (ADR-0091 J2a, spec D6–D8): the web's `/jovenes/admin` — the month with its
 // arrows, «Sábados» (the roster of whole-ministry meetings), «Grupos» (the groups' calendar) and «Clases» (J2b,
@@ -1509,6 +1510,7 @@ struct ProgramEditorCalls {
 
 struct ProgramEditorSheet: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
     let calls: ProgramEditorCalls
     let token: String
@@ -1525,12 +1527,16 @@ struct ProgramEditorSheet: View {
     @State private var program: PlannerProgram?
     @State private var lines: [PlannerLine] = []
     @State private var opened: [PlannerLine] = []
+    /// Every step's ref, first to last (`ProgramOrder`).
+    @State private var order: [String] = []
+    @State private var openedOrder: [String] = []
+    @State private var draggingStep: String?
     @State private var message: String?
     @State private var saving = false
     @State private var settled = false
     @State private var confirmDiscard = false
 
-    private var dirty: Bool { lines != opened }
+    private var dirty: Bool { lines != opened || order != openedOrder }
 
     var body: some View {
         NavigationStack {
@@ -1546,6 +1552,13 @@ struct ProgramEditorSheet: View {
                     }
                 }
                 .padding(20)
+                // A step let go outside its list ends its drag too, as on the setlist's editors.
+                .onDrop(of: [UTType.setlistRow], isTargeted: nil) { _ in
+                    draggingStep = nil
+                    return true
+                }
+                .simultaneousGesture(TapGesture().onEnded { if draggingStep != nil { draggingStep = nil } })
+                .onChange(of: scenePhase) { draggingStep = nil }
             }
             .background(BS.base.ignoresSafeArea())
             .scrollDismissesKeyboard(.interactively)
@@ -1576,6 +1589,8 @@ struct ProgramEditorSheet: View {
             program = answer
             lines = answer.lines
             opened = answer.lines
+            order = ProgramOrder.opened(answer)
+            openedOrder = order
             phase = .loaded
         case .gone:
             model.toast = .bad(PlannerCopy.gone)
@@ -1597,7 +1612,12 @@ struct ProgramEditorSheet: View {
         (Text("\(program.dayTitle) · ").foregroundColor(BS.inkDim) + Text(program.name ?? "Todo Jóvenes").foregroundColor(BS.ink))
             .font(.bsBody(17))
         let parts = lines.indices.filter { lines[$0].part != nil }
-        let free = lines.indices.filter { lines[$0].part == nil }
+        // The free lines in the order they are drawn, each with its place in the whole program.
+        let free = order.enumerated().compactMap { place, ref -> FreeLine? in
+            guard let i = ProgramOrder.line(ref), lines.indices.contains(i) else { return nil }
+            return FreeLine(index: i, place: place + 1)
+        }
+        if program.steps != nil, order.count > 1 { orderList(program, locked: locked) }
         if !parts.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 SheetTitle(text: "Partes de la reunión", hairline: true)
@@ -1629,11 +1649,12 @@ struct ProgramEditorSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        ForEach(Array(free.enumerated()), id: \.element) { n, i in
-            freeRow(i, number: n + 1, first: i == free.first, last: i == free.last, program: program, parts: !parts.isEmpty, locked: locked)
+        ForEach(free) { line in
+            freeRow(line.index, number: line.place, program: program, parts: !parts.isEmpty, locked: locked)
         }
         if lines.count < program.max {
             Button {
+                order = ProgramOrder.adding(line: lines.count, to: order)
                 lines.append(.blank())
             } label: {
                 Label("Agregar línea", systemImage: "plus")
@@ -1650,6 +1671,88 @@ struct ProgramEditorSheet: View {
         .buttonStyle(BrandButtonStyle())
         .disabled(saving || settled)
         .staysBright(saving)
+    }
+
+    private struct FreeLine: Identifiable {
+        let index: Int
+        let place: Int
+        var id: Int { index }
+    }
+
+    // MARK: «Orden del programa» (ADR-0104)
+
+    /// Every step in one short list, moved by holding it or with ↑ ↓. Apart from the forms because Alabanza and Plática
+    /// have none here, and because the forms are tall: a step is moved while seeing where it lands.
+    private func orderList(_ program: PlannerProgram, locked: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SheetTitle(text: "Orden del programa", hairline: true)
+            Text("Mantén presionado un punto para arrastrarlo, o usa las flechas.")
+                .font(.bsBody(15))
+                .foregroundStyle(BS.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) {
+                ForEach(Array(order.enumerated()), id: \.element) { place, ref in
+                    stepRow(ref, place: place, program: program, locked: locked)
+                        .opacity(draggingStep == ref ? 0.35 : 1)
+                        .modifier(SongReorder(
+                            enabled: !locked,
+                            id: ref,
+                            dragging: $draggingStep,
+                            preview: stepName(ref, program: program).padding(12),
+                            move: moveStep
+                        ))
+                }
+            }
+            // A drop between two rows ends the drag too.
+            .onDrop(of: [UTType.setlistRow], isTargeted: nil) { _ in
+                draggingStep = nil
+                return true
+            }
+            .haptic(.pick, trigger: order) { before, now in before.count == now.count }
+        }
+    }
+
+    private func label(_ ref: String, program: PlannerProgram) -> String {
+        if let i = ProgramOrder.line(ref) { return JovenesText.trim(lineAt(i)?.label ?? "") }
+        return program.steps?.first(where: { $0.ref == ref })?.label ?? ""
+    }
+
+    private func stepName(_ ref: String, program: PlannerProgram) -> some View {
+        let name = label(ref, program: program)
+        return Text(name.isEmpty ? PlannerCopy.unnamedStep : name)
+            .font(.bsBody(17))
+            .italic(name.isEmpty)
+            .foregroundStyle(name.isEmpty ? BS.inkMuted : BS.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func stepRow(_ ref: String, place: Int, program: PlannerProgram, locked: Bool) -> some View {
+        let name = label(ref, program: program)
+        let spoken = name.isEmpty ? PlannerCopy.unnamedStep : name
+        let position = "lugar \(place + 1) de \(order.count)"
+        return HStack(spacing: 8) {
+            Text("\(place + 1)")
+                .font(.bsLabel(12))
+                .monospacedDigit()
+                .foregroundStyle(BS.inkMuted)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            stepName(ref, program: program)
+                .accessibilityValue(position)
+            // The place on the arrows too: VoiceOver says a focused button's new value, so it hears where the step went.
+            icon("chevron.up", label: "Subir \(spoken)", disabled: place == 0 || locked) { order = ProgramOrder.move(order, from: place, to: place - 1) }
+                .accessibilityValue(position)
+            icon("chevron.down", label: "Bajar \(spoken)", disabled: place == order.count - 1 || locked) { order = ProgramOrder.move(order, from: place, to: place + 1) }
+                .accessibilityValue(position)
+        }
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .overlay(alignment: .bottom) { Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1) }
+    }
+
+    private func moveStep(_ moving: String, over target: String) {
+        guard let from = order.firstIndex(of: moving), let to = order.firstIndex(of: target) else { return }
+        withAnimation(Motion.move) { order = ProgramOrder.move(order, from: from, to: to) }
     }
 
     /// The line at `i`, or nil once it has gone (a row can draw once more after its line is removed).
@@ -1716,7 +1819,7 @@ struct ProgramEditorSheet: View {
         .padding(.vertical, 6)
     }
 
-    private func freeRow(_ i: Int, number: Int, first: Bool, last: Bool, program: PlannerProgram, parts: Bool, locked: Bool) -> some View {
+    private func freeRow(_ i: Int, number: Int, program: PlannerProgram, parts: Bool, locked: Bool) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text("\(number)")
                 .font(.bsDisplay(22))
@@ -1745,12 +1848,10 @@ struct ProgramEditorSheet: View {
                 )
                 PlannerField(label: "Nota", placeholder: "Opcional", text: text(i, \.note), limit: 300, disabled: locked)
             }
-            VStack(spacing: 2) {
-                icon("chevron.up", label: "Subir línea \(number)", disabled: first || locked) { lines = PlannerChecks.move(lines, i, by: -1) }
-                icon("chevron.down", label: "Bajar línea \(number)", disabled: last || locked) { lines = PlannerChecks.move(lines, i, by: 1) }
-                icon("xmark", label: "Quitar línea \(number)", disabled: locked, tone: BS.negative) {
-                    if lines.indices.contains(i) { lines.remove(at: i) }
-                }
+            icon("xmark", label: "Quitar línea \(number)", disabled: locked, tone: BS.negative) {
+                guard lines.indices.contains(i) else { return }
+                lines.remove(at: i)
+                order = ProgramOrder.removing(line: i, from: order)
             }
             .padding(.top, 20)
         }
@@ -1789,7 +1890,7 @@ struct ProgramEditorSheet: View {
         saving = true
         message = nil
         defer { saving = false }
-        let write = await calls.write(.program(token: token, body: PlannerProgramBody(rev: rev, seenDate: program.date, lines: lines)))
+        let write = await calls.write(.program(token: token, body: PlannerProgramBody(rev: rev, seenDate: program.date, lines: lines, order: program.steps == nil ? nil : order)))
         switch write {
         case .saved:
             model.toast = .good("Programa guardado")

@@ -228,5 +228,227 @@
       "date": "2028-02-26",
       "saturday": true
     }
+  ],
+  "moveStep": [
+    {
+      "order": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ],
+      "from": 5,
+      "to": 0,
+      "moved": [
+        "line-3",
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-4"
+      ]
+    },
+    {
+      "order": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ],
+      "from": 6,
+      "to": 3,
+      "moved": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "line-4",
+        "part-dinamica2",
+        "part-platica",
+        "line-3"
+      ]
+    },
+    {
+      "order": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ],
+      "from": 0,
+      "to": 6,
+      "moved": [
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4",
+        "part-alabanza"
+      ]
+    },
+    {
+      "order": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ],
+      "from": 2,
+      "to": 1,
+      "moved": [
+        "part-alabanza",
+        "part-dinamica1",
+        "part-oracion",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ]
+    },
+    {
+      "order": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ],
+      "from": 3,
+      "to": 3,
+      "moved": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ]
+    },
+    {
+      "order": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ],
+      "from": 0,
+      "to": -1,
+      "moved": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ]
+    },
+    {
+      "order": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ],
+      "from": 6,
+      "to": 7,
+      "moved": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ]
+    }
+  ],
+  "addLineStep": [
+    {
+      "order": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ],
+      "line": 5,
+      "added": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4",
+        "line-5"
+      ]
+    }
+  ],
+  "removeLineStep": [
+    {
+      "order": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ],
+      "line": 3,
+      "left": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3"
+      ]
+    },
+    {
+      "order": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3",
+        "line-4"
+      ],
+      "line": 4,
+      "left": [
+        "part-alabanza",
+        "part-oracion",
+        "part-dinamica1",
+        "part-dinamica2",
+        "part-platica",
+        "line-3"
+      ]
+    }
   ]
 }

@@ -19,6 +19,8 @@ import {
   cadenceNameChip,
   conflictNotation,
   conflictSentence,
+  instrumentNotation,
+  instrumentSentence,
   patternLabel,
   patternPill,
   presenceNotation,
@@ -27,6 +29,7 @@ import {
   type RuleChip,
   type RuleSentence,
 } from "@/app/components/admin/ruleCopy";
+import { instrumentRuleWarnings } from "@/app/components/admin/instrumentRules";
 import { exactOverlapCardMessage } from "@/app/components/admin/solverConfigSource";
 import { normalizeMinistries } from "@/app/ministries";
 import { appAvatarUrl } from "@/app/utils/appServices";
@@ -145,6 +148,14 @@ export interface AppRuleGroup {
   locked: string | null;
 }
 
+/** An instrument rule (ADR-0103): shown on the phone, edited on the web or from the chat. */
+export interface AppRuleInstrument {
+  id: string;
+  sentence: RuleSentence;
+  notation: string;
+  warnings: string[];
+}
+
 export type AppRuleToggle = true | { why: string };
 
 export interface AppRuleList {
@@ -171,6 +182,7 @@ export interface AppRulesView {
   cards: AppRuleCard[];
   pairs: AppRulePair[];
   groups: AppRuleGroup[];
+  instruments: AppRuleInstrument[];
   warnings: AppRuleWarning[];
 }
 
@@ -331,6 +343,13 @@ export function rulesView(input: RulesViewInput): AppRulesView {
     };
   });
 
+  const instruments: AppRuleInstrument[] = (config.instrumentRules ?? []).map((r) => ({
+    id: r.id,
+    sentence: instrumentSentence(r),
+    notation: instrumentNotation(r),
+    warnings: instrumentRuleWarnings(r, roster),
+  }));
+
   // Voices (the rule forms' people: worship members who sing).
   const cardKeys = new Set(cards.map((c) => c.pkey));
   const voices: AppRuleVoice[] = worship
@@ -372,6 +391,7 @@ export function rulesView(input: RulesViewInput): AppRulesView {
     cards,
     pairs,
     groups,
+    instruments,
     warnings,
   };
 }

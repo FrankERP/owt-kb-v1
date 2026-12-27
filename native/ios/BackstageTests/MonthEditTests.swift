@@ -78,7 +78,7 @@ final class MonthEditTests: XCTestCase {
         let confirms = try JSONDecoder().decode([JSONValue].self, from: try data(try XCTUnwrap(wireEdits.last?["confirms"])))
         let edits: [MonthEdit] = [
             .place(service: "sun15", row: "bgv", member: "FLCKAlwCjVHYzoHlL8NnTQ", force: false),
-            .place(service: "sun15", row: "lead", member: "6846Dh98wFZRF_zp45dKbw", force: true),
+            .place(service: "sun15", row: "lead", member: "DDCZ5OAK_vjf-Ocljj9Ltw", force: true),
             .move(from: MonthSeatRef(service: "sun1", row: "coro", member: "yiZfg8-I44X36Xlpok3ryQ"), toService: "esp18", toRow: "coro", force: false),
             .exchange(a: MonthSeatRef(service: "sun1", row: "lead", member: "I9w7JmLeRc6Q7R89AjMb7A"),
                       b: MonthSeatRef(service: "sun1", row: "bgv", member: "FLCKAlwCjVHYzoHlL8NnTQ"), force: false),
@@ -244,7 +244,7 @@ final class MonthEditTests: XCTestCase {
     }
 
     func testARuleOnTheLastStepAsksToForce() throws {
-        let steps = [place("sun15", "lead", "6846Dh98wFZRF_zp45dKbw")]
+        let steps = [place("sun15", "lead", "DDCZ5OAK_vjf-Ocljj9Ltw")]
         let refusal: [String: Any] = ["index": 0, "code": "hard_rule", "sentence": "Anel ya dirige dos domingos."]
         var (state, again) = try landed(steps, try answer(["refusal": refusal]))
         XCTAssertNil(again)
@@ -252,7 +252,7 @@ final class MonthEditTests: XCTestCase {
         XCTAssertFalse(sentence.isEmpty)
         XCTAssertFalse(state.canSave)
         let next = try XCTUnwrap(state.answerAsk(true))
-        XCTAssertEqual(next.last?.edits, [.place(service: "sun15", row: "lead", member: "6846Dh98wFZRF_zp45dKbw", force: true)])
+        XCTAssertEqual(next.last?.edits, [.place(service: "sun15", row: "lead", member: "DDCZ5OAK_vjf-Ocljj9Ltw", force: true)])
 
         // «No»: the step goes.
         var (other, _) = try landed(steps, try answer(["refusal": refusal]))

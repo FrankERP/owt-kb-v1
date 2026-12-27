@@ -34,7 +34,8 @@ export const config = {
   // OAuth register/token endpoints, /.well-known discovery, the native apps' API
   // (/api/app/v1, its own bearer guard, ADR-0091) and their two inert callback
   // pages (/app/callback/ios, /app/callback/android), the two public pages the App Store
-  // listing links (/privacidad, /soporte: fixed text, no reads), and static assets.
+  // listing links (/privacidad, /soporte: fixed text, no reads), the Android APK's page and its JSON
+  // (/android, /android/latest.json: ADR-0105), and static assets.
   // (The identity route was already excluded and this comment had never said so.)
   // The theme gallery is a prerendered, data-free review surface — see ADR-0017
   // and the rationale block in app/utils/routeMatcher.ts. Studio is now included — it requires login + admin role
@@ -56,6 +57,6 @@ export const config = {
   // sync guard (routeMatcher.test.ts). Each excluded prefix is anchored with
   // `(?:/|$)` so `/author` is not mistaken for a public `/auth` route.
   matcher: [
-    "/((?!auth(?:/|$)|api/auth(?:/|$)|api/cron(?:/|$)|api/calendar(?:/|$)|api/health(?:/|$)|api/member-photo/[^/]+$|theme-gallery(?:/|$)|api/service-readiness-verification/identity$|api/mcp(?:/|$)|api/oauth/register$|api/oauth/token$|api/app/v1(?:/|$)|app/callback/(?:ios|android)$|privacidad$|soporte$|\\.well-known(?:/|$)|_next/static(?:/|$)|_next/image(?:/|$)|favicon\\.ico$|LogoOasis\\.png$|icons(?:/|$)|manifest\\.webmanifest$).*)",
+    "/((?!auth(?:/|$)|api/auth(?:/|$)|api/cron(?:/|$)|api/calendar(?:/|$)|api/health(?:/|$)|api/member-photo/[^/]+$|theme-gallery(?:/|$)|api/service-readiness-verification/identity$|api/mcp(?:/|$)|api/oauth/register$|api/oauth/token$|api/app/v1(?:/|$)|app/callback/(?:ios|android)$|privacidad$|soporte$|android(?:/latest\\.json)?$|\\.well-known(?:/|$)|_next/static(?:/|$)|_next/image(?:/|$)|favicon\\.ico$|LogoOasis\\.png$|icons(?:/|$)|manifest\\.webmanifest$).*)",
   ],
 };

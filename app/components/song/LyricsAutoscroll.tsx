@@ -29,6 +29,7 @@
 // slow down without scrolling back up to find it. Slower, pause, faster, stop.
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Button from "@/app/components/ui/Button";
 import PlayPauseGlyph from "@/app/components/ui/PlayPauseGlyph";
 import { CloseIcon } from "@/app/components/ui/icons";
@@ -315,16 +316,22 @@ export default function LyricsAutoscroll({
 
   return (
     <>
-      <Button
-        variant="pill"
-        size="sm"
-        active={on}
-        className="min-h-[44px]"
-        onClick={() => setMode(on ? "off" : "running")}
-      >
-        {on ? "Detener" : "Autoscroll"}
-      </Button>
-      {on && (
+      {/* A row of «Aa»'s panel: it says what it is once, and its button what it does. */}
+      <div className="mt-1.5 flex min-h-[52px] items-center justify-between gap-3 border-t border-ink/[0.10] pt-1.5">
+        <span className="font-body text-[15px] text-ink-muted">Autoscroll</span>
+        <Button
+          variant="pill"
+          size="sm"
+          active={on}
+          aria-label={on ? "Detener el autoscroll" : "Empezar el autoscroll"}
+          className="min-h-[44px]"
+          onClick={() => setMode(on ? "off" : "running")}
+        >
+          {on ? "Detener" : "Empezar"}
+        </Button>
+      </div>
+      {/* Out of the panel, which hides what it holds when it folds: the bar outlives it. */}
+      {on && createPortal(
         // Flush over the tab bar and the audio transport, like the assistant bubble, and out of
         // that bubble's way. The wrapper lets taps through; only the bar itself takes them.
         <div
@@ -357,7 +364,8 @@ export default function LyricsAutoscroll({
               <CloseIcon size={16} />
             </Button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );

@@ -9,7 +9,8 @@
 //     own normalization of the new display name (`normalizeLabel(displayMemberName(after))`, §7.1),
 //     which must name exactly the person and nobody else;
 //   · the TARGETED set paths in the RAW stored rules document (`restrictions[_key=="k"].person`,
-//     `conflicts[_key=="k"].personA/personB`, one presence item's `persons` array), each set only where
+//     `conflicts[_key=="k"].personA/personB`, one presence item's `persons` array, one instrument rule's
+//     `first`/`never`), each set only where
 //     the raw value is exactly that text. Nothing else of the rules document is read back and
 //     rewritten, so a value or field this bundle does not know survives (D6's rejected alternative);
 //   · whether the renamed rules, read the way the reader reads them, would raise a parse issue the
@@ -26,8 +27,8 @@
 // (a warning built from a post-rename names view would flag the renamed person's own rules, and `/me`
 // refuses an alias change on any such line).
 
-import type { ConflictRule, PresenceRule, PersonRestriction, SolverConfig } from "@/app/components/admin/plannerModel";
-import { conflictSentence, presenceSentence, restrictionText, sentenceText } from "@/app/components/admin/ruleCopy";
+import type { ConflictRule, InstrumentRule, PresenceRule, PersonRestriction, SolverConfig } from "@/app/components/admin/plannerModel";
+import { conflictSentence, instrumentSentence, presenceSentence, restrictionText, sentenceText } from "@/app/components/admin/ruleCopy";
 import { normalizeLabel } from "./normalizeLabel";
 import { displayMemberName, rulePersonNamesMember } from "./memberRuleNames";
 import { exactCapOverlaps, parseSolverConfigWrite, solverConfigFromDocument, storesPersonIds } from "./solverConfigWriteRequest";
@@ -78,7 +79,8 @@ export function nameTakenBy(roster: readonly RosterRow[], selfId: string | null,
 type Occurrence =
   | { kind: "restriction"; rule: PersonRestriction; text: string }
   | { kind: "conflict"; rule: ConflictRule; side: "personA" | "personB"; text: string }
-  | { kind: "presence"; rule: PresenceRule; text: string };
+  | { kind: "presence"; rule: PresenceRule; text: string }
+  | { kind: "instrument"; rule: InstrumentRule; text: string };
 
 function occurrences(config: SolverConfig): Occurrence[] {
   const out: Occurrence[] = [];
@@ -88,12 +90,14 @@ function occurrences(config: SolverConfig): Occurrence[] {
     out.push({ kind: "conflict", rule: c, side: "personB", text: c.personB });
   }
   for (const p of config.presence) for (const text of p.persons) out.push({ kind: "presence", rule: p, text });
+  for (const r of config.instrumentRules ?? []) for (const text of [...r.first, ...r.never]) out.push({ kind: "instrument", rule: r, text });
   return out;
 }
 
 function ruleLine(o: Pick<Occurrence, "kind" | "rule">): string {
   if (o.kind === "restriction") return restrictionText(o.rule as PersonRestriction);
   if (o.kind === "conflict") return sentenceText(conflictSentence(o.rule as ConflictRule));
+  if (o.kind === "instrument") return sentenceText(instrumentSentence(o.rule as InstrumentRule));
   return sentenceText(presenceSentence(o.rule as PresenceRule));
 }
 
@@ -205,6 +209,9 @@ export function planRuleRename(input: {
     restrictions: config.restrictions.map((r) => ({ ...r, person: rename(r.person) })),
     conflicts: config.conflicts.map((c) => ({ ...c, personA: rename(c.personA), personB: rename(c.personB) })),
     presence: config.presence.map((p) => ({ ...p, persons: p.persons.map(rename) })),
+    ...(config.instrumentRules
+      ? { instrumentRules: config.instrumentRules.map((r) => ({ ...r, first: r.first.map(rename), never: r.never.map(rename) })) }
+      : {}),
   };
 
   const keyless = "Una regla que nombra a esta persona no tiene clave en el documento de reglas; arréglala en Studio antes de cambiar el nombre.";
@@ -229,20 +236,39 @@ export function planRuleRename(input: {
     }
     lines.push(`Regla: «${sentenceText(conflictSentence(c))}» → «${sentenceText(conflictSentence(renamedConfig.conflicts[i]))}»`);
   });
+  /** One stored list of names, renamed; `null` when an element is written differently from how it is read. */
+  const renamedList = (stored: unknown[]): unknown[] | null => {
+    const next: unknown[] = [];
+    for (const el of stored) {
+      const read = normalizeLabel(el);
+      if (read !== null && toRename.has(read)) {
+        if (el !== read) return null;
+        next.push(newText);
+      } else next.push(el);
+    }
+    return next;
+  };
   config.presence.forEach((p, i) => {
     if (!p.persons.some((t) => toRename.has(t))) return;
     const found = rawItem(raw.presence, p.id);
     if (!found || !Array.isArray(found.item.persons)) { failure ??= refuse("keyless", keyless); return; }
-    const next: unknown[] = [];
-    for (const el of found.item.persons as unknown[]) {
-      const read = normalizeLabel(el);
-      if (read !== null && toRename.has(read)) {
-        if (el !== read) { failure ??= refuse("raw_mismatch", mismatch); return; }
-        next.push(newText);
-      } else next.push(el);
-    }
+    const next = renamedList(found.item.persons);
+    if (!next) { failure ??= refuse("raw_mismatch", mismatch); return; }
     sets[`presence[_key=="${found.key}"].persons`] = next;
     lines.push(`Regla: «${sentenceText(presenceSentence(p))}» → «${sentenceText(presenceSentence(renamedConfig.presence[i]))}»`);
+  });
+  (config.instrumentRules ?? []).forEach((r, i) => {
+    const lists = (["first", "never"] as const).filter((k) => r[k].some((t) => toRename.has(t)));
+    if (!lists.length) return;
+    const found = rawItem(raw.instrumentRules, r.id);
+    for (const k of lists) {
+      const stored = found?.item[k];
+      if (!found || !Array.isArray(stored)) { failure ??= refuse("keyless", keyless); return; }
+      const next = renamedList(stored);
+      if (!next) { failure ??= refuse("raw_mismatch", mismatch); return; }
+      sets[`instrumentRules[_key=="${found.key}"].${k}`] = next;
+    }
+    lines.push(`Regla: «${sentenceText(instrumentSentence(r))}» → «${sentenceText(instrumentSentence(renamedConfig.instrumentRules![i]))}»`);
   });
   if (failure) return failure;
 

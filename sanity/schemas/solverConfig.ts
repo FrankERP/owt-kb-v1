@@ -29,9 +29,9 @@ import { defineType } from "sanity";
  *
  * ─── Every array item carries a `_key` ───────────────────────────────────────
  *
- * CLAUDE.md invariant, and it applies at FIVE levels here: `restrictions[]`,
- * `restrictions[].weekExclusions[]`, `restrictions[].caps[]`, `conflicts[]` and
- * `presence[]`. The rule objects already carry an `id` from `uid()`
+ * CLAUDE.md invariant, and it applies at SIX levels here: `restrictions[]`,
+ * `restrictions[].weekExclusions[]`, `restrictions[].caps[]`, `conflicts[]`,
+ * `presence[]` and `instrumentRules[]`. The rule objects already carry an `id` from `uid()`
  * (`MonthGenerator.tsx:183`), so the `_key` IS that `id` — one identifier, stored
  * twice under the two names its two owners use. Minting happens in
  * `solverConfigWriteRequest.ts`, which both the route and the seed script go
@@ -176,6 +176,26 @@ export const solverConfig = defineType({
             { name: "id", title: "Id", type: "string" },
             { name: "persons", title: "Personas", type: "array", of: [{ type: "string" }] },
             { name: "pattern", title: "Patrón", type: "string" },
+          ],
+        },
+      ],
+    },
+    {
+      // ADR-0103: absent until the first one is saved. One per instrument and weekend day.
+      name: "instrumentRules",
+      title: "Instrumentos por día",
+      type: "array",
+      of: [
+        {
+          type: "object",
+          name: "solverInstrumentRule",
+          fields: [
+            { name: "id", title: "Id", type: "string" },
+            { name: "instrument", title: "Instrumento", type: "string" },
+            { name: "day", title: "Día", type: "string" },
+            { name: "seats", title: "Personas", type: "number" },
+            { name: "first", title: "Van primero", type: "array", of: [{ type: "string" }] },
+            { name: "never", title: "No lo tocan ese día", type: "array", of: [{ type: "string" }] },
           ],
         },
       ],

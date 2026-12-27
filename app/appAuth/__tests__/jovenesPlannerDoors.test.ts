@@ -271,6 +271,26 @@ describe("GET /api/app/v1/jovenes/meetings/[token]/program (D3)", () => {
     expect(body.rev).toBe("rev-sat");
   });
 
+  it("a free line's people after the first are tokens too, and the installed apps' body leaves them to the writer", async () => {
+    // m-lu left the roster and m-mau is gone; both still sit on the line.
+    const others = ["m-lu", "m-mau"].map((id) => ({ _key: id, memberId: id, name: id === "m-lu" ? "Lu" : null, photo: null, mine: false }));
+    readMinistryEvents.mockResolvedValue(
+      EVENTS.map((e) => (e.rev === "rev-sat" ? { ...e, program: e.program.map((l) => (l._key === "l3" ? { ...l, memberId: "m-anel", name: "Anel", others } : l)) } : e)),
+    );
+    const body = await (await read()).json();
+    expectNoIds(body);
+    const line = body.lines.find((l: { key: string }) => l.key === "l3");
+    expect(line).toMatchObject({ member: tok("m-anel"), others: [tok("m-lu"), tok("m-mau")] });
+
+    // The apps in people's hands decode the fields below and send only those back: the save says nothing of
+    // `others`, which is what makes the writer keep the stored ones (`keepOthers`).
+    const KNOWN = ["key", "label", "part", "member", "member2", "note", "music", "helpers", "storedName", "storedName2"];
+    const lines = body.lines.map((l: Record<string, unknown>) => Object.fromEntries(KNOWN.map((k) => [k, l[k] ?? null])));
+    const res = await programPATCH(await req(`/api/app/v1/jovenes/meetings/${SAT_UUID}/program`, "PATCH", { rev: "rev-sat", seenDate: "2026-12-12", lines }), ctx(SAT_UUID));
+    expect(res.status).toBe(200);
+    expect(writers.program.mock.calls[0][3].program).toContainEqual({ _key: "l3", label: "Anuncios", member: "m-anel" });
+  });
+
   it("someone who may not edit the program: 403 not_allowed with words, not a bare 403", async () => {
     getMemberAccess.mockResolvedValue(MEMBER_ACCESS);
     readMinistryEvents.mockResolvedValue([{ ...EVENTS[1], seats: [] }]);
@@ -499,6 +519,27 @@ describe("PATCH /api/app/v1/jovenes/meetings/[token]/program (D4)", () => {
       ],
     });
     expect(afterCallbacks).toHaveLength(1);
+  });
+
+  it("an app that knows the order sends it, and its refs name the lines the writer gets (ADR-0104)", async () => {
+    writers.program.mockResolvedValue(okOutcome("rev-3"));
+    // An empty line in between is sent in neither list, so the ones after it move up a place.
+    const all = [...lines().slice(0, 3), { ...lines()[2], key: null, label: " " }, lines()[3]];
+    const order = ["line-4", "part-alabanza", "part-oracion", "line-3", "line-2", "part-dinamica1", "part-dinamica2", "part-platica"];
+    expect((await save({ rev: "rev-sat", seenDate: "2026-12-12", lines: all, order })).status).toBe(200);
+    expect(writers.program).toHaveBeenLastCalledWith(ME, "jovenes", SAT_UUID, {
+      _rev: "rev-sat",
+      program: [
+        { _key: "l1", part: "oracion", member: ME },
+        { _key: "l2", part: "dinamica1", member: "m-lu", member2: "m-mau" },
+        { label: "Bienvenida", member: "m-pau", note: "Breve" },
+        { _key: "l3", label: "Anuncios" },
+      ],
+      order: ["line-2", "part-alabanza", "part-oracion", "line-3", "part-dinamica1", "part-dinamica2", "part-platica"],
+    });
+    for (const bad of [null, "line-1", [1], Array.from({ length: 26 }, (_, i) => `line-${i}`)]) {
+      expect((await save({ rev: "rev-sat", seenDate: "2026-12-12", lines: lines(), order: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
   });
 
   it("a stranger token is 400 invalid_member; an over-long stored text on a keyed part never blocks the save (A10)", async () => {

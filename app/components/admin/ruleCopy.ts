@@ -21,6 +21,7 @@ import {
   capLabel,
   LEGACY_PATTERN_ALIASES,
   type ConflictRule,
+  type InstrumentRule,
   type PersonRestriction,
   type PresenceRule,
   type RestrictionCap,
@@ -242,6 +243,40 @@ export function presenceSentence(r: PresenceRule): RuleSentence {
   const seat = SEAT_NAME[p.role];
   return [persons, { text: "en", dim: true }, { text: p.day === "*" ? `${seat} (sábado o domingo)` : `${seat} de ${DAYS[p.day]}` }, tail];
 }
+
+// ─── Instruments by day (ADR-0103) ───────────────────────────────────────────
+
+/** «EG en sábado» — the subject of an instrument rule, and what names it in a list of changes. */
+export const instrumentSubject = (r: Pick<InstrumentRule, "instrument" | "day">) => `${r.instrument} en ${DAYS[r.day]}`;
+
+/** «no toca Bass en sábado» — the refusal a barred person reads, after «Regla: ». */
+export const instrumentBarSentence = (r: Pick<InstrumentRule, "instrument" | "day">) => `no toca ${instrumentSubject(r)}`;
+
+const joinAnd = (names: readonly string[]) => {
+  if (names.length <= 1) return names.join("");
+  const last = names[names.length - 1];
+  // «Ana e Iris», never «Ana y Iris»; «hi» sounds the same, «hie» does not.
+  const and = /^(i|hi(?!e))/i.test(last.normalize("NFD").replace(/\p{M}/gu, "")) ? "e" : "y";
+  return `${names.slice(0, -1).join(", ")} ${and} ${last}`;
+};
+
+/**
+ * «EG en sábado · 2 personas · primero Ana y Bruno»; «Bass en sábado · nunca Carla». One seat is
+ * what Auto does anyway, so it is said only when it is all the rule has.
+ */
+export function instrumentSentence(r: InstrumentRule): RuleSentence {
+  const parts: RuleSentence = [{ text: instrumentSubject(r) }];
+  const dot = { text: "·", dim: true };
+  if (r.seats > 1) parts.push(dot, { text: `${r.seats} personas` });
+  if (r.first.length) parts.push(dot, { text: "primero", dim: true }, { text: joinAnd(r.first) });
+  if (r.never.length) parts.push(dot, { text: "nunca", dim: true }, { text: joinOr(r.never) });
+  if (parts.length === 1) parts.push(dot, { text: "1 persona" });
+  return parts;
+}
+
+/** The notation behind «Mostrar notación del solver». The solver never reads it, and it says so. */
+export const instrumentNotation = (r: InstrumentRule) =>
+  `${r.day}.${r.instrument} x${r.seats}${r.first.length ? ` first(${r.first.join(", ")})` : ""}${r.never.length ? ` !(${r.never.join(", ")})` : ""}`;
 
 export const sentenceText = (s: RuleSentence) => s.map((part) => part.text).join(" ");
 

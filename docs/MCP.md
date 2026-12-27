@@ -1203,7 +1203,9 @@ the text, Claude Code only the structured half (found in that proof; the member 
 limit: exactamente | al menos | como máximo, value 0–31 | relative {minus 0–5}}` (adds, or replaces the
 ONE cap with that pattern and limit); `removeCount`; `cadence {person, alternate}` («Mes por medio»);
 `balance {person, exempt}` («Fuera del balance total»); `removePerson`; `notTogether` /
-`removeNotTogether {a, b, pattern?}`; `together` / `removeTogether {persons 2–12, pattern?}`. A pattern
+`removeNotTogether {a, b, pattern?}`; `together` / `removeTogether {persons 2–12, pattern?}`; and, for
+instruments (ADR-0103), `instrumentSeats {instrument, day: domingo | sábado, seats 1–4}` and `instrumentFirst` /
+`instrumentNever {person, instrument, day, on}`, one person at a time (a card that says nothing goes away by itself). A pattern
 is `{day: domingo | sábado | ambos, seat: líder | BGV | coro | líder o BGV | todo}`, and only the eleven
 the panel offers (`RULE_PATTERNS`) are accepted; any other is refused with what to send instead. A
 removal may name any stored pattern.
@@ -1211,7 +1213,8 @@ removal may name any stored pattern.
 **People are matched the way the solver matches them.** A name added to a rule goes through
 `resolveRulePersonId` (worship members, by name or alias), must have Tipo Voz, and its stored text
 (the display name) must resolve back to that same person; otherwise refused with up to five close
-names. A removal may name an orphaned rule's exact text. Pools take only someone whose Tipo fits
+names. An instrument rule asks for Tipo Instrumento instead, and «primero» also for the instrument in the
+person's profile. A removal may name an orphaned rule's exact text. Pools take only someone whose Tipo fits
 (`memberFitsPool`); a remove takes anyone in the pool, a stale off-Tipo tick included (someone who has left
 Alabanza is not in the roster, so is refused; the solver ignores their stale id). A person repeated in a group, or added and removed in one pool edit, is refused.
 

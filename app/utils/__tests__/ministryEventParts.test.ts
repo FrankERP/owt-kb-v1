@@ -343,6 +343,57 @@ describe.each(SEAL_MODES)("%s members", (mode) => {
 
   // ── M2a: a kept part line keeps what its responsable filled ─────────────────
 
+  describe("the program's order (ADR-0104)", () => {
+    const PARTS = ["part-alabanza", "part-oracion", "part-dinamica1", "part-dinamica2", "part-platica"];
+    const orderOf = (t: string) => stored(t)!.programOrder;
+    const save = (actor: string, t: string, items: unknown, order: unknown) =>
+      updateMinistryEventProgram(actor, "jovenes", t, { _rev: rev(t), program: items, order });
+    const echo = (t: string) => lines(t).map((l) => ({ _key: l._key, ...(l.part ? { part: l.part } : { label: l.label }) }));
+
+    it("the encargado puts a new welcome first and the announcements after the prayer; nobody is mailed for it", async () => {
+      const t = await saturday();
+      const out = await save("enc", t, [...echo(t), { label: "Bienvenida" }], ["line-3", "part-alabanza", "part-oracion", "line-2", ...PARTS.slice(2)]);
+      expect(out.status, JSON.stringify(out.body)).toBe(200);
+      const [anuncios, bienvenida] = lines(t).filter((l) => !l.part);
+      expect([anuncios.label, bienvenida.label]).toEqual(["Anuncios", "Bienvenida"]);
+      expect(orderOf(t)).toEqual([bienvenida._key, "part-alabanza", "part-oracion", anuncios._key, ...PARTS.slice(2)]);
+      if (out.ok) expect(out.effects.notices).toBeNull();
+    });
+
+    it("«Mi parte», an app that sends no order and the meeting's own PATCH all keep it", async () => {
+      const t = await saturday();
+      const key = lines(t)[2]._key;
+      const wanted = [key, ...PARTS];
+      expect((await save("enc", t, echo(t), ["line-2", ...PARTS])).status).toBe(200);
+      expect((await part("galo", t, "platica", { note: "La fe" })).status).toBe(200);
+      expect(orderOf(t)).toEqual(wanted);
+      expect((await program("enc", t, echo(t))).status).toBe(200);
+      expect(orderOf(t)).toEqual(wanted);
+      expect((await update("admin", t, { notes: "Traer Biblia" })).status).toBe(200);
+      expect((await update("admin", t, { program: echo(t) })).status).toBe(200);
+      expect(orderOf(t)).toEqual(wanted);
+    });
+
+    it("the code's own order stores nothing and clears what was there; a meeting nobody reordered gains no field", async () => {
+      const t = await saturday();
+      expect((await save("enc", t, echo(t), [...PARTS, "line-2"])).status).toBe(200);
+      expect(stored(t)).not.toHaveProperty("programOrder");
+      expect((await save("enc", t, echo(t), ["line-2", ...PARTS])).status).toBe(200);
+      expect(stored(t)).toHaveProperty("programOrder");
+      expect((await save("enc", t, echo(t), [...PARTS, "line-2"])).status).toBe(200);
+      expect(stored(t)).not.toHaveProperty("programOrder");
+    });
+
+    it("refuses an order that names what is not there, and whoever may not edit the program", async () => {
+      const t = await saturday();
+      for (const bad of ["line-2", ["line-0"], ["line-9"], ["part-cena"], ["line-2", "line-2"]]) {
+        expect((await save("enc", t, echo(t), bad)).body, JSON.stringify(bad)).toEqual({ error: EVENT_ERROR.invalidProgram });
+      }
+      expect((await save("pau", t, echo(t), ["line-2", ...PARTS])).status).toBe(403);
+      expect(stored(t)).not.toHaveProperty("programOrder");
+    });
+  });
+
   describe("M2a: a kept part line keeps what its responsable filled (both program writers)", () => {
     /** A Saturday whose three parts are filled by their responsables, through W10. */
     async function filled() {

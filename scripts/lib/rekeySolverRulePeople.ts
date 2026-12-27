@@ -80,13 +80,18 @@ function membersAt(doc: Record<string, unknown>, roster: readonly RulePeopleRost
     at(`conflicts[${i}].personB`, c.personB);
   });
   view.presence.forEach((p, i) => p.persons.forEach((t, j) => at(`presence[${i}].persons[${j}]`, t)));
+  (view.instrumentRules ?? []).forEach((r, i) => {
+    r.first.forEach((t, j) => at(`instrumentRules[${i}].first[${j}]`, t));
+    r.never.forEach((t, j) => at(`instrumentRules[${i}].never[${j}]`, t));
+  });
   return out;
 }
 
-/** The six rule fields and the marker: what the fingerprint and the diff cover (§9.8). */
+/** The rule fields and the marker: what the fingerprint and the diff cover (§9.8). */
 function ruleState(doc: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const f of RULE_FIELDS) out[f] = doc[f];
+  // An absent optional field stays absent, so the fingerprint of a document without it does not move.
+  for (const f of RULE_FIELDS) if (doc[f] !== undefined) out[f] = doc[f];
   if (doc.personTokens !== undefined) out.personTokens = doc.personTokens;
   return out;
 }
@@ -106,7 +111,7 @@ function diffPaths(a: unknown, b: unknown, path = ""): string[] {
   return sortedJson(a) === sortedJson(b) ? [] : [path];
 }
 
-const PERSON_PATH = /^(restrictions\[\d+\]\.person|conflicts\[\d+\]\.person[AB]|presence\[\d+\]\.persons\[\d+\]|personTokens)$/;
+const PERSON_PATH = /^(restrictions\[\d+\]\.person|conflicts\[\d+\]\.person[AB]|presence\[\d+\]\.persons\[\d+\]|instrumentRules\[\d+\]\.(?:first|never)\[\d+\]|personTokens)$/;
 
 /**
  * The dry run: what the migration would write, its four checks and the lines to print. Pure.

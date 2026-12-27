@@ -110,6 +110,13 @@ struct JovenesStep: Decodable, Equatable, Sendable {
 
     /// The reader is one of this fixed part's people (the web's `people.some(mine)`).
     var isMyPart: Bool { part != nil && people.contains(where: \.mine) }
+
+    /// Everyone the step names. The server fills `people` for a part or for several people; one person on a free line
+    /// comes only as the step's own `name`.
+    var everyone: [JovenesPerson] {
+        if !people.isEmpty { return people }
+        return part == nil && name != nil ? [JovenesPerson(name: name, photo: photo, mine: mine)] : []
+    }
 }
 
 /// A part the reader may fill: their own, or (an editor of the program) anyone's.

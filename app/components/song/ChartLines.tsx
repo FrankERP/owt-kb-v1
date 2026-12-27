@@ -11,7 +11,8 @@
 // Only what is a chord wears the chords' colour and moves («[Coro]» and «[x2]» are the author's words in a
 // bracket: `isChordBracket`).
 //
-// `data-line` on every line is what Atril pages by: a page always starts on a whole line.
+// `data-line` on every line is what Atril pages by: a page always starts on a whole line. `data-part` on a
+// heading is where the song's menu jumps to (`useSongParts`).
 
 import { formatChord } from "@/app/utils/formatKey";
 import { dimRepeatMarkers, LYRIC_EYEBROW } from "@/app/utils/lyricMarkers";
@@ -75,7 +76,7 @@ export default function ChartLines({
     // Section header: # Estribillo
     if (line.startsWith("# ")) {
       return (
-        <p key={li} data-line="heading" className={`${LYRIC_EYEBROW} mt-5 mb-1 first:mt-0`}>
+        <p key={li} data-line="heading" data-part="" className={`${LYRIC_EYEBROW} mt-5 mb-1 first:mt-0`}>
           {line.slice(2)}
         </p>
       );

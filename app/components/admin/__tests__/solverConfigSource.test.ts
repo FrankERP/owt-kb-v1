@@ -453,7 +453,7 @@ describe("sourceFromGet — the server's config version (C3 §6.2)", () => {
   });
 
   it("an echo with another version — or none, which reads as 1 — is outdated", () => {
-    for (const configVersion of [undefined, 1, 3, "2", null]) {
+    for (const configVersion of [undefined, 1, 2, "3", null]) {
       const source = sourceFromGet(true, { ...STORED, configVersion });
       expect(source.status).toBe("ready");
       expect(isOutdatedSource(source), JSON.stringify(configVersion)).toBe(true);

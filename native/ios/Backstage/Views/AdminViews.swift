@@ -18,6 +18,8 @@ struct AdminTab: View {
     /// «Servicios sin publicar» (A-W2 amendment A11): nil until the first read lands.
     @State private var drafts: AppModel.DraftServicesLoad?
     @State private var showDrafts = false
+    /// «Roles del mes» (2026-12-26): a new screen (and a fresh read) per visit.
+    @State private var showRoles = false
     /// «Generar mes» (A-M1).
     @State private var showGenerate = false
     /// «Editar mes» (A-M3): one controller per visit, made on the tap.
@@ -74,6 +76,8 @@ struct AdminTab: View {
                     if step?.publishes != true {
                         DraftServicesEntry(drafts: drafts) { showDrafts = true }
                     }
+                    // In view, not in the fold: reading who serves is the everyday look, not an option (Frank, 2026-12-26).
+                    MonthRolesEntry { showRoles = true }
                     AdminOptionsFold(
                         open: $optionsOpen,
                         attention: AdminOptionsCopy.attention(
@@ -119,6 +123,9 @@ struct AdminTab: View {
             }
             .navigationDestination(isPresented: $showDrafts) {
                 DraftServicesScreen(drafts: drafts, reload: loadDrafts)
+            }
+            .navigationDestination(isPresented: $showRoles) {
+                MonthRolesScreen(month: MonthRolesController.start(drafts: draftList, today: CalendarController.cdmxToday(Date())))
             }
             .navigationDestination(isPresented: $showGenerate) {
                 GenerateMonthScreen(storedDates: storedDates, photos: photos) {
@@ -272,6 +279,7 @@ struct AdminTab: View {
         archived = nil
         showGenerate = false
         showDrafts = false
+        showRoles = false
         showIntegrity = false
         showActivity = false
         showYearSummary = false
@@ -282,6 +290,11 @@ struct AdminTab: View {
     private var heldServices: [AppService] {
         if case .loaded(_, let list) = model.services { return list }
         return []
+    }
+
+    private var draftList: [DraftService]? {
+        if case .loaded(let list) = drafts { return list }
+        return nil
     }
 
     private var storedDates: Set<String> {

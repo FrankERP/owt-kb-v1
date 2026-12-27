@@ -434,6 +434,9 @@ data class DraftService(
     val time: String? = null,
     val title: String,
     val leads: List<String> = emptyList(),
+    /** The other voices; empty too from a server that predates them (2026-12-26). */
+    val bgvs: List<String> = emptyList(),
+    val chorus: List<String> = emptyList(),
 )
 
 @Serializable
@@ -463,6 +466,11 @@ object DraftServicesCopy {
     }
 
     fun rowLeads(service: DraftService): String = if (service.leads.isEmpty()) NO_LEAD else joinNames(service.leads)
+
+    /** The row's voices, seat by seat: who leads, then the seats that have anyone (the rest are empty, or not on this service). */
+    fun rowVoices(service: DraftService): List<Pair<String, String>> =
+        listOf("Lead" to rowLeads(service)) +
+            listOf("BGV" to service.bgvs, "Coro" to service.chorus).filter { it.second.isNotEmpty() }.map { (seat, names) -> seat to joinNames(names) }
 }
 
 data class DraftServicesState(

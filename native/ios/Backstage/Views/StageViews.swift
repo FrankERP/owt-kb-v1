@@ -41,7 +41,10 @@ struct StageButton: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityHint("Letra y acordes en grande, a pantalla completa")
-        .fullScreenCover(isPresented: $open) { StageView(place: place) }
+        .fullScreenCover(isPresented: $open) {
+            // Atril draws the same headings: they are not places of the page under it.
+            StageView(place: place).environment(\.songPlaces, nil)
+        }
     }
 }
 

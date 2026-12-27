@@ -397,6 +397,7 @@ private fun SeatRow(seat: JovenesSeat) {
 }
 
 /** One program line: its number and label, who, the note, the music chip, the helpers, Alabanza's songs. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StepRow(index: Int, step: JovenesStep, fill: (() -> Unit)?) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -420,8 +421,9 @@ private fun StepRow(index: Int, step: JovenesStep, fill: (() -> Unit)?) {
                         Text("Setlist por definir", style = bsBody(15).copy(fontStyle = FontStyle.Italic), color = BS.inkMuted)
                     }
                 }
-                step.part != null && step.people.isNotEmpty() -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    step.people.forEach { p ->
+                // Under the name on every step, a part's or a free line's, one person or several (the web's `PeopleList`).
+                step.everyone.isNotEmpty() -> FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    step.everyone.forEach { p ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Face(p.name ?: "?", p.photo, 24.dp, mine = p.mine)
                             Text(p.name ?: "?", style = bsBody(15, if (p.mine) BodyWeight.Semibold else BodyWeight.Regular), color = if (p.mine) BS.positive else BS.ink)
@@ -429,10 +431,6 @@ private fun StepRow(index: Int, step: JovenesStep, fill: (() -> Unit)?) {
                     }
                 }
                 step.part != null -> Text("Sin asignar", style = bsBody(15).copy(fontStyle = FontStyle.Italic), color = BS.inkMuted)
-                step.name != null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Face(step.name!!, step.photo, 24.dp, mine = step.mine)
-                    Text(step.name!!, style = bsBody(15), color = if (step.mine) BS.positive else BS.ink)
-                }
             }
             step.music?.let { AudienceChip(it) }
             step.note?.let { Text(it, style = bsBody(15), color = BS.inkMuted) }

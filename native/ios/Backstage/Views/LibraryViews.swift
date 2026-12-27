@@ -760,6 +760,7 @@ private struct SongScreen: View {
     let openNext: (SongSeed) -> Void
     @State private var load: AppModel.SongLoad?
     @State private var autoscroll = Autoscroll()
+    @State private var places = SongPlaces()
     /// The song's address after an edit renamed it (N-S1): the slug follows the title.
     @State private var slug: String?
     @State private var editing = false
@@ -767,6 +768,14 @@ private struct SongScreen: View {
     @State private var gone = false
 
     private var currentSlug: String { slug ?? seed.slug }
+
+    private var read: AppModel.SongLoad? { load ?? model.openedSong(slug: currentSlug).map { .loaded($0) } }
+
+    /// What the menu over the page goes to.
+    private var outline: SongOutline {
+        guard case .loaded(let detail) = read else { return SongOutline() }
+        return SongPage.outline(detail, seed: seed, keys: model.songKeys)
+    }
 
     /// «Editar» for a manager, once the page knows which song it shows (D7: the page's own read).
     private var editAction: PageAction? {
@@ -778,9 +787,10 @@ private struct SongScreen: View {
         ScrollView {
             SongPage(
                 seed: seed,
-                load: load ?? model.openedSong(slug: currentSlug).map { .loaded($0) },
+                load: read,
                 keys: model.songKeys,
                 autoscroll: autoscroll,
+                places: places,
                 room: autoscroll.roomHeight,
                 openNext: openNext
             ) {
@@ -788,6 +798,8 @@ private struct SongScreen: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { autoscroll.roomHeight = $0 }
+        .fadesUnderBars()
+        .overlay(alignment: .top) { PinnedSongMenu(outline: outline, places: places) }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if autoscroll.mode != .off {
                 AutoscrollBar(autoscroll: autoscroll)
@@ -798,10 +810,13 @@ private struct SongScreen: View {
         }
         .animation(Motion.fade, value: autoscroll.mode == .off)
         .background(BS.base.ignoresSafeArea())
-        .closablePage(action: editAction, songAlone: songAlone)
+        .closablePage(action: editAction, songAlone: songAlone, veiled: false)
         // Chords and lyrics are read on a music stand: the screen must not dim mid-song (Fable review 2026-12-23).
         // Every way to a song (the Biblioteca, a service's setlist, Inicio) opens this page, so this covers them.
-        .onAppear { ScreenAwake.hold() }
+        .onAppear {
+            ScreenAwake.hold()
+            places.autoscroll = autoscroll
+        }
         .onDisappear {
             ScreenAwake.release()
             autoscroll.stop()
@@ -844,6 +859,8 @@ struct SongPage: View {
     var keys: SongKeyMemory?
     /// The page's own scroll, which only its screen has; nil in a test.
     var autoscroll: Autoscroll?
+    /// What the page's menu knows of it; nil in a test, where the menu only stands there.
+    var places: SongPlaces?
     /// The height the page is read in; 0 until it is measured.
     var room: CGFloat = 0
     /// Puts the set's next song in this one's place; nil where nothing navigates.
@@ -855,9 +872,26 @@ struct SongPage: View {
         return nil
     }
 
+    /// The sections this song has, and the parts of the chart on screen.
+    static func outline(_ detail: SongDetail, seed: SongSeed, keys: SongKeyMemory?) -> SongOutline {
+        let chart = detail.charts.isEmpty ? 0 : ChartOpening.shown(
+            charts: detail.charts,
+            songKey: detail.song.key,
+            playKey: seed.playKey,
+            picked: keys?.choice(slug: seed.slug, playKey: seed.playKey)
+        ).chart
+        return SongOutline(detail, chart: chart)
+    }
+
     var body: some View {
+        let outline = detail.map { Self.outline($0, seed: seed, keys: keys) } ?? SongOutline()
+        let named = outline.hasMenu
         VStack(alignment: .leading, spacing: 0) {
             hero
+            if named {
+                SongMenuInPage(outline: outline, places: places)
+                    .padding(.top, 8)
+            }
             VStack(alignment: .leading, spacing: 36) {
                 switch load {
                 case nil:
@@ -885,12 +919,15 @@ struct SongPage: View {
                             remembered: keys?.choice(slug: seed.slug, playKey: seed.playKey),
                             bpm: detail.song.bpm,
                             stage: stage,
-                            autoscroll: autoscroll
+                            autoscroll: autoscroll,
+                            named: named
                         ) { picked in
                             keys?.remember(picked, slug: seed.slug, playKey: seed.playKey)
                         }
+                        .songSection(0, of: places)
                     } else if let lyrics = detail.lyrics {
-                        LyricSection(lyrics: lyrics, bpm: detail.song.bpm, stage: stage, autoscroll: autoscroll)
+                        LyricSection(lyrics: lyrics, bpm: detail.song.bpm, stage: stage, autoscroll: autoscroll, named: named)
+                            .songSection(0, of: places)
                     } else if detail.mixes.isEmpty {
                         QuietState("Esta canción todavía no tiene letra ni acordes.", .icon("music.note"))
                     }
@@ -904,6 +941,7 @@ struct SongPage: View {
                     if !detail.mixes.isEmpty {
                         MixSection(detail: detail, playKey: seed.playKey)
                             .columnWide()
+                            .songSection(outline.sections.firstIndex(of: SongOutline.mixes), of: places)
                     }
                     if !detail.links.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
@@ -914,16 +952,19 @@ struct SongPage: View {
                             }
                         }
                         .columnWide()
+                        .songSection(outline.sections.firstIndex(of: SongOutline.links), of: places)
                     }
                     if !detail.history.isEmpty {
                         SongHistorySection(plays: detail.history, slug: detail.song.slug)
+                            .songSection(outline.sections.firstIndex(of: SongOutline.history), of: places)
                     }
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, compact ? 18 : 28)
+            .padding(.top, named ? SongPlaces.air : compact ? 18 : 28)
             .padding(.bottom, 56)
         }
+        .songScroll(places)
     }
 
     /// The head takes as little as the screen asks for, so the first chord shows without scrolling.
@@ -1090,25 +1131,28 @@ struct LyricSection: View {
     /// Where «Atril» opens.
     let stage: SetPlace
     let autoscroll: Autoscroll?
+    /// The page's menu already says «Letra».
+    let named: Bool
     @AppStorage(SongTextSize.storageKey) private var textScale = 1.0
 
-    init(lyrics: String, bpm: Int?, stage: SetPlace, autoscroll: Autoscroll?) {
+    init(lyrics: String, bpm: Int?, stage: SetPlace, autoscroll: Autoscroll?, named: Bool = false) {
         self.lyrics = lyrics
         self.bpm = bpm
         self.stage = stage
         self.autoscroll = autoscroll
+        self.named = named
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SongReadingHeader(title: "Letra", symbol: "text.alignleft") {
+            SongReadingHeader(title: "Letra", symbol: "text.alignleft", named: named) {
+                StageButton(place: stage) { autoscroll?.stop() }
+            } folded: {
                 if let autoscroll {
-                    AutoscrollButton(autoscroll: autoscroll, lines: Practice.lyricLines(LyricsView.lines(lyrics)), bpm: bpm)
+                    AutoscrollRow(autoscroll: autoscroll, lines: Practice.lyricLines(LyricsView.lines(lyrics)), bpm: bpm)
                 }
             }
             .columnWide()
-            // On a row of its own, where a chart has its key: beside «Aa» and «Autoscroll» it left no room for the title.
-            StageButton(place: stage) { autoscroll?.stop() }
             LyricsView(text: lyrics, scale: SongTextSize.scale(textScale))
         }
         .scrolled(by: autoscroll)
@@ -1122,7 +1166,7 @@ struct LyricsView: View {
     var scale: Double = 1
 
     var body: some View {
-        SongColumns(lines: Self.lines(text), scale: scale) { LyricLines(lines: $0, scale: scale) }
+        SongColumns(lines: Self.lines(text), scale: scale) { LyricLines(lines: $0, scale: scale, partsBefore: $1) }
             .textSelection(.enabled)
     }
 
@@ -1145,13 +1189,15 @@ struct LyricsView: View {
 struct LyricLines: View {
     let lines: [ChartLine]
     let scale: Double
+    /// The words' parts in an earlier column.
+    var partsBefore = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                 switch line {
                 case .heading(let heading):
-                    LyricEyebrow(text: heading, scale: scale)
+                    LyricEyebrow(text: heading, scale: scale, part: SongPartIndex.at(index, in: lines, before: partsBefore))
                         .stageLine(heading: true)
                         .padding(.top, index == 0 ? 0 : 16)
                 case .text(let words):
@@ -1172,21 +1218,23 @@ struct LyricLines: View {
 private struct LyricEyebrow: View {
     let text: String
     var scale: Double = 1
+    /// Which of the words' parts it opens, where the page's menu jumps to.
+    var part: Int?
 
     var body: some View {
         Text(text.uppercased())
             .font(.bsLabel(12 * CGFloat(scale)))
             .tracking(12 * 0.22)
-            .foregroundStyle(BS.inkMuted)
+            .modifier(SongPartHeading(part: part))
             .accessibilityAddTraits(.isHeader)
     }
 }
 
 // MARK: Chords
 
-/// The chart under one row of controls: its key and the two half steps (`KeyStepper`), and «Atril». Opened from a
-/// setlist it starts in the service's key (`ChartOpening`). What a person sets once (the letter, whether the chords
-/// show) folds into the title's «Aa».
+/// The chart under one row of controls: its key and the two half steps (`KeyStepper`). Opened from a setlist it starts in
+/// the service's key (`ChartOpening`). «Atril», and «Aa» with what a person sets once (the letter, whether the chords
+/// show), stand in the head.
 struct ChartSection: View {
     let charts: [SongChart]
     let songKey: String?
@@ -1195,6 +1243,8 @@ struct ChartSection: View {
     /// Where «Atril» opens; nil in a drawing of the chart alone.
     let stage: SetPlace?
     let autoscroll: Autoscroll?
+    /// The page's menu already says «Acordes».
+    let named: Bool
     /// What was picked on an earlier opening, or in Atril; nil opens on `ChartOpening.choice`.
     let remembered: ChartChoice?
     let remember: (ChartChoice) -> Void
@@ -1217,6 +1267,7 @@ struct ChartSection: View {
         bpm: Int? = nil,
         stage: SetPlace? = nil,
         autoscroll: Autoscroll? = nil,
+        named: Bool = false,
         remember: @escaping (ChartChoice) -> Void = { _ in }
     ) {
         self.charts = charts
@@ -1226,6 +1277,7 @@ struct ChartSection: View {
         self.bpm = bpm
         self.stage = stage
         self.autoscroll = autoscroll
+        self.named = named
         self.remember = remember
     }
 
@@ -1252,9 +1304,11 @@ struct ChartSection: View {
         let movable = chart.chordPro && showChords ? written.flatMap { Transpose.rootIndex($0) == nil ? nil : $0 } : nil
         let hidden = !showChords && chart.chordPro && ChordPro.hasChords(chart.content)
         VStack(alignment: .leading, spacing: 14) {
-            SongReadingHeader(title: "Acordes", symbol: "guitars", chords: chart.chordPro) {
+            SongReadingHeader(title: "Acordes", symbol: "guitars", chords: chart.chordPro, named: named) {
+                if let stage { StageButton(place: stage) { autoscroll?.stop() } }
+            } folded: {
                 if let autoscroll {
-                    AutoscrollButton(autoscroll: autoscroll, lines: Practice.lyricLines(ChordPro.lines(chart.content)), bpm: bpm)
+                    AutoscrollRow(autoscroll: autoscroll, lines: Practice.lyricLines(ChordPro.lines(chart.content)), bpm: bpm)
                 }
             }
             .columnWide()
@@ -1266,26 +1320,17 @@ struct ChartSection: View {
                     selection: Binding(get: { selected }, set: { pick(chart: $0, semitones: 0) })
                 )
             }
-            if movable != nil || hidden || stage != nil {
-                // Never a `ViewThatFits`: Atril hangs from its button, and a change of arrangement would close it.
-                FlowLayout(spacing: 12, lineSpacing: 4) {
-                    if let movable {
-                        KeyStepper(
-                            written: movable,
-                            semitones: semitones,
-                            playKey: playKey,
-                            step: { pick(chart: selected, semitones: semitones + $0) },
-                            reset: { pick(chart: selected, semitones: $0) }
-                        )
-                    } else if hidden {
-                        HiddenChords()
-                            .frame(minHeight: 52)
-                    }
-                    if let stage {
-                        StageButton(place: stage) { autoscroll?.stop() }
-                            .frame(minHeight: 52)
-                    }
-                }
+            if let movable {
+                KeyStepper(
+                    written: movable,
+                    semitones: semitones,
+                    playKey: playKey,
+                    step: { pick(chart: selected, semitones: semitones + $0) },
+                    reset: { pick(chart: selected, semitones: $0) }
+                )
+            } else if hidden {
+                HiddenChords()
+                    .frame(minHeight: 52)
             }
             if chart.chordPro {
                 ChordProView(
@@ -1336,7 +1381,7 @@ struct ChordProView: View {
 
     var body: some View {
         SongColumns(lines: ChordPro.lines(content, chords: showChords), scale: scale) {
-            ChartLines(lines: $0, semitones: semitones, sounding: sounding, scale: scale, rising: rising)
+            ChartLines(lines: $0, semitones: semitones, sounding: sounding, scale: scale, rising: rising, partsBefore: $1)
         }
     }
 }
@@ -1349,6 +1394,8 @@ struct ChartLines: View {
     let sounding: String?
     let scale: Double
     let rising: Bool
+    /// The words' parts in an earlier column.
+    var partsBefore = 0
 
     /// The brand's own face: a fixed-width one is only for charts that place their chords with spaces.
     private var chordFont: Font { .bsBody(16 * CGFloat(scale), .semibold) }
@@ -1358,7 +1405,7 @@ struct ChartLines: View {
             ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                 switch line {
                 case .heading(let text):
-                    LyricEyebrow(text: text, scale: scale)
+                    LyricEyebrow(text: text, scale: scale, part: SongPartIndex.at(index, in: lines, before: partsBefore))
                         .stageLine(heading: true)
                         .padding(.top, index == 0 ? 0 : 14)
                 case .blank:

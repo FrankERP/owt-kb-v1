@@ -238,7 +238,7 @@ private fun CalendarHeader(
 }
 
 @Composable
-private fun MonthArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, target: String, move: (String) -> Unit) {
+internal fun MonthArrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, target: String, move: (String) -> Unit) {
     val enabled = CalendarMath.isValid(target)
     Box(
         Modifier

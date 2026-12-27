@@ -8,28 +8,28 @@
     "An unrecognised disposition is an error, not a silent inclusion."
   ],
   "summary": {
-    "literalRows": 342,
-    "filesScanned": 965,
-    "filesWithColour": 74,
+    "literalRows": 343,
+    "filesScanned": 983,
+    "filesWithColour": 75,
     "byCategory": {
       "2": 2,
       "4": 74,
       "5": 2,
-      "8": 78,
+      "8": 79,
       "9": 10,
       "11": 22,
       "12": 154
     },
     "byDisposition": {
       "exempt": 63,
-      "keep": 269,
-      "B": 123,
+      "keep": 270,
+      "B": 124,
       "C": 7,
       "D": 13
     },
     "compositingClasses": 23,
     "compositingSelectorOccurrences": 62,
-    "compositingClassNameOccurrences": 63,
+    "compositingClassNameOccurrences": 64,
     "compositingRuleBodies": 54,
     "lightCounterpartClasses": 13,
     "pairs": 3,
@@ -176,7 +176,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 438,
+      "line": 425,
       "disposition": "B",
       "reason": null
     },
@@ -248,7 +248,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 457,
+      "line": 461,
       "disposition": "B",
       "reason": null
     },
@@ -260,7 +260,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 551,
+      "line": 560,
       "disposition": "B",
       "reason": null
     },
@@ -272,7 +272,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 567,
+      "line": 576,
       "disposition": "B",
       "reason": null
     },
@@ -2528,7 +2528,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 779,
+      "line": 800,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2540,7 +2540,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2653,
+      "line": 2715,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2552,7 +2552,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2659,
+      "line": 2721,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2564,7 +2564,7 @@
       "alpha": null,
       "utility": "disabled:hover:bg",
       "carrier": null,
-      "line": 1490,
+      "line": 1551,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2576,7 +2576,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 5644,
+      "line": 5706,
       "disposition": "B",
       "reason": null
     },
@@ -2588,7 +2588,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 5726,
+      "line": 5788,
       "disposition": "B",
       "reason": null
     },
@@ -2600,7 +2600,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2775,
+      "line": 2780,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2612,7 +2612,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 3654,
+      "line": 3659,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2624,7 +2624,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 3494,
+      "line": 3499,
       "disposition": "B",
       "reason": null
     },
@@ -2804,7 +2804,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 1525,
+      "line": 1537,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2816,7 +2816,7 @@
       "alpha": null,
       "utility": "border",
       "carrier": null,
-      "line": 2146,
+      "line": 2159,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3457,6 +3457,18 @@
       "reason": null
     },
     {
+      "file": "app/components/jovenes/ProgramOrder.tsx",
+      "category": 8,
+      "categoryName": "svg-attribute",
+      "value": "fill=\"currentColor\"",
+      "alpha": null,
+      "utility": null,
+      "carrier": "fill",
+      "line": 16,
+      "disposition": "B",
+      "reason": null
+    },
+    {
       "file": "app/components/jovenes/SaturdayPlanner.tsx",
       "category": 11,
       "categoryName": "arbitrary-value-var-brand",
@@ -3656,7 +3668,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 438,
+      "line": 459,
       "disposition": "B",
       "reason": null
     },
@@ -3668,7 +3680,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 446,
+      "line": 467,
       "disposition": "B",
       "reason": null
     },
@@ -3680,7 +3692,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 548,
+      "line": 596,
       "disposition": "B",
       "reason": null
     },
@@ -3692,7 +3704,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 556,
+      "line": 604,
       "disposition": "B",
       "reason": null
     },
@@ -3704,7 +3716,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 565,
+      "line": 613,
       "disposition": "B",
       "reason": null
     },
@@ -4410,6 +4422,14 @@
       "file": "app/(client)/schedule/loading.tsx",
       "kind": "className",
       "class": "surface",
+      "count": 1,
+      "disposition": "keep",
+      "reason": "Usage site of a compositing class"
+    },
+    {
+      "file": "app/(public)/android/page.tsx",
+      "kind": "className",
+      "class": "edge",
       "count": 1,
       "disposition": "keep",
       "reason": "Usage site of a compositing class"
@@ -5333,7 +5353,7 @@
       "alphaDiffers": true
     },
     {
-      "file": "app/components/SectionNav.tsx",
+      "file": "app/components/ui/SectionStrip.tsx",
       "utility": "text",
       "light": "mono-500",
       "lightAlpha": null,

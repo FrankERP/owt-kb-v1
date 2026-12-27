@@ -81,6 +81,20 @@ final class JovenesTests: XCTestCase {
         XCTAssertFalse(body.coming.contains { $0.token == previous.token })
     }
 
+    /// A program mixes parts and free lines in any order (ADR-0104), so both list their people the same way.
+    func testEveryoneOnAStep() {
+        func step(_ part: String?, name: String?, people: [JovenesPerson]) -> JovenesStep {
+            JovenesStep(key: "k", label: "L", name: name, photo: nil, mine: false, part: part, people: people, songs: nil, pending: false)
+        }
+        let anel = JovenesPerson(name: "Anel", photo: nil, mine: false)
+        let caro = JovenesPerson(name: "Caro", photo: nil, mine: true)
+        XCTAssertEqual(step(nil, name: "Anel", people: []).everyone, [anel])
+        XCTAssertEqual(step(nil, name: "Anel", people: [anel, caro]).everyone, [anel, caro])
+        XCTAssertEqual(step(nil, name: nil, people: []).everyone, [])
+        XCTAssertEqual(step("oracion", name: "Anel", people: [anel]).everyone, [anel])
+        XCTAssertEqual(step("oracion", name: nil, people: []).everyone, [])
+    }
+
     func testTheReadOutcomes() {
         XCTAssertEqual(JovenesLoad.from(status: 403, data: Data()), .unavailable)
         XCTAssertEqual(JovenesLoad.from(status: 404, data: Data("{\"error\":\"not_found\"}".utf8)), .unavailable)

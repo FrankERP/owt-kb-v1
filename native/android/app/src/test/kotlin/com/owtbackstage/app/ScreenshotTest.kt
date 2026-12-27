@@ -2,6 +2,7 @@ package com.owtbackstage.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -11,13 +12,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -28,6 +32,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.owtbackstage.app.ui.AppActions
+import com.owtbackstage.app.ui.Autoscroll
 import com.owtbackstage.app.ui.BS
 import com.owtbackstage.app.ui.BackstageApp
 import com.owtbackstage.app.ui.BackstageTheme
@@ -368,6 +373,34 @@ class ScreenshotTest {
         }
     }
 
+    /** Half way down the words: the menu stays on top and says which chorus this is. */
+    @Config(qualifiers = "+h560dp")
+    @Test fun songMenuStuck() = shot("165-cancion-menu") {
+        val scroll = rememberScrollState(initial = 800)
+        val auto = remember { Autoscroll(scroll) }
+        Column(Modifier.fillMaxSize().background(BS.base).verticalScroll(scroll).onGloballyPositioned { auto.page = it }) {
+            SongPage(SongSeed.of(SampleData.lyrics.song), SongLoad.Loaded(SampleData.lyrics), retry = {}, auto = auto)
+        }
+    }
+
+    /** The menu's list of parts, and a jump: the tab says the part it went to. */
+    @Test fun songMenuJumps() {
+        compose.setContent {
+            BackstageTheme(dark = true) {
+                val scroll = rememberScrollState()
+                val auto = remember { Autoscroll(scroll) }
+                Column(Modifier.fillMaxSize().background(BS.base).verticalScroll(scroll).onGloballyPositioned { auto.page = it }) {
+                    SongPage(SongSeed.of(SampleData.lyrics.song), SongLoad.Loaded(SampleData.lyrics), retry = {}, auto = auto)
+                }
+            }
+        }
+        compose.onNode(hasContentDescription("Letra, Verso")).performClick()
+        compose.onNode(hasText("Coro (2)") and hasClickAction()).assertExists()
+        compose.onNode(hasText("Verso 2") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Letra, Verso 2")).assertIsDisplayed()
+    }
+
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
     @Test fun tabletLibrary() = shot("23-tablet-biblioteca-horizontal") {
         BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Library, initialSong = SongSeed.of(SampleData.chart.song))
@@ -548,6 +581,7 @@ class ScreenshotTest {
         calendar = CalendarFeed.Ready(
             FeedUrls("https://x/a.ics", "https://x/a.ics?solo=mios", "webcal://x/a.ics", "webcal://x/m.ics", "https://calendar.google.com/a", "https://calendar.google.com/m"),
             preview = false,
+            intro = "Suscríbete y en el calendario de tu teléfono aparecen los servicios de Alabanza con canciones, tonos y equipo, los domingos de Oasis Kids con sus parejas y las reuniones de Jóvenes con hora, lugar y equipo. Se actualiza solo; donde te toca servir lleva una ⭐.",
         ),
         devices = listOf(
             ConnectedDevice("d1", "android", "2026-12-10T11:58:00.000Z", null, current = true),

@@ -64,6 +64,7 @@ import com.owtbackstage.core.PlannerRead
 import com.owtbackstage.core.PlannerSection
 import com.owtbackstage.core.PlannerSheetStatus
 import com.owtbackstage.core.ProgramEditor
+import com.owtbackstage.core.ProgramOrder
 import com.owtbackstage.core.ShiftPreview
 import com.owtbackstage.core.ShiftSheet
 import kotlinx.serialization.KSerializer
@@ -150,7 +151,7 @@ class PlannerScreenshotTest {
     @Test
     fun kidsAvailability() = shot("83-kids-disponibilidad") {
         // Anita's stored day (the 20th) and one more marked on screen (the 24th): «Guardar •».
-        val edit = KidsAwayEdit("3r-MnnKTv0iJg8b4rr_2LQ", listOf("2026-12-20")).toggle("2026-12-24")
+        val edit = KidsAwayEdit("Xx6eOcnsLxOSx1YsNn3l0w", listOf("2026-12-20")).toggle("2026-12-24")
         Column(Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp)) {
             KidsAvailabilitySection(KidsAvailability.State(edit = edit, month = "2026-12"), kidsBody.people, kidsBody.today, KidsAvailabilityHandlers())
         }
@@ -204,7 +205,7 @@ class PlannerScreenshotTest {
     @Test
     @Config(qualifiers = "+h1700dp")
     fun jovenesProgram() = shot("87-jovenes-programa") {
-        val state = ProgramEditor.State(phase = ProgramEditor.Phase.Loaded, program = program, lines = program.lines, opened = program.lines)
+        val state = ProgramEditor.State(phase = ProgramEditor.Phase.Loaded, program = program, lines = program.lines, opened = program.lines, order = ProgramOrder.opened(program), openedOrder = ProgramOrder.opened(program))
         Sheet("Programa") {
             ProgramEditorContent(state, ProgramEditorHandlers(), fillForOthers = {}, plannerPeople = plannerBody.people)
         }
@@ -234,7 +235,7 @@ class PlannerScreenshotTest {
         val form: BookForm = classesBody.newBook.copy(
             series = "Romanos",
             count = 6,
-            rotation = listOf(ClassPick(member = "hFXSMa3SXwRF_iDfe-hU_A"), ClassPick(name = "Todos")),
+            rotation = listOf(ClassPick(member = "U4FjDQKEtLjAhhoRcpHrww"), ClassPick(name = "Todos")),
         )
         val state = BookSheet.State(form = form, opened = classesBody.newBook, created = 3, message = "Se crearon 3 de 6. No se pudo guardar. Intenta de nuevo.")
         Sheet("Nuevo libro · ${classesBody.groupName}") {

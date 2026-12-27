@@ -412,7 +412,7 @@ class PeopleDoorTest {
 
     @Test fun theDoorsGoWhereTheIphoneSendsThem() = runBlocking {
         val transport = ScriptedTransport()
-        val token = "moewS60x0go_VO58pGcfrA"
+        val token = "PXLvFZhGRRuBxWPXjr9wzA"
         val root = "/api/app/v1/admin/people"
         transport.enqueue(root, ScriptedTransport.Reply(200, peopleBodies["list"]!!.jsonObject["body"].toString()))
         transport.enqueue("$root/$token", ScriptedTransport.Reply(200, peopleBodies["edit"]!!.jsonObject["body"].toString()))

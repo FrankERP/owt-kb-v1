@@ -64,6 +64,7 @@ const PROTECTED_FIELDS = [
   // records use that name too.
   "audience",
   "program",
+  "programOrder",
   "place",
   // A group's class (plan 2026-11-12 L0): one distinctive name for its roster, track and «hecho».
   "lesson",

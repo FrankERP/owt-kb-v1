@@ -74,8 +74,12 @@
 // a verified app redirect lands on outside the app: exact paths, they render
 // nothing from the query, and a signed-out browser must not be bounced through
 // sign-in carrying the code in `callbackUrl`.
+// `android(?:/latest\.json)?$` (ADR-0105) are the Android APK's page and the small JSON the app reads to tell whether
+// a newer APK is out: exact paths, both public like `/privacidad` and `/soporte` (anyone with the link may download;
+// nothing opens without an account). They read no session, cookie, header, env or Sanity, only the public release
+// file on GitHub (`app/(public)/__tests__/publicPagesStatic.test.ts`). `/android/x` and `/androids` stay gated.
 export const MIDDLEWARE_MATCHER =
-  "/((?!auth(?:/|$)|api/auth(?:/|$)|api/cron(?:/|$)|api/calendar(?:/|$)|api/health(?:/|$)|api/member-photo/[^/]+$|theme-gallery(?:/|$)|api/service-readiness-verification/identity$|api/mcp(?:/|$)|api/oauth/register$|api/oauth/token$|api/app/v1(?:/|$)|app/callback/(?:ios|android)$|privacidad$|soporte$|\\.well-known(?:/|$)|_next/static(?:/|$)|_next/image(?:/|$)|favicon\\.ico$|LogoOasis\\.png$|icons(?:/|$)|manifest\\.webmanifest$).*)";
+  "/((?!auth(?:/|$)|api/auth(?:/|$)|api/cron(?:/|$)|api/calendar(?:/|$)|api/health(?:/|$)|api/member-photo/[^/]+$|theme-gallery(?:/|$)|api/service-readiness-verification/identity$|api/mcp(?:/|$)|api/oauth/register$|api/oauth/token$|api/app/v1(?:/|$)|app/callback/(?:ios|android)$|privacidad$|soporte$|android(?:/latest\\.json)?$|\\.well-known(?:/|$)|_next/static(?:/|$)|_next/image(?:/|$)|favicon\\.ico$|LogoOasis\\.png$|icons(?:/|$)|manifest\\.webmanifest$).*)";
 
 // Mirrors Next.js matcher semantics (full-path match) so the exclusion logic
 // can be unit-tested without importing the middleware runtime.

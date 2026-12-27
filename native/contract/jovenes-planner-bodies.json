@@ -867,6 +867,32 @@
           "filled": null
         }
       ],
+      "steps": [
+        {
+          "ref": "part-alabanza",
+          "label": "Alabanza"
+        },
+        {
+          "ref": "part-oracion",
+          "label": "Oración"
+        },
+        {
+          "ref": "part-dinamica1",
+          "label": "Dinámica 1"
+        },
+        {
+          "ref": "part-dinamica2",
+          "label": "Dinámica 2"
+        },
+        {
+          "ref": "part-platica",
+          "label": "Plática"
+        },
+        {
+          "ref": "line-3",
+          "label": "Anuncios"
+        }
+      ],
       "speakers": [
         "Pau"
       ],

@@ -121,6 +121,33 @@ describe("JovenesMeetingCard", () => {
     expect(screen.getByText("Traer Biblia")).toBeTruthy();
   });
 
+  it("one person on a free line sits under its name, before the note, as on a part (Frank, 2026-12-27)", () => {
+    const line = { note: null, photo: null, mine: false, music: null, helpers: null, second: null, others: [] };
+    card(
+      ev({
+        kind: "ministry",
+        seats: [],
+        program: [
+          { ...line, _key: "l1", label: "Bienvenida", note: "Breve", memberId: "m1", name: "Anel", part: null },
+          { ...line, _key: "l2", label: "Oración", memberId: "m2", name: "Beto", part: "oracion" },
+          { ...line, _key: "l3", label: "Cena", memberId: null, name: null, part: null },
+        ],
+      }),
+      { featured: true },
+    );
+    const steps = [...halves().body.querySelectorAll("ol > li")];
+    const named = (label: string) => steps.find((s) => s.textContent?.includes(label))!;
+    for (const [label, who] of [["Bienvenida", "Anel"], ["Oración", "Beto"]]) {
+      const list = named(label).querySelector("ul")!;
+      expect(list.textContent, label).toContain(who);
+      expect(list.previousElementSibling?.textContent, label).toBe(label);
+    }
+    expect(named("Bienvenida").querySelector("ul")!.nextElementSibling?.textContent).toBe("Breve");
+    // Nobody on a free line is not a gap to fill: no list and no «Sin asignar».
+    expect(named("Cena").querySelector("ul")).toBeNull();
+    expect(named("Cena").textContent).not.toContain("Sin asignar");
+  });
+
   it("a free line of several people lists each of them under its name, with its note", () => {
     const P = (id: string, name: string) => ({ _key: id, memberId: id, name, photo: null, mine: false });
     card(

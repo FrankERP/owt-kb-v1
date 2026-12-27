@@ -6,6 +6,7 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonEncoder
@@ -339,6 +340,13 @@ data class PlannerLine(
 @Serializable
 data class PlannerPartSpec(val part: String, val people: Int = 1, val filled: String? = null)
 
+/**
+ * One step of «Orden del programa» (ADR-0104): `part-<id>`, Alabanza included, or `line-<i>` for the free line at `i` of
+ * `lines`.
+ */
+@Serializable
+data class PlannerStep(val ref: String, val label: String = "")
+
 /** The program read (D3). */
 @Serializable
 data class PlannerProgram(
@@ -349,6 +357,8 @@ data class PlannerProgram(
     val name: String? = null,
     val lines: List<PlannerLine> = emptyList(),
     val parts: List<PlannerPartSpec> = emptyList(),
+    /** Every step in the meeting's order; null from a server that does not know it, and then no order is shown or sent. */
+    val steps: List<PlannerStep>? = null,
     val speakers: List<String> = emptyList(),
     val people: List<PlannerPerson> = emptyList(),
     val max: Int = 20,
@@ -470,13 +480,15 @@ data class PlannerDeleteBody(val rev: String) {
     fun encoded(): ByteArray = JsonObject(mapOf("rev" to JsonPrimitive(rev))).toString().encodeToByteArray()
 }
 
-data class PlannerProgramBody(val rev: String, val seenDate: String, val lines: List<PlannerLine>) {
+/** [order]: the steps' refs, first to last; left out when null. */
+data class PlannerProgramBody(val rev: String, val seenDate: String, val lines: List<PlannerLine>, val order: List<String>? = null) {
     fun encoded(): ByteArray = JsonObject(
-        mapOf(
-            "rev" to JsonPrimitive(rev),
-            "seenDate" to JsonPrimitive(seenDate),
-            "lines" to kotlinx.serialization.json.JsonArray(lines.map { PlannerWireJson.encodeToJsonElement(PlannerLine.serializer(), it) }),
-        ),
+        buildMap {
+            put("rev", JsonPrimitive(rev))
+            put("seenDate", JsonPrimitive(seenDate))
+            put("lines", JsonArray(lines.map { PlannerWireJson.encodeToJsonElement(PlannerLine.serializer(), it) }))
+            if (order != null) put("order", JsonArray(order.map { JsonPrimitive(it) }))
+        },
     ).toString().encodeToByteArray()
 }
 
@@ -551,12 +563,36 @@ object PlannerChecks {
         val line = lines.firstOrNull { it.part != null && it.member != null && it.member == it.member2 } ?: return null
         return "${line.label}: elige a dos personas distintas, o deja la segunda sin asignar."
     }
+}
 
-    /** The program's order rule: a free line swaps only with the free line next to it; the parts keep their place. */
-    fun move(lines: List<PlannerLine>, i: Int, by: Int): List<PlannerLine> {
-        val j = i + by
-        if (i !in lines.indices || j !in lines.indices || lines[i].part != null || lines[j].part != null) return lines
-        return lines.toMutableList().also { it[i] = lines[j]; it[j] = lines[i] }
+/** What the program editor does with its steps: the web's `programOrder.ts`, over the same cases (`jovenes-planner-cases.json`). */
+object ProgramOrder {
+    fun ref(line: Int): String = "line-$line"
+
+    /** The place in `lines` a free line's ref names; null for a fixed part. */
+    fun line(ref: String): Int? = if (ref.startsWith("line-")) ref.removePrefix("line-").toIntOrNull() else null
+
+    /** The steps as the program came: the server's, or only the free lines when it sent none. */
+    fun opened(program: PlannerProgram): List<String> =
+        program.steps?.map { it.ref } ?: program.lines.indices.filter { program.lines[it].part == null }.map(::ref)
+
+    /** The step at [from] goes to stand at [to]; the ones between make room. A place outside the list changes nothing. */
+    fun move(order: List<String>, from: Int, to: Int): List<String> {
+        if (from == to || from !in order.indices || to !in order.indices) return order
+        return order.toMutableList().also { it.add(to, it.removeAt(from)) }
+    }
+
+    /** The free line just added at [line] starts as the last step. */
+    fun adding(line: Int, order: List<String>): List<String> = order + ref(line)
+
+    /** The free line at [line] left the form: so does its step, and the lines after it are one place up. */
+    fun removing(line: Int, order: List<String>): List<String> = order.mapNotNull { step ->
+        val n = line(step)
+        when {
+            n == null || n < line -> step
+            n == line -> null
+            else -> ref(n - 1)
+        }
     }
 }
 
@@ -573,6 +609,8 @@ object PlannerCopy {
     const val UNKNOWN_CREATE = "No pudimos confirmar si se creó. Vuelve a intentarlo: si ya estaba creada, te lo diremos."
     const val NOT_RUN = "No se guardó. Intenta de nuevo."
     const val FAILED = "No pudimos leer las reuniones en este momento. Intenta de nuevo más tarde."
+    /** A free line with no name yet, in «Orden del programa». */
+    const val UNNAMED_STEP = "Sin nombre"
     const val PROGRAM_FAILED = "No pudimos abrir el programa. Intenta de nuevo."
     const val COPIED = "Rol copiado. Pégalo en WhatsApp."
     const val NO_GROUP_MEETINGS = "No hay reuniones de grupo este mes."

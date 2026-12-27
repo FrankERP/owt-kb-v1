@@ -4,6 +4,7 @@ import { serverClient } from "@/sanity/lib/serverClient";
 import { canonicalOrigin } from "@/app/mcp/oauth/origin";
 import { getMemberAccess } from "./memberAccess";
 import type { CalendarFeedState } from "./calendarFeed";
+import { feedIntro, feedMinistries } from "./calendarFeedMinistries";
 import {
   calendarFeedDocId,
   feedSecret,
@@ -24,9 +25,9 @@ export async function loadCalendarFeedState(user: {
   if (user.isImpersonating) {
     return { kind: "unavailable", message: "El enlace de calendario es personal: no se muestra mientras suplantas a alguien." };
   }
-  const { ministries } = await getMemberAccess(user.sanityId);
-  if (!ministries.includes("worship")) {
-    return { kind: "unavailable", message: "El calendario por ahora es solo para el equipo de alabanza." };
+  const ministries = feedMinistries(await getMemberAccess(user.sanityId));
+  if (ministries.length === 0) {
+    return { kind: "unavailable", message: "El calendario no está disponible para tu cuenta." };
   }
   const secret = feedSecret();
   const origin = canonicalOrigin();
@@ -45,5 +46,6 @@ export async function loadCalendarFeedState(user: {
     kind: "ready",
     urls: feedUrls(origin, user.sanityId, generation, secret),
     preview: process.env.VERCEL_ENV === "preview",
+    intro: feedIntro(ministries),
   };
 }

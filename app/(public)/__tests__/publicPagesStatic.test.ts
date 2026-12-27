@@ -28,6 +28,9 @@ function publicFiles(dir: string): string[] {
 const PUBLIC_FILES = publicFiles(path.join(REPO, "app/(public)"));
 const PUBLIC_PAGES = PUBLIC_FILES.filter((f) => f.endsWith("/page.tsx"));
 
+// The /android page and /android/latest.json read the Android release's backstage.json from GitHub (ADR-0105).
+const FETCHING_FILE = "/app/(public)/android/androidRelease.ts";
+
 const FORBIDDEN_INTERNAL = [/\/sanity\/lib\//, /\/app\/utils\//, /\/auth\.ts$/, /\/app\/context\//, /\/app\/appAuth\//];
 
 describe("the (public) pages load nothing", () => {
@@ -44,12 +47,22 @@ describe("the (public) pages load nothing", () => {
       for (const f of closure.files) {
         const rel = "/" + path.relative(REPO, f);
         for (const re of FORBIDDEN_INTERNAL) expect(re.test(rel), `${entry} reaches ${rel}`).toBe(false);
-        if (/\.(t|j)sx?$/.test(f)) expect(readFileSync(f, "utf8"), `${rel} reads env`).not.toMatch(/process\.env|cookies\(|headers\(\)|fetch\(/);
+        if (/\.(t|j)sx?$/.test(f)) expect(readFileSync(f, "utf8"), `${rel} reads env`).not.toMatch(/process\.env|cookies\(|headers\(\)/);
+        // One file may fetch, and only GitHub's fixed latest-release asset (ADR-0105; pinned below).
+        if (/\.(t|j)sx?$/.test(f) && rel !== FETCHING_FILE) expect(readFileSync(f, "utf8"), `${rel} fetches`).not.toMatch(/fetch\(/);
         // The walker follows static imports only, so a lazy load would slip past it.
         if (/\.(t|j)sx?$/.test(f)) expect(readFileSync(f, "utf8"), `${rel} loads lazily`).not.toMatch(/\bimport\(|\brequire\(/);
       }
     });
   }
+
+  it("the one fetch reads GitHub's latest Android release and nothing else (ADR-0105)", () => {
+    const src = readFileSync(path.join(REPO, FETCHING_FILE), "utf8");
+    expect(src.match(/fetch\(/g)).toHaveLength(1);
+    expect(src).toMatch(/await fetch\(ANDROID_RELEASE_JSON_URL, \{\s*next: \{ revalidate: RELEASE_REVALIDATE_SECONDS \}/);
+    expect(src).toContain('const LATEST = `https://github.com/${ANDROID_RELEASES_REPO}/releases/latest/download`;');
+    expect(src).not.toMatch(/headers:|credentials:|Authorization/);
+  });
 
   it("every page is force-static", () => {
     for (const p of PUBLIC_PAGES) {

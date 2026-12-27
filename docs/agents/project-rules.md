@@ -309,6 +309,10 @@ several exist precisely to stop a plausible-looking change.
   rule write and no orphan warning. Without the marker both translations are the identity. **Before
   reverting the PR, an instant rollback to an older deployment, or an ADR-0056 restore of a names-era
   snapshot, run `--to-names --apply`.**
+  **Instrument rules (ADR-0103).** How many people an instrument takes on a Saturday or a Sunday, who goes
+  first and who never plays it there live in `instrumentRules[]`, one item per (instrument, day). They are
+  never patterns: `rolesOfPattern`, the eligibility record and both Python solvers know only voice roles.
+  Only `instrumentFill.ts` and `ruleEnforcement.ts` act on them.
 - **The fairness ledger has one definition, and its records one writer** (solver v3 C2,
   ADR-0050). `app/utils/fairnessLedger.ts` is the only TypeScript definition of F2–F7 and X1;
   `fixtures/fairness/golden.json` is asserted by both suites (vitest and C5's Python,
@@ -379,7 +383,11 @@ several exist precisely to stop a plausible-looking change.
   one canonical spelling, then the HMAC over member id + generation — all with zero I/O — and only
   then reads Sanity. That order is what keeps junk traffic from spending the Free-plan quota the
   production app shares (and, in the first draft, from filling `getMemberAccess`'s never-evicted
-  cache); `calendarFeedRoute.test.ts` asserts zero fetches for every pre-signature refusal.
+  cache); `calendarFeedRoute.test.ts` asserts zero fetches for every pre-signature refusal. What it answers is
+  `readFeedICS` (`calendarFeedRead.ts`), for the ministries `feedMinistries` gives the person: Kids published only,
+  Jóvenes only through `readMinistryEvents` in `member` mode, a failed read a 503. An event leaves the app for good,
+  so it never carries notes, a part's text, helpers (youths), a free line's label or a typed name
+  (`calendarFeedMinistries.test.ts` plants a sentinel in each).
 - **`/api/health` and `/api/health/backup` are excluded from the matcher too** (ADR-0100): an uptime
   monitor has no session, and the sign-in redirect it would get looks healthy. They answer yes or no and
   reuse one answer, so a loop cannot spend Sanity's requests or the Blob store's operations.
@@ -1198,9 +1206,13 @@ pass.
   whatever the body says (`keepFilledParts`), and refuses a body that names a part line's `_key`
   without its `part` — do not «simplify» that into trusting the body, or a stale tab erases what a
   responsable wrote. W10 (`updateMinistryEventPart`) is the only writer of those three fields once
-  the line exists (called by the web's part route and, since J1, by the native app's
+  the line exists. **The order is a field of its own** (ADR-0104): `programOrder` names the steps,
+  Alabanza and the parts with no line included; draw a program only through `orderSteps`, never in
+  `program`'s order, and a writer of `program` that is given no order keeps the stored one
+  (`storedOrder`), or a save from an older app undoes it. W10 is called by the web's part
+  route and, since J1, by the native app's
   `PATCH /api/app/v1/jovenes/meetings/[token]/parts/[part]`, which forwards only `_rev`, `note`, `music`,
-  `helpers` and sends the notices in `after()` on success, ADR-0091 addendum 2026-12-10); it rebuilds `program` from the STORED array with one change. **Emails:** the
+  `helpers` and sends the notices in `after()` on success (ADR-0091 addendum 2026-12-10); it rebuilds `program` from the STORED array with one change. **Emails:** the
   writer computes them (`ministryEventNotices.ts`, pure) from the row it read BEFORE the commit and
   returns them in `effects.notices`; the four routes send in `after()`
   (`ministryEventNotify.ts`). Only a whole-ministry, published, not-past meeting announces; only

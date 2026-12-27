@@ -22,8 +22,7 @@ import { feedLinks, type CalendarFeedState, type FeedScope, type FeedUrls } from
  * decision (radio semantics, the house `SegmentedControl`); the row acts on it. The how-it-works
  * paragraph folds behind «¿Cómo funciona?» so the three actions are what the block leads with;
  * only the dev warning stays in the open, because it says a button will NOT work here. The
- * one-shot `.ics` download is a row on `/me` («Tu cuenta»): this page reads no assignments
- * (it is ministry-neutral), so the link SENDS the member there — drawn as a way on (the
+ * one-shot `.ics` download is a row on `/me` («Tu cuenta»), so the link SENDS the member there — drawn as a way on (the
  * trailing arrow «Ver Oasis Kids» uses), never with a download glyph that promises a file.
  *
  * The «millones» pass (2026-10-26): the row of three coloured buttons became three hairline
@@ -70,7 +69,8 @@ export default function CalendarFeedPanel({ initial }: { initial: CalendarFeedSt
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = (await res.json()) as { urls?: FeedUrls };
       if (!body?.urls?.all) throw new Error("respuesta sin enlace");
-      setState((prev) => ({ kind: "ready", urls: body.urls!, preview: prev.kind === "ready" ? prev.preview : undefined }));
+      // Only the links change: what the calendar carries, and where it is served, stay as they were.
+      setState((prev) => (prev.kind === "ready" ? { ...prev, urls: body.urls! } : prev));
       setConfirmOpen(false);
       toast({ message: "Listo. Suscríbete otra vez con el enlace nuevo.", tone: "ok" });
     } catch {
@@ -84,8 +84,7 @@ export default function CalendarFeedPanel({ initial }: { initial: CalendarFeedSt
   return (
     <div className="space-y-4">
       <p className="font-body text-[15px] leading-snug text-ink-muted">
-        Suscríbete y tus servicios aparecen en el calendario de tu teléfono, con canciones, tonos y
-        equipo. Se actualiza solo; los servicios donde te toca servir llevan una ⭐.
+        {state.intro}
       </p>
 
       {/* The joined bar, the card's full width: `filled` options are `shrink-0`
@@ -152,8 +151,8 @@ export default function CalendarFeedPanel({ initial }: { initial: CalendarFeedSt
           <p className="pt-2 font-body text-sm leading-snug text-ink-muted">
             Google Calendar se agrega desde una computadora (calendar.google.com); después aparece
             también en tu celular. Google revisa los cambios cada varias horas; el iPhone, más seguido.
-            «Solo los míos» trae únicamente los servicios donde te toca servir. El enlace es personal:
-            no lo compartas. Si antes descargaste tus servicios, borra esos eventos para no verlos dos
+            «Solo los míos» trae únicamente donde te toca servir, en todos tus ministerios. El enlace es
+            personal: quien lo tenga ve lo mismo que tú, así que no lo compartas. Si antes descargaste tus servicios, borra esos eventos para no verlos dos
             veces.
           </p>
         </Collapse>

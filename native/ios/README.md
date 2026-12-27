@@ -63,7 +63,10 @@ Backstage «B» mark, resized from `public/backstage-mark-v2.png`, the same mark
   read underneath; a letter size or a turn of the screen keeps the line on top. It opens at 1.75 from 600 pt wide and at
   1.3 below, until the person chooses, and shows where to tap the first two times on a device (`StageHint`). Opening it
   stops the click and the autoscroll.
-- **Practising** (`Views/SongPracticeViews.swift`): the tempo pill starts the click; the autoscroll moves the page's
+- **The song's menu** (`Views/SongMenu.swift`, `API/SongParts.swift`): one in the page and, once it scrolls past, the same
+  one held on top (`PinnedSongMenu`). Its first tab says the part of the words being read and jumps to another.
+  `SongPlaces` knows where each stands. The page fades under the glass bars (`fadesUnderBars`).
+- **Practising** (`Views/SongPracticeViews.swift`): the tempo pill starts the click; the autoscroll (a row of «Aa») moves the page's
   own `UIScrollView` (`ScrollHandle`, iOS 17 has no way to scroll by the point) and waits while a finger is on it. It is not
   offered in two columns. The click sounds over another app's music unless a mix is being heard (`SoundSession`).
 

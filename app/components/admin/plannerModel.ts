@@ -399,6 +399,29 @@ export interface PresenceRule {
   pattern: string;
 }
 
+/** The weekend days an instrument rule may name (ADR-0103). A special answers to none. */
+export const INSTRUMENT_RULE_DAYS = ["Sun", "Sat"] as const;
+export type InstrumentRuleDay = (typeof INSTRUMENT_RULE_DAYS)[number];
+
+/**
+ * What Auto does with ONE instrument on ONE weekend day (ADR-0103). At most one per
+ * (instrument, day). Read by the instrument filler (`instrumentFill.ts`) and, for `never`,
+ * by the hard-rule gate (`ruleEnforcement.ts`); neither solver ever sees it, because
+ * neither knows an instrument exists.
+ */
+export interface InstrumentRule {
+  id: string;
+  /** One of `DEFAULT_INSTRUMENT_SEATS`, canonical spelling. */
+  instrument: string;
+  day: InstrumentRuleDay;
+  /** How many people Auto seats. 1 is what it does with no rule. */
+  seats: number;
+  /** People who go before anyone else, whatever they already hold this month. A group, not an order. */
+  first: string[];
+  /** People who do not play this instrument this day: a hard block, for Auto and for a manual pick. */
+  never: string[];
+}
+
 export interface SolverConfig {
   sundayLeads: string[];
   saturdayLeads: string[];
@@ -406,6 +429,8 @@ export interface SolverConfig {
   restrictions: PersonRestriction[];
   conflicts: ConflictRule[];
   presence: PresenceRule[];
+  /** Absent until the first one is saved, so a document without them keeps its bytes (ADR-0103). */
+  instrumentRules?: InstrumentRule[];
 }
 
 export interface SolverHistoryEntry {

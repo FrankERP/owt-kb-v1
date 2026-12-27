@@ -10,7 +10,7 @@ import type { CallToolResult, McpServer, ServerContext } from "@modelcontextprot
 import { z } from "zod";
 
 import type { SolverConfig } from "@/app/components/admin/plannerModel";
-import { conflictSentence, presenceSentence, restrictionText, sentenceText } from "@/app/components/admin/ruleCopy";
+import { conflictSentence, instrumentSentence, presenceSentence, restrictionText, sentenceText } from "@/app/components/admin/ruleCopy";
 import type { MemberOption } from "@/app/components/admin/serviceCardModel";
 import { displayMemberName } from "@/app/utils/memberRuleNames";
 import { adminMembersQuery } from "@/app/utils/serviceReadQueries";
@@ -64,7 +64,8 @@ export function presentSolverRules(config: SolverConfig, members: readonly Membe
   const personas = config.restrictions.map(restrictionText);
   const noJuntos = config.conflicts.map((c) => sentenceText(conflictSentence(c)));
   const presencia = config.presence.map((p) => sentenceText(presenceSentence(p)));
-  return { listas: pools, personas, noJuntos, presencia };
+  const instrumentos = (config.instrumentRules ?? []).map((r) => sentenceText(instrumentSentence(r)));
+  return { listas: pools, personas, noJuntos, presencia, instrumentos };
 }
 
 export async function getSolverRulesResult(

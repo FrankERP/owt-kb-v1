@@ -229,8 +229,9 @@ private final class FrameTicker: NSObject {
     @objc func fire(_ link: CADisplayLink) { action(link.timestamp) }
 }
 
-/// Starts it, beside the words' title. Not there when the words already fit on the screen, or stand in two columns.
-struct AutoscrollButton: View {
+/// «Autoscroll», a row of «Aa»'s panel (Frank, 2026-12-27: «puede ser una opción secundaria»): it says what it is, and its
+/// button what it does. Not there when the words already fit on the screen, or stand in two columns.
+struct AutoscrollRow: View {
     let autoscroll: Autoscroll
     let lines: Int
     let bpm: Int?
@@ -238,28 +239,34 @@ struct AutoscrollButton: View {
     var body: some View {
         if autoscroll.isOffered {
             let on = autoscroll.mode != .off
-            Button {
-                if on { autoscroll.stop() } else { autoscroll.start(lines: lines, bpm: bpm) }
-            } label: {
-                Text(on ? "Detener" : "Autoscroll")
+            HStack(spacing: 16) {
+                Text("Autoscroll")
                     .font(.bsBody(15, .semibold))
-                    .foregroundStyle(on ? BS.accent : BS.ink)
-                    .lineLimit(1)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.45) : BS.ink.opacity(0.16), lineWidth: 1))
-                    .contentShape(Capsule())
-                    // The title beside it gives way first.
-                    .fixedSize()
+                    .foregroundStyle(BS.ink)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                Button {
+                    if on { autoscroll.stop() } else { autoscroll.start(lines: lines, bpm: bpm) }
+                } label: {
+                    Text(on ? "Detener" : "Empezar")
+                        .font(.bsBody(15, .semibold))
+                        .foregroundStyle(on ? BS.accent : BS.ink)
+                        .lineLimit(1)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.45) : BS.ink.opacity(0.16), lineWidth: 1))
+                        .contentShape(Capsule())
+                        .fixedSize()
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(on ? "Detener el autoscroll" : "Empezar el autoscroll")
+                .accessibilityHint(on ? "" : "La letra avanza sola al tempo de la canción")
             }
-            .buttonStyle(PressStyle())
-            .accessibilityLabel(on ? "Detener el autoscroll" : "Autoscroll")
-            .accessibilityHint(on ? "" : "La letra avanza sola al tempo de la canción")
         }
     }
 }
 
-/// Its controls while it is on, over the page's bottom edge: the button that started it scrolls away with the title.
+/// Its controls while it is on, over the page's bottom edge: the row that started it scrolls away.
 struct AutoscrollBar: View {
     let autoscroll: Autoscroll
 
@@ -279,7 +286,7 @@ struct AutoscrollBar: View {
         }
         .padding(.horizontal, 6)
         .background(.ultraThinMaterial, in: Capsule())
-        .background(Capsule().fill(BS.card.opacity(0.55)))
+        .background(Capsule().fill(BS.card.opacity(0.82)))
         .overlay(Capsule().strokeBorder(BS.accent.opacity(0.30), lineWidth: 1))
         .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
         .accessibilityElement(children: .contain)

@@ -297,6 +297,12 @@ class ApiClient(
     /** «Generar un enlace nuevo»: every calendar subscribed with the old link stops updating. */
     suspend fun rotateCalendarFeed(): ProfileWrite<CalendarFeed> = profileWrite("/calendar-feed", "{}".encodeToByteArray()) { CalendarFeed.from(it) }
 
+    /** «Descargar mis servicios (.ics)»: the subscription's own events. Null when the answer is no calendar. */
+    suspend fun calendarIcs(): ByteArray? {
+        val response = send("$ME/calendar.ics")
+        return response.body.takeIf { response.status in 200..299 && it.decodeToString().startsWith("BEGIN:VCALENDAR") }
+    }
+
     /** «Cerrar sesión ahí» on another device. This phone's own session answers 400 `use_sign_out`. */
     suspend fun revokeDevice(id: String): ProfileWrite<Unit> = profileWrite("/app-sessions/${segment(id)}/revoke", "{}".encodeToByteArray()) { }
 
@@ -391,6 +397,9 @@ class ApiClient(
 
     /** The upcoming services that are still drafts, for «Servicios sin publicar». */
     suspend fun draftServices(): DraftServicesResponse = get("/api/app/v1/admin/draft-services")
+
+    /** «Roles del mes»: one month's services with everyone who serves, unpublished ones included. */
+    suspend fun monthRoles(month: String): MonthRolesResponse = get("/api/app/v1/admin/month-roles?month=${segment(month)}")
 
     /** One service's header, team, verdict and revision, from one server snapshot (404 = gone). */
     suspend fun publication(roleId: String): Publication = get(publicationPath(roleId))

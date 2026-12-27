@@ -359,4 +359,16 @@ class MinistryStoreTest {
         store.reset()
         assertEquals(MinistryPhase.Loading, store.state.value.phase)
     }
+
+    /** A program mixes parts and free lines in any order (ADR-0104), so both list their people the same way. */
+    @Test fun everyoneOnAStep() {
+        val anel = JovenesPerson("Anel")
+        val caro = JovenesPerson("Caro", mine = true)
+        fun step(part: String?, name: String?, people: List<JovenesPerson>) = JovenesStep(key = "k", label = "L", name = name, part = part, people = people)
+        assertEquals(listOf(anel), step(null, "Anel", emptyList()).everyone)
+        assertEquals(listOf(anel, caro), step(null, "Anel", listOf(anel, caro)).everyone)
+        assertEquals(emptyList<JovenesPerson>(), step(null, null, emptyList()).everyone)
+        assertEquals(listOf(anel), step("oracion", "Anel", listOf(anel)).everyone)
+        assertEquals(emptyList<JovenesPerson>(), step("oracion", null, emptyList()).everyone)
+    }
 }

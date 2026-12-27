@@ -183,6 +183,30 @@ describe("SongSheet from a service", () => {
   });
 });
 
+describe("SongSheet's menu of parts", () => {
+  installMotionTestEnv();
+  const show = () => render(<StageProvider><CueDialogProvider><MotionProvider><SongSheet /></MotionProvider></CueDialogProvider></StageProvider>);
+  const names = () => Array.from(screen.queryByRole("navigation", { name: "Partes de la canción" })?.querySelectorAll("button") ?? [], (b) => b.getAttribute("aria-current") ? `[${b.textContent}]` : b.textContent);
+
+  it("lists only what the song has, marks the one tapped, and moves the sheet to it", () => {
+    sheet = { ...BASE, chords: [{ key: "G", content: "[G]Santo" }], rehearsalMixes: [{ _key: "a", kind: "full", tone: "G", sourceHash: "x" }] };
+    show();
+    expect(names()).toEqual(["[Letra]", "Ensayo"]);
+    const box = document.getElementById("hoja-ensayo")!.parentElement!;
+    box.scrollTo = vi.fn() as unknown as typeof box.scrollTo;
+    fireEvent.click(screen.getByRole("button", { name: "Ensayo" }));
+    expect(names()).toEqual(["Letra", "[Ensayo]"]);
+    expect(box.scrollTo).toHaveBeenCalledTimes(1);
+  });
+
+  it("a song with one part has no menu, and its title says what it is", () => {
+    sheet = { ...BASE, chords: [{ key: "G", content: "[G]Santo" }] };
+    show();
+    expect(names()).toEqual([]);
+    expect(screen.getByText("Letra").parentElement!.className).not.toContain("sr-only");
+  });
+});
+
 describe("SongSheet's chart", () => {
   installMotionTestEnv();
   const charted: Sheet = { ...BASE, chords: [{ key: "G", content: "[G]Santo" }] };

@@ -38,3 +38,17 @@ packages (2026-12-26: «Haz todas»); this is the first one, «La canción».
 - `CueDialog` has a third mode, `page`: full screen, its own head, no backdrop.
 - Pedals are keyboards. Any new shortcut on the song's page must leave the page, arrow, Space and Enter keys
   to Atril while it is open.
+
+## Amended 2026-12-27: a menu that also jumps
+
+Frank asked for a sliding menu over the song's sections, the autoscroll out of the way («puede ser una opción
+secundaria») and, from two samples, chose «Con saltos». On the three apps:
+
+- **One menu stays on top** while the page moves, with only the sections the song has, and marks the one being read.
+- **«Letra» says the part** being read («Letra | Coro (2)») and, once there, opens the list of them with their first
+  words. A chorus that comes back carries its number.
+- **«Atril» stands in the head, beside «Aa»**, and the autoscroll is a row inside «Aa».
+
+Rejected: **a second row of chips** with Verso, Coro and Puente. A long song has ten, they would not fit on a phone,
+and the row would cover a line of the words. **Jumping to a chorus straight from another section**: the same tab would
+then do two things with one tap.

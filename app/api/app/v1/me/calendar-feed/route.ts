@@ -1,7 +1,6 @@
 // POST /api/app/v1/me/calendar-feed — «Crear un enlace nuevo» (N-PF1 D6): every earlier URL of the
 // person's calendar feed stops working; the answer carries the new ones, in the same shape as
-// `/settings`' `calendar`. Through `rotateOwnFeed` (`calendarFeedCommit.ts`), the web's writer; worship
-// only. `no-store`: the URLs are secrets. Wrapped (D1).
+// `/settings`' `calendar`. Through `rotateOwnFeed` (`calendarFeedCommit.ts`), the web's writer. `no-store`: the URLs are secrets. Wrapped (D1).
 
 import { requireAppSession } from "@/app/appAuth/requireAppSession";
 import { jsonNoStore } from "@/app/appAuth/responses";
@@ -21,6 +20,7 @@ async function postHandler(request: Request): Promise<Response> {
   return jsonNoStore({
     kind: "ready",
     urls: outcome.body.urls,
+    intro: outcome.body.intro,
     preview: process.env.VERCEL_ENV === "preview",
   });
 }

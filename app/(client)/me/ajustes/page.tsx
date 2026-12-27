@@ -28,8 +28,8 @@ import RetryRead from "@/app/components/RetryRead";
 // person, not to a ministry, so a kids-only volunteer reaches this page and gets
 // the whole card. No `requireWorshipPage`, and nothing here reads a Tipo or an
 // assignment. The one ministry read is the «Calendario» block's
-// (`loadCalendarFeedState`): the feed is worship-only for now, so a kids-only
-// volunteer sees one line saying so instead of links.
+// (`loadCalendarFeedState`), whose sentence names the ministries the reader's
+// calendar carries.
 
 export const metadata: Metadata = {
   title: "Ajustes — Backstage",

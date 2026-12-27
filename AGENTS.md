@@ -178,6 +178,7 @@ looks wrong** — several exist to stop a plausible-looking change.
   reader goes through `solverConfigGetBody` (or, for the app's rules view, `readRulesForApp` through
   `losslessRules` as the chat's plan does), every write through `solverConfigWrite.ts`
   (`solverConfigReadCoverage.test.ts`). Run `--to-names` BEFORE any revert or rollback (ADR-0092).
+  Instruments by day are `instrumentRules[]`, never patterns: the solvers do not see them (ADR-0103).
 - **The fairness ledger has one definition, and its records one writer** (ADR-0050).
   `app/utils/fairnessLedger.ts` is the only TS definition of F2–F7 and X1;
   `fixtures/fairness/golden.json` is asserted by vitest and `gcf_v3/tests/test_golden.py` and
@@ -213,7 +214,7 @@ looks wrong** — several exist to stop a plausible-looking change.
   `CRON_SECRET`); the matcher is duplicated byte-identical in `app/utils/routeMatcher.ts`
   (`routeMatcher.test.ts`). So is **`/api/calendar/*`**, the member calendar feed: its handler
   verifies the HMAC with ZERO I/O before any Sanity read, and nothing in it may move a read ahead
-  of that check (ADR-0057). And **`/api/health*`**, for the outside uptime monitor: yes or no, answers reused (ADR-0100).
+  of that check (ADR-0057); it carries the ministries of `feedMinistries`, only through `readFeedICS`. And **`/api/health*`**, for the outside uptime monitor: yes or no, answers reused (ADR-0100).
 - **In server code `console.error` means «tell someone»:** in Production it mails the super-admins
   (ADR-0099). Something normal is a `console.warn`; an error that must stay quiet goes in `QUIET_PREFIXES`
   (`app/utils/serverErrors.ts`) with its reason. Never put a person's data in the message.

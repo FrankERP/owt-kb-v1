@@ -44,6 +44,7 @@ class ProfileWireTest {
         assertTrue(s.pushPref("aNewCategory"))
         val feed = s.calendar as CalendarFeed.Ready
         assertTrue(feed.urls.googleMine.startsWith("https://calendar.google.com/"))
+        assertTrue(feed.intro!!.startsWith("Suscríbete"))
         assertFalse(feed.preview)
         val devices = s.devices!!
         assertEquals(2, devices.size)
@@ -136,6 +137,7 @@ private class ProfileRig {
     var themeAnswer: suspend (ThemePref) -> ProfileWrite<ThemePref> = { ProfileWrite.Saved(it) }
     var revokeAnswer: ProfileWrite<Unit> = ProfileWrite.Saved(Unit)
     var aliasLanded: String? = "unset"
+    var icsAnswer: suspend () -> ByteArray? = { null }
 
     val store = ProfileStore(
         ProfileStore.Calls(
@@ -147,6 +149,7 @@ private class ProfileRig {
             rotateFeed = { ProfileWrite.Failed },
             revokeDevice = { revokeAnswer },
             aliasLanded = { aliasLanded = it },
+            calendarIcs = { icsAnswer() },
         ),
         memory,
     )
@@ -259,6 +262,55 @@ class ProfileStoreTest {
     }
 }
 
+class CalendarDownloadTest {
+    private val file = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nEND:VEVENT\r\nEND:VCALENDAR".encodeToByteArray()
+
+    @Test fun aFileWaitsOnceForThePlaceThePersonPicks() = runBlocking {
+        val rig = ProfileRig()
+        rig.store.load()
+        rig.icsAnswer = { file }
+        assertTrue(rig.store.downloadIcs())
+        assertFalse(rig.store.state.value.icsBusy)
+        assertNull(rig.store.state.value.icsLine)
+        assertTrue(file.contentEquals(rig.store.takeIcs()))
+        assertNull(rig.store.takeIcs())
+        rig.store.icsSaved(true)
+        assertEquals(ProfileCopy.ICS_SAVED, rig.store.state.value.icsLine)
+        rig.store.icsSaved(false)
+        assertEquals(ProfileCopy.ICS_FAILED, rig.store.state.value.icsLine)
+    }
+
+    @Test fun aFailureOrACalendarWithNothingInItAsksForNoPlace() = runBlocking {
+        val rig = ProfileRig()
+        assertFalse(rig.store.downloadIcs())
+        assertEquals(ProfileCopy.ICS_FAILED, rig.store.state.value.icsLine)
+        rig.icsAnswer = { "BEGIN:VCALENDAR\r\nEND:VCALENDAR".encodeToByteArray() }
+        assertFalse(rig.store.downloadIcs())
+        assertEquals(ProfileCopy.ICS_EMPTY, rig.store.state.value.icsLine)
+        assertNull(rig.store.takeIcs())
+    }
+
+    @Test fun aFileThatLandsAfterSigningOutIsNobodys() = runBlocking {
+        val rig = ProfileRig()
+        val gate = CompletableDeferred<Unit>()
+        rig.icsAnswer = { gate.await(); file }
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { assertFalse(rig.store.downloadIcs()) }
+        assertTrue(rig.store.state.value.icsBusy)
+        rig.store.reset()
+        gate.complete(Unit)
+        job.join()
+        assertNull(rig.store.takeIcs())
+
+        rig.icsAnswer = { file }
+        assertTrue(rig.store.downloadIcs())
+        rig.store.reset()
+        assertNull(rig.store.takeIcs())
+        // The next person never reads how this one's file went.
+        rig.store.icsSaved(false)
+        assertNull(rig.store.state.value.icsLine)
+    }
+}
+
 class ProfileDoorTest {
     private val noon = 1_797_530_400_000L
 
@@ -279,6 +331,17 @@ class ProfileDoorTest {
         val sent = transport.requests("/api/app/v1/me/push-prefs").single()
         assertEquals("POST", sent.method)
         assertEquals("""{"reminders":false}""", sent.bodyText)
+    }
+
+    @Test fun onlyACalendarIsACalendar() = runBlocking {
+        val transport = ScriptedTransport()
+        transport.enqueue("/api/app/v1/me/calendar.ics", ScriptedTransport.Reply(200, "BEGIN:VCALENDAR\r\nEND:VCALENDAR"))
+        transport.enqueue("/api/app/v1/me/calendar.ics", ScriptedTransport.Reply(200, "<html>"))
+        transport.enqueue("/api/app/v1/me/calendar.ics", ScriptedTransport.Reply(503, "BEGIN:VCALENDAR"))
+        val client = api(transport)
+        assertTrue(client.calendarIcs()!!.decodeToString().startsWith("BEGIN:VCALENDAR"))
+        assertNull(client.calendarIcs())
+        assertNull(client.calendarIcs())
     }
 
     @Test fun aLostAnswerIsAFailureNotASignOut() = runBlocking {

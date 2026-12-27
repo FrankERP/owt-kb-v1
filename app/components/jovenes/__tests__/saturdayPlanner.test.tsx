@@ -433,6 +433,9 @@ describe("SaturdayPlanner: unsaved work and drafts (Fable review 2026-12-23)", (
   });
 });
 
+/** What a Saturday with one free line sends when nobody moved anything: the line, last. */
+const LAST = ["part-alabanza", "part-oracion", "part-dinamica1", "part-dinamica2", "part-platica", "line-0"];
+
 describe("ProgramEditor", () => {
   it("asks before losing a changed program, and an unchanged one just closes", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
@@ -448,7 +451,7 @@ describe("ProgramEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Agregar línea" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText("Quién — línea 1")).toBeTruthy();
+    expect(screen.getByLabelText("Quién — línea 6")).toBeTruthy();
     confirm.mockRestore();
   });
 
@@ -461,14 +464,14 @@ describe("ProgramEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Editar programa" }));
     fireEvent.click(screen.getByRole("button", { name: "Agregar línea" }));
     fireEvent.change(screen.getByPlaceholderText("Bienvenida, anuncios…"), { target: { value: "Oración" } });
-    fireEvent.change(screen.getByLabelText("Quién — línea 1"), { target: { value: "m2" } });
+    fireEvent.change(screen.getByLabelText("Quién — línea 6"), { target: { value: "m2" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar programa" }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(calls).toEqual([
       {
         url: `/api/ministries/jovenes/events/${TOKEN}/program`,
         method: "PATCH",
-        body: { _rev: "rev-1", program: [{ label: "Oración", member: "m2" }] },
+        body: { _rev: "rev-1", program: [{ label: "Oración", member: "m2" }], order: LAST },
       },
     ]);
   });
@@ -485,20 +488,20 @@ describe("ProgramEditor", () => {
     fireEvent.change(screen.getByPlaceholderText("Bienvenida, anuncios…"), { target: { value: "Juego" } });
     // Nobody yet: there is no one to add beside.
     expect(screen.queryByRole("button", { name: "Agregar persona" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Quién — línea 1"), { target: { value: "m2" } });
+    fireEvent.change(screen.getByLabelText("Quién — línea 6"), { target: { value: "m2" } });
     fireEvent.click(screen.getByRole("button", { name: "Agregar persona" }));
-    fireEvent.change(screen.getByLabelText("Persona 2 — línea 1"), { target: { value: "m2" } });
+    fireEvent.change(screen.getByLabelText("Persona 2 — línea 6"), { target: { value: "m2" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar programa" }));
     expect(await screen.findByText("Juego: cada persona va una sola vez.")).toBeTruthy();
     expect(calls).toEqual([]);
-    fireEvent.change(screen.getByLabelText("Persona 2 — línea 1"), { target: { value: "m1" } });
+    fireEvent.change(screen.getByLabelText("Persona 2 — línea 6"), { target: { value: "m1" } });
     // A slot added and left empty is taken away before saving.
     fireEvent.click(screen.getByRole("button", { name: "Agregar persona" }));
-    fireEvent.click(screen.getByRole("button", { name: "Quitar persona 3 de la línea 1" }));
-    expect(screen.queryByLabelText("Persona 3 — línea 1")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Quitar persona 3 de la línea 6" }));
+    expect(screen.queryByLabelText("Persona 3 — línea 6")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Guardar programa" }));
     await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls[0].body).toEqual({ _rev: "rev-1", program: [{ label: "Juego", member: "m2", others: ["m1"] }] });
+    expect(calls[0].body).toEqual({ _rev: "rev-1", program: [{ label: "Juego", member: "m2", others: ["m1"] }], order: LAST });
   });
 
   // ADR-0090: the program's pickers carry the MEETING's day (nobody picks a date in this form).
@@ -510,7 +513,7 @@ describe("ProgramEditor", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Editar programa" }));
     fireEvent.click(screen.getByRole("button", { name: "Agregar línea" }));
-    const names = [...(screen.getByLabelText("Quién — línea 1") as HTMLSelectElement).options].map((o) => o.textContent);
+    const names = [...(screen.getByLabelText("Quién — línea 6") as HTMLSelectElement).options].map((o) => o.textContent);
     expect(names).toContain("Anel · no disponible");
     expect(names).toContain("Beto");
   });
@@ -525,6 +528,73 @@ describe("ProgramEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Editar programa" }));
     fireEvent.click(screen.getByRole("button", { name: "Agregar línea" }));
     expect(screen.queryByRole("option", { name: "Escribir un nombre…" })).toBeNull();
+  });
+});
+
+describe("ProgramEditor: the order of the program (ADR-0104)", () => {
+  const free = (_key: string, label: string) => ({ _key, label, memberId: null, name: null, photo: null, mine: false, note: null, part: null, music: null, helpers: null, second: null });
+  const meeting = () => ev({ program: [free("f1", "Bienvenida"), free("f2", "Anuncios")] });
+  const open = (e = meeting()) => {
+    render(
+      <AdminProviders>
+        <ProgramEditor event={e} people={people} />
+      </AdminProviders>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Editar programa" }));
+  };
+  const listed = () => within(screen.getByRole("region", { name: "Orden del programa" })).getAllByRole("listitem").map((r) => r.textContent!.replace(/^\d+/, ""));
+  const press = (name: string, times: number) => {
+    for (let i = 0; i < times; i++) fireEvent.click(screen.getByRole("button", { name }));
+  };
+
+  it("Frank's case, with the arrows: the welcome first, the announcements after the prayer", async () => {
+    open();
+    expect(listed()).toEqual(["Alabanza", "Oración", "Dinámica 1", "Dinámica 2", "Plática", "Bienvenida", "Anuncios"]);
+    press("Subir Bienvenida", 5);
+    press("Subir Anuncios", 3);
+    expect(listed()).toEqual(["Bienvenida", "Alabanza", "Oración", "Anuncios", "Dinámica 1", "Dinámica 2", "Plática"]);
+    expect(screen.getByText("Anuncios: lugar 4 de 7").getAttribute("role")).toBe("status");
+    // The forms below say the same place.
+    expect(screen.getByLabelText("Quién — línea 1")).toBeTruthy();
+    expect(screen.getByLabelText("Quién — línea 4")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar programa" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].body).toEqual({
+      _rev: "rev-1",
+      program: [{ _key: "f1", label: "Bienvenida", others: [] }, { _key: "f2", label: "Anuncios", others: [] }],
+      order: ["line-0", "part-alabanza", "part-oracion", "line-1", "part-dinamica1", "part-dinamica2", "part-platica"],
+    });
+  });
+
+  it("the ends go no further, and keep the focus they had", () => {
+    open();
+    const up = screen.getByRole("button", { name: "Subir Oración" });
+    up.focus();
+    fireEvent.click(up);
+    expect(listed()[0]).toBe("Oración");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Subir Oración" }));
+    press("Subir Oración", 1);
+    expect(listed()[0]).toBe("Oración");
+  });
+
+  it("opens in the meeting's own order; only moving a step already asks before closing", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    open(ev({ program: [free("f1", "Bienvenida")], programOrder: ["f1", "part-alabanza"] }));
+    expect(listed()).toEqual(["Bienvenida", "Alabanza", "Oración", "Dinámica 1", "Dinámica 2", "Plática"]);
+    press("Bajar Bienvenida", 1);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    confirm.mockRestore();
+  });
+
+  it("a line removed leaves the list, and the one after it keeps its own form", async () => {
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Quitar línea 6" }));
+    expect(listed()).toEqual(["Alabanza", "Oración", "Dinámica 1", "Dinámica 2", "Plática", "Anuncios"]);
+    press("Subir Anuncios", 5);
+    fireEvent.click(screen.getByRole("button", { name: "Guardar programa" }));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0].body).toMatchObject({ program: [{ _key: "f2", label: "Anuncios" }], order: ["line-0", "part-alabanza", "part-oracion", "part-dinamica1", "part-dinamica2", "part-platica"] });
   });
 });
 
@@ -549,7 +619,7 @@ describe("ProgramEditor after a stale save", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Editar programa" }));
     fireEvent.click(await screen.findByRole("button", { name: "Guardar programa" }));
     await waitFor(() => expect(calls).toHaveLength(2));
-    expect(calls[1].body).toEqual({ _rev: "rev-2", program: [{ _key: "l9", label: "Dinámica", others: [] }] });
+    expect(calls[1].body).toEqual({ _rev: "rev-2", program: [{ _key: "l9", label: "Dinámica", others: [] }], order: LAST });
   });
 });
 

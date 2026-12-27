@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Post } from "@/app/utils/interface";
-import { groupBySections } from "@/app/utils/lyrics";
+import { bodyToLyrics, groupBySections } from "@/app/utils/lyrics";
 import { client } from "@/sanity/lib/client";
 import { serverClient } from "@/sanity/lib/serverClient";
 import { priv } from "@/app/utils/memberPrivateGroq";
@@ -435,7 +435,11 @@ const Page = async ({ params, searchParams }: PageProps) => {
 
       {/* ── Section nav ──────────────────────────────────────────────────── */}
       {sections.length > 1 && (
-        <SectionNav sections={sections} practice={{ title: post.title, bpm, audio: songAudio }} />
+        <SectionNav
+          sections={sections}
+          practice={{ title: post.title, bpm, audio: songAudio }}
+          words={{ lyric: bodyToLyrics(post.body), charts: post.chords, playKey: serviceKey, songKey: post.key, place }}
+        />
       )}
 
       {/* ── Content ──────────────────────────────────────────────────────── */}
@@ -470,12 +474,17 @@ const Page = async ({ params, searchParams }: PageProps) => {
         {hasLyrics && (
           <section id="letra" className={LYRIC}>
             <KeepAwake />
-            <SongReadingHeader title={<SectionTitle icon={<LyricsIcon size={15} />}>Letra</SectionTitle>} chords={hasInlineChords}>
-              {!hasInlineChords && <StageButton song={stageSong} />}
-              <LyricsAutoscroll targetId="letra" bpm={bpm} lines={lyricLines} />
+            {/* On a phone the bar right above already says «Letra»; beside the other column the title still names it. */}
+            <SongReadingHeader
+              title={<SectionTitle icon={<LyricsIcon size={15} />}>Letra</SectionTitle>}
+              named={sections.length > 1 ? "max-lg:sr-only" : ""}
+              chords={hasInlineChords}
+              folded={<LyricsAutoscroll targetId="letra" bpm={bpm} lines={lyricLines} />}
+            >
+              <StageButton song={stageSong} />
             </SongReadingHeader>
             {hasInlineChords ? (
-              <ChordChart charts={post.chords!} defaultKey={serviceKey ?? undefined} songKey={post.key ?? undefined} place={place} toolbarEnd={<StageButton song={stageSong} />} />
+              <ChordChart charts={post.chords!} defaultKey={serviceKey ?? undefined} songKey={post.key ?? undefined} place={place} />
             ) : (
               <div className="max-w-[62ch] font-body text-[length:calc(17px*var(--song-text,1))] leading-relaxed text-ink [&>div:first-child>div:first-child]:!mt-0">
                 {groupBySections(post.body).map((group, i) => (
@@ -646,8 +655,8 @@ const myPortableTextComponents: PortableTextComponents = {
     // A `div`, because the wrapper's `[&>div:first-child>div:first-child]:!mt-0`
     // finds the first group's eyebrow by that shape. See LYRIC_EYEBROW_BLOCK.
     h1: ({ children }) => <div className={LYRIC_EYEBROW_BLOCK}>{children}</div>,
-    h2: ({ children }) => <div className={LYRIC_EYEBROW_BLOCK}>{children}</div>,
-    h3: ({ children }) => <div className={LYRIC_EYEBROW_BLOCK}>{children}</div>,
+    h2: ({ children }) => <div className={LYRIC_EYEBROW_BLOCK} data-part="">{children}</div>,
+    h3: ({ children }) => <div className={LYRIC_EYEBROW_BLOCK} data-part="">{children}</div>,
     h4: ({ children }) => <div className={LYRIC_EYEBROW_BLOCK}>{children}</div>,
     normal: ({ children }) => <p>{dimRepeatMarkers(children)}</p>,
   },

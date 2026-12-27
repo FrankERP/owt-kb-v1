@@ -26,6 +26,7 @@ import {
   monthTitle,
   plannerLede,
   programForm,
+  programSteps,
   saturdayForm,
   saturdayRows,
   seatNames,
@@ -35,6 +36,7 @@ import {
   type GroupEventForm,
   type LineForm,
   type PlannerViewer,
+  type ProgramStep,
   type SaturdayForm,
   type SaturdayPick,
 } from "./jovenesPlannerModel";
@@ -89,7 +91,11 @@ export function wireSaturdayForm(form: SaturdayForm, e: MinistryEventView | null
   };
 }
 
-/** The web's program form with tokens, each line's stored names beside its people (D3). */
+/**
+ * The web's program form with tokens, each line's stored names beside its people (D3). `others` (a free line's
+ * people after the first) are tokens too. No app edits them yet: `parseLines` refuses the field on the way back,
+ * and a save without it keeps the stored people (`keepOthers`).
+ */
 export function wireLines(lines: readonly LineForm[], e: MinistryEventView, tokenOf: TokenOf): WireLine[] {
   const names = new Map<string, string | null>();
   for (const l of e.program) {
@@ -100,6 +106,7 @@ export function wireLines(lines: readonly LineForm[], e: MinistryEventView, toke
     ...l,
     member: l.member ? tokenOf(l.member) : null,
     member2: l.member2 ? tokenOf(l.member2) : null,
+    ...(l.others ? { others: l.others.map(tokenOf) } : {}),
     storedName: l.member ? (names.get(l.member) ?? null) : null,
     storedName2: l.member2 ? (names.get(l.member2) ?? null) : null,
   }));
@@ -257,6 +264,11 @@ export type ProgramBody = {
    * keeps no copy of the parts table.
    */
   parts: Array<{ part: string; people: 0 | 1 | 2; filled: string | null }>;
+  /**
+   * Every step in the meeting's order (ADR-0104): `part-<id>`, Alabanza included, or `line-<i>` for the free line at
+   * `i` of `lines`. An app that knows it sends the refs back as `order`; one from before ignores it and sends none.
+   */
+  steps: ProgramStep[];
   speakers: string[];
   people: Array<{ token: string; name: string; groups: string[] }>;
   max: number;
@@ -285,6 +297,7 @@ export function buildProgramBody(e: MinistryEventView, people: readonly JovenesP
     name: eventName(e) ?? audienceLabel(e.audience),
     lines: wireLines(form, e, tokenOf),
     parts,
+    steps: programSteps(e, form),
     speakers: e.seats.filter((s) => s.role === PLATICA_SEAT && s.name).map((s) => s.name as string),
     people: people.map((p) => ({ token: tokenOf(p.id), name: p.name, groups: [...p.groups] })),
     max: PROGRAM_MAX_LINES,

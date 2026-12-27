@@ -538,7 +538,7 @@ class KidsPlannerDoorsTest {
         transport.enqueue("/api/app/v1/kids/planner", ScriptedTransport.Reply(200, kidsBodies["planner"]!!.toString()))
         transport.enqueue("/api/app/v1/kids/sundays/2026-12-13", ScriptedTransport.Reply(200, kidsBodies["saved"]!!.toString()))
         transport.enqueue("/api/app/v1/kids/pairs/Ab1", ScriptedTransport.Reply(200, kidsBodies["edited"]!!.toString()))
-        transport.enqueue("/api/app/v1/kids/people/3r-MnnKTv0iJg8b4rr_2LQ/availability", ScriptedTransport.Reply(200, kidsBodies["absences"]!!.toString()))
+        transport.enqueue("/api/app/v1/kids/people/Xx6eOcnsLxOSx1YsNn3l0w/availability", ScriptedTransport.Reply(200, kidsBodies["absences"]!!.toString()))
         val client = api(transport)
         val read = client.kidsPlanner("2026-12")
         assertTrue(read is CalendarRead.Loaded)
@@ -549,7 +549,7 @@ class KidsPlannerDoorsTest {
         assertEquals(BackstageJson.parseToJsonElement("""{"seats":{"chiquitos":"aB2"},"seen":null}"""), BackstageJson.parseToJsonElement(put.bodyText!!))
         assertEquals(KidsWrite.Done(true), client.kidsEditPair("Ab1", KidsPairPatchBody(active = false)))
         assertEquals("PATCH", transport.requests("/api/app/v1/kids/pairs/Ab1").single().method)
-        assertEquals(KidsWrite.Done(listOf("2026-12-13", "2026-12-20")), client.kidsSaveAway("3r-MnnKTv0iJg8b4rr_2LQ", KidsAbsencesBody(listOf(KidsAwayChange("2026-12-13", true)))))
+        assertEquals(KidsWrite.Done(listOf("2026-12-13", "2026-12-20")), client.kidsSaveAway("Xx6eOcnsLxOSx1YsNn3l0w", KidsAbsencesBody(listOf(KidsAwayChange("2026-12-13", true)))))
     }
 
     @Test fun aLostWriteIsUnknownAndALostGenerateIsFailed() = runBlocking {

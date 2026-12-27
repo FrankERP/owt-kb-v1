@@ -13,8 +13,9 @@ import { isServiceTime } from "./serviceTime";
 import { plural } from "./plural";
 import { MONTH_NAMES_ES } from "./scheduleMonths";
 import { MINISTRIES } from "@/app/ministries";
-import { MEETING_PARTS, musicChip, type PartId, type PartMusic } from "./ministryParts";
+import { ALABANZA_LABEL, MEETING_PARTS, hasFixedProgram, musicChip, type PartId, type PartMusic } from "./ministryParts";
 import { partViews } from "./jovenesPartView";
+import { lineRef, orderSteps, partStepKey, refLine } from "./programOrder";
 
 /** The Saturday meeting's usual times (Frank, 2026-10-30: «Junta a las 18:10, llegada como a las 17:30»). */
 export const SATURDAY_DEFAULTS = { time: "18:10", arrival: "17:30" } as const;
@@ -371,6 +372,45 @@ export function programBody(lines: readonly LineForm[]): Array<Record<string, un
   return out;
 }
 
+/** One step of the program as «Orden del programa» lists it. `ref`: `part-<id>`, or `line-<i>` for the free line at `i` of the form. */
+export type ProgramStep = { ref: string; label: string };
+
+/**
+ * Every step of the meeting in its order (ADR-0104), for the editor that moves them: Alabanza and the parts it
+ * shows, held or not, and the form's free lines. `form` is this meeting's `programForm`.
+ */
+export function programSteps(e: Pick<MinistryEventView, "kind" | "seats" | "program" | "programOrder">, form: readonly LineForm[]): ProgramStep[] {
+  const fixed = [
+    ...(hasFixedProgram(e) ? [{ key: partStepKey("alabanza"), label: ALABANZA_LABEL }] : []),
+    ...partViews(e).map((p) => ({ key: partStepKey(p.id), label: p.label })),
+  ].map((s) => ({ ...s, ref: s.key }));
+  const free = form.flatMap((l, i) => (l.part ? [] : [{ key: l.key ?? lineRef(i), label: l.label, ref: lineRef(i) }]));
+  return orderSteps([...fixed, ...free], e.programOrder).map(({ ref, label }) => ({ ref, label }));
+}
+
+/**
+ * What the program PATCH takes from an editor that knows the order: `programBody`'s lines and `order`, whose
+ * `line-<i>` name THAT list (an empty line is sent in neither). The free lines go in the order they are drawn, so
+ * code that reads only `program` (a rollback) still has them one after another.
+ */
+export function programSave(lines: readonly LineForm[], order: readonly string[]): { program: Array<Record<string, unknown>>; order: string[] } {
+  const drawn = order.map(refLine).filter((i): i is number => i !== null && !!lines[i] && !lines[i].part);
+  const rest = lines.map((_, i) => i).filter((i) => !drawn.includes(i));
+  const program: Array<Record<string, unknown>> = [];
+  const place = new Map<number, number>();
+  for (const i of [...rest.filter((i) => lines[i].part), ...drawn, ...rest.filter((i) => !lines[i].part)]) {
+    const [body] = programBody([lines[i]]);
+    if (body) place.set(i, program.push(body) - 1);
+  }
+  const sent = order.flatMap((ref) => {
+    const i = refLine(ref);
+    if (i === null) return [ref];
+    const at = lines[i]?.part ? undefined : place.get(i);
+    return at === undefined ? [] : [lineRef(at)];
+  });
+  return { program, order: sent };
+}
+
 /**
  * Show «Editar programa»? A Jóvenes admin on any meeting; the encargado or apoyo of a
  * whole-ministry meeting (W3a). The server checks again on the stored document.
@@ -506,8 +546,8 @@ export function whatsappRoster(month: string, rows: readonly SaturdayRow[]): str
         const names = seatNames(e, role);
         lines.push(`${label[role]}: ${names.length ? names.join(", ") : "Sin asignar"}`);
       }
-      // The parts that already have someone (ADR-0089). Plática is the «Comparte» line above.
-      for (const p of partViews(e)) {
+      // The parts that already have someone (ADR-0089), in the meeting's order. Plática is the «Comparte» line above.
+      for (const p of orderSteps(partViews(e).map((v) => ({ ...v, key: partStepKey(v.id) })), e.programOrder)) {
         if (p.id === "platica") continue;
         const names = p.people.map((x) => x.name).filter((n): n is string => !!n);
         if (names.length === 0) continue;

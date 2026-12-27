@@ -126,6 +126,7 @@ import com.owtbackstage.core.PeopleController
 import com.owtbackstage.core.SongEditorController
 import com.owtbackstage.core.DayMath
 import com.owtbackstage.core.MonthPlanPhotos
+import com.owtbackstage.core.MonthRolesStore
 import com.owtbackstage.core.PlannedService
 import com.owtbackstage.core.TeamEditController
 import com.owtbackstage.core.TeamEditTarget
@@ -226,6 +227,9 @@ interface AppActions {
     /** «Cambiar foto»: the phone's photo picker; the photo goes to the profile store. */
     fun pickPhoto() {}
 
+    /** «Descargar mis servicios (.ics)»: the phone's own «save as», for the file the profile store holds. */
+    fun saveCalendarFile() {}
+
     /** Jóvenes' page data; none in a drawing test that does not show it. */
     val jovenes: MinistryStore<JovenesBody>? get() = null
 
@@ -243,6 +247,9 @@ interface AppActions {
 
     /** «Servicios sin publicar». */
     val draftServices: DraftServicesStore? get() = null
+
+    /** «Roles del mes»: one store per visit, opened on [month]. */
+    fun monthRoles(month: String): MonthRolesStore? = null
 
     /** What the admin rows on a service's page and under Inicio's next service run with. */
     val serviceAdminTools: ServiceAdminTools? get() = null
@@ -507,6 +514,10 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var adminArchived by remember { mutableStateOf<AdminProposal?>(null) }
     var adminDraftsOn by rememberSaveable { mutableStateOf(false) }
     var adminDraft by remember { mutableStateOf<DraftService?>(null) }
+    // «Roles del mes», and a published service opened from it.
+    var adminRolesMonth by rememberSaveable { mutableStateOf<String?>(null) }
+    val adminRoles = adminRolesMonth?.let { month -> remember(month) { actions.monthRoles(month) } }
+    var adminService by remember { mutableStateOf<AppService?>(null) }
     var adminIntegrityOn by rememberSaveable { mutableStateOf(false) }
     // «Opciones de servicios»: «Generar mes» (plan), «Editar mes» (month), «Reglas» (rules), «Disponibilidad» (availability).
     var adminSection by rememberSaveable { mutableStateOf<String?>(null) }
@@ -699,8 +710,10 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     val adminPages: List<String> = when (tab) {
         MainTab.Admin -> listOfNotNull(
             adminDraft?.let { "draft:${it.id}" },
+            adminService?.let { "s:${it.id}" },
             adminProposalId?.let { "p:$it" },
             adminArchived?.let { "a:${it.id}" },
+            "roles".takeIf { adminRoles != null },
             "drafts".takeIf { adminDraftsOn },
             "integrity".takeIf { adminIntegrityOn },
             "rules".takeIf { rulesOverPlan },
@@ -710,12 +723,17 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         else -> emptyList()
     }
     val adminKey: String? = adminPages.firstOrNull()
+    fun openRoles() {
+        adminRolesMonth = MonthRolesStore.start(draftsState.services, DayMath.cdmxToday(System.currentTimeMillis()))
+    }
     fun closeAdmin() {
         if (tab == MainTab.Home) { homeProposalId = null; return }
         when {
             adminDraft != null -> adminDraft = null
+            adminService != null -> adminService = null
             adminProposalId != null -> adminProposalId = null
             adminArchived != null -> adminArchived = null
+            adminRoles != null -> adminRolesMonth = null
             adminDraftsOn -> adminDraftsOn = false
             adminIntegrityOn -> adminIntegrityOn = false
             adminKey in ADMIN_ASKS -> adminLeaveAsks++
@@ -770,10 +788,12 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             when (t) {
                 MainTab.Home -> { homeOpenId = null; homeSong = null; homeProposalId = null }
                 MainTab.Admin -> {
-                    if (adminSection in setOf("plan", "month", "rules") && adminDraft == null && adminProposalId == null) {
+                    // Only what is on screen can ask: under another page it would never hear it.
+                    if (adminKey in ADMIN_ASKS) {
                         adminLeaveAsks++
                     } else {
                         adminDraft = null; adminProposalId = null; adminArchived = null; adminDraftsOn = false; adminIntegrityOn = false
+                        adminRolesMonth = null; adminService = null
                         adminSection = null; rulesOverPlan = false; ministrySong = null
                     }
                 }
@@ -828,6 +848,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 adminProposalId = null
                 adminArchived = null
                 adminDraftsOn = false
+                adminRolesMonth = null
+                adminService = null
                 adminIntegrityOn = false
                 rulesOverPlan = false
                 adminSection = "availability"
@@ -841,6 +863,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 adminProposalId = null
                 adminArchived = null
                 adminDraftsOn = false
+                adminRolesMonth = null
+                adminService = null
                 tabName = MainTab.Admin.name
                 readAdminAgain()
             } else {
@@ -992,6 +1016,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 // Under a song, or under the draft opened from «Servicios sin publicar».
                 Page(tab, false, openService, admin = adminKey, propose = proposingService?.id).key,
                 Page(tab, false, null, admin = "drafts").key,
+                // Under a service opened from «Roles del mes».
+                Page(tab, false, null, admin = if (adminRoles != null) "roles" else null).key,
                 // Under a meeting opened from Jóvenes' «Planear».
                 Page(tab, false, null, planner = if (tab == MainTab.Jovenes && jovenesPlanOn) "jplan" else null).key,
             ) + trail.map { Page(tab, false, openService, it).key }
@@ -1179,7 +1205,31 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     }
                                     // Kept with its page: closed, it is still drawn while the page leaves.
                                     page.admin.startsWith("a:") -> remember(id) { adminArchived }?.let { ArchivedProposalDetail(it, covers) }
-                                    page.admin == "drafts" && drafts != null -> DraftServicesScreen(drafts, runner) { adminDraft = it }
+                                    page.admin == "drafts" && drafts != null -> DraftServicesScreen(drafts, runner, openRoles = ::openRoles) { adminDraft = it }
+                                    page.admin == "roles" -> remember { adminRoles }?.let { store ->
+                                        MonthRolesScreen(store, runner, draftsState.publicationChanges) { service ->
+                                            val held = loaded?.services?.firstOrNull { it.id == service.id }
+                                            when {
+                                                // One on its way: a second tap would leave a page under a page.
+                                                store.state.value.opening != null -> {}
+                                                !service.published -> adminDraft = service.draft
+                                                held != null -> adminService = held
+                                                // Outside the services list (a past day): that month's own read has it.
+                                                else -> runner.perform({ store.open(service) }) { found ->
+                                                    if (found != null && adminRolesMonth != null) adminService = found
+                                                }
+                                            }
+                                        }
+                                    }
+                                    page.admin.startsWith("s:") -> remember(id) { adminService }?.let { opened ->
+                                        CompositionLocalProvider(LocalOpenSong provides songOpener) {
+                                            ServicePage(
+                                                loaded?.services?.firstOrNull { it.id == opened.id } ?: opened,
+                                                loaded?.today ?: DayMath.cdmxToday(System.currentTimeMillis()),
+                                                leave = { adminService = null },
+                                            )
+                                        }
+                                    }
                                     page.admin.startsWith("draft:") -> {
                                         val row = remember(id) { adminDraft }
                                         val controller = row?.let { r -> remember(r.id) { actions.draftPublication(r.id) } }
@@ -1215,6 +1265,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                         open = { adminProposalId = it },
                                         openArchived = { adminArchived = it },
                                         openDrafts = { adminDraftsOn = true },
+                                        openRoles = ::openRoles,
                                         options = {
                                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                 actions.monthPlan?.let { plan -> MonthPlanOption(plan) { adminSection = "plan" } }
@@ -1670,6 +1721,7 @@ private fun profileHandlers(actions: AppActions, store: ProfileStore?): ProfileH
         setEmailPref = { field, on -> actions.act { store.setEmailPref(field, on) } },
         chooseTheme = { actions.act { store.chooseTheme(it) } },
         rotateFeed = { actions.act { store.rotateFeed() } },
+        downloadIcs = { actions.perform({ store.downloadIcs() }) { ready -> if (ready) actions.saveCalendarFile() } },
         closeDevice = { id, done -> actions.perform({ store.closeDevice(id) }, done) },
         saveEmail = { email, done -> actions.perform({ store.saveEmail(email) }, done) },
         changePassword = { current, next, done -> actions.perform({ store.changePassword(current, next) }, done) },
@@ -2057,7 +2109,7 @@ fun ProfileSheet(
             }
             EmailPrefsBlock(me, state, handlers)
         }
-        if (showsCalendar(me, state)) ProfileSection("Calendario") { CalendarBlock(state, handlers) }
+        if (showsCalendar(state)) ProfileSection("Calendario") { CalendarBlock(state, handlers) }
         ProfileSection("Apariencia") { AppearanceBlock(state, handlers) }
         ProfileSection("Seguridad") {
             SecurityBlock(state, handlers)

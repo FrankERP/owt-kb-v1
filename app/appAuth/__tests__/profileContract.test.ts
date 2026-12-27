@@ -55,9 +55,11 @@ const URLS = {
   googleAll: "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fexample.test%2Fall",
   googleMine: "https://calendar.google.com/calendar/r?cid=webcal%3A%2F%2Fexample.test%2Fmine",
 };
-vi.mock("@/app/utils/calendarFeedState", () => ({ loadCalendarFeedState: async () => ({ kind: "ready", urls: URLS, preview: false }) }));
-vi.mock("@/app/utils/calendarFeedCommit", () => ({ rotateOwnFeed: async () => ({ status: 200, body: { urls: URLS } }) }));
+const INTRO = feedIntro(["worship", "kids", "jovenes"]);
+vi.mock("@/app/utils/calendarFeedState", () => ({ loadCalendarFeedState: async () => ({ kind: "ready", urls: URLS, preview: false, intro: INTRO }) }));
+vi.mock("@/app/utils/calendarFeedCommit", () => ({ rotateOwnFeed: async () => ({ status: 200, body: { urls: URLS, intro: INTRO } }) }));
 
+import { feedIntro } from "@/app/utils/calendarFeedMinistries";
 import { GET as SETTINGS } from "@/app/api/app/v1/me/settings/route";
 import { POST as PROFILE } from "@/app/api/app/v1/me/profile/route";
 import { POST as EMAIL_PREFS } from "@/app/api/app/v1/me/email-prefs/route";

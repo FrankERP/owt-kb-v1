@@ -2,7 +2,7 @@
 // `docs/superpowers/specs/2026-12-10-native-profile-design.md`): the person's own alias, email, photo,
 // whether a password is set (a boolean, never the hash), theme, the five email switches RESOLVED through
 // `wantsNotification`, the four push switches resolved as `sendPush` reads them (N-N1 D9), the calendar
-// feed's state (signed URLs, worship only), their live devices on this deployment (the calling one marked
+// feed's state (signed URLs and what they carry, in words), their live devices on this deployment (the calling one marked
 // `current`), and whether they signed in recently (D3).
 // Answers `no-store`: the calendar URLs are per-person secrets (A9). Wrapped (D1).
 
@@ -89,7 +89,7 @@ async function getHandler(request: Request): Promise<Response> {
     pushPrefs: resolvedPushPrefs(row.notifPrefs),
     calendar:
       calendar.kind === "ready"
-        ? { kind: "ready", urls: calendar.urls, preview: calendar.preview === true }
+        ? { kind: "ready", urls: calendar.urls, preview: calendar.preview === true, intro: calendar.intro }
         : { kind: "unavailable", message: calendar.message },
     devices,
     recentSignIn: recent.recent,

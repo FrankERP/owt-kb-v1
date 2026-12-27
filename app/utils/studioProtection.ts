@@ -282,6 +282,7 @@ export const INTERNAL_STUDIO_FIELDS: Readonly<Record<string, readonly string[]>>
     "restrictions",
     "conflicts",
     "presence",
+    "instrumentRules",
     // ADR-0092: the person-token marker, set only by the consented re-key script.
     "personTokens",
     "updatedAt",
@@ -396,6 +397,7 @@ export const INTERNAL_STUDIO_FIELDS: Readonly<Record<string, readonly string[]>>
     "place",
     "seats",
     "program",
+    "programOrder",
     "notes",
     "published",
     "createdBy",

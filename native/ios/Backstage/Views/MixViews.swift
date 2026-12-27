@@ -509,7 +509,7 @@ struct MiniPlayerBar: View {
             if style == .card {
                 ZStack {
                     RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.ultraThinMaterial)
-                    RoundedRectangle(cornerRadius: 22, style: .continuous).fill(BS.card.opacity(0.55))
+                    RoundedRectangle(cornerRadius: 22, style: .continuous).fill(BS.card.opacity(0.82))
                     RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(BS.ink.opacity(0.10), lineWidth: 1)
                 }
                 .shadow(color: .black.opacity(0.18), radius: 12, y: 4)
