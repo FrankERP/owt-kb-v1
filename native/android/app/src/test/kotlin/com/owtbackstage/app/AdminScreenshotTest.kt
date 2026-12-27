@@ -380,7 +380,7 @@ class AdminScreenshotTest {
                 listOf(
                     roles("sun-3", ServiceKind.Sunday, "2027-01-03", true, listOf("Daniela", "Iván"), listOf("Susana"), listOf("Rebeca", "Tomás", "Elena", "Bruno", "Lilí")),
                     roles("sat-9", ServiceKind.Saturday, "2027-01-09", true, listOf("Marcos"), listOf("Susana", "Iván"), emptyList(), band = listOf("Drums" to "Daniela", "EG" to "Luis", "Keys" to "Elena", "Sax" to "Tomás"), booth = listOf("Console" to "Rafa", "Lyrics" to "Bruno")),
-                    roles("sun-10", ServiceKind.Sunday, "2027-01-10", false, listOf("Tomás", "Lilí"), listOf("Daniela"), listOf("Rebeca", "Elena", "Bruno", "Iván", "Marcos")),
+                    roles("sun-10", ServiceKind.Sunday, "2027-01-10", false, listOf("Tomás", "Lilí"), listOf("Daniela", "Juan Carlos", "Luis Tomás", "Eva Elena"), listOf("Rebeca", "Elena", "Bruno", "Iván", "Marcos")),
                     roles("sp-15", ServiceKind.Special, "2027-01-15", false, listOf("Rebeca"), emptyList(), listOf("Susana", "Tomás"), "Noche de alabanza", "19:30", band = emptyList()),
                     roles("sun-17", ServiceKind.Sunday, "2027-01-17", false, emptyList(), emptyList(), emptyList(), band = emptyList()),
                 ),

@@ -310,6 +310,9 @@ private fun Pill(person: MonthRolesPerson, kind: MonthRolesPlace.Kind) {
     }
     Row(
         Modifier
+            // Asked for its height, a grid's row sizes each pill by its narrowest, a word per line: «Juan Carlos» would
+            // count as two lines and the card come out the wrong height.
+            .width(IntrinsicSize.Max)
             .clip(CircleShape)
             .background(fill)
             .border(if (person.away) 2.dp else 1.dp, edge, CircleShape)
@@ -355,16 +358,21 @@ private fun Place(place: MonthRolesPlace, shrinks: Boolean, modifier: Modifier) 
     }
 }
 
-/** A fifth of a phone is narrow: a long name shrinks before it is cut in the middle of a word. */
+/**
+ * A fifth of a card is narrow: a long name shrinks before it is cut in the middle of a word. In a grid, whose rows are
+ * asked their height first, the size goes by the letters instead of by the measure.
+ */
 @Composable
 private fun PlayerName(name: String, color: Color, shrinks: Boolean, modifier: Modifier = Modifier) {
+    val longest = name.split(' ').maxOf { it.length }
+    val size = if (shrinks || longest <= 8) 15 else if (longest <= 10) 13 else 11
     Text(
         name,
         modifier = modifier,
-        style = bsBody(15, BodyWeight.Semibold),
+        style = bsBody(size, BodyWeight.Semibold),
         color = color,
         maxLines = if (shrinks) name.split(' ').size else Int.MAX_VALUE,
-        autoSize = smaller(15, shrinks),
+        autoSize = smaller(size, shrinks),
     )
 }
 

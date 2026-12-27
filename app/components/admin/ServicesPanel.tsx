@@ -245,7 +245,7 @@ export default function ServicesPanel({
   // «Roles del mes»: the visible services on the whole screen, read only (ServicesOverview).
   const [overviewOpen, setOverviewOpen] = useState(false);
   const closeOverview = useCallback(() => setOverviewOpen(false), []);
-  /** From «Roles del mes» on a phone: back on the board, at that service's card, which takes the focus. */
+  /** From «Roles del mes»: back on the board, at that service's card, which takes the focus. */
   const openFromOverview = useCallback((serviceId: string) => {
     setOverviewOpen(false);
     // After the layer has left and handed the page its scroll back.

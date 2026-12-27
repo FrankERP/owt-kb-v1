@@ -1,6 +1,6 @@
 // The native app's «Roles del mes» (Frank 2026-12-26): one month's services with everyone who serves, so an
-// admin reads the whole month on one screen instead of opening each service. The web's «Pantalla completa»
-// (`servicesOverviewModel.ts`) is the same view on a computer.
+// admin reads the whole month on one screen instead of opening each service. The web's own
+// (`servicesOverviewModel.ts`) shows the same cards from what the board already read.
 //
 // NEUTRAL module (no client, no I/O): the route fetches `monthRolesQuery` and hands the rows here. Published and
 // unpublished alike, each saying which it is, which is why only the admin door may answer it. Names and two marks per
