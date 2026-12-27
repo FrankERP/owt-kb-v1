@@ -260,6 +260,8 @@ struct MonthRolesCard: View {
             Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
             players
         }
+        // Its own height always: a name shrinks for the width it has, never because the page was offered less height.
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.leading, 14)
         .padding(.trailing, 12)
         .padding(.vertical, 12)
