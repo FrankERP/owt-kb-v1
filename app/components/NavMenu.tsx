@@ -33,9 +33,11 @@ function useNotifCount(authed: boolean): { count: number; rose: boolean } {
       }
     } catch { /* ignore */ }
     fetch("/api/notifications/count")
-      .then(r => (r.ok ? r.json() : { count: 0 }))
-      .then(({ count: c }) => {
-        if (cancelled) return;
+      .then(r => (r.ok ? r.json() : null))
+      .then((answer: { count?: number } | null) => {
+        // A failed read is not «cero»: the next good one would then look like news.
+        if (cancelled || !answer) return;
+        const c = answer.count;
         setSeen({ count: c ?? 0, rose: (c ?? 0) > before });
         try { sessionStorage.setItem(NOTIF_KEY, JSON.stringify({ c: c ?? 0, t: Date.now() })); } catch { /* ignore */ }
       })

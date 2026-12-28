@@ -795,7 +795,7 @@ struct JovenesHomeScreen: View {
                 addPhoto: addPhoto
             )
             .litOnce(key: next.token)
-            .arrives(0, key: next.token)
+            .arrives(0, key: next.token, on: "jovenes")
         } else {
             QuietState(home.previous != nil ? "No hay próximas reuniones publicadas." : "Aún no hay reuniones publicadas.", .icon("calendar"))
         }
@@ -814,7 +814,7 @@ struct JovenesHomeScreen: View {
                     Button { open(m.token, origin, nil) } label: { MeetingFoldedCard(meeting: m, today: body.today) }
                         .buttonStyle(CardPressStyle())
                         .zoomSource(id: origin, in: zoom)
-                        .arrives(index + 1, key: m.token)
+                        .arrives(index + 1, key: m.token, on: "jovenes")
                 }
             }
         }

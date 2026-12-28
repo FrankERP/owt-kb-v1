@@ -148,7 +148,7 @@ fun MixSection(detail: SongDetail, serviceKey: String? = null) {
                     style = bsBody(15, BodyWeight.Semibold),
                     color = BS.accent,
                 )
-                LineIcon(if (showingAll) LineIcons.chevronUp else LineIcons.chevronDown, 12.dp, BS.accent)
+                LineIcon(LineIcons.chevronDown, 12.dp, BS.accent, Modifier.turned(showingAll))
             }
         }
     }

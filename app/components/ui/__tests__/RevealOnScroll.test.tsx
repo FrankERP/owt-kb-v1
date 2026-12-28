@@ -73,14 +73,38 @@ describe("RevealOnScroll", () => {
     expect(below(render(<Page ys={[2000]} />).container)).toEqual([]);
   });
 
-  it("lets everything go when the width changes (another foot) and when it leaves", () => {
+  it("lets everything go when the width changes (another foot), and not when a phone folds its address bar away", () => {
     const { container } = render(<Page ys={[2000, 2100]} />);
     act(() => { window.dispatchEvent(new Event("resize")); });
+    expect(below(container)).toEqual(["2000", "2100"]);
+    vi.stubGlobal("innerWidth", window.innerWidth + 300);
+    act(() => { window.dispatchEvent(new Event("resize")); });
     expect(below(container)).toEqual([]);
+  });
+
+  it("lets everything go when it leaves", () => {
+    const Leaves = ({ on }: { on: boolean }) => (
+      <main data-route-main=""><div data-reveal="" data-y={2000} />{on && <RevealOnScroll />}</main>
+    );
+    const { container, rerender } = render(<Leaves on />);
+    expect(below(container)).toEqual(["2000"]);
+    rerender(<Leaves on={false} />);
+    expect(below(container)).toEqual([]);
+  });
+
+  it("measures again when the tab bar comes after it, as on the first page of a visit", async () => {
+    const { container } = render(<Page ys={[2000]} />);
+    lines = [];
+    document.documentElement.style.setProperty("--bottom-nav-h", "72px");
+    await act(async () => {});
+    expect(lines.map((l) => l.rootMargin)).toEqual(["100000px 0px -128px 0px", "100000px 0px -72px 0px"]);
+    expect(below(container)).toEqual(["2000"]);
   });
 
   it("hides on a screen only: in print a held block is there, and so is all it holds", () => {
     const css = readFileSync(path.resolve(__dirname, "../../../brand.css"), "utf8");
     expect(css).toMatch(/@media screen \{\s*\[data-reveal\]\[data-below\] \{ animation: none; opacity: 0; \}/);
+    // Out of `screen` the entrance would start again from nothing: paper has none at all.
+    expect(css).toMatch(/@media print \{\s*\[data-reveal\],\s*\[data-reveal\] \*,[^{]*\{ animation: none !important; \}/);
   });
 });

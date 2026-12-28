@@ -37,7 +37,8 @@ export default function RevealOnScroll() {
     // the bar, which anything taller than that crosses, and the bar itself, which a short last block
     // clears whole. The room above is endless: a block jumped over (a link to a part of the page, the
     // way back) counts as seen.
-    const foot = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bottom-nav-h")) || 0;
+    const root = document.documentElement;
+    const footNow = () => parseFloat(getComputedStyle(root).getPropertyValue("--bottom-nav-h")) || 0;
     const seen = (entries: IntersectionObserverEntry[]) => {
       let turn = 0;
       for (const e of entries) {
@@ -47,17 +48,29 @@ export default function RevealOnScroll() {
         release(el);
       }
     };
-    const lines = [
+    const linesOver = (foot: number) => [
       new IntersectionObserver(seen, { rootMargin: `100000px 0px -${foot + SHOWING_PX}px 0px` }),
       new IntersectionObserver(seen, { rootMargin: `100000px 0px -${foot}px 0px`, threshold: 0.98 }),
     ];
+    let foot = footNow();
+    let lines = linesOver(foot);
+    // On the first page of a visit the bar comes after this, once the session is known, and says its height then.
+    const feet = new MutationObserver(() => {
+      if (footNow() === foot) return;
+      foot = footNow();
+      for (const io of lines) io.disconnect();
+      lines = linesOver(foot);
+      for (const el of held) for (const io of lines) io.observe(el);
+    });
+    feet.observe(root, { attributes: true, attributeFilter: ["style"] });
 
-    const hold = (root: Element) => {
-      const blocks = root.querySelectorAll<HTMLElement>("[data-reveal]");
+    const hold = (from: Element) => {
+      const blocks = from.querySelectorAll<HTMLElement>("[data-reveal]");
       const line = window.innerHeight;
-      for (const el of root.matches("[data-reveal]") ? [root as HTMLElement, ...blocks] : blocks) {
+      for (const el of from.matches("[data-reveal]") ? [from as HTMLElement, ...blocks] : blocks) {
         if (held.has(el) || el.getBoundingClientRect().top < line) continue;
         held.add(el);
+        // Not React's attribute: on a page still streaming in, `next dev` may say it did not expect it. Nothing comes of it.
         el.setAttribute("data-below", "");
         for (const io of lines) io.observe(el);
       }
@@ -67,12 +80,20 @@ export default function RevealOnScroll() {
       for (const r of records) for (const n of r.addedNodes) if (n instanceof Element && n.isConnected) hold(n);
     });
     arrivals.observe(main, { childList: true, subtree: true });
-    // Another width is another foot, and perhaps no tab bar at all: nothing waits on the old one.
     const letGo = () => [...held].forEach(release);
-    window.addEventListener("resize", letGo);
+    // Another width is another foot, and perhaps no tab bar at all: nothing waits on the old one. Only the width: a phone's
+    // browser also says `resize` when its address bar folds away, which is the first thing a scroll does.
+    let width = window.innerWidth;
+    const resized = () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      letGo();
+    };
+    window.addEventListener("resize", resized);
 
     return () => {
-      window.removeEventListener("resize", letGo);
+      window.removeEventListener("resize", resized);
+      feet.disconnect();
       arrivals.disconnect();
       letGo();
       for (const io of lines) io.disconnect();

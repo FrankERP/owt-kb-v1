@@ -71,6 +71,21 @@ final class MotionTests: XCTestCase {
         XCTAssertTrue(seen.first("r2"))
     }
 
+    /// The cards of a page that opens take turns; one built later, as someone scrolls to it, does not wait.
+    func testOnlyAPageThatOpensMakesItsCardsWait() {
+        var pages = PageOpening()
+        let start = Date(timeIntervalSince1970: 0)
+        XCTAssertTrue(pages.isOpening("inicio", now: start))
+        XCTAssertTrue(pages.isOpening("inicio", now: start.addingTimeInterval(0.1)))
+        XCTAssertFalse(pages.isOpening("inicio", now: start.addingTimeInterval(3)))
+        XCTAssertTrue(pages.isOpening("jovenes", now: start.addingTimeInterval(3)))
+    }
+
+    /// The arrow of something that opens turns; it is never swapped for another one.
+    func testEveryArrowTurns() throws {
+        try assertNone(#""chevron\.up" : "chevron\.down""#, except: [], "use rotationEffect")
+    }
+
     /// A screen drawn outside the app (every snapshot) is drawn arrived: only `MainTabs` lets the entrances play.
     func testEntrancesPlayOnlyInTheApp() throws {
         XCTAssertFalse(EnvironmentValues().entrancesPlay)
