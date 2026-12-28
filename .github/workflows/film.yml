@@ -1,0 +1,58 @@
+# Throwaway branch only (claude/ten-transitions-shots): films the transitions over invented data. Never merged.
+name: Film
+on:
+  push:
+    branches: [claude/ten-transitions-shots]
+concurrency:
+  group: film
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Frames
+        working-directory: native/android
+        run: |
+          for a in 1 2 3; do ./gradlew :app:dependencies --configuration debugRuntimeClasspath > /dev/null 2>&1 && break; sleep 20; done
+          ./gradlew --continue :app:recordRoborazziDebug --tests '*MotionFramesTest*' > g.log 2>&1 || true
+          grep -E "FAILED|e: |Exception|BUILD|error:" g.log | head -40
+      - name: Print
+        if: always()
+        run: |
+          sudo apt-get install -y ffmpeg > /dev/null 2>&1
+          mkdir -p out; for d in native/android/app/build/outputs/roborazzi/film-*; do n=$(basename $d); s=$(ls $d | head -1 | sed 's/.png//'); ffmpeg -y -loglevel error -framerate 60 -start_number $((10#$s)) -i $d/%04d.png -vf "scale=590:-2" -c:v libx264 -crf 18 -pix_fmt yuv420p out/$n.mp4; ls $d | wc -l; done
+          ls -la out; echo "BEGIN-FILM"; tar -czf - out | base64 -w 120; echo "END-FILM"
+  ios:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)"
+      - run: brew install xcodegen ffmpeg > /dev/null 2>&1
+      - run: cd native/ios && xcodegen generate
+      - name: Film
+        run: |
+          set +e
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          (xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b) > /dev/null 2>&1 &
+          cd native/ios
+          xcodebuild build-for-testing -project Backstage.xcodeproj -scheme Backstage -destination "id=$udid" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO > b.log 2>&1
+          grep -E "error:|\*\* " b.log
+          wait
+          xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4
+          xcrun simctl io "$udid" recordVideo --codec=h264 --force film.mov > /dev/null 2>&1 & rec=$!
+          sleep 3
+          xcodebuild test-without-building -project Backstage.xcodeproj -scheme Backstage -destination "id=$udid" -derivedDataPath dd -only-testing:BackstageTests/MotionFilmTests CODE_SIGNING_ALLOWED=NO > t.log 2>&1
+          grep -E "error:|Test Case|Executed|\*\* " t.log
+          kill -INT $rec; wait $rec
+          mkdir -p out; ffmpeg -y -loglevel error -i film.mov -vf "scale=590:-2,fps=60" -c:v libx264 -crf 20 -pix_fmt yuv420p out/ios.mp4
+          ls -la out; ffprobe -v error -show_entries format=duration -of csv=p=0 out/ios.mp4
+          echo "BEGIN-FILM"; tar -czf - out | base64 -b 120; echo "END-FILM"

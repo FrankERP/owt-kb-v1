@@ -145,7 +145,7 @@ import org.robolectric.annotation.GraphicsMode
  * Actions that do nothing, over a Calendario and a «Mi disponibilidad» fed from [SampleData]. Each test
  * makes its own, so one shot's marks never leak into another.
  */
-private class FakeActions(
+internal class FakeActions(
     override val mixes: MixPlayer? = null,
     override val notices: NoticesStore? = null,
     override val push: PushRegistrar? = null,
