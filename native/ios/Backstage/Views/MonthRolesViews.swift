@@ -22,7 +22,6 @@ struct MonthRolesEntry: View {
                     .font(.system(size: 13))
                     .foregroundStyle(BS.accent)
                     .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Roles del mes")
                         .font(.bsBody(16, .semibold))
@@ -38,8 +37,7 @@ struct MonthRolesEntry: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.card))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(BS.ink.opacity(0.07)))
             .contentShape(Rectangle())
         }
         .buttonStyle(CardPressStyle())
@@ -494,7 +492,7 @@ private struct BoardLine: Identifiable {
 }
 
 /// The whole month: a column per service under its day, a line per place, two letters per person (the name where there is
-/// room for it). What nobody has is a solid amber square, so a hole is seen before a single name is read. A tap on a column
+/// room for it). What nobody has is an open amber square, so a hole is seen before a single name is read. A tap on a column
 /// goes to that day's card.
 struct RolesBoard: View {
     let answer: MonthRolesResponse
@@ -594,7 +592,10 @@ struct RolesBoard: View {
         let noBand = line.kind == .band && ["Batería", "Bajo", "Eléctrica", "Acústica", "Keys"].contains(line.label) && places.contains { $0.label == "Banda" }
         let square = RoundedRectangle(cornerRadius: 6, style: .continuous)
         if place?.people.isEmpty == true || noBand {
-            square.fill(BS.missingFill).frame(maxWidth: .infinity, minHeight: 20, maxHeight: .infinity)
+            // Open, with an edge: a place that waits, not one more thing on the board.
+            square.fill(BS.missingFill.opacity(0.30))
+                .overlay(square.strokeBorder(BS.warning, lineWidth: 1.5))
+                .frame(maxWidth: .infinity, minHeight: 20, maxHeight: .infinity)
         } else if let place {
             VStack(spacing: 0) {
                 ForEach(Array(place.people.enumerated()), id: \.offset) { _, one in

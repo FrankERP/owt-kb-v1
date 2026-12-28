@@ -874,7 +874,7 @@ private struct SongScreen: View {
         }
         if let next = seed.next {
             stops.append(PistaStop(
-                id: "next", short: next.playKey.map { Transpose.shown($0) } ?? "", name: next.title, isSong: true, cover: next.cover,
+                id: "next", short: next.playKey ?? "", name: next.title, isSong: true, cover: next.cover,
                 color: BS.ink.opacity(0.35), spoken: "Sigue: \(next.title)"
             ))
         }
@@ -1568,6 +1568,7 @@ struct ChartLines: View {
                                 // away from the next one.
                                 if let chord = unit.chord {
                                     ChordName(
+                                        size: (16 + lift) * CGFloat(scale),
                                         name: Transpose.shownChord(Transpose.chord(chord, by: semitones, sounding: sounding)),
                                         rising: rising
                                     )
@@ -1637,6 +1638,8 @@ struct ChartLines: View {
 /// drawing and under reduced motion.
 private struct ChordName: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
+    let size: CGFloat
     let name: String
     let rising: Bool
 
@@ -1666,8 +1669,15 @@ private struct ChordName: View {
         }
     }
 
+    /// The face has no ♭ or ♯, and the one the system lends stands far from its letter: the text face's own sits close.
     private var words: some View {
-        Text(name).foregroundStyle(BS.chord)
+        name.reduce(Text("")) { text, letter in
+            if letter == "♭" || letter == "♯" {
+                return text + Text(String(letter)).font(.system(size: size * unit * 0.86, weight: .semibold))
+            }
+            return text + Text(String(letter))
+        }
+        .foregroundStyle(BS.chord)
     }
 }
 

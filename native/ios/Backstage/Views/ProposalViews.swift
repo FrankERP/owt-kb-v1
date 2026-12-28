@@ -23,7 +23,6 @@ struct ProposeEntry: View {
                         .font(.system(size: 15))
                         .foregroundStyle(tone)
                         .frame(width: 32, height: 32)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tone.opacity(0.14)))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title)
                             .font(.bsBody(16, .semibold))
@@ -45,8 +44,7 @@ struct ProposeEntry: View {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(tone.opacity(0.05)))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(tone.opacity(0.25), lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(BS.ink.opacity(0.07)))
                 .shinesOnce(service.proposal == .approved ? service.id : nil, cornerRadius: 16)
                 .contentShape(Rectangle())
             }
@@ -860,7 +858,6 @@ struct ReviewCommentBox: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(BS.warning)
                 .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.warning.opacity(0.14)))
             VStack(alignment: .leading, spacing: 4) {
                 Text("TE PIDIERON CAMBIOS")
                     .font(.bsLabel(11))

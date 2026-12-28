@@ -58,11 +58,21 @@ struct CoverTone: Equatable {
         let light = Self.until(hue.map { $0 + (255 - $0) * 0.45 }, reads: [17, 21, 28], at: 11, towards: 255)
         glow = Color(uiColor: UIColor { $0.userInterfaceStyle == .light ? Self.color(light) : Self.color(dark) })
         // A fill as dark as the page would not be seen on it.
-        let seen = Self.until(hue, reads: [20, 24, 31], at: 3.4, towards: 255)
+        let seen = Self.until(Self.fuller(hue), reads: [20, 24, 31], at: 3.4, towards: 255)
         let onNight = Self.contrast(seen, Self.night) >= Self.contrast(seen, Self.day)
         let filled = Self.until(seen, reads: onNight ? Self.night : Self.day, at: 5, towards: onNight ? 255 : 0)
         fill = Color(uiColor: Self.color(filled))
         onFill = Color(uiColor: Self.color(onNight ? Self.night : Self.day))
+    }
+
+    /// A greyish cover still lends a colour that can be told from grey.
+    private static func fuller(_ c: [Double]) -> [Double] {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color(c).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        guard s > 0.2 else { return c }
+        var r: CGFloat = 0, g: CGFloat = 0, bl: CGFloat = 0
+        UIColor(hue: h, saturation: min(1, s * 1.35), brightness: min(1, b * 1.25), alpha: 1).getRed(&r, green: &g, blue: &bl, alpha: &a)
+        return [Double(r) * 255, Double(g) * 255, Double(bl) * 255]
     }
 
     /// A yellow taken down turns olive: it goes towards amber first, and fuller, as a light that is lowered does.

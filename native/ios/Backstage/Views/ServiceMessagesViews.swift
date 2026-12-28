@@ -19,7 +19,6 @@ struct ServiceMessagesEntry: View {
                     .font(.system(size: 15))
                     .foregroundStyle(BS.accent)
                     .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Mensajes del servicio")
                         .font(.bsBody(16, .semibold))
@@ -35,8 +34,7 @@ struct ServiceMessagesEntry: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.25), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(BS.ink.opacity(0.07)))
             .contentShape(Rectangle())
         }
         .buttonStyle(CardPressStyle())

@@ -139,7 +139,8 @@ struct PistaTrack: View {
             }
             .frame(height: Self.height)
             .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(fill(stop, open: open)))
-            .overlay(alignment: .topTrailing) { mark(stop, open: open) }
+            .overlay(alignment: .topTrailing) { count(stop, open: open) }
+            .overlay(alignment: .bottom) { mine(stop, open: open) }
             .frame(height: 48)
             .contentShape(Rectangle())
         }
@@ -202,8 +203,7 @@ struct PistaTrack: View {
         HStack(spacing: 7) {
             CoverView(url: stop.cover, size: 30)
             if !stop.short.isEmpty {
-                Text(stop.short)
-                    .font(.bsLabel(15))
+                KeyText(key: stop.short, size: 19)
                     .foregroundStyle(BS.key)
                     .fixedSize()
             }
@@ -213,26 +213,24 @@ struct PistaTrack: View {
         .frame(minWidth: 44)
     }
 
-    /// On a closed one, what it would say open: the green dot of «tú», or how many are missing.
+    /// On a closed one, what it would say open: how many are missing, or the green bar of «te toca», the Calendario's own.
     @ViewBuilder
-    private func mark(_ stop: PistaStop, open: Bool) -> some View {
-        if !open {
-            if stop.missing > 0 {
-                Text("\(stop.missing)")
-                    .font(.bsBody(10, .extrabold))
-                    .monospacedDigit()
-                    .foregroundStyle(BS.onBrand)
-                    .frame(minWidth: 15, minHeight: 15)
-                    .background(Circle().fill(BS.missingFill))
-                    .offset(x: 3, y: -3)
-                    .fixedSize()
-            } else if stop.mine {
-                Circle()
-                    .fill(BS.positive)
-                    .frame(width: 7, height: 7)
-                    .padding(5)
-            }
+    private func count(_ stop: PistaStop, open: Bool) -> some View {
+        if !open, stop.missing > 0 {
+            Text("\(stop.missing)")
+                .font(.bsBody(11, .extrabold))
+                .monospacedDigit()
+                .foregroundStyle(BS.onBrand)
+                .frame(minWidth: 16, minHeight: 16)
+                .background(Circle().fill(BS.missingFill))
+                .fixedSize()
+                .offset(x: 3, y: -3)
         }
+    }
+
+    @ViewBuilder
+    private func mine(_ stop: PistaStop, open: Bool) -> some View {
+        if !open, stop.mine { MineMark(edged: true).offset(y: 3) }
     }
 
     private func list(_ current: String?) -> some View {
@@ -381,7 +379,7 @@ extension Pista {
             stops: songs.enumerated().map { index, song in
                 let key = song.key ?? song.songKey
                 return PistaStop(
-                    id: "\(index)", short: key.map { Transpose.shown($0) } ?? "", name: song.title, isSong: true, cover: song.cover,
+                    id: "\(index)", short: key ?? "", name: song.title, isSong: true, cover: song.cover,
                     color: BS.ink.opacity(0.35),
                     spoken: ["\(index + 1), \(song.title)", key.map { "tono \(Transpose.spoken($0))" }].compactMap { $0 }.joined(separator: ", ")
                 )

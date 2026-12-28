@@ -91,11 +91,11 @@ enum BS {
     static let onPositive = role(dark: (4, 28, 16), light: (255, 255, 255))
 
     // The light of a page: its day's colour, deep in dark and pale in light, so the page's own ink reads on it (`DayLight`).
-    static let glowSat = role(dark: (166, 60, 36), light: (255, 198, 180))
-    static let glowSun = role(dark: (38, 78, 200), light: (184, 206, 255))
-    static let glowSpecial = role(dark: (134, 52, 162), light: (240, 200, 252))
-    static let glowJovenes = role(dark: (124, 94, 0), light: (255, 230, 138))
-    static let glowKids = role(dark: (0, 108, 98), light: (170, 236, 224))
+    static let glowSat = role(dark: (158, 52, 40), light: (255, 204, 188))
+    static let glowSun = role(dark: (36, 73, 188), light: (190, 210, 255))
+    static let glowSpecial = role(dark: (124, 48, 150), light: (242, 206, 253))
+    static let glowJovenes = role(dark: (122, 80, 0), light: (255, 230, 138))
+    static let glowKids = role(dark: (0, 97, 89), light: (170, 236, 224))
 
     /// A glow for a hue with none of its own (a group of Jóvenes): the hue itself, taken down in dark and up in light.
     static func glow(_ hue: Color) -> Color {
@@ -103,7 +103,7 @@ enum BS {
             var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
             UIColor(hue).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)).getRed(&r, green: &g, blue: &b, alpha: &a)
             let up = traits.userInterfaceStyle == .light
-            let mix = { (v: CGFloat) -> CGFloat in up ? v + (1 - v) * 0.62 : v * 0.52 }
+            let mix = { (v: CGFloat) -> CGFloat in up ? v + (1 - v) * 0.62 : v * 0.47 }
             return UIColor(red: mix(r), green: mix(g), blue: mix(b), alpha: 1)
         })
     }
@@ -289,8 +289,7 @@ struct BrandSegments<Value: Hashable>: View {
                         .overlay(Capsule().strokeBorder(BS.brandEdge, lineWidth: 1))
                         .matchedGeometryEffect(id: "on", in: indicator)
                 } else {
-                    Capsule().fill(BS.ink.opacity(0.05))
-                        .overlay(Capsule().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                    Capsule().fill(BS.ink.opacity(0.09))
                 }
             }
             // Drawn at 36, touched at 44.
@@ -474,8 +473,8 @@ extension View {
     /// colour of the words too.
     func chosen<S: InsettableShape>(_ on: Bool, in shape: S) -> some View {
         foregroundStyle(on ? BS.onBrand : BS.inkMuted)
-            .background(shape.fill(on ? BS.brand : BS.ink.opacity(0.05)))
-            .overlay(shape.strokeBorder(on ? BS.brandEdge : BS.ink.opacity(0.10), lineWidth: 1))
+            .background(shape.fill(on ? BS.brand : BS.ink.opacity(0.09)))
+            .overlay(shape.strokeBorder(on ? BS.brandEdge : .clear, lineWidth: 1))
     }
 }
 

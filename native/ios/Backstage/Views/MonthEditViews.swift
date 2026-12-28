@@ -19,7 +19,6 @@ struct EditMonthEntry: View {
                     .font(.system(size: 15))
                     .foregroundStyle(BS.accent)
                     .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(MonthEditCopy.title)
                         .font(.bsBody(16, .semibold))
@@ -35,8 +34,7 @@ struct EditMonthEntry: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.card))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(BS.ink.opacity(0.07)))
             .contentShape(Rectangle())
         }
         .buttonStyle(CardPressStyle())
@@ -928,7 +926,6 @@ private struct MonthPeopleLens: View {
                 HStack(spacing: 12) {
                     Image(systemName: "scalemass").font(.system(size: 15)).foregroundStyle(BS.accent)
                         .frame(width: 32, height: 32)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Equidad · saldo acumulado").font(.bsBody(16, .semibold)).foregroundStyle(BS.ink)
                         Text("Quién lleva de más o de menos, y registrar elegibilidad").font(.bsBody(13)).foregroundStyle(BS.inkDim)

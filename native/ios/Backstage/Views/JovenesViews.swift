@@ -810,7 +810,7 @@ struct JovenesHomeScreen: View {
         if let mine = lede.mine {
             text = text + Text(" · ").foregroundColor(BS.inkMuted) + Text(mine).foregroundColor(BS.ink)
         }
-        return text.font(.bsBody(16, .semibold)).fixedSize(horizontal: false, vertical: true)
+        return text.font(.bsBody(15, .semibold)).lineLimit(2).minimumScaleFactor(0.8)
     }
 
     private func title(_ text: String, count: Int? = nil, first: Bool = false) -> some View {

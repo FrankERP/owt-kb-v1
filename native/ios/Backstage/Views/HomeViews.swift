@@ -153,6 +153,13 @@ struct StageHead: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .leavesUnderBar()
                 .accessibilityAddTraits(.isHeader)
+            // A special has a name of its own, which «Te toca el jueves» does not say.
+            if service.isMine, service.kind == .special {
+                Text(service.title)
+                    .font(.bsDisplay(28, relativeTo: .title2))
+                    .foregroundStyle(BS.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text([ServiceDay.longLabel(service.date).capitalizedFirst, service.time].compactMap { $0 }.joined(separator: " · "))
                 .font(.bsBody(18, .semibold))
                 .monospacedDigit()

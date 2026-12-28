@@ -84,8 +84,7 @@ struct MonthActionRow: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .frame(minHeight: 60)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.card))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(BS.ink.opacity(0.07)))
             .contentShape(Rectangle())
         }
         .buttonStyle(CardPressStyle())

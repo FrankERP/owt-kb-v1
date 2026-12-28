@@ -304,12 +304,19 @@ struct CalendarScreen: View {
 
     // MARK: Header
 
+    /// The five weeks from today often reach into the next month: then the title says both, «Dic – ene».
+    private var titleWords: String {
+        let name = CalendarMath.monthName(anchor)
+        guard isTodayMonth, !showPast, let last = CalendarWeeks.from(today).last??.date, !last.hasPrefix(anchor) else { return name }
+        return "\(name.prefix(3)) – \(CalendarMath.monthName(String(last.prefix(7))).prefix(3).lowercased())"
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center, spacing: 8) {
                 Button { picking = true } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(CalendarMath.monthName(anchor))
+                        Text(titleWords)
                             .font(.bsDisplay(48, relativeTo: .largeTitle))
                             .bigTitle()
                             .foregroundStyle(BS.ink)
@@ -515,8 +522,16 @@ enum CalendarWeeks {
 
 /// «Te toca», drawn: a short green bar, the same on a painted day and beside its words.
 struct MineMark: View {
+    /// On a colour, with an edge of the page around it.
+    var edged = false
+
     var body: some View {
-        Capsule().fill(BS.positive).frame(width: 14, height: 5).accessibilityHidden(true)
+        Capsule()
+            .fill(BS.positive)
+            .frame(width: 14, height: 5)
+            .padding(edged ? 2 : 0)
+            .background { if edged { Capsule().fill(BS.base) } }
+            .accessibilityHidden(true)
     }
 }
 
@@ -571,7 +586,7 @@ struct CalendarMonthGrid: View {
             .frame(maxWidth: .infinity, minHeight: 46)
             .background {
                 if let mark {
-                    HStack(spacing: 2) {
+                    HStack(spacing: 0) {
                         ForEach(Array(tones(mark).enumerated()), id: \.offset) { _, tone in Rectangle().fill(tone.fill) }
                     }
                 } else {
@@ -581,10 +596,7 @@ struct CalendarMonthGrid: View {
             .clipShape(shape)
             .overlay(alignment: .bottom) {
                 if mark?.mine == true {
-                    MineMark()
-                        .padding(2)
-                        .background(Capsule().fill(BS.base))
-                        .offset(y: 4)
+                    MineMark(edged: true).offset(y: 4)
                 }
             }
             .overlay { if isToday || cell.date == chosen { shape.inset(by: -2).strokeBorder(BS.accent, lineWidth: 2) } }

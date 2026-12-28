@@ -743,7 +743,6 @@ private struct DevicesBlock: View {
                 .font(.system(size: 15))
                 .foregroundStyle(BS.accent)
                 .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(device.current ? Self.thisDevice : "App Backstage — \(Self.platform(device))")
                     .font(.bsBody(16, .semibold))
@@ -818,7 +817,6 @@ struct ReauthCard: View {
                     .font(.system(size: 15))
                     .foregroundStyle(BS.accent)
                     .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
                 Text(reason)
                     .font(.bsBody(15))
                     .foregroundStyle(BS.ink)
@@ -834,8 +832,7 @@ struct ReauthCard: View {
             .staysBright(busy)
         }
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.25), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(BS.ink.opacity(0.07)))
     }
 
     private func reauthenticate() async {
@@ -1338,7 +1335,6 @@ private struct ProfileRow: View {
                     .contentTransition(.symbolEffect(.replace))
                     .animation(Motion.fade, value: icon)
                     .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)

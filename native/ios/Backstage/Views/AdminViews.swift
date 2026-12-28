@@ -483,7 +483,6 @@ struct AdminOptionsFold<Content: View>: View {
                 .font(.system(size: 15))
                 .foregroundStyle(BS.accent)
                 .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(AdminOptionsCopy.title)
                     .font(.bsBody(16, .semibold))
@@ -500,8 +499,7 @@ struct AdminOptionsFold<Content: View>: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.25), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(BS.ink.opacity(0.07)))
         .contentShape(Rectangle())
     }
 }
@@ -523,18 +521,17 @@ struct AdminProposalList<Accessory: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("ADMIN")
-                    .font(.bsLabel(11))
-                    .tracking(11 * 0.22)
-                    .foregroundStyle(BS.sheetTitle)
-                Text("PROPUESTAS")
-                    .font(.bsDisplay(28))
-                    .tracking(0.56)
+                Text("Admin")
+                    .font(.bsDisplay(48, relativeTo: .largeTitle))
+                    .bigTitle()
                     .foregroundStyle(BS.ink)
+                    .accessibilityAddTraits(.isHeader)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .besidePageTools()
             .padding(.top, 8)
             accessory()
+            SheetTitle(text: "Propuestas").padding(.top, 10)
             switch proposals {
             case .idle, .loading:
                 ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
@@ -949,8 +946,7 @@ struct AdminProposalContent: View {
         }
         .foregroundStyle(BS.accent)
         .padding(14)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.25), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(BS.ink.opacity(0.07)))
     }
 
     // MARK: Songs
