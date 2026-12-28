@@ -259,6 +259,7 @@ struct LibraryView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .background(BS.base.ignoresSafeArea())
+        .fadesUnderBars()
         // Finding a song is what this tab is for: on a phone its search stays under the thumb, however far the list goes.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !split, case .loaded = model.catalogue {
@@ -1163,6 +1164,7 @@ struct SongPage: View {
         let song = detail?.song
         // How far above the head the record's light starts: past the glass buttons and the status bar.
         let rise: CGFloat = closesBesideList == nil ? 170 : 0
+        let lights = detail.map { Self.outline($0, seed: seed, keys: keys).hasMenu } ?? false
         return VStack(alignment: .leading, spacing: head == .tall ? 18 : 10) {
             if head == .tall {
                 CoverView(url: seed.coverLarge ?? seed.cover, size: head.cover)
@@ -1183,12 +1185,13 @@ struct SongPage: View {
         .padding(.horizontal, 20)
         .padding(.top, head == .tall ? 20 : compact ? 4 : 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 20)
+        .padding(.bottom, 14)
         .background(alignment: .top) {
             // The record is this page's light: its own colours, blurred past recognition, falling from the top of the screen
             // onto the title and ending in the same curve as a service's stage.
-            RemoteImage(seed.cover) { BS.ink.opacity(0.12) }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The picture never asks for room of its own: the light is as tall as the head and the menu under it.
+            Color.clear
+                .overlay { RemoteImage(seed.cover) { BS.ink.opacity(0.12) } }
                 .clipped()
                 .blur(radius: 46)
                 .opacity(scheme == .dark ? 0.55 : 0.42)
@@ -1197,6 +1200,7 @@ struct SongPage: View {
                         .mask(EscenaFloor(curve: 16))
                 }
                 .padding(.top, -rise)
+                .padding(.bottom, lights ? -66 : 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

@@ -573,17 +573,21 @@ struct CalendarLegend: View {
 
     var body: some View {
         let legend = CalendarMath.legend(entries)
-        FlowLayout(spacing: 14) {
+        FlowLayout(spacing: 11) {
             ForEach(legend.tones, id: \.self) { tone in item(tone.color, tone.label) }
-            if legend.mine { item(BS.positive, "Te toca") }
+            if legend.mine { item(BS.positive, "Te toca", ring: true) }
         }
         .accessibilityElement(children: .combine)
     }
 
-    private func item(_ color: Color, _ label: String) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 9, height: 9)
-            Text(label).font(.bsBody(13)).foregroundStyle(BS.inkMuted)
+    /// Drawn the way the day draws it: the colour filled, what is yours a ring.
+    private func item(_ color: Color, _ label: String, ring: Bool = false) -> some View {
+        HStack(spacing: 5) {
+            Group {
+                if ring { Circle().strokeBorder(color, lineWidth: 2) } else { Circle().fill(color) }
+            }
+            .frame(width: ring ? 11 : 9, height: ring ? 11 : 9)
+            Text(label).font(.bsBody(12.5)).foregroundStyle(BS.inkMuted)
         }
     }
 }

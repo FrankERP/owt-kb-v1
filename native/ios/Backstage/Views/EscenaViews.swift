@@ -159,7 +159,7 @@ struct EscenaLight: View {
             shape.fill(LinearGradient(
                 stops: [
                     .init(color: color.opacity(dark ? 0.46 * power : 0.50), location: 0),
-                    .init(color: color.opacity(dark ? 0.22 * power : 0.28), location: 0.45),
+                    .init(color: color.opacity(dark ? 0.27 * power : 0.30), location: 0.45),
                     .init(color: color.opacity(dark ? 0.08 * power : 0.12), location: 1),
                 ],
                 startPoint: .top, endPoint: .bottom
@@ -309,6 +309,8 @@ struct EscenaMini: View {
     let color: Color
     var width: CGFloat = 92
     var height: CGFloat = 62
+    /// Inside something already lit: only the people, no second light.
+    var bare = false
 
     var body: some View {
         Canvas { context, size in
@@ -336,8 +338,8 @@ struct EscenaMini: View {
             }
         }
         .frame(width: width, height: height)
-        .background { EscenaLight(color: color, curve: height * 0.12) }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background { if !bare { EscenaLight(color: color, curve: height * 0.12) } }
+        .clipShape(RoundedRectangle(cornerRadius: bare ? 0 : 10, style: .continuous))
         .accessibilityHidden(true)
     }
 }
@@ -372,6 +374,7 @@ extension View {
     func floatingTop<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
         if #available(iOS 26.0, *) {
             safeAreaBar(edge: .top, spacing: 0, content: bar)
+                .scrollEdgeEffectStyle(.soft, for: .top)
         } else {
             safeAreaInset(edge: .top, spacing: 0) { bar().background(FloatingTopVeil()) }
         }

@@ -305,8 +305,8 @@ struct MonthRolesMap: View {
         let escena = Escena(service)
         return Button { show(service.id) } label: {
             VStack(spacing: 0) {
-                EscenaMini(escena: escena, color: tone.fill, width: 62, height: 42)
-                    .padding(.top, 24)
+                EscenaMini(escena: escena, color: tone.fill, width: 62, height: 48, bare: true)
+                    .padding(.top, 22)
                     .overlay(alignment: .top) {
                         HStack(spacing: 3) {
                             Text(leaf.weekday).font(.bsBody(11, .semibold)).foregroundStyle(BS.inkMuted)
@@ -314,11 +314,11 @@ struct MonthRolesMap: View {
                         }
                         .padding(.top, 3)
                     }
-                state(service, escena).padding(.top, 5)
+                state(service, escena).padding(.top, 2)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 96, alignment: .top)
-            .background(LinearGradient(colors: [tone.fill.opacity(0.30), tone.fill.opacity(0.06)], startPoint: .top, endPoint: .bottom))
+            .background { EscenaLight(color: tone.fill, curve: 5).padding(.bottom, 24) }
             .background(BS.card)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .opacity(service.date < today ? 0.55 : 1)
@@ -336,7 +336,7 @@ struct MonthRolesMap: View {
         let escena = Escena(service)
         return Button { show(service.id) } label: {
             HStack(spacing: 12) {
-                EscenaMini(escena: escena, color: tone.fill, width: 62, height: 42)
+                EscenaMini(escena: escena, color: tone.fill, width: 62, height: 48, bare: true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(leaf.weekday) \(leaf.day)").font(.bsBody(12, .semibold)).foregroundStyle(BS.inkMuted)
                     Text(service.title).font(.bsBody(15, .semibold)).foregroundStyle(BS.ink).lineLimit(1)

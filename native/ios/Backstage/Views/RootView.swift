@@ -905,8 +905,8 @@ struct HomeScreen: View {
                 VStack(alignment: .leading, spacing: 0) {
                     stage(hero, greeting: greeting, today: today, wide: wide)
                     if !wide { availabilityRow }
-                    ServiceBody(service: hero)
-                        .padding(.top, 20)
+                    ServiceBody(service: hero, songsFirst: true)
+                        .padding(.top, 14)
                     if adminActions, let openProposal {
                         // A lead's proposal that waits on the admin (Frank, 2026-12-16): this service's, and the next one's
                         // when it is another.
@@ -944,7 +944,7 @@ struct HomeScreen: View {
                     }
                     if !typeSize.isAccessibilitySize {
                         EscenaView(escena: Escena(service), key: service.id, scale: wide ? 1 : 0.86)
-                            .padding(.top, 26)
+                            .padding(.top, 20)
                     } else {
                         ServiceFacts(service: service).padding(.top, 16)
                     }

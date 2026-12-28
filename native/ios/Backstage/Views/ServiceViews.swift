@@ -490,9 +490,12 @@ struct ServiceBody: View {
     var proposes = true
     /// «Ensayar» and «Atril» beside the songs; off on the service's page, whose console has them.
     var tools = true
+    /// On Inicio: what to play and in which key comes before the notes.
+    var songsFirst = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 26) {
+            if songsFirst { setlist }
             if !typeSize.isAccessibilitySize { BoothLine(booth: Escena(service).booth) }
             if service.hasNotes {
                 VStack(alignment: .leading, spacing: 14) {
@@ -507,9 +510,7 @@ struct ServiceBody: View {
             }
             // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
             if proposes { ProposeEntry(service: service) }
-            // Not in a sheet either: the player's bar would sound behind it, out of reach.
-            SetlistSection(songs: service.songs, rehearse: proposes && tools ? service : nil, tools: tools)
-                .arrivalPart(.setlist)
+            if !songsFirst { setlist }
             if typeSize.isAccessibilitySize, !service.sections.isEmpty {
                 let admin = model.map { ServiceAdminActions.shown($0) } ?? false
                 VStack(alignment: .leading, spacing: 4) {
@@ -526,6 +527,12 @@ struct ServiceBody: View {
                 .id(service.id)
             }
         }
+    }
+
+    /// Not in a sheet: the player's bar would sound behind it, out of reach.
+    private var setlist: some View {
+        SetlistSection(songs: service.songs, rehearse: proposes && tools ? service : nil, tools: tools)
+            .arrivalPart(.setlist)
     }
 }
 
@@ -1153,6 +1160,7 @@ struct ServiceDetailView: View {
                 reader.scrollTo(part, anchor: ArrivalPart.anchor)
             }
         }
+        .fadesUnderBars()
         .background(BS.base.ignoresSafeArea())
         .closablePage()
         // What is touched here is under the thumb: the whole set, to hear it or to read it.

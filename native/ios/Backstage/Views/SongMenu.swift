@@ -335,7 +335,7 @@ private struct PartLight: ViewModifier {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background {
                     // Line by line, each reaching the next: one light down the whole part.
-                    LinearGradient(colors: [BS.accent.opacity(0.13), BS.accent.opacity(0)], startPoint: .leading, endPoint: UnitPoint(x: 0.8, y: 0.5))
+                    LinearGradient(colors: [BS.accent.opacity(0.11), BS.accent.opacity(0)], startPoint: .leading, endPoint: UnitPoint(x: 0.8, y: 0.5))
                         .padding(.leading, -20)
                         .padding(.vertical, -gap / 2)
                         .opacity(here ? 1 : 0)
