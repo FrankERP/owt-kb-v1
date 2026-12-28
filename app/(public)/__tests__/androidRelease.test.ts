@@ -124,6 +124,18 @@ describe("backstage.json", () => {
     expect(yml).toContain("app/appAuth/androidAssetLinks.ts");
     expect(yml).toContain("--latest");
   });
+
+  it("the hidden voice test never becomes the release people are offered (docs/VOICE_PROBE.md)", () => {
+    const yml = readFileSync(path.join(REPO, ".github/workflows/android-release.yml"), "utf8");
+    const probe = yml.split("offered to nobody")[1].split("- name:")[0];
+    expect(probe).toContain("if: ${{ inputs.voice_probe }}");
+    expect(probe).toContain("--latest=false");
+    expect(probe).toContain("--prerelease");
+    const release = yml.split("Publish it as the latest release")[1];
+    expect(release).toContain("if: ${{ !inputs.voice_probe }}");
+    // The iPhone's switch stays off in the repository: only the workflows turn it on, in their own copy.
+    expect(readFileSync(path.join(REPO, "native/ios/project.yml"), "utf8")).toMatch(/^# include: \[probe\.yml\]$/m);
+  });
 });
 
 describe("reading the release", () => {

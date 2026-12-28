@@ -50,9 +50,14 @@ jobs:
           xcodebuild -version
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Generate the Xcode project
+      - name: Generate the Xcode project, with the hidden voice test
         working-directory: native/ios
-        run: xcodegen generate
+        run: |
+          # The tests run on the app WITH the voice test inside (docs/VOICE_PROBE.md), so its code is compiled and its
+          # screen drawn; the Release builds below are generated again without it, as everyone gets the app.
+          sed -i '' 's/^# include: \[probe.yml\]/include: [probe.yml]/' project.yml
+          grep -q '^include: \[probe.yml\]' project.yml
+          xcodegen generate
       - name: Pick a Simulator
         id: sim
         run: |
@@ -70,6 +75,15 @@ jobs:
           grep -E "error:|Test Case .*(passed|failed)|Executed|\*\* " xcodebuild.log
           if [ "$status" -ne 0 ]; then tail -n 80 xcodebuild.log; fi
           exit "$status"
+      - name: Generate the project as it ships
+        working-directory: native/ios
+        run: |
+          git checkout -- project.yml
+          xcodegen generate
+          if grep -qE "NSMicrophoneUsageDescription" Support/Info.plist || grep -q "VOICE_PROBE" Backstage.xcodeproj/project.pbxproj; then
+            echo "::error::The normal app carries the hidden voice test (docs/VOICE_PROBE.md)."
+            exit 1
+          fi
       - name: Build Release (Firebase resolves and compiles, no signing)
         working-directory: native/ios
         run: |

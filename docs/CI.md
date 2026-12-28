@@ -301,7 +301,8 @@ commit it with the runner image it came from.
   (Actions → «iOS TestFlight» → Run workflow, `main` only). It archives the Release build with Xcode 27 (the `xcode-27` runner image), signs
   it manually with an Apple Distribution certificate and its App Store profile, and uploads it with the App Store Connect key (`IOS_DIST_P12*`, `IOS_APPSTORE_PROFILE` and
   `ASC_*` secrets of the `testflight` environment, which admits only `main`; docs/SECRETS.md). A run creates nothing in the Apple account; the build number is `<run number>.<attempt>`.
-  Nothing runs it on a push: every upload reaches testers.
+  Nothing runs it on a push: every upload reaches testers. Its `voice_probe` input builds the app with the hidden voice
+  test instead, for internal testers only and never for the App Store ([VOICE_PROBE.md](VOICE_PROBE.md)).
   **App Review submissions** are another hand-run workflow, `.github/workflows/ios-submit-review.yml`
   (Actions → «iOS submit for review» → Run workflow, `main` only), on `ubuntu-latest` with the same `ASC_*` key. It creates or updates
   the App Store version named by `MARKETING_VERSION` with manual release, attaches a TestFlight build, writes «Novedades» from
@@ -326,7 +327,8 @@ commit it with the runner image it came from.
   `publish`, the only one with `contents: write` (and no access to the key), checks the APK again and makes
   it the repository's latest GitHub release with `backstage.apk` and `backstage.json`, which the web's
   `/android` page and the app read (ADR-0105). It uses the workflow's own `GITHUB_TOKEN`; no secret. Not
-  in `gates`, like the rest of Android.
+  in `gates`, like the rest of Android. With its `voice_probe` input it publishes the APK with the hidden voice test as a
+  pre-release that nobody is offered ([VOICE_PROBE.md](VOICE_PROBE.md)).
 
 ### Secrets
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in a build made with BACKSTAGE_VOICE_PROBE=true (docs/VOICE_PROBE.md): no other build may ask for the microphone. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- A tablet without a microphone still installs the app. -->
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+</manifest>
