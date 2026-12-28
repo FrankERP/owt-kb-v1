@@ -1212,7 +1212,7 @@ internal fun RulesListsContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SheetTitle("No aparecen aquí", Modifier.weight(1f), count = hidden.size)
-                    LineIcon(if (hiddenOpen) LineIcons.chevronUp else LineIcons.chevronDown, 14.dp, BS.inkDim)
+                    LineIcon(LineIcons.chevronDown, 14.dp, BS.inkDim, Modifier.turned(hiddenOpen))
                 }
                 if (hiddenOpen) {
                     Text(edit.hiddenLine(current), style = bsBody(13), color = BS.inkDim)

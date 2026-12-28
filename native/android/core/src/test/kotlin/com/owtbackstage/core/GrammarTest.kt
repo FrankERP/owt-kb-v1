@@ -55,7 +55,7 @@ class GrammarTest {
     }
 
     /** An arrow that turns at once says nothing of what it opened. */
-    @Test fun everyArrowTurns() = assertNone("""\brotate\(if \(""", emptySet(), "use turned")
+    @Test fun everyArrowTurns() = assertNone("""\brotate\(if \(|chevronUp else LineIcons\.chevronDown""", emptySet(), "use turned")
 
     /** The light means «this comes next»: one card of Inicio and one of Jóvenes, and another place is a decision first. */
     @Test fun onlyTwoCardsAreLit() =

@@ -1333,6 +1333,14 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
   [data-reveal][data-below] *::after { animation: none !important; }
 }
 
+/* Printing takes the hold away by leaving `screen`, which would start those entrances from nothing on the page. */
+@media print {
+  [data-reveal],
+  [data-reveal] *,
+  [data-reveal] *::before,
+  [data-reveal] *::after { animation: none !important; }
+}
+
 /* ---- Hairline field and the drawn rule (`ui/HairlineField`, `ui/SearchLine`) ------------
    The rule under a field is drawn from the left as it takes the cursor: «you are writing
    here». It goes with a fade, faster than it came, and is back at its start once nobody

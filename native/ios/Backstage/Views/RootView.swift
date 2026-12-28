@@ -916,7 +916,7 @@ struct HomeScreen: View {
                         .litOnce(key: next.id)
                         // Never wider than a page.
                         .columnWide()
-                        .arrives(0, key: next.id)
+                        .arrives(0, key: next.id, on: "inicio")
                     if adminActions, let openProposal {
                         // A lead's proposal for this service that waits on the admin (Frank, 2026-12-16).
                         NextServicePendingProposal(service: next, open: openProposal)
@@ -967,7 +967,7 @@ struct HomeScreen: View {
                                 .buttonStyle(CardPressStyle())
                                 .serviceMenu(service, today: today, open: { open(service) }, addToCalendar: addToCalendar)
                                 .zoomSource(id: service.id, in: zoom)
-                                .arrives(index + 1, key: service.id)
+                                .arrives(index + 1, key: service.id, on: "inicio")
                             }
                         }
                     }

@@ -20,10 +20,26 @@ struct SeenOnce {
     @MainActor static var lit = SeenOnce()
 }
 
+/// When each page first had a card to show. The cards of that moment come in one after another; one a wide screen's grid
+/// builds later, as someone scrolls to it, does not wait its turn, or a quick scroll would run into empty places.
+struct PageOpening {
+    /// Longer than the last turn, shorter than a hand takes to get to the next row.
+    static let lasts: TimeInterval = 0.4
+    private var began: [String: Date] = [:]
+
+    mutating func isOpening(_ page: String, now: Date = .now) -> Bool {
+        let start = began[page] ?? now
+        began[page] = start
+        return now.timeIntervalSince(start) < Self.lasts
+    }
+
+    @MainActor static var shared = PageOpening()
+}
+
 extension View {
     /// A card of a page that opens: it rises into place after the ones before it, the first time it is there. For cards,
     /// never for the rows of a list.
-    func arrives(_ index: Int, key: String) -> some View { modifier(Arrives(index: index, key: key)) }
+    func arrives(_ index: Int, key: String, on page: String) -> some View { modifier(Arrives(index: index, key: key, page: page)) }
 
     /// One light around the edge of the card. It means «this is the next one», so it is for the next service of Inicio and
     /// the next meeting of Jóvenes and nothing else (`MotionTests`).
@@ -37,6 +53,7 @@ private struct Arrives: ViewModifier {
     @Environment(\.entrancesPlay) private var plays
     let index: Int
     let key: String
+    let page: String
     @State private var here = false
 
     func body(content: Content) -> some View {
@@ -49,7 +66,8 @@ private struct Arrives: ViewModifier {
 
     private func arrive() {
         guard plays, !here else { return }
-        let animation = SeenOnce.arrived.first(key) ? Motion.arriving(index) : nil
+        let turn = PageOpening.shared.isOpening(page) ? index : 0
+        let animation = SeenOnce.arrived.first(key) ? Motion.arriving(turn) : nil
         withAnimation(animation) { here = true }
     }
 }

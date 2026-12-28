@@ -43,7 +43,7 @@ The three answer the same way (2026-12-26, «Una sola Backstage»; the apps' sid
 | A field that takes the cursor | its rule is drawn from the left, 320 ms, and leaves with a fade, 120; where every field is text its label rises out of the way, 200 | you are writing here |
 | A count that has just come | from 0.6 to its size on `SPRINGS.pop`; one that was already there does not move | something came |
 | A card of a page | rises 8 px, 200 ms, 40 ms after the one before it; the web waits until it is in view, the apps until the page opens | it is here |
-| The page going under the top bar | the bar's ground and line come out, 200 ms; on a phone the web's mark steps back to 0.84 and the apps' big title shrinks with the finger | there is more above |
+| The page going under the top bar | the web's bar takes its ground and its line, 200 ms, and on a phone its mark steps back to 0.84; in the apps the big title shrinks with the finger, under a bar that was always drawn | there is more above |
 | The arrow of a fold | turns over, 200 ms | it answers the tap; the panel is what comes after |
 | Light ticks and taps | the apps only | see their READMEs |
 
@@ -1819,7 +1819,7 @@ just happened, or was already there; the same table holds for the three platform
 | Bottom sheet spring | `CueDialog` on `SPRINGS.sheet`, and the system's own sheets in the apps. Unchanged: more bounce moves the buttons someone is about to press |
 | Floating label | `HairlineField` (sign-in, Mi perfil), the iPhone's `FloatingField`, Material's own field on Android |
 | Sticky header shrink | the bar's ground, line and mark (`data-at`). Its HEIGHT does not change: `NAVBAR_H_CLASS` and everything sticky under the bar are measured from it |
-| Accordion glide | `Collapse` (since M0b). Every fold's arrow is now `DisclosureChevron` or turns at its same 200 ms |
+| Accordion glide | `Collapse` (since M0b). Every fold's arrow turns: `DisclosureChevron`, or its same 200 ms where the arrow is another drawing |
 | Badge pop | the avisos count, a segment's `badge`; «Filtros · N» rolls its number (`NumberRoll`) |
 | Scroll reveal stagger | the route reveal, held under the fold until the reader gets there (`RevealOnScroll`) |
 | OTP auto advance | nowhere: no screen of the three asks for a code. If one does, ONE field with `autocomplete="one-time-code"`, not six boxes, which break paste and the system's own suggestion |
@@ -1827,14 +1827,16 @@ just happened, or was already there; the same table holds for the three platform
 
 - **`RevealOnScroll` hides content, so it must fail towards «visible».** It holds nothing without
   IntersectionObserver, under reduced motion or in print; never a block that is on screen or above it; and it
-  lets everything go when the width changes. A block comes in once 56 px of it show over the
-  phone's tab bar (`--bottom-nav-h`), or all of it if it is shorter: a page leaves the bar's room under its last
-  block, so the last one always gets there.
+  lets everything go when the width changes (the width only: a phone's address bar folding away is a `resize` too).
+  In print there are no entrances at all, because taking the hold away would start them. A block comes in once
+  56 px of it show over the phone's tab bar (`--bottom-nav-h`), or all of it if it is shorter: a page leaves the
+  bar's room under its last block, so the last one always gets there.
   What is INSIDE a held block waits with it (`[data-below] *`), or a card's rail and faces would finish before
   the card came in. `dev-verify --full-page` asks for reduced motion, since nobody scrolls that picture.
-- **The bar is whole unless it knows it is at the top** (`data-at`, set before the first paint): before
-  hydration, or without an observer, words never run behind a clear bar. `NavbarSkeleton` draws no line for the
-  same reason: a page opens at its top.
+- **The bar is whole unless it knows it is at the top** (`data-at`, set before the first paint of a page someone
+  navigates to; on a full load it is set as the page hydrates, and the bar then fades clear): before hydration, or
+  without an observer, words never run behind a clear bar. `NavbarSkeleton` draws no line for the same reason: a
+  page opens at its top.
 - **The avisos count pops only when it rose** against the last one this tab saw. The bar mounts again on every
   page, and before this the same three avisos came in again on every navigation.
 - **The drawn rule never goes back the way it came.** Out is a fade, and the scale returns to 0 once nobody can
