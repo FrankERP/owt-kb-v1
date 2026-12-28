@@ -220,7 +220,7 @@ final class AppModel {
                 transport: URLSessionTransport()
             )
         }
-        AppModel(
+        return AppModel(
             config: .current,
             store: KeychainTokenStore(),
             transport: URLSessionTransport(),
