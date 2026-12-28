@@ -24,6 +24,9 @@ controls); «Avisos» (the bell with its count and the list, `Notices.kt` / `Not
 All logic lives in `core`, so it is tested as fast JVM tests; `app` only draws state and wires Android
 pieces to it.
 
+`app/src/probe` and `src/testProbe` are the hidden voice test, compiled only with `BACKSTAGE_VOICE_PROBE=true`; every other
+build takes the empty `src/noprobe` instead ([`VOICE_PROBE.md`](../../docs/VOICE_PROBE.md)).
+
 ## Build and test
 
 ```sh

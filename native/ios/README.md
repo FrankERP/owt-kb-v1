@@ -20,6 +20,7 @@ are the committed `Support/Backstage-macOS.entitlements`.
 | `Backstage/Audio` | `MixPlayer`: the one audio player, app-wide. A rehearsal mix keeps sounding with the screen locked (`UIBackgroundModes: audio` in `project.yml`), with the lock screen's controls; it asks the server where a mix lives every time it plays one. It also slows a mix down in its own key and repeats a part of it. «Ensayar el setlist» plays a service's mixes one after another (`Run`): the next address is asked for 20 seconds before the end, and a background task holds the app awake between two songs, so a locked phone goes on by itself. While a run is loaded the lock screen shows the songs before and after instead of the fifteen seconds. `Metronome`: the click, one for the whole app, worked out sample by sample inside the audio engine (`ClickTrack`). Both share `SoundSession`, which closes the audio session only when neither sounds. |
 | `Backstage/Views` | The screens. |
 | `Widget`, `widget.yml` | The Home and Lock Screen widget, **switched off** until the Apple account has what it needs: [`WIDGET.md`](WIDGET.md). |
+| `VoiceProbe`, `VoiceProbeTests`, `probe.yml` | The hidden voice test, **in no normal build**: [`VOICE_PROBE.md`](../../docs/VOICE_PROBE.md). |
 | `BackstageTests` | Unit tests of everything above that is logic. |
 
 ## Build

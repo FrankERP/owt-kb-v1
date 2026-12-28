@@ -185,7 +185,10 @@ const buildQuery = new URLSearchParams({
 });
 if (BUILD) buildQuery.set("filter[version]", BUILD);
 const builds = await must("GET", `/v1/builds?${buildQuery}`, null, "Listing builds");
-const build = builds.data.find((b) => b.attributes.processingState === "VALID" && !b.attributes.expired);
+// Never the build with the hidden voice test (docs/VOICE_PROBE.md): its number ends in a third «.9» and Apple marks it
+// internal only.
+const ships = (b) => b.attributes.buildAudienceType !== "INTERNAL_ONLY" && !/^\d+\.\d+\.9$/.test(b.attributes.version);
+const build = builds.data.find((b) => b.attributes.processingState === "VALID" && !b.attributes.expired && ships(b));
 if (!build) fail(`No valid, unexpired build ${BUILD || ""} of version ${VERSION} in App Store Connect.`);
 if (build.attributes.usesNonExemptEncryption === null || build.attributes.usesNonExemptEncryption === undefined) {
   fail(`Build ${build.attributes.version} has no export-compliance answer; a person has to give it in App Store Connect.`);

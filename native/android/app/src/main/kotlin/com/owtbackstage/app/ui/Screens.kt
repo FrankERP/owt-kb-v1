@@ -107,6 +107,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.owtbackstage.app.R
+import com.owtbackstage.app.VoiceProbeDoor
 import com.owtbackstage.core.AppService
 import com.owtbackstage.core.AppUpgrade
 import com.owtbackstage.core.AppState
@@ -1225,6 +1226,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 val runner = remember(actions) { actions.adminRunner() }
                                 if (controller != null) YearSummaryScreen(controller, runner)
                             }
+                            page.admin == "probe" -> VoiceProbeDoor.Page()
                             page.admin == "people" -> {
                                 val controller = remember { actions.people() }
                                 val runner = remember(actions) { actions.adminRunner() }
@@ -1331,6 +1333,8 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                                     ActivityOption { adminSection = "activity" }
                                                     if (me.seesYearSummary) YearSummaryOption { adminSection = "year" }
                                                     if (me.managesPeople) PeopleOption { adminSection = "people" }
+                                                    // Empty unless the build carries the hidden voice test (docs/VOICE_PROBE.md).
+                                                    if (me.managesPeople) VoiceProbeDoor.Entry { adminSection = "probe" }
                                                 }
                                             }
                                         },

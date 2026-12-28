@@ -256,6 +256,12 @@ tap opens it. It needs an App Group, a second App ID and its own provisioning pr
 can make, so its target stays out of the generated project behind one commented line in `project.yml`. What it shares, the
 steps in order and the workflow's changes: [`native/ios/WIDGET.md`](../native/ios/WIDGET.md).
 
+## Native apps — the hidden voice test (2026-12-28)
+
+A screen for one person that measures the headphones' delay on real phones before the voice recorder is written. The
+normal apps carry nothing of it, nor the microphone's permission; what it measures, how to build it and how to take it
+out: [VOICE_PROBE.md](VOICE_PROBE.md).
+
 ## Native apps — App Store (2026-12-15)
 
 Readiness check against App Review for the iPhone/iPad app (Frank asked 2026-12-15). The Mac build shares the
