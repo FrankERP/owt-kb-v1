@@ -42,6 +42,10 @@ struct AdminTab: View {
     @State private var showYearSummary = false
     /// «Personas» (N-PE1): super-admin only; a new screen (and a fresh read) per visit.
     @State private var showPeople = false
+    #if VOICE_PROBE
+    /// The hidden voice test (docs/VOICE_PROBE.md): only in a build made for it, super-admin only.
+    @State private var showProbe = false
+    #endif
     /// «Opciones de servicios»: folded until the admin opens it (Frank, 2026-12-10).
     @State private var optionsOpen = false
     /// The `publicationChanges` the drafts list was last read after.
@@ -99,6 +103,9 @@ struct AdminTab: View {
                         }
                         if me.role == "super-admin" {
                             PeopleEntry { showPeople = true }
+                            #if VOICE_PROBE
+                            ProbeEntry { showProbe = true }
+                            #endif
                         }
                     }
                 }
@@ -150,6 +157,11 @@ struct AdminTab: View {
             .navigationDestination(isPresented: $showPeople) {
                 PeopleScreen()
             }
+            #if VOICE_PROBE
+            .navigationDestination(isPresented: $showProbe) {
+                ProbeScreen()
+            }
+            #endif
             .navigationDestination(isPresented: $showRules) {
                 RulesScreenHost()
             }

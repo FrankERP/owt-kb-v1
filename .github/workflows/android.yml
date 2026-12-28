@@ -56,17 +56,38 @@ jobs:
             sleep $((attempt * 20))
           done
           exit 1
+      # The hidden voice test is on where the app is tested and drawn, so its code is compiled and its screen seen
+      # (docs/VOICE_PROBE.md); the release checks below run without it, as everyone gets the app, and once with it.
       - name: Test the core module and the app
         working-directory: native/android
+        env:
+          BACKSTAGE_VOICE_PROBE: "true"
         run: ./gradlew --stacktrace :core:test :app:testDebugUnitTest
       - name: Draw the screens
         working-directory: native/android
+        env:
+          BACKSTAGE_VOICE_PROBE: "true"
         run: ./gradlew :app:recordRoborazziDebug
       - name: Build the debug APK and run the release lint
         working-directory: native/android
         # lintVitalRelease is the check the release build runs; running it here catches on the pull
         # request what would otherwise only fail when the signed APK is built from main.
         run: ./gradlew :app:assembleDebug :app:lintVitalRelease
+      - name: The normal app never asks for the microphone
+        working-directory: native/android
+        run: |
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)aapt2"
+          permissions="$("$aapt2" dump permissions app/build/outputs/apk/debug/app-debug.apk)"
+          printf '%s\n' "$permissions" | grep -q "android.permission.INTERNET"
+          if printf '%s\n' "$permissions" | grep -q "RECORD_AUDIO"; then
+            echo "::error::The normal app carries the hidden voice test's microphone (docs/VOICE_PROBE.md)."
+            exit 1
+          fi
+      - name: Release lint with the hidden voice test
+        working-directory: native/android
+        env:
+          BACKSTAGE_VOICE_PROBE: "true"
+        run: ./gradlew :app:lintVitalRelease
       - name: Upload the screens
         if: always()
         uses: actions/upload-artifact@v4

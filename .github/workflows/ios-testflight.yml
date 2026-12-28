@@ -30,6 +30,13 @@ name: iOS TestFlight
 
 on:
   workflow_dispatch:
+    inputs:
+      # docs/VOICE_PROBE.md. That build is INTERNAL ONLY: Apple itself refuses it for the App Store, and its number ends
+      # in `.9`, so ios-submit-review.yml never picks it either.
+      voice_probe:
+        description: "Build the app with the hidden voice test (internal testers only, never the App Store)"
+        type: boolean
+        default: false
 
 concurrency:
   group: ios-testflight
@@ -47,6 +54,7 @@ jobs:
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      VOICE_PROBE: ${{ inputs.voice_probe }}
     steps:
       - uses: actions/checkout@v4
       - name: Use the newest Xcode 27
@@ -63,7 +71,18 @@ jobs:
         run: brew install xcodegen
       - name: Generate the Xcode project
         working-directory: native/ios
-        run: xcodegen generate
+        run: |
+          if [ "$VOICE_PROBE" = "true" ]; then
+            sed -i '' 's/^# include: \[probe.yml\]/include: [probe.yml]/' project.yml
+            grep -q '^include: \[probe.yml\]' project.yml
+          fi
+          xcodegen generate
+          # The two must agree, whichever build this is: only the voice test's may ask for the microphone.
+          if grep -q "NSMicrophoneUsageDescription" Support/Info.plist; then carries=true; else carries=false; fi
+          if [ "$carries" != "$VOICE_PROBE" ]; then
+            echo "::error::voice_probe is «$VOICE_PROBE» and the project says «$carries» (docs/VOICE_PROBE.md)."
+            exit 1
+          fi
       - name: Write the App Store Connect key
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
@@ -189,12 +208,14 @@ jobs:
         working-directory: native/ios
         run: |
           set +e
+          number="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          if [ "$VOICE_PROBE" = "true" ]; then number="$number.9"; fi
           # No `-allowProvisioningUpdates`: with manual signing Xcode has nothing to ask Apple for, so
           # it cannot create a certificate (see the header). The signing settings are in the app
           # target's xcconfig (the step above); the command line carries only the build number.
           xcodebuild archive -project Backstage.xcodeproj -scheme Backstage -configuration Release \
             -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/Backstage.xcarchive" \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" > archive.log 2>&1
+            CURRENT_PROJECT_VERSION="$number" > archive.log 2>&1
           status=$?
           grep -E "error:|warning: .*(sign|provision)|\*\* " archive.log
           if [ "$status" -ne 0 ]; then tail -n 80 archive.log; fi
@@ -209,6 +230,9 @@ jobs:
           cp ExportOptions.plist "$options"
           /usr/libexec/PlistBuddy -c "Add :provisioningProfiles dict" \
             -c "Add :provisioningProfiles:com.owtBackstage.app string $PROFILE_UUID" "$options" || exit 1
+          if [ "$VOICE_PROBE" = "true" ]; then
+            /usr/libexec/PlistBuddy -c "Add :testFlightInternalTestingOnly bool true" "$options" || exit 1
+          fi
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Backstage.xcarchive" \
             -exportOptionsPlist "$options" -exportPath "$RUNNER_TEMP/export" \
             -allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH" \

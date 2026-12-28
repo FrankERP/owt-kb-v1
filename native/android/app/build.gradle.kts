@@ -39,6 +39,10 @@ val firebaseClient: FirebaseClient? = file("google-services.json").takeIf { it.e
 // build is unsigned: nothing secret ever lives in the repository.
 val releaseKeystore: String? = System.getenv("BACKSTAGE_ANDROID_KEYSTORE_PATH")
 
+// The hidden voice test (docs/VOICE_PROBE.md): only a build made with this set carries the screen and may ask for the
+// microphone. Every other build compiles `src/noprobe`, an empty door with the same name.
+val voiceProbe: Boolean = System.getenv("BACKSTAGE_VOICE_PROBE") == "true"
+
 android {
     namespace = "com.owtbackstage.app"
     // Compose 1.13 (BOM 2026.12) is built against API 37.1, and AAR metadata makes every app that
@@ -89,6 +93,16 @@ android {
             resValue("string", "app_name", "Backstage")
             isMinifyEnabled = false
             if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
+        }
+    }
+
+    sourceSets {
+        getByName("main").kotlin.directories.add(if (voiceProbe) "src/probe/kotlin" else "src/noprobe/kotlin")
+        if (voiceProbe) {
+            getByName("test").kotlin.directories.add("src/testProbe/kotlin")
+            // Merged over the app's own manifest, which stays as it is.
+            getByName("debug").manifest.srcFile("src/probe/AndroidManifest.xml")
+            getByName("release").manifest.srcFile("src/probe/AndroidManifest.xml")
         }
     }
 

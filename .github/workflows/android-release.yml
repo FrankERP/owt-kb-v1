@@ -25,6 +25,13 @@ name: Android release
 
 on:
   workflow_dispatch:
+    inputs:
+      # docs/VOICE_PROBE.md. That APK goes out as a PRE-release: «latest» stays where it is, so the /android page and the
+      # app's update notice never offer it to anyone; it is installed from its own release's link.
+      voice_probe:
+        description: "Build the APK with the hidden voice test (a pre-release nobody is offered)"
+        type: boolean
+        default: false
 
 concurrency:
   group: android-release
@@ -32,6 +39,9 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  BACKSTAGE_VOICE_PROBE: ${{ inputs.voice_probe }}
 
 jobs:
   release-apk:
@@ -96,6 +106,17 @@ jobs:
       - name: Refuse an APK the server does not trust
         # Before anything is uploaded: an APK signed with another key must never reach the download page.
         run: native/android/scripts/describe-release-apk.sh native/android/app/build/outputs/apk/release/app-release.apk "${{ github.run_number }}"
+      - name: Only the voice test asks for the microphone
+        working-directory: native/android
+        run: |
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)aapt2"
+          permissions="$("$aapt2" dump permissions app/build/outputs/apk/release/app-release.apk)"
+          printf '%s\n' "$permissions" | grep -q "android.permission.INTERNET"
+          if printf '%s\n' "$permissions" | grep -q "RECORD_AUDIO"; then carries=true; else carries=false; fi
+          if [ "$carries" != "$BACKSTAGE_VOICE_PROBE" ]; then
+            echo "::error::voice_probe is «$BACKSTAGE_VOICE_PROBE» and the APK says «$carries» (docs/VOICE_PROBE.md)."
+            exit 1
+          fi
       - name: Remove the release key from the runner
         if: always()
         run: rm -f "$RUNNER_TEMP/release.p12"
@@ -128,7 +149,25 @@ jobs:
       - name: Check the APK again and describe it
         id: describe
         run: native/android/scripts/describe-release-apk.sh apk/app-release.apk "${{ github.run_number }}" release >> "$GITHUB_OUTPUT"
+      - name: Publish the APK with the hidden voice test, offered to nobody
+        if: ${{ inputs.voice_probe }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ steps.describe.outputs.version_name }}
+          RUN: ${{ github.run_number }}
+        run: |
+          # Without backstage.json and under other names, so nothing that reads «latest» could take it for a release.
+          mv release/backstage.apk release/backstage-prueba.apk
+          gh release create "android-prueba-voces-$RUN" release/backstage-prueba.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Prueba de voces ($RUN)" \
+            --notes "Backstage $VERSION_NAME con una pantalla de prueba. No es una versión para instalar: la normal está en https://owt-backstage.vercel.app/android" \
+            --prerelease \
+            --latest=false
+          echo "Prueba de voces ($RUN): https://github.com/$GITHUB_REPOSITORY/releases/tag/android-prueba-voces-$RUN" >> "$GITHUB_STEP_SUMMARY"
       - name: Publish it as the latest release
+        if: ${{ !inputs.voice_probe }}
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_NAME: ${{ steps.describe.outputs.version_name }}
