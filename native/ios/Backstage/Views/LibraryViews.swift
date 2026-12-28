@@ -258,9 +258,7 @@ struct LibraryView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .background(BS.base.ignoresSafeArea())
-        .safeAreaInset(edge: .top, spacing: 0) {
-            TopBar(me: me, profile: profile)
-        }
+        .floatingTop { TopBar(me: me, profile: profile) }
         .refreshable {
             await model.loadCatalogue(force: true)
         }
@@ -303,7 +301,6 @@ struct LibraryView: View {
                         // Only the chosen song closes by clearing the choice; what it opens pops as usual.
                         SongView(seed: chosen)
                             .environment(\.closePage) { self.chosen = nil }
-                            .readableColumn(AdaptiveLayout.wide)
                             .id(chosen.slug)
                     } else {
                         LibraryEmptyDetail()
@@ -363,8 +360,8 @@ struct RouteDestination: View {
     var body: some View {
         switch route {
         case .service(let service):
+            // A service and a song keep their own width inside: their light goes from side to side.
             ServiceDetailView(service: service, today: today)
-                .readableColumn()
                 .zoomDestination(id: service.id, in: zoom)
         case .proposal(let service):
             ProposalEditorView(service: service)
@@ -379,9 +376,9 @@ struct RouteDestination: View {
             // The page grows from the very row or tile that was tapped and returns to it;
             // opened from somewhere that names no origin, it slides in like any page.
             if let origin = seed.origin {
-                SongView(seed: seed).readableColumn(AdaptiveLayout.wide).zoomDestination(id: origin, in: zoom)
+                SongView(seed: seed).zoomDestination(id: origin, in: zoom)
             } else {
-                SongView(seed: seed).readableColumn(AdaptiveLayout.wide)
+                SongView(seed: seed)
             }
         }
     }
@@ -672,7 +669,7 @@ struct LibraryRow: View {
                 Text("\(bpm)")
                     .font(.bsLabel(12))
                     .monospacedDigit()
-                    .foregroundStyle(BS.inkDim)
+                    .foregroundStyle(BS.tempo)
             }
             if let key = song.key {
                 KeyPill(key: key)
@@ -819,6 +816,14 @@ private struct SongScreen: View {
     @State private var editing = false
     /// The song was deleted from its editor: the page closes once the editor has.
     @State private var gone = false
+    /// The cover's colour, once the cover is here.
+    @State private var tone: CoverTone?
+
+    init(seed: SongSeed, openNext: @escaping (SongSeed) -> Void) {
+        self.seed = seed
+        self.openNext = openNext
+        _tone = State(initialValue: CoverTone.kept(seed.cover))
+    }
 
     private var currentSlug: String { slug ?? seed.slug }
 
@@ -836,6 +841,56 @@ private struct SongScreen: View {
         return PageAction(label: "Editar") { editing = true }
     }
 
+    /// The track: the parts of the words as they are sung, then the rest of the page, then the set's next song. What the
+    /// page reads now opens on it as the page moves.
+    private var pista: Pista? {
+        let outline = self.outline
+        guard !outline.sections.isEmpty else { return nil }
+        let places = self.places
+        let fill = tone?.fill ?? BS.inkDim
+        let onFill = tone?.onFill ?? BS.base
+        var stops = outline.parts.enumerated().map { index, part in
+            PistaStop(
+                id: "p\(index)", short: PartInitials.of(part.name), name: part.name, color: fill, onColor: onFill,
+                strong: PartInitials.isChorus(part.name), spoken: part.name
+            )
+        }
+        // With no parts to go to, the words are one place.
+        let first = outline.parts.isEmpty ? 0 : 1
+        stops += outline.sections.enumerated().dropFirst(first).map { index, name in
+            PistaStop(id: "s\(index)", short: name, name: name, aside: true, spoken: name)
+        }
+        if let next = seed.next {
+            stops.append(PistaStop(
+                id: "next", short: next.playKey.map { Transpose.shown($0) } ?? "", name: next.title, isSong: true, cover: next.cover,
+                color: BS.ink.opacity(0.35), spoken: "Sigue: \(next.title)"
+            ))
+        }
+        var list = outline.parts.enumerated().map { PistaPlace(id: "p\($0.offset)", name: $0.element.name, detail: $0.element.first.isEmpty ? nil : $0.element.first) }
+        list += outline.sections.enumerated().dropFirst(first).map {
+            PistaPlace(id: "s\($0.offset)", name: $0.element, symbol: SongOutline.symbol($0.element))
+        }
+        let parts = outline.parts.count
+        let sections = outline.sections.count
+        return Pista(
+            label: "Partes de la canción",
+            stops: stops,
+            live: {
+                if places.section == 0, parts > 0 { return "p\(min(places.part, parts - 1))" }
+                return "s\(min(places.section, sections - 1))"
+            },
+            places: outline.parts.isEmpty ? [] : list,
+            placesLabel: outline.sections[0]
+        ) { id in
+            let still = UIAccessibility.isReduceMotionEnabled
+            if id == "next" {
+                if let next = seed.next { openNext(next) }
+            } else if let index = Int(id.dropFirst()) {
+                if id.hasPrefix("p") { places.go(toPart: index, still: still) } else { places.go(toSection: index, still: still) }
+            }
+        }
+    }
+
     var body: some View {
         ScrollView {
             SongPage(
@@ -849,10 +904,17 @@ private struct SongScreen: View {
             ) {
                 Task { await fetch() }
             }
+            .pageWidth(AdaptiveLayout.wide)
+            .dayLight(tone?.glow, height: 460)
+            .environment(\.songTone, tone)
+            .environment(\.wordsLift, 2)
+        }
+        .task(id: seed.cover) {
+            let read = await CoverTone.read(seed.cover)
+            if !Task.isCancelled, read != tone { withAnimation(Motion.fade) { tone = read } }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { autoscroll.roomHeight = $0 }
         .fadesUnderBars()
-        .overlay(alignment: .top) { PinnedSongMenu(outline: outline, places: places) }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if autoscroll.mode != .off {
                 AutoscrollBar(autoscroll: autoscroll)
@@ -863,7 +925,8 @@ private struct SongScreen: View {
         }
         .animation(Motion.fade, value: autoscroll.mode == .off)
         .background(BS.base.ignoresSafeArea())
-        .closablePage(action: editAction, songAlone: songAlone, veiled: false)
+        .closablePage(action: editAction, songAlone: songAlone)
+        .pista(pista)
         // Chords and lyrics are read on a music stand: the screen must not dim mid-song (Fable review 2026-12-23).
         // Every way to a song (the Biblioteca, a service's setlist, Inicio) opens this page, so this covers them.
         .onAppear {
@@ -906,6 +969,7 @@ private struct SongScreen: View {
 /// The page itself, apart from the model so a test can draw it. `load` nil = still reading.
 struct SongPage: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @AppStorage(SongChordsSwitch.storageKey) private var showChords = true
     let seed: SongSeed
     let load: AppModel.SongLoad?
     /// Where the key picked on this song is kept while the app is open; nil in a test.
@@ -1014,7 +1078,7 @@ struct SongPage: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, named ? SongPlaces.air : compact ? 18 : 28)
+            .padding(.top, named ? 16 : compact ? 18 : 28)
             .padding(.bottom, 56)
         }
         .songScroll(places)
@@ -1030,7 +1094,7 @@ struct SongPage: View {
 
         var cover: CGFloat {
             switch self {
-            case .compact: 72
+            case .compact: 84
             case .beside: 120
             case .tall: 168
             }
@@ -1038,7 +1102,7 @@ struct SongPage: View {
 
         var title: CGFloat {
             switch self {
-            case .compact: 28
+            case .compact: 32
             case .beside: 36
             case .tall: 44
             }
@@ -1075,12 +1139,17 @@ struct SongPage: View {
                     titles
                 }
             }
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 // They wrap instead of squeezing one another; each as tall as a touch, so a row lines up.
                 FlowLayout(spacing: 8, lineSpacing: 4) {
                     Group {
                         if let key = heard.key {
-                            HeadKeyPill(key: key, songKey: heard.original)
+                            // Over a chart the key is the first thing under this, with its half steps.
+                            if !steps {
+                                HeadKeyPill(key: key, songKey: heard.original)
+                            } else if let original = heard.original, !Transpose.same(original, key) {
+                                FactPill(symbol: nil, text: "orig. \(Transpose.shown(original))")
+                            }
                         }
                         if let bpm {
                             TempoPill(bpm: bpm, timeSig: timeSig)
@@ -1101,21 +1170,17 @@ struct SongPage: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, head == .tall ? 20 : compact ? 4 : 12)
+        .padding(.top, head == .tall ? 20 : compact ? 6 : 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(alignment: .top) {
-            // The record's own colours behind the head: the small tile, blurred past recognition
-            // and faded into the page — an atmosphere, never a picture (ADR-0088).
-            RemoteImage(seed.cover) { Color.clear }
-                .frame(height: compact ? 240 : 380)
-                .frame(maxWidth: .infinity)
-                .clipped()
-                .blur(radius: 60)
-                .opacity(0.30)
-                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .init(x: 0.5, y: 0.25), endPoint: .bottom))
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+    }
+
+    /// The chart under the head brings the key with its own − and +.
+    private var steps: Bool {
+        guard let detail, !detail.charts.isEmpty, showChords else { return false }
+        let shown = ChartOpening.shown(
+            charts: detail.charts, songKey: detail.song.key, playKey: seed.playKey, picked: keys?.choice(slug: seed.slug, playKey: seed.playKey)
+        )
+        return detail.charts[shown.chart].chordPro && shown.written.flatMap(Transpose.rootIndex) != nil
     }
 
     private var titles: some View {
@@ -1128,7 +1193,7 @@ struct SongPage: View {
                 .accessibilityAddTraits(.isHeader)
             if let byline = detail?.song.byline ?? seed.byline {
                 Text(byline)
-                    .font(.bsBody(compact ? 15 : 17))
+                    .font(.bsBody(17, .semibold))
                     .foregroundStyle(BS.inkMuted)
             }
         }
@@ -1140,20 +1205,22 @@ struct FactPill: View {
     let text: String
     /// Something it started is running (the tempo's click).
     var on = false
+    var tint: Color?
 
     var body: some View {
         HStack(spacing: 5) {
             if let symbol {
-                Image(systemName: symbol).font(.system(size: 12))
+                Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(on ? BS.accent : tint ?? BS.ink)
             }
             Text(text)
-                .font(.bsLabel(13))
+                .font(.bsBody(15, .semibold))
                 .monospacedDigit()
         }
-        .foregroundStyle(on ? BS.accent : BS.inkMuted)
+        .foregroundStyle(on ? BS.accent : BS.ink)
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.6) : BS.ink.opacity(0.16), lineWidth: 1))
+        .background(Capsule().fill(BS.ink.opacity(0.10)))
+        .overlay(Capsule().strokeBorder(on ? BS.accent : .clear, lineWidth: 1.5))
     }
 }
 
@@ -1163,15 +1230,7 @@ struct SongSectionTitle: View {
     let symbol: String
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(BS.accent)
-                .frame(width: 28, height: 28)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.12)))
-                .accessibilityHidden(true)
-            SheetTitle(text: text, hairline: true)
-        }
+        SheetTitle(text: text)
     }
 }
 
@@ -1199,6 +1258,8 @@ struct LyricSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             SongReadingHeader(title: "Letra", symbol: "text.alignleft", named: named) {
+                EmptyView()
+            } tools: {
                 StageButton(place: stage) { autoscroll?.stop() }
             } folded: {
                 if let autoscroll {
@@ -1240,6 +1301,7 @@ struct LyricsView: View {
 
 /// A lyric's lines one under another: a column of the page, or all of Atril.
 struct LyricLines: View {
+    @Environment(\.wordsLift) private var lift
     let lines: [ChartLine]
     let scale: Double
     /// The words' parts in an earlier column.
@@ -1255,7 +1317,7 @@ struct LyricLines: View {
                         .padding(.top, index == 0 ? 0 : 16)
                 case .text(let words):
                     Text(LyricsView.marked(words))
-                        .font(.bsBody(17 * CGFloat(scale)))
+                        .font(.bsBody((17 + lift) * CGFloat(scale)))
                         .foregroundStyle(BS.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .stageLine()
@@ -1269,17 +1331,30 @@ struct LyricLines: View {
 }
 
 private struct LyricEyebrow: View {
+    @Environment(\.songTone) private var tone
     let text: String
     var scale: Double = 1
     /// Which of the words' parts it opens, where the page's menu jumps to.
     var part: Int?
 
     var body: some View {
-        Text(text.uppercased())
-            .font(.bsLabel(12 * CGFloat(scale)))
-            .tracking(12 * 0.22)
-            .modifier(SongPartHeading(part: part))
-            .accessibilityAddTraits(.isHeader)
+        if let tone {
+            // On the page a part wears the colour it has on the track, so an eye that jumps lands on it.
+            Text(text)
+                .font(.bsBody(15 * CGFloat(scale), .extrabold))
+                .modifier(SongPartHeading(part: part, ink: tone.onFill, litInk: tone.onFill))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tone.fill))
+                .padding(.bottom, 6)
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            Text(text.uppercased())
+                .font(.bsLabel(12 * CGFloat(scale)))
+                .tracking(12 * 0.22)
+                .modifier(SongPartHeading(part: part))
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 }
 
@@ -1358,6 +1433,18 @@ struct ChartSection: View {
         let hidden = !showChords && chart.chordPro && ChordPro.hasChords(chart.content)
         VStack(alignment: .leading, spacing: 14) {
             SongReadingHeader(title: "Acordes", symbol: "guitars", chords: chart.chordPro, named: named) {
+                if let movable {
+                    KeyStepper(
+                        written: movable,
+                        semitones: semitones,
+                        playKey: playKey,
+                        step: { pick(chart: selected, semitones: semitones + $0) },
+                        reset: { pick(chart: selected, semitones: $0) }
+                    )
+                } else if hidden {
+                    HiddenChords()
+                }
+            } tools: {
                 if let stage { StageButton(place: stage) { autoscroll?.stop() } }
             } folded: {
                 if let autoscroll {
@@ -1372,18 +1459,6 @@ struct ChartSection: View {
                     },
                     selection: Binding(get: { selected }, set: { pick(chart: $0, semitones: 0) })
                 )
-            }
-            if let movable {
-                KeyStepper(
-                    written: movable,
-                    semitones: semitones,
-                    playKey: playKey,
-                    step: { pick(chart: selected, semitones: semitones + $0) },
-                    reset: { pick(chart: selected, semitones: $0) }
-                )
-            } else if hidden {
-                HiddenChords()
-                    .frame(minHeight: 52)
             }
             if chart.chordPro {
                 ChordProView(
@@ -1442,6 +1517,7 @@ struct ChordProView: View {
 /// A chart's lines one under another: a column of the page, or all of Atril. When the key changes only the chords move,
 /// each with a short step in the direction of the change; the words stay where the eye left them.
 struct ChartLines: View {
+    @Environment(\.wordsLift) private var lift
     let lines: [ChartLine]
     let semitones: Int
     let sounding: String?
@@ -1451,7 +1527,7 @@ struct ChartLines: View {
     var partsBefore = 0
 
     /// The brand's own face: a fixed-width one is only for charts that place their chords with spaces.
-    private var chordFont: Font { .bsBody(16 * CGFloat(scale), .semibold) }
+    private var chordFont: Font { .bsBody((16 + lift) * CGFloat(scale), lift > 0 ? .extrabold : .semibold) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -1465,7 +1541,7 @@ struct ChartLines: View {
                     Color.clear.frame(height: 6)
                 case .text(let text):
                     Text(text)
-                        .font(.bsBody(16 * CGFloat(scale)))
+                        .font(.bsBody((16 + lift) * CGFloat(scale)))
                         .foregroundStyle(BS.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .stageLine()
@@ -1494,7 +1570,7 @@ struct ChartLines: View {
                                     // A plain space at a segment's edge would be trimmed away and
                                     // close the gap between two words.
                                     Text(unit.words.replacingOccurrences(of: " ", with: "\u{00A0}"))
-                                        .font(.bsBody(16 * CGFloat(scale)))
+                                        .font(.bsBody((16 + lift) * CGFloat(scale)))
                                         .foregroundStyle(BS.ink)
                                 }
                             }

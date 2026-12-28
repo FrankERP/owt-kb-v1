@@ -61,6 +61,15 @@ struct SongOutline: Equatable {
     static let links = "Escuchar"
     static let history = "Historial"
 
+    static func symbol(_ section: String) -> String {
+        switch section {
+        case mixes: "headphones"
+        case links: "play.rectangle"
+        case history: "clock.arrow.circlepath"
+        default: "text.alignleft"
+        }
+    }
+
     var hasMenu: Bool { sections.count > 1 }
 
     init() {}

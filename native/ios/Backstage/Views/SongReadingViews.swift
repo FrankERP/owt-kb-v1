@@ -72,50 +72,61 @@ struct SongTextSizeControl: View {
     }
 }
 
-/// The head of a song's words: what they are, what a player reaches for every time (`tools`: «Atril»), and «Aa», which
-/// opens the rest: the letter's size, whether the chords show and what a few use now and then (`folded`: the
-/// autoscroll). None of it takes a row of its own over the first chord.
-struct SongReadingHeader<Tools: View, Folded: View>: View {
+/// The console over a song's words, one line: the key and its half steps (`lead`), what a player reaches for every time
+/// (`tools`: «Atril»), and «Aa», which opens the rest: the letter's size, whether the chords show and what a few use now
+/// and then (`folded`: the autoscroll). One line, so the first chord stands as high as it can.
+struct SongReadingHeader<Lead: View, Tools: View, Folded: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let title: String
     private let symbol: String
     /// The song has a chart whose chords can be hidden.
     private let chords: Bool
     /// The page's menu right above already says the title.
     private let named: Bool
+    private let lead: Lead
     private let tools: Tools
     private let folded: Folded
     @State private var open = false
     @AppStorage(SongChordsSwitch.storageKey) private var showChords = true
 
-    init(title: String, symbol: String, chords: Bool = false, named: Bool = false, @ViewBuilder tools: () -> Tools, @ViewBuilder folded: () -> Folded) {
+    init(
+        title: String, symbol: String, chords: Bool = false, named: Bool = false,
+        @ViewBuilder lead: () -> Lead, @ViewBuilder tools: () -> Tools, @ViewBuilder folded: () -> Folded
+    ) {
         self.title = title
         self.symbol = symbol
         self.chords = chords
         self.named = named
+        self.lead = lead()
         self.tools = tools()
         self.folded = folded()
     }
 
     var body: some View {
+        // The biggest letters take two lines. A layout and not two views: Atril hangs from its button, and making the
+        // button again would close it.
+        let line = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 8))
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                // `tools` keeps its one place in both: Atril hangs from its button, and moving it would close it.
-                if !named { SongSectionTitle(text: title, symbol: symbol) }
-                tools
-                if named { Spacer(minLength: 0) }
-                Button {
-                    withAnimation(Motion.move) { open.toggle() }
-                } label: {
-                    Text("Aa")
-                        .font(.bsBody(17, .semibold))
-                        .foregroundStyle(open ? BS.accent : BS.ink)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .overlay(Circle().strokeBorder(open ? BS.accent.opacity(0.45) : BS.ink.opacity(0.16), lineWidth: 1))
-                        .contentShape(Circle())
+            if !named { SongSectionTitle(text: title, symbol: symbol) }
+            line {
+                lead
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    tools
+                    Button {
+                        withAnimation(Motion.move) { open.toggle() }
+                    } label: {
+                        Text("Aa")
+                            .font(.bsBody(17, .semibold))
+                            .foregroundStyle(open ? BS.onBrand : BS.ink)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .background(Circle().fill(open ? BS.brand : BS.ink.opacity(0.10)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel(chords ? "Tamaño de letra y acordes" : "Tamaño de letra")
+                    .accessibilityValue(open ? "Abierto" : "Cerrado")
                 }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel(chords ? "Tamaño de letra y acordes" : "Tamaño de letra")
-                .accessibilityValue(open ? "Abierto" : "Cerrado")
             }
             if open {
                 VStack(spacing: 8) {
@@ -134,7 +145,7 @@ struct SongReadingHeader<Tools: View, Folded: View>: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.04)))
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(BS.ink.opacity(0.07)))
                 .transition(.opacity)
             }
         }
@@ -189,21 +200,21 @@ struct KeyStepper: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             half("minus", label: "Bajar medio tono") { step(-1) }
             Button { reset(home) } label: {
-                VStack(spacing: 2) {
+                VStack(spacing: -1) {
                     ZStack {
                         // The widest it gets, at any text size: the + stays under the finger.
-                        KeyPill(key: "G#m", large: true, back: true).hidden()
-                        KeyPill(key: sounding, large: true, back: moved)
+                        letter("G#m", back: true).hidden()
+                        letter(sounding, back: moved)
                     }
                     Text(capo.map { $0.fret == 0 ? "sin capo" : "capo \($0.fret) · \(Transpose.shown($0.shape))" } ?? " ")
-                        .font(.bsBody(12))
+                        .font(.bsBody(12, .semibold))
                         .foregroundStyle(BS.inkMuted)
                         .lineLimit(1)
                 }
-                .frame(minHeight: 52)
+                .frame(minHeight: 50)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
@@ -213,7 +224,22 @@ struct KeyStepper: View {
             .accessibilityHint(moved ? "Toca para volver al tono \(service ? "del servicio" : "original"), \(Transpose.spoken(Transpose.key(written, by: home)))" : "")
             half("plus", label: "Subir medio tono") { step(1) }
         }
+        .background(Capsule().fill(BS.ink.opacity(0.10)))
+        .fixedSize()
         .haptic(.pick, trigger: semitones)
+    }
+
+    private func letter(_ key: String, back: Bool) -> some View {
+        HStack(spacing: 3) {
+            if back {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.system(size: 11, weight: .bold))
+                    .accessibilityHidden(true)
+            }
+            Text(Transpose.shown(key)).font(.bsDisplay(24, relativeTo: .title3))
+        }
+        .foregroundStyle(BS.key)
+        .lineLimit(1)
     }
 
     private var spokenCapo: String? {
@@ -225,9 +251,8 @@ struct KeyStepper: View {
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(BS.ink)
-                .frame(width: 44, height: 44)
-                .overlay(Circle().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
-                .contentShape(Circle())
+                .frame(width: 44, height: 50)
+                .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(label)

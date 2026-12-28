@@ -55,7 +55,7 @@ struct CalendarTab: View {
                 }
             }
             .background(BS.base.ignoresSafeArea())
-            .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
+            .floatingTop { TopBar(me: me, profile: profile) }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 RouteDestination(route: route, today: today, zoom: zoom)

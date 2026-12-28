@@ -761,6 +761,8 @@ private struct MiniPlayerAccessory: View {
 private struct MiniPlayerTabAccessory: ViewModifier {
     @Environment(MixPlayer.self) private var player: MixPlayer?
     @State private var showingPlayer = false
+    /// The track of the page on screen (`PistaViews.swift`), on the same place of the bar while nothing sounds.
+    @State private var board = PistaBoard()
 
     func body(content: Content) -> some View {
         // 26.1, not 26.0: only there can the accessory be absent while nothing is loaded.
@@ -769,10 +771,15 @@ private struct MiniPlayerTabAccessory: ViewModifier {
         if #available(iOS 26.1, *), let player, UIDevice.current.userInterfaceIdiom == .phone {
             content
                 .tabBarMinimizeBehavior(.onScrollDown)
-                .tabViewBottomAccessory(isEnabled: player.track != nil) {
-                    MiniPlayerAccessory(player: player) { showingPlayer = true }
+                .tabViewBottomAccessory(isEnabled: player.track != nil || board.shown != nil) {
+                    if player.track != nil {
+                        MiniPlayerAccessory(player: player) { showingPlayer = true }
+                    } else if let pista = board.shown {
+                        PistaAccessory(pista: pista)
+                    }
                 }
                 .environment(\.miniPlayerInTabBar, true)
+                .environment(board)
                 .sheet(isPresented: $showingPlayer) {
                     MixPlayerSheet(player: player)
                 }

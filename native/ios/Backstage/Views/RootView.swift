@@ -430,7 +430,6 @@ extension MainTabs {
                 .toastLine()
         } else {
             HomeView(me: me) { showingProfile = true }
-                .readableColumn(AdaptiveLayout.wide)
                 .toastLine()
         }
     }
@@ -472,8 +471,8 @@ extension MainTabs {
         let owner = MainDestinations.availabilityTab(in: set)
         switch destination {
         case .home:
+            // Its light goes from side to side: the page keeps its own width inside.
             HomeView(me: me, ownsAvailability: owner == .home) { showingProfile = true }
-                .readableColumn(AdaptiveLayout.wide)
         case .calendar:
             CalendarTab(me: me, controller: calendar, ownsAvailability: owner == .calendar) {
                 showingProfile = true
@@ -538,33 +537,53 @@ struct HomeView: View {
     /// with one, its row is there and Inicio opens on the services (Frank 2026-12-10).
     var ownsAvailability = true
     let profile: () -> Void
-    @State private var onlyMine = false
+    @State private var onlyMine = true
+    /// The service on stage, once the person has picked one on the track; until then the page decides (`HomePick`).
+    @State private var chosen: String?
     @State private var path: [Route] = []
     @State private var calendarEvent: CalendarDraft?
     @Namespace private var zoom
 
+    private var stage: AppService? {
+        guard case .loaded(_, let list) = model.services else { return nil }
+        return HomePick.on(chosen, in: list)
+    }
+
+    /// The track: every service ahead, the one on stage opened.
+    private var pista: Pista? {
+        guard case .loaded(_, let list) = model.services else { return nil }
+        return .services(list, current: stage?.id) { picked in withAnimation(Motion.slide) { chosen = picked } }
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                HomeScreen(
-                    me: me,
-                    banner: model.banner,
-                    services: model.services,
-                    onlyMine: $onlyMine,
-                    zoom: zoom,
-                    open: { path.append(.service($0)) },
-                    addToCalendar: { calendarEvent = ServiceEvent.make($0).map(CalendarDraft.init) },
-                    adminActions: true,
-                    openProposal: { openAdminProposal($0) },
-                    myAvailability: ownsAvailability ? { openMyAvailability() } : nil,
-                    invitesPush: true,
-                    retry: { Task { await model.retryServices() } }
-                )
+            ScrollViewReader { reader in
+                ScrollView {
+                    HomeScreen(
+                        me: me,
+                        banner: model.banner,
+                        services: model.services,
+                        onlyMine: $onlyMine,
+                        chosen: $chosen,
+                        zoom: zoom,
+                        open: { path.append(.service($0)) },
+                        addToCalendar: { calendarEvent = ServiceEvent.make($0).map(CalendarDraft.init) },
+                        adminActions: true,
+                        openProposal: { openAdminProposal($0) },
+                        myAvailability: ownsAvailability ? { openMyAvailability() } : nil,
+                        invitesPush: true,
+                        retry: { Task { await model.retryServices() } }
+                    )
+                    .pageWidth(AdaptiveLayout.wide)
+                    .dayLight(stage.map { ServiceTone($0.kind).glow })
+                    .id("stage")
+                }
+                // Another day starts from its head.
+                .onChange(of: chosen) { _, _ in withAnimation(Motion.slide) { reader.scrollTo("stage", anchor: .top) } }
             }
             .background(BS.base.ignoresSafeArea())
-            .safeAreaInset(edge: .top, spacing: 0) {
-                TopBar(me: me, profile: profile)
-            }
+            .floatingTop { TopBar(me: me, profile: profile) }
+            .pista(pista)
             .refreshable {
                 await model.reload()
             }
@@ -695,59 +714,59 @@ struct TopBar: View {
     let profile: () -> Void
 
     /// The title stays centred on the bar, clear of the widest side (the bell and the avatar).
-    private static let titleInset: CGFloat = 92
+    private static let titleInset: CGFloat = 100
 
     var body: some View {
         if pageTools == nil {
-            bar.background(veil)
+            bar
         } else {
-            // Under the system's tabs: only the veil the page slides behind, from the edge of the screen to its own top.
-            Color.clear.frame(height: 0).background(veil)
+            // Under the system's tabs there is no second bar.
+            Color.clear.frame(height: 0)
         }
     }
 
-    /// The page shows through, blurred, as it slides under the bar; the navy veil keeps the
-    /// material from turning the system's grey.
-    private var veil: some View {
-        BS.base.opacity(0.45).background(.ultraThinMaterial).ignoresSafeArea(edges: .top)
-    }
-
+    /// Nothing holds them: the mark, the switch and the two buttons float on the page, each on its own glass.
     private var bar: some View {
-        VStack(spacing: 0) {
-            ZStack {
-                HStack(spacing: 4) {
-                    Image("BackstageMark")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 36, height: 36)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .accessibilityHidden(true)
-                    Spacer(minLength: 0)
-                    if let noticesBell {
-                        NoticesBellButton(bell: noticesBell)
-                    }
-                    ProfileButton(me: me, action: profile)
+        ZStack {
+            HStack(spacing: 8) {
+                Image("BackstageMark")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 38, height: 38)
+                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                if let noticesBell {
+                    NoticesBellButton(bell: noticesBell)
+                        .glass(Circle())
                 }
-                Group {
-                    if let ministrySwitch {
-                        MinistryMenu(control: ministrySwitch)
-                    } else {
-                        Text("BACKSTAGE")
-                            .font(.bsLabel(15))
-                            .tracking(3)
-                            .bigTitle()
-                            .foregroundStyle(BS.ink)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                }
-                .padding(.horizontal, Self.titleInset)
-                // Read first, as when it sat between the mark and the avatar.
-                .accessibilitySortPriority(1)
+                ProfileButton(me: me, action: profile)
+                    .padding(4)
+                    .glass(Circle())
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
+            Group {
+                if let ministrySwitch {
+                    MinistryMenu(control: ministrySwitch)
+                        .padding(.horizontal, 6)
+                        .glass(Capsule())
+                } else {
+                    Text("BACKSTAGE")
+                        .font(.bsLabel(15))
+                        .tracking(3)
+                        .bigTitle()
+                        .foregroundStyle(BS.ink)
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            .padding(.horizontal, Self.titleInset)
+            // Read first, as when it sat between the mark and the avatar.
+            .accessibilitySortPriority(1)
         }
+        // On the system's bars the letter stops growing here too.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
     }
 }
 
@@ -824,6 +843,8 @@ struct HomeScreen: View {
     let banner: String?
     let services: AppModel.Services
     @Binding var onlyMine: Bool
+    /// The service on stage, when the person picked one.
+    @Binding var chosen: String?
     /// The namespace a card grows out of into its page; none where nothing navigates (a test).
     var zoom: Namespace.ID?
     let open: (AppService) -> Void
@@ -895,90 +916,19 @@ struct HomeScreen: View {
 
     @ViewBuilder
     private func loaded(today: String, list: [AppService]) -> some View {
-        let greeting = HomeGreeting.make(name: me.displayName, today: today, services: list)
-        greetingBlock(greeting, hideLead: false, showSub: greeting.serviceID != list.first?.id)
-        availabilityRow
-        if let next = list.first {
-            // One under another on a phone; on a wide screen what comes after sits beside the next one.
-            PageColumns(gap: 40, lead: 28) {
-                VStack(alignment: .leading, spacing: 0) {
-                    SheetTitle(text: "Próximo servicio", hairline: true)
-                        .padding(.top, 28)
-                        .padding(.bottom, 12)
-                    ServiceFullCard(service: next, today: today)
-                        // MA1 D4: the next service shown whole counts as opened, as the web's hero card.
-                        .recordsServiceOpen(next.id)
-                        .contextMenu {
-                            if let addToCalendar, ServiceEvent.make(next) != nil {
-                                Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
-                            }
-                        }
-                        .litOnce(key: next.id)
-                        // Never wider than a page.
-                        .columnWide()
-                        .arrives(0, key: next.id, on: "inicio")
-                    if adminActions, let openProposal {
-                        // A lead's proposal for this service that waits on the admin (Frank, 2026-12-16).
-                        NextServicePendingProposal(service: next, open: openProposal)
-                            .columnWide()
-                    }
-                    if adminActions {
-                        // This card opens no page, so its admin rows live here (the same as on its page),
-                        // folded behind «Opciones del servicio»; keyed on the service so a new one starts closed.
-                        NextServiceAdminFold(service: next, today: today)
-                            .id(next.id)
-                            .columnWide()
-                    }
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    let rest = Array(list.dropFirst()).filter { !onlyMine || $0.isMine }
-                    // One line; at the biggest text the filter goes under the name, which stays whole.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) {
-                            SheetTitle(text: "Después")
-                            Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
-                            MineFilter(onlyMine: $onlyMine)
-                        }
-                        VStack(alignment: .leading, spacing: 10) {
-                            SheetTitle(text: "Después", hairline: true)
-                            MineFilter(onlyMine: $onlyMine)
-                        }
-                    }
-                    .padding(.bottom, 4)
-                    if rest.isEmpty {
-                        QuietState(
-                            onlyMine
-                                ? "No tienes más servicios asignados en los próximos tres meses."
-                                : "No hay más servicios publicados en los próximos tres meses.",
-                            .icon("calendar")
-                        )
-                    }
-                    ForEach(ServiceMonth.group(rest)) { month in
-                        SheetTitle(text: month.title, count: month.services.count)
-                            .padding(.top, 20)
-                            .padding(.bottom, 10)
-                        // One under another on a phone; a grid of phone-width cards on a wide screen.
-                        AdaptiveCardStack {
-                            ForEach(month.services) { service in
-                                let index = rest.firstIndex { $0.id == service.id } ?? 0
-                                Button { open(service) } label: {
-                                    ServiceFoldedCard(service: service, today: today)
-                                }
-                                .buttonStyle(CardPressStyle())
-                                .serviceMenu(service, today: today, open: { open(service) }, addToCalendar: addToCalendar)
-                                .zoomSource(id: service.id, in: zoom)
-                                .arrives(index + 1, key: service.id, on: "inicio")
-                            }
-                        }
-                    }
-                }
-            }
+        if let service = HomePick.on(chosen, in: list) {
+            HomeStage(
+                me: me, service: service, today: today, list: list, onlyMine: $onlyMine, chosen: $chosen, zoom: zoom,
+                open: open, addToCalendar: addToCalendar, openProposal: adminActions ? openProposal : nil
+            ) { availabilityRow }
         } else {
+            greetingBlock(HomeGreeting.make(name: me.displayName, today: today, services: list), hideLead: false)
+            availabilityRow
             QuietState("Todavía no hay servicios publicados para los próximos tres meses.", .icon("calendar"))
         }
     }
 
-    private func greetingBlock(_ greeting: HomeGreeting, hideLead: Bool, showSub: Bool = true) -> some View {
+    private func greetingBlock(_ greeting: HomeGreeting, hideLead: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let hello = greeting.hello {
                 Text(hello)
@@ -994,21 +944,15 @@ struct HomeScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .leavesUnderBar()
             }
-            if showSub, let sub = greeting.sub, !sub.isEmpty {
-                Text(sub)
-                    .font(.bsBody(17))
-                    .foregroundStyle(BS.ink)
-                    .padding(.top, 4)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .besidePageTools()
-        .padding(.top, 28)
+        .padding(.top, 20)
     }
 }
 
 /// «Todos / Los míos» as two small pills.
-private struct MineFilter: View {
+struct MineFilter: View {
     @Binding var onlyMine: Bool
 
     var body: some View {
@@ -1082,13 +1026,11 @@ struct PageCornerButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(BS.ink)
-                .frame(width: 36, height: 36)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
                 .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+                .contentShape(Circle())
+                .glass(Circle())
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(label)
@@ -1108,8 +1050,6 @@ private struct ClosablePage: ViewModifier {
     var action: PageAction?
     /// The Biblioteca's song on an iPad: a button to put the list away, and the same one to bring it back.
     var songAlone: SongAlone?
-    /// Off on a song, whose cover's colours reach the top edge.
-    var veiled = true
 
     func body(content: Content) -> some View {
         if besideList {
@@ -1123,7 +1063,7 @@ private struct ClosablePage: ViewModifier {
         content
             .toolbar(.hidden, for: .navigationBar)
             .answersBack { if let closePage { closePage() } else { dismiss() } }
-            .safeAreaInset(edge: .top, spacing: 0) {
+            .floatingTop {
                 HStack(spacing: 8) {
                     if closePage == nil {
                         PageCornerButton.back { dismiss() }
@@ -1141,12 +1081,10 @@ private struct ClosablePage: ViewModifier {
                             Text(action.label)
                                 .font(.bsBody(15, .semibold))
                                 .foregroundStyle(BS.ink)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(.ultraThinMaterial, in: Capsule())
-                                .overlay(Capsule().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                                .padding(.horizontal, 16)
                                 .frame(minHeight: 44)
-                                .contentShape(Rectangle())
+                                .contentShape(Capsule())
+                                .glass(Capsule())
                         }
                         .buttonStyle(PressStyle())
                     }
@@ -1154,23 +1092,10 @@ private struct ClosablePage: ViewModifier {
                         PageCornerButton("xmark", label: "Cerrar", action: closePage)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 2)
-                .background { if veiled { veil } }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 6)
             }
-    }
-
-    /// What scrolls under the corner fades into the page's own colour first: the arrow sits where a list has its
-    /// numbers, and covered them. The same colour as the page, so nothing shows until something passes behind.
-    private var veil: some View {
-        LinearGradient(
-            stops: [.init(color: BS.base, location: 0), .init(color: BS.base, location: 0.85), .init(color: BS.base.opacity(0), location: 1)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .padding(.bottom, -12)
-        .ignoresSafeArea(edges: .top)
-        .allowsHitTesting(false)
     }
 }
 
@@ -1206,8 +1131,8 @@ struct PageAction {
 }
 
 extension View {
-    func closablePage(action: PageAction? = nil, songAlone: SongAlone? = nil, veiled: Bool = true) -> some View {
-        modifier(ClosablePage(action: action, songAlone: songAlone, veiled: veiled))
+    func closablePage(action: PageAction? = nil, songAlone: SongAlone? = nil) -> some View {
+        modifier(ClosablePage(action: action, songAlone: songAlone))
     }
 
     /// `back` is what the page's own arrow does, its question about unsaved work included.

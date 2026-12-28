@@ -33,12 +33,26 @@ private struct ReadableColumn: ViewModifier {
     }
 }
 
+private struct PageWidth: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    let maxWidth: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: sizeClass == .regular ? maxWidth : nil)
+            .frame(maxWidth: .infinity)
+    }
+}
+
 extension View {
     /// On a regular width, this screen (and every page pushed onto it) keeps a centred column; on a compact
     /// width, nothing changes.
     func readableColumn(_ maxWidth: CGFloat = AdaptiveLayout.column) -> some View {
         modifier(ReadableColumn(maxWidth: maxWidth))
     }
+
+    /// Inside a page's scroll: the content keeps this width in the middle and the page, with its light, goes edge to edge.
+    func pageWidth(_ maxWidth: CGFloat = AdaptiveLayout.column) -> some View { modifier(PageWidth(maxWidth: maxWidth)) }
 
     /// On a regular width, a block that reads best at the column's width (a song's mixes) stays that
     /// wide, on the leading side, inside a wider screen.

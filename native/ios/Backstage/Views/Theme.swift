@@ -5,9 +5,12 @@ import UIKit
 // ADR-0071, ADR-0088) so the app and the web read as one product:
 // - the navy surfaces and their light counterparts (the app follows the device, like the web);
 // - three faces: Advent Pro for display, Urbanist for body, Jura for small-caps labels;
-// - cyan for navigation and the Sunday, amber the Saturday, violet a special service — a DAY's
-//   colour on its rail and its date leaf only; green is «tú» and nothing else; rose is the
-//   musical key and nothing else (and inside a day card the key stays ink).
+// - cyan is what can be touched; each kind of day and each ministry has a light of its own, which falls on the page
+//   that is about it (`DayLight`) and on its card's corner; green is «tú» and nothing else; rose is the musical key and
+//   nothing else.
+//
+// 2.0, «La Pista»: everything in Backstage is a run of things in order (a month of services, a service of songs, a song of
+// parts), so one piece draws them all and stays under the thumb: `PistaViews.swift`.
 
 enum BS {
     private static func rgb(_ c: (Double, Double, Double)) -> UIColor {
@@ -21,6 +24,16 @@ enum BS {
         })
     }
 
+    /// A grey of the text, which goes one step towards the ink with «Aumentar contraste».
+    private static func grey(
+        dark: (Double, Double, Double), light: (Double, Double, Double), strongDark: (Double, Double, Double), strongLight: (Double, Double, Double)
+    ) -> Color {
+        Color(uiColor: UIColor { traits in
+            let strong = traits.accessibilityContrast == .high
+            return traits.userInterfaceStyle == .light ? rgb(strong ? strongLight : light) : rgb(strong ? strongDark : dark)
+        })
+    }
+
     /// The same with its own transparency on each side.
     private static func tint(dark: (Double, Double, Double), _ onDark: Double, light: (Double, Double, Double), _ onLight: Double) -> Color {
         Color(uiColor: UIColor { traits in
@@ -28,23 +41,23 @@ enum BS {
         })
     }
 
-    static let base = role(dark: (1, 11, 23), light: (245, 247, 250))
+    static let base = role(dark: (9, 11, 15), light: (245, 246, 248))
     /// `--surface-card`: the raised-alt navy in dark, white in light.
-    static let card = role(dark: (10, 25, 41), light: (255, 255, 255))
-    static let raised = role(dark: (13, 34, 52), light: (255, 255, 255))
-    static let ink = role(dark: (215, 231, 246), light: (10, 25, 41))
-    static let inkMuted = role(dark: (200, 216, 235), light: (31, 50, 71))
-    static let inkDim = role(dark: (127, 148, 168), light: (74, 92, 114))
-    static let accent = role(dark: (0, 191, 255), light: (0, 53, 114))
-    static let warning = role(dark: (245, 158, 11), light: (120, 53, 15))
-    static let info = role(dark: (167, 139, 250), light: (76, 29, 149))
-    static let positive = role(dark: (55, 245, 138), light: (15, 107, 52))
+    static let card = role(dark: (20, 24, 31), light: (255, 255, 255))
+    static let raised = role(dark: (30, 35, 44), light: (255, 255, 255))
+    static let ink = role(dark: (236, 240, 245), light: (17, 21, 28))
+    static let inkMuted = grey(dark: (204, 211, 221), light: (45, 54, 68), strongDark: (226, 231, 238), strongLight: (28, 34, 44))
+    static let inkDim = grey(dark: (154, 163, 177), light: (82, 92, 108), strongDark: (198, 205, 215), strongLight: (52, 60, 74))
+    static let accent = role(dark: (0, 191, 255), light: (0, 60, 112))
+    static let warning = role(dark: (248, 176, 10), light: (116, 54, 0))
+    static let info = role(dark: (150, 160, 255), light: (62, 58, 168))
+    static let positive = role(dark: (55, 245, 138), light: (10, 98, 60))
     /// `--negative-fg`: what a tap takes away («Quitar de Coro»), never a state.
-    static let negative = role(dark: (248, 113, 113), light: (161, 27, 27))
-    static let key = role(dark: (227, 155, 198), light: (163, 63, 117))
+    static let negative = role(dark: (255, 104, 126), light: (172, 10, 66))
+    static let key = role(dark: (241, 158, 196), light: (170, 52, 116))
     /// A chord over its word, and nothing else: in light the accent is a navy an eye takes for the words' own ink. At
     /// least 5.1:1 on the page and on a card. The same value on the web and Android.
-    static let chord = role(dark: (0, 191, 255), light: (0, 110, 170))
+    static let chord = role(dark: (110, 203, 255), light: (0, 110, 170))
     /// The web's `--availability-fg`: the one meaning «no puedo» (M-D1 D8). Never Saturday's `warning`.
     /// For fills, dots, borders and icons; WORDS in this colour take `availabilityInk`.
     static let availability = role(dark: (249, 115, 22), light: (234, 88, 12))
@@ -55,10 +68,44 @@ enum BS {
     static let availabilityInkOnFill = role(dark: (249, 115, 22), light: (154, 52, 18))
 
     /// `SHEET_TITLE`'s ink: ink-muted at 50 % in dark, 70 % in light.
-    static let sheetTitle = Color(uiColor: UIColor { traits in
-        let light = traits.userInterfaceStyle == .light
-        return rgb(light ? (31, 50, 71) : (200, 216, 235)).withAlphaComponent(light ? 0.7 : 0.5)
-    })
+    static let sheetTitle = tint(dark: (204, 211, 221), 0.66, light: (45, 54, 68), 0.76)
+
+    // «Cada quien su luz»: the day and the ministry have hues of their own; the fill is one value in both themes.
+    static let daySat = role(dark: (255, 136, 104), light: (182, 58, 8))
+    static let daySun = role(dark: (88, 140, 255), light: (29, 85, 227))
+    static let daySpecial = role(dark: (238, 150, 255), light: (151, 41, 177))
+    static let jovenes = role(dark: (255, 214, 56), light: (116, 92, 0))
+    static let kids = role(dark: (73, 209, 188), light: (6, 107, 121))
+    static let tempo = role(dark: (199, 222, 120), light: (82, 100, 8))
+    static let voces = role(dark: (190, 176, 255), light: (104, 72, 195))
+    static let onVoces = role(dark: (20, 14, 44), light: (255, 255, 255))
+    static let daySatFill = role(dark: (255, 136, 104), light: (255, 136, 104))
+    static let daySunFill = role(dark: (88, 140, 255), light: (88, 140, 255))
+    static let daySpecialFill = role(dark: (238, 150, 255), light: (238, 150, 255))
+    static let jovenesFill = role(dark: (255, 214, 56), light: (255, 214, 56))
+    static let onFill = onBrand
+    /// «Falta» as a solid mark, one value in both themes.
+    static let missingFill = role(dark: (248, 176, 10), light: (248, 176, 10))
+    /// What is written on the green of «tú» when it is a solid shape.
+    static let onPositive = role(dark: (4, 28, 16), light: (255, 255, 255))
+
+    // The light of a page: its day's colour, deep in dark and pale in light, so the page's own ink reads on it (`DayLight`).
+    static let glowSat = role(dark: (166, 60, 36), light: (255, 198, 180))
+    static let glowSun = role(dark: (38, 78, 200), light: (184, 206, 255))
+    static let glowSpecial = role(dark: (134, 52, 162), light: (240, 200, 252))
+    static let glowJovenes = role(dark: (124, 94, 0), light: (255, 230, 138))
+    static let glowKids = role(dark: (0, 108, 98), light: (170, 236, 224))
+
+    /// A glow for a hue with none of its own (a group of Jóvenes): the hue itself, taken down in dark and up in light.
+    static func glow(_ hue: Color) -> Color {
+        Color(uiColor: UIColor { traits in
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            UIColor(hue).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark)).getRed(&r, green: &g, blue: &b, alpha: &a)
+            let up = traits.userInterfaceStyle == .light
+            let mix = { (v: CGFloat) -> CGFloat in up ? v + (1 - v) * 0.62 : v * 0.52 }
+            return UIColor(red: mix(r), green: mix(g), blue: mix(b), alpha: 1)
+        })
+    }
 
     /// The brand's cyan as a FILL (a primary button, a chosen value, a switch that is on), the same in both themes: in light
     /// `accent` is a navy made for words, and filled with it nothing looked like Backstage. Its words are `onBrand` (9.5:1).
@@ -72,6 +119,8 @@ enum BS {
     static let skeletonLight = tint(dark: (0, 191, 255), 0.14, light: (0, 53, 114), 0.18)
     /// `--brand-radius-panel`.
     static let panelRadius: CGFloat = 16
+    /// A whole card's.
+    static let cardRadius: CGFloat = 24
 }
 
 extension Font {
@@ -119,44 +168,56 @@ enum ServiceTone {
 
     var color: Color {
         switch self {
-        case .sunday: BS.accent
-        case .saturday: BS.warning
-        case .special: BS.info
+        case .sunday: BS.daySun
+        case .saturday: BS.daySat
+        case .special: BS.daySpecial
+        }
+    }
+
+    var fill: Color {
+        switch self {
+        case .sunday: BS.daySunFill
+        case .saturday: BS.daySatFill
+        case .special: BS.daySpecialFill
+        }
+    }
+
+    /// The light of a page about this day.
+    var glow: Color {
+        switch self {
+        case .sunday: BS.glowSun
+        case .saturday: BS.glowSat
+        case .special: BS.glowSpecial
         }
     }
 
     var wash: Color { color.opacity(self == .special ? 0.16 : 0.14) }
 }
 
-/// The section title of a sheet («SETLIST», «EQUIPO», «PRÓXIMO SERVICIO»): Jura, uppercase,
-/// tracked 0.22 em, with an optional hairline to the edge and a count after it.
+/// The title of a section («Setlist», «Equipo», «Enero 2027»): the display face, big enough to be found while the page
+/// moves, with an optional count after it. `hairline` is what older callers asked for; the size does that work now.
 struct SheetTitle: View {
     let text: String
     var hairline = false
     var count: Int?
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(text.uppercased())
-                .font(.bsLabel(12))
-                .tracking(12 * 0.22)
-                .foregroundStyle(BS.sheetTitle)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(text)
+                .foregroundStyle(BS.ink)
                 .bigTitle()
                 // Shrinks only for want of width, never because a parent is short of height.
                 .fixedSize(horizontal: false, vertical: true)
                 .layoutPriority(1)
-            if hairline {
-                Rectangle()
-                    .fill(BS.ink.opacity(0.10))
-                    .frame(height: 1)
-            }
             if let count {
                 Text("\(count)")
-                    .font(.bsLabel(12))
                     .monospacedDigit()
-                    .foregroundStyle(BS.sheetTitle)
+                    .foregroundStyle(BS.inkDim)
             }
+            Spacer(minLength: 0)
         }
+        .font(.bsDisplay(24, relativeTo: .title3))
+        .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
 }
@@ -241,32 +302,122 @@ struct BrandSegments<Value: Hashable>: View {
     }
 }
 
-/// `.brand-surface`: the opaque card with a hairline edge, a soft shadow and the panel radius,
-/// with the day's 3 pt rail on its leading edge when a tone is given.
+/// The day's light on a card's top corner.
+struct CornerLight: View {
+    let color: Color
+    var body: some View {
+        GeometryReader { box in
+            RadialGradient(colors: [color.opacity(0.32), color.opacity(0)], center: .topLeading, startRadius: 0, endRadius: min(box.size.width, 460) * 0.85)
+                .frame(height: min(box.size.height, 260), alignment: .top)
+                .clipped()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The light of the page itself: the colour of what it is about, whole behind the clock and the island and gone a little
+/// under half way down. It is the page's content, so it leaves with it as the page scrolls, and pulling down shows more.
+struct DayLight: View {
+    let color: Color
+    var height: CGFloat = 520
+
+    /// Enough to fill what a pull can uncover.
+    private static let above: CGFloat = 900
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(color).frame(height: Self.above)
+            LinearGradient(
+                stops: [
+                    .init(color: color, location: 0),
+                    .init(color: color.opacity(0.74), location: 0.26),
+                    .init(color: color.opacity(0.30), location: 0.60),
+                    .init(color: color.opacity(0), location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: height)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, -Self.above)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// `.brand-surface`: the opaque card, lifted by its shadow and lit from its top corner in its day's colour. No rail and no
+/// frame: on a dark page only a hairline of light along its top says where it begins.
 struct CardSurface: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
     var tone: ServiceTone?
+    var light: Color?
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: BS.cardRadius, style: .continuous)
         content
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background { if let lit = light ?? tone?.fill { CornerLight(color: lit) } }
             .background(BS.card)
-            .overlay(alignment: .leading) {
-                if let tone {
-                    Rectangle().fill(tone.color).frame(width: 3)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
+            .clipShape(shape)
             .overlay(
-                RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                    .strokeBorder(BS.ink.opacity(0.08), lineWidth: 1)
+                shape.strokeBorder(
+                    LinearGradient(
+                        colors: [BS.ink.opacity(contrast == .increased ? 0.5 : 0.14), BS.ink.opacity(contrast == .increased ? 0.5 : 0.04)],
+                        startPoint: .top, endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
             )
-            .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
-            .shadow(color: .black.opacity(0.05), radius: 6, y: 4)
+            .shadow(color: .black.opacity(0.10), radius: 2, y: 1)
+            .shadow(color: .black.opacity(0.14), radius: 14, y: 8)
     }
 }
 
 extension View {
-    func cardSurface(tone: ServiceTone? = nil) -> some View { modifier(CardSurface(tone: tone)) }
+    func cardSurface(tone: ServiceTone? = nil, light: Color? = nil) -> some View { modifier(CardSurface(tone: tone, light: light)) }
+
+    /// The page this light is behind.
+    func dayLight(_ color: Color?, height: CGFloat = 520) -> some View {
+        background(alignment: .top) {
+            if let color {
+                DayLight(color: color, height: height)
+                    .animation(Motion.fade, value: color)
+            }
+        }
+    }
+
+    /// A control that floats over the page: the system's glass from iOS 26, the material it always had before.
+    @ViewBuilder
+    func glass<S: Shape>(_ shape: S, interactive: Bool = true) -> some View {
+        if #available(iOS 26.0, *) {
+            glassEffect(.regular.interactive(interactive), in: shape)
+        } else {
+            background(.ultraThinMaterial, in: shape)
+                .overlay(shape.stroke(BS.ink.opacity(0.12), lineWidth: 1))
+        }
+    }
+
+    /// What floats at the top of a page. From iOS 26 the page dissolves softly behind it; before, behind a veil that
+    /// fades. Neither draws a strip.
+    @ViewBuilder
+    func floatingTop<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        if #available(iOS 26.0, *) {
+            safeAreaBar(edge: .top, spacing: 0, content: bar)
+                .scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            safeAreaInset(edge: .top, spacing: 0) {
+                bar().background {
+                    Rectangle()
+                        .fill(.ultraThinMaterial)
+                        .mask(LinearGradient(stops: [.init(color: .black, location: 0.55), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                        .padding(.bottom, -10)
+                        .ignoresSafeArea(edges: .top)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+    }
 }
 
 /// The house button: the brand's cyan with dark words, in both themes. `hugs`: only as wide as its words, beside others.

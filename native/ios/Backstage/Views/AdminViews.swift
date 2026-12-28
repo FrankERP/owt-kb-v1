@@ -104,9 +104,7 @@ struct AdminTab: View {
                 }
             }
             .background(BS.base.ignoresSafeArea())
-            .safeAreaInset(edge: .top, spacing: 0) {
-                TopBar(me: me, profile: profile)
-            }
+            .floatingTop { TopBar(me: me, profile: profile) }
             .refreshable {
                 let unpublished = Task { await loadDrafts() }
                 let checked = Task { await loadIntegrity() }

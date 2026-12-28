@@ -42,7 +42,7 @@ struct KidsTab: View {
                         )
                     }
                     .background(BS.base.ignoresSafeArea())
-                    .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
+                    .floatingTop { TopBar(me: me, profile: profile) }
                     .refreshable {
                         await controller.reload()
                     }

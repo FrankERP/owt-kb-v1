@@ -39,7 +39,7 @@ jobs:
           XT=$(ls dd/Build/Products/*.xctestrun | head -1)
           tanda() { # device udid, look, size, stops, name. One test at a time, each with a limit and two more tries: a launch that never ends no longer takes the rest with it.
             xcrun simctl ui $1 appearance $2; xcrun simctl ui $1 content_size $3
-            for T in testInicioYServicio:inicio,servicio testCancion:cancion,biblioteca testCalendario:calendario testRoles:roles testJovenes:jovenes; do
+            for T in testInicioYServicio:inicio,servicio testCancion:cancion,biblioteca testCalendario:calendario testRoles:roles testJovenes:jovenes testPista:pista; do
               N=${T%%:*}; K=${T#*:}; W=0
               for k in ${K//,/ }; do case ",$4," in *",$k,"*) W=1;; esac; done
               [ $W = 1 ] || continue

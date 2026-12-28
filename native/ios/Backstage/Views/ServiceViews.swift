@@ -20,10 +20,10 @@ struct DateLeaf: View {
             Text(leaf.weekday.uppercased())
                 .font(.bsLabel(10))
                 .tracking(10 * 0.16)
-                .foregroundStyle(tone.color)
+                .foregroundStyle(BS.onFill)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 3)
-                .background(tone.wash)
+                .background(tone.fill)
             Text(leaf.day)
                 .font(.bsDisplay(28))
                 .monospacedDigit()
@@ -37,9 +37,8 @@ struct DateLeaf: View {
                 .padding(.bottom, 6)
         }
         .frame(width: 58)
-        .background(BS.base.opacity(0.6))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
+        .background(BS.base.opacity(0.7))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ServiceDay.longLabel(date))
     }
@@ -103,18 +102,17 @@ struct CountdownChip: View {
             if look == .running {
                 Circle().fill(BS.positive).frame(width: 6, height: 6)
             }
-            Text(text).font(.bsLabel(12))
+            Text(text).font(.bsBody(14, .semibold))
         }
         .foregroundStyle(ink)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(look == .running ? BS.positive.opacity(0.15) : .clear))
-        .overlay(Capsule().strokeBorder(look == .quiet ? BS.ink.opacity(0.16) : ink.opacity(0.40), lineWidth: 1))
+        .padding(.horizontal, 11)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(look == .quiet ? BS.ink.opacity(0.12) : ink.opacity(0.18)))
     }
 
     private var ink: Color {
         switch look {
-        case .quiet: BS.inkMuted
+        case .quiet: BS.ink
         case .soon: BS.accent
         case .running: BS.positive
         }
@@ -145,22 +143,21 @@ struct CountdownReader<Content: View>: View {
     }
 }
 
-/// «Tú · EG» with the seat's glyph, in the app's one green (`MINE_CHIP`). A seat with no name
+/// «Tú · EG» with the seat's glyph, on the app's one green. A seat with no name
 /// says «Te toca».
 struct MineChip: View {
     let seats: [String]
 
     var body: some View {
-        HStack(spacing: 6) {
-            LineIcon(name: SeatGlyph.asset(for: seats.first ?? ""), size: 11)
+        HStack(spacing: 5) {
+            LineIcon(name: SeatGlyph.asset(for: seats.first ?? ""), size: 12)
             Text(seats.isEmpty ? "Te toca" : "Tú · \(seats.joined(separator: ", "))")
-                .font(.bsLabel(12))
+                .font(.bsBody(13, .extrabold))
         }
-        .foregroundStyle(BS.positive)
+        .foregroundStyle(BS.onPositive)
         .padding(.horizontal, 10)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(BS.positive.opacity(0.10)))
-        .overlay(Capsule().strokeBorder(BS.positive.opacity(0.35), lineWidth: 1))
+        .padding(.vertical, 4)
+        .background(Capsule().fill(BS.positive))
     }
 }
 
@@ -338,9 +335,8 @@ struct ServiceHead: View {
             DateLeaf(date: service.date, tone: ServiceTone(service.kind))
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
-                    Text(service.title.uppercased())
-                        .font(.bsDisplay(22))
-                        .tracking(0.44)
+                    Text(service.title)
+                        .font(.bsDisplay(26))
                         .foregroundStyle(BS.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 2)
@@ -397,26 +393,37 @@ struct ChipRow<Content: View>: View {
 /// A service in the list: an object with an edge — its date, who leads as faces, its songs as
 /// pictures (`DayCardDisclosure`, folded). Tapping it opens the service's page.
 struct ServiceFoldedCard: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let service: AppService
     let today: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ServiceHead(service: service, today: today, trailing: AnyView(
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(BS.inkMuted)
-                    .frame(width: 34, height: 34)
-                    .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
-                    .offset(x: 4, y: -4)
-            ))
-            ServiceFacts(service: service)
-                .padding(.leading, 72)
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
+        layout {
+            DateLeaf(date: service.date, tone: ServiceTone(service.kind))
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(service.title)
+                        .font(.bsDisplay(23, relativeTo: .title3))
+                        .foregroundStyle(BS.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    CountdownReader(
+                        today: today, date: service.date, time: service.time, other: ServiceDay.countdown(from: today, to: service.date)
+                    ) { words, _ in
+                        Text([service.time, words.map { service.time == nil ? $0 : ServiceCountdown.inline($0) }].compactMap { $0 }.joined(separator: " · "))
+                            .font(.bsBody(15))
+                            .monospacedDigit()
+                            .foregroundStyle(BS.inkMuted)
+                    }
+                }
+                if service.isMine { MineChip(seats: service.mySeats) }
+                ServiceFacts(service: service)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 16)
-        .padding(.leading, 20)
-        .padding(.trailing, 16)
+        .padding(16)
         .cardSurface(tone: ServiceTone(service.kind))
+        .contentShape(Rectangle())
     }
 }
 
@@ -439,50 +446,41 @@ struct ServiceFullCard: View {
                 .padding(.vertical, 16)
                 .padding(.leading, 20)
                 .padding(.trailing, 16)
-                .background(alignment: .top) {
-                    // Light on the head: a neutral wash that fades out before the body.
-                    LinearGradient(colors: [BS.ink.opacity(0.06), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 144)
-                }
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
             VStack(alignment: .leading, spacing: 24) {
                 if service.hasNotes {
-                    VStack(alignment: .leading, spacing: 24) {
-                        if let message = service.pastorMessage {
-                            NoteBox(title: "Mensaje del pastor", text: message, symbol: "megaphone", pastor: true)
-                        }
-                        if let notes = service.teamNotes {
-                            NoteBox(title: "Notas para el equipo", text: notes, symbol: "text.bubble", pastor: false)
-                        }
-                    }
-                    .arrivalPart(.notes)
+                    ServiceNotes(service: service).arrivalPart(.notes)
                 }
                 // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
                 if proposes { ProposeEntry(service: service) }
                 // Not in a sheet either: the player's bar would sound behind it, out of reach.
                 SetlistSection(songs: service.songs, rehearse: proposes ? service : nil)
                     .arrivalPart(.setlist)
-                if !service.sections.isEmpty {
-                    let admin = model.map { ServiceAdminActions.shown($0) } ?? false
-                    VStack(alignment: .leading, spacing: 4) {
-                        SheetTitle(text: "Equipo")
-                            .padding(.bottom, 4)
-                        ForEach(Array(service.sections.enumerated()), id: \.element.id) { index, section in
-                            if index > 0 {
-                                Rectangle().fill(BS.ink.opacity(0.06)).frame(height: 1)
-                            }
-                            TeamSectionView(section: section, startsOpen: TeamOpening.startsOpen(section, admin: admin))
-                        }
-                    }
-                    // Another service under this spot (Inicio's next one) starts from its own sections.
-                    .id(service.id)
-                }
+                ServiceTeam(service: service, admin: model.map { ServiceAdminActions.shown($0) } ?? false)
             }
-            .padding(.vertical, 20)
-            .padding(.leading, 20)
-            .padding(.trailing, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 20)
+            .padding(.horizontal, 16)
         }
         .cardSurface(tone: ServiceTone(service.kind))
+    }
+}
+
+/// Who serves, by sections: the reader's own open, the rest folded to their faces; an admin sees everyone.
+struct ServiceTeam: View {
+    let service: AppService
+    let admin: Bool
+
+    var body: some View {
+        if !service.sections.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                SheetTitle(text: "Equipo", count: FaceStack.unique(service.people).count)
+                ForEach(service.sections) { section in
+                    TeamSectionView(section: section, startsOpen: TeamOpening.startsOpen(section, admin: admin))
+                }
+            }
+            // Another service under this spot starts from its own sections.
+            .id(service.id)
+        }
     }
 }
 
@@ -502,20 +500,18 @@ struct NoteBox: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: symbol)
-                .font(.system(size: 14))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(pastor ? BS.accent : BS.inkMuted)
-                .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(pastor ? BS.accent.opacity(0.14) : BS.ink.opacity(0.07)))
+                .frame(width: 22)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title.uppercased())
-                    .font(.bsLabel(11))
-                    .tracking(1.1)
-                    .foregroundStyle(pastor ? BS.accent : BS.inkDim)
+                Text(title)
+                    .font(.bsBody(14, .semibold))
+                    .foregroundStyle(pastor ? BS.accent : BS.inkMuted)
                 Text(text)
-                    .font(.bsBody(15))
-                    .foregroundStyle(BS.inkMuted)
+                    .font(.bsBody(17))
+                    .foregroundStyle(BS.ink)
                     .lineLimit(expanded ? nil : 3)
                     .textSelection(.enabled)
                     .frame(maxWidth: AdaptiveLayout.reading, alignment: .leading)
@@ -525,8 +521,7 @@ struct NoteBox: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(pastor ? BS.accent.opacity(0.05) : BS.ink.opacity(0.03)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(pastor ? BS.accent.opacity(0.25) : BS.ink.opacity(0.10), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(BS.ink.opacity(0.07)))
     }
 }
 
@@ -570,28 +565,19 @@ struct SetlistSection: View {
     var body: some View {
         let set = live ? SetRun(songs) : nil
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 0) {
-                Text("SETLIST")
-                    .font(.bsLabel(12))
-                    .tracking(12 * 0.22)
-                    .foregroundStyle(BS.sheetTitle)
-                if !songs.isEmpty {
-                    Text(" · \(songs.count)")
-                        .font(.bsLabel(12))
-                        .foregroundStyle(BS.inkDim)
+            // What the set is for comes before its list: rehearse it, or put it on the stand from its first song. Not
+            // where it is only looked at (a preview, the Calendario's day).
+            if !songs.isEmpty, rehearse != nil || openSong != nil {
+                HStack(spacing: 10) {
+                    if let rehearse { RehearseButton(service: rehearse) }
+                    if openSong != nil, let set, !set.songs.isEmpty {
+                        StageButton(place: SetPlace(run: set, index: 0), tall: rehearse != nil)
+                    }
+                    if rehearse == nil { Spacer(minLength: 0) }
                 }
-                // The whole set on a stand, from its first song. Not where the set is only looked at (a preview, the
-                // Calendario's day).
-                if openSong != nil, let set, !set.songs.isEmpty {
-                    Spacer(minLength: 8)
-                    StageButton(place: SetPlace(run: set, index: 0))
-                }
+                .padding(.bottom, 14)
             }
-            // The card's one filled button, as on the web's.
-            if let rehearse, !songs.isEmpty {
-                RehearseButton(service: rehearse)
-                    .padding(.bottom, 6)
-            }
+            SheetTitle(text: "Setlist", count: songs.isEmpty ? nil : songs.count)
             if songs.isEmpty {
                 HStack(spacing: 12) {
                     Image(systemName: "music.note.list")
@@ -611,28 +597,32 @@ struct SetlistSection: View {
                         .strokeBorder(BS.ink.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 )
             } else {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(SongRun.runs(songs)) { run in
                         if run.songs.count > 1 {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 0) {
                                 HStack(spacing: 6) {
-                                    Image(systemName: "link").font(.system(size: 10))
-                                    Text("MEDLEY · \(run.songs.count) CANCIONES SEGUIDAS")
-                                        .font(.bsLabel(10))
-                                        .tracking(1.8)
+                                    Image(systemName: "link").font(.system(size: 11, weight: .semibold))
+                                    Text("Medley · \(run.songs.count) canciones seguidas")
+                                        .font(.bsBody(14, .semibold))
                                 }
-                                .foregroundStyle(BS.inkDim)
-                                .padding(.leading, 6)
-                                .padding(.bottom, 2)
+                                .foregroundStyle(BS.inkMuted)
+                                .padding(.leading, SongRowView.lead)
+                                .padding(.top, 10)
                                 ForEach(run.songs, id: \.number) { entry in
                                     row(entry, in: set)
                                 }
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.top, 8)
+                            // One line behind the covers ties the ones played without stopping.
+                            .background(alignment: .leading) {
+                                Rectangle()
+                                    .fill(BS.ink.opacity(0.28))
+                                    .frame(width: 4)
+                                    .padding(.top, 62)
+                                    .padding(.bottom, 40)
+                                    .padding(.leading, SongRowView.lead + 26)
+                            }
                             .padding(.bottom, 4)
-                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.ink.opacity(0.03)))
-                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
                         } else if let entry = run.songs.first {
                             row(entry, in: set)
                         }
@@ -650,7 +640,11 @@ struct SetlistSection: View {
 /// A song on the setlist: its cover with its place, the title, the author and tempo, who leads it
 /// on a worship night, and the key as an INK pill (inside a day card the key stays ink, ADR-0071).
 struct SongRowView: View {
+    /// Where the covers start, after the numbers.
+    static let lead: CGFloat = 30
+
     @Environment(\.openSong) private var openSong
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.songZoom) private var zoom
     @Environment(\.currentSongSlug) private var currentSlug
     let number: Int
@@ -677,20 +671,29 @@ struct SongRowView: View {
     }
 
     private var row: some View {
-        HStack(spacing: 14) {
-            CoverView(url: song.cover, size: 52, number: number)
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 0) {
+            Text("\(number)")
+                .font(.bsDisplay(20, relativeTo: .body))
+                .monospacedDigit()
+                .foregroundStyle(BS.inkMuted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(width: Self.lead, alignment: .leading)
+            CoverView(url: song.cover, size: 56)
+                .shadow(color: .black.opacity(0.24), radius: 7, y: 4)
+                .padding(.trailing, 14)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(song.title)
-                    .font(.bsBody(17, .semibold))
+                    .font(.bsBody(18, .semibold))
                     .foregroundStyle(isCurrent ? BS.accent : BS.ink)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 HStack(spacing: 8) {
                     if let author = song.author {
                         Text(author).lineLimit(1)
                     }
                     if let bpm = song.bpm {
                         HStack(spacing: 3) {
-                            Image(systemName: "metronome").font(.system(size: 11))
+                            Image(systemName: "metronome").font(.system(size: 11)).foregroundStyle(BS.tempo)
                             Text("\(bpm)").monospacedDigit()
                         }
                         .foregroundStyle(BS.inkDim)
@@ -714,18 +717,29 @@ struct SongRowView: View {
                         .lineLimit(1)
                 }
             }
-            Spacer(minLength: 4)
+            Spacer(minLength: 8)
             if let key = song.key ?? song.songKey {
-                Text(Transpose.shown(key))
-                    .font(.bsLabel(14))
-                    .foregroundStyle(BS.ink)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .overlay(Capsule().strokeBorder(BS.ink.opacity(0.18), lineWidth: 1))
+                KeyLetter(key: key)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A key where it is read from across a room: the letter alone, in rose, big. The colour is its name.
+struct KeyLetter: View {
+    let key: String
+    var size: CGFloat = 26
+
+    var body: some View {
+        Text(Transpose.shown(key))
+            .font(.bsDisplay(size, relativeTo: .title2))
+            .foregroundStyle(BS.key)
+            .lineLimit(1)
+            .fixedSize()
+            .frame(minWidth: size * 1.3, alignment: .trailing)
+            .accessibilityLabel("Tono \(Transpose.spoken(key))")
     }
 }
 
@@ -762,8 +776,7 @@ private struct TeamSectionView: View {
                 HStack(spacing: 12) {
                     LineIcon(name: SeatGlyph.section(section.id), size: 16)
                         .foregroundStyle(BS.inkMuted)
-                        .frame(width: 36, height: 36)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.07)))
+                        .frame(width: 24)
                     HStack(spacing: 0) {
                         Text(section.label)
                             .font(.bsBody(17, .semibold))
@@ -781,8 +794,7 @@ private struct TeamSectionView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(BS.inkDim)
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
-                        .frame(width: 28, height: 28)
-                        .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                        .frame(width: 24, height: 28)
                 }
                 .padding(.vertical, 8)
                 .contentShape(Rectangle())
@@ -829,11 +841,8 @@ private struct TeamBox<Content: View>: View {
             }
             content
         }
-        .padding(.horizontal, 12)
-        .padding(.top, title == nil ? 12 : 8)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.04)))
     }
 }
 
@@ -1048,17 +1057,44 @@ struct ServiceDetailView: View {
         return service
     }
 
+    @Environment(\.openSong) private var openSong
+    @Environment(\.songZoom) private var songZoom
+
+    /// The track: this service's songs. A tap opens one, as its row does.
+    private var pista: Pista? {
+        guard let openSong else { return nil }
+        let songs = current.songs
+        return .songs(songs) { index in
+            guard songs.indices.contains(index) else { return }
+            let origin = "setlist-\(index + 1)-\(songs[index].slug ?? "")"
+            if let seed = SongSeed(songs[index], origin: songZoom == nil ? nil : origin, set: SetRun(songs), spot: SetRun.spot(ofRow: index, in: songs)) {
+                openSong(seed)
+            }
+        }
+    }
+
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                VStack(spacing: 14) {
-                    ServiceFullCard(service: current, today: today)
-                    ServiceAdminActions(service: current, today: today)
+                let service = current
+                VStack(alignment: .leading, spacing: 32) {
+                    ServiceBanner(service: service, today: today).arrivalPart(.head)
+                    if service.hasNotes { ServiceNotes(service: service).arrivalPart(.notes) }
+                    ProposeEntry(service: service)
+                    VStack(alignment: .leading, spacing: 32) {
+                        SetMap(songs: service.songs)
+                        SetlistSection(songs: service.songs, rehearse: service)
+                    }
+                    .arrivalPart(.setlist)
+                    ServiceTeam(service: service, admin: ServiceAdminActions.shown(model))
+                    ServiceAdminActions(service: service, today: today)
                     // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
-                    ServiceSeenSection(roleId: current.id)
+                    ServiceSeenSection(roleId: service.id)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 32)
+                .pageWidth()
+                .dayLight(ServiceTone(service.kind).glow)
             }
             // «Cambió el setlist», «Mensaje del pastor», «Cambió tu servicio»: the page goes to that part, back to the top
             // too when it was already open further down, and marks it once.
@@ -1068,7 +1104,141 @@ struct ServiceDetailView: View {
         }
         .background(BS.base.ignoresSafeArea())
         .closablePage()
+        .pista(pista)
         // MA1 D4: «abrió el servicio» (throttled per service).
         .recordsServiceOpen(service.id)
+    }
+}
+
+/// A service's head: the day as big as a page of a calendar, in the light of its own colour.
+struct ServiceBanner: View {
+    let service: AppService
+    let today: String
+
+    var body: some View {
+        let leaf = ServiceDay.leaf(service.date)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 14) {
+                Text(leaf.day)
+                    .font(.bsDisplay(96, relativeTo: .largeTitle))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .padding(.vertical, -14)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(service.title)
+                        .font(.bsDisplay(34, relativeTo: .title))
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Text([service.kind == .special ? leaf.weekday + " de " + longMonth.lowercased() : longMonth, service.time].compactMap { $0 }.joined(separator: " · "))
+                        .font(.bsBody(18, .semibold))
+                        .monospacedDigit()
+                }
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(BS.ink)
+            CountdownReader(
+                today: today, date: service.date, time: service.time, other: ServiceDay.countdown(from: today, to: service.date)
+            ) { words, look in
+                ChipRow {
+                    if service.isMine { SeatBadge(seats: service.mySeats) }
+                    if let words { CountdownChip(text: words, look: look) }
+                    // Only when the title doesn't already say it.
+                    if service.worshipNight, service.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) != "noche de alabanza" {
+                        CountdownChip(text: "Noche de alabanza")
+                    }
+                }
+            }
+        }
+        .padding(.top, 12)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// «Enero».
+    private var longMonth: String { ServiceDay.monthHeader(service.date).split(separator: " ").first.map(String.init) ?? "" }
+}
+
+/// The set as it runs: each song's cover as high as its tempo, tied to the next in the order they are played, with its key
+/// at the foot. A medley's tie is solid: it is played without stopping. Nothing for a set with fewer than two tempos.
+struct SetMap: View {
+    @Environment(\.openSong) private var openSong
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let songs: [AppSong]
+
+    private static let rise: CGFloat = 54
+
+    private var tempos: [Int] { songs.compactMap(\.bpm) }
+
+    var body: some View {
+        if tempos.count > 1, !typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "metronome").font(.system(size: 13, weight: .semibold))
+                    Text("Así corre el set").font(.bsBody(15, .semibold))
+                }
+                .foregroundStyle(BS.tempo)
+                GeometryReader { box in map(box.size.width) }
+                    .frame(height: Self.rise + 110)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+        }
+    }
+
+    private var spoken: String {
+        let lines: [String] = songs.map { song in
+            var parts = [song.title]
+            if let bpm = song.bpm { parts.append("\(bpm) por minuto") }
+            if let key = song.key ?? song.songKey { parts.append("tono \(Transpose.spoken(key))") }
+            return parts.joined(separator: ", ")
+        }
+        return "Así corre el set: " + lines.joined(separator: ". ")
+    }
+
+    private func map(_ width: CGFloat) -> some View {
+        let step = width / CGFloat(max(1, songs.count))
+        let cover = min(56, max(26, step - 12))
+        let low = CGFloat(tempos.min() ?? 0), high = CGFloat(tempos.max() ?? 1)
+        // A set all at one pace stays flat: ten beats of difference are not a mountain.
+        let range = max(high - low, 40)
+        let centers = songs.indices.map { index -> CGPoint in
+            let bpm = songs[index].bpm.map { CGFloat($0) } ?? low
+            return CGPoint(x: step * (CGFloat(index) + 0.5), y: 18 + cover / 2 + Self.rise * (1 - (bpm - low) / range))
+        }
+        return ZStack(alignment: .topLeading) {
+            Canvas { context, _ in
+                for index in songs.indices.dropFirst() {
+                    var path = Path()
+                    let from = centers[index - 1], to = centers[index]
+                    path.move(to: from)
+                    let middle = (from.x + to.x) / 2
+                    path.addCurve(to: to, control1: CGPoint(x: middle, y: from.y), control2: CGPoint(x: middle, y: to.y))
+                    let tied = songs[index].medley != nil && songs[index].medley == songs[index - 1].medley
+                    context.stroke(path, with: .color(BS.tempo.opacity(tied ? 1 : 0.6)), style: StrokeStyle(lineWidth: tied ? 4 : 2, lineCap: .round, dash: tied ? [] : [2, 6]))
+                }
+            }
+            ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
+                let at = centers[index]
+                CoverView(url: song.cover, size: cover)
+                    .shadow(color: .black.opacity(0.3), radius: 8, y: 5)
+                    .position(at)
+                if let bpm = song.bpm {
+                    Text("\(bpm)")
+                        .font(.bsBody(13, .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(BS.ink)
+                        .position(x: at.x, y: at.y - cover / 2 - 10)
+                }
+                if let key = song.key ?? song.songKey {
+                    Text(Transpose.shown(key))
+                        .font(.bsDisplay(22))
+                        .foregroundStyle(BS.key)
+                        .position(x: at.x, y: Self.rise + 96)
+                }
+            }
+        }
+        .dynamicTypeSize(.large)
     }
 }

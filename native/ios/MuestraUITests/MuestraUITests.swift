@@ -59,7 +59,18 @@ final class MuestraUITests: XCTestCase {
         guard wants("inicio") || wants("servicio") else { return }
         start(); tree("arbol-inicio"); keep("inicio")
         app.swipeUp(velocity: .slow); keep("inicio-abajo")
-        if tap("domingo 3 de enero", kind: .button) { keep("servicio"); app.swipeUp(velocity: .slow); keep("servicio-abajo") }
+        if tap("Servicio completo", kind: .button) { keep("servicio"); app.swipeUp(velocity: .slow); keep("servicio-abajo") }
+    }
+
+    /// La Pista: another day on the same stage, the bar shrunk with the track beside it, and a song opened from its set.
+    func testPista() {
+        guard wants("pista") else { return }
+        start()
+        if tap("sábado 2 de enero", kind: .button, scrolls: 0) { keep("inicio-sabado") }
+        if tap("jueves 14 de enero", kind: .button, scrolls: 0) { keep("inicio-especial") }
+        if tap("domingo 3 de enero", kind: .button, scrolls: 0), tap("Vuelvo a Ti", scrolls: 1) {
+            pause(1.5); app.swipeUp(velocity: .slow); keep("cancion-del-set")
+        }
     }
 
     func testCancion() {

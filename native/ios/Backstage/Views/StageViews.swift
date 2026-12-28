@@ -17,6 +17,8 @@ struct StageButton: View {
     let place: SetPlace
     /// What else has to stop first: the page's autoscroll.
     var opening: () -> Void = {}
+    /// Beside a main button, as tall as it.
+    var tall = false
     @State private var open = false
 
     var body: some View {
@@ -34,16 +36,18 @@ struct StageButton: View {
                     .font(.bsBody(15, .semibold))
             }
             .foregroundStyle(BS.ink)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .overlay(Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 16)
+            .frame(minHeight: tall ? 50 : 44)
+            .background(Capsule().fill(BS.ink.opacity(0.10)))
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
         .accessibilityHint("Letra y acordes en grande, a pantalla completa")
         .fullScreenCover(isPresented: $open) {
             // Atril draws the same headings: they are not places of the page under it.
-            StageView(place: place).environment(\.songPlaces, nil)
+            StageView(place: place).environment(\.songPlaces, nil).environment(\.songTone, nil).environment(\.wordsLift, 0)
         }
     }
 }

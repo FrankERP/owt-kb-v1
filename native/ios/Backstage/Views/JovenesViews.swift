@@ -19,18 +19,28 @@ enum JovenesTone {
     }
 
     private static let groups: [String: Color] = [
-        "otro-nivel": role(dark: (106, 168, 255), light: (29, 95, 191)),
-        "invencibles": role(dark: (177, 140, 255), light: (109, 63, 209)),
-        "emprendedores": role(dark: (45, 212, 191), light: (8, 105, 96)),
-        "adrenalin": role(dark: (255, 138, 76), light: (168, 62, 10)),
-        "guerreras": role(dark: (244, 114, 182), light: (185, 28, 105)),
+        "otro-nivel": role(dark: (126, 180, 244), light: (29, 103, 177)),
+        "invencibles": role(dark: (163, 123, 255), light: (95, 24, 210)),
+        "emprendedores": role(dark: (20, 220, 200), light: (0, 98, 94)),
+        "adrenalin": role(dark: (254, 148, 75), light: (176, 60, 0)),
+        "guerreras": role(dark: (242, 88, 158), light: (180, 32, 110)),
     ]
 
     /// The whole ministry in the accent, a known group in its hue, anything else neutral.
     static func color(_ key: String) -> Color {
-        if key == "ministry" { return BS.accent }
+        if key == "ministry" { return BS.jovenes }
         return groups[key] ?? BS.inkDim
     }
+
+    private static let fills: [String: Color] = [
+        "ministry": BS.jovenesFill,
+        "otro-nivel": role(dark: (126, 180, 244), light: (126, 180, 244)),
+        "invencibles": role(dark: (163, 123, 255), light: (163, 123, 255)),
+        "emprendedores": role(dark: (20, 220, 200), light: (20, 220, 200)),
+        "adrenalin": role(dark: (254, 148, 75), light: (254, 148, 75)),
+        "guerreras": role(dark: (242, 88, 158), light: (242, 88, 158)),
+    ]
+    static func fill(_ key: String) -> Color? { fills[key] }
 
     /// The meeting's leading colour (the date leaf's band): its first audience's.
     static func lead(_ meeting: JovenesMeeting) -> Color { color(meeting.audience.first?.key ?? "none") }
@@ -43,6 +53,7 @@ struct JovenesDateLeaf: View {
     let date: String
     let color: Color
     var scale: CGFloat = 1
+    var fill: Color?
 
     var body: some View {
         let leaf = ServiceDay.leaf(date)
@@ -50,10 +61,10 @@ struct JovenesDateLeaf: View {
             Text(leaf.weekday.uppercased())
                 .font(.bsLabel(10 * scale))
                 .tracking(10 * scale * 0.16)
-                .foregroundStyle(color)
+                .foregroundStyle(fill == nil ? color : BS.onFill)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 3 * scale)
-                .background(color.opacity(0.14))
+                .background(fill ?? color.opacity(0.14))
             Text(leaf.day)
                 .font(.bsDisplay(28 * scale))
                 .monospacedDigit()
@@ -78,10 +89,12 @@ struct JovenesDateLeaf: View {
 struct JovenesCardSurface: ViewModifier {
     let rail: [Color]
     var muted = false
+    var light: Color?
 
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background { if let light, !muted { CornerLight(color: light) } }
             .background(BS.card)
             .overlay(alignment: .leading) {
                 VStack(spacing: 0) {
@@ -104,7 +117,7 @@ struct JovenesCardSurface: ViewModifier {
 
 extension View {
     fileprivate func jovenesCard(_ meeting: JovenesMeeting, muted: Bool = false) -> some View {
-        modifier(JovenesCardSurface(rail: meeting.audience.map { JovenesTone.color($0.key) }, muted: muted))
+        modifier(JovenesCardSurface(rail: meeting.audience.map { JovenesTone.color($0.key) }, muted: muted, light: meeting.audience.first.flatMap { JovenesTone.fill($0.key) }))
     }
 }
 
@@ -189,7 +202,7 @@ private struct MeetingHead: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting))
+            JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting), fill: meeting.audience.first.flatMap { JovenesTone.fill($0.key) })
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
                     Text(meeting.heading.uppercased())
@@ -620,7 +633,7 @@ struct JovenesTab: View {
                 )
             }
             .background(BS.base.ignoresSafeArea())
-            .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
+            .floatingTop { TopBar(me: me, profile: profile) }
             .refreshable {
                 await controller.reload()
             }

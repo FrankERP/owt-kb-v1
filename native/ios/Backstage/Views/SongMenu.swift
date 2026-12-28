@@ -1,8 +1,8 @@
 import SwiftUI
 
-// The sliding menu over a song's page (Frank, 2026-12-27: «Con saltos»), as on the web (`SectionStrip`) and Android: the
-// sections this song has, the one being read marked, always at hand while the page moves. The first tab also says which
-// part of the words that is, and opens the list to jump to another one.
+// The places of a song's page and which one is being read (Frank, 2026-12-27: «Con saltos»). In 2.0 the jumps to each part
+// live on the track, under the thumb and always there (`Pista`); over the words stays one line with the sections this song
+// has, so what the page holds is said at its top.
 
 /// Where the sections and the parts of the words stand in the page, and which ones are being read. One per song page.
 @MainActor
@@ -84,7 +84,7 @@ final class SongPlaces {
     }
 
     /// How far down the screen a jump leaves what it went to.
-    private var landing: CGFloat { menu.height + Self.air }
+    private var landing: CGFloat { Self.air }
 
     private func read() {
         let height = handle.visibleHeight
@@ -181,51 +181,16 @@ struct SongMenu: View {
         .accessibilityLabel("Partes de la canción")
     }
 
-    @ViewBuilder
     private func tab(_ index: Int, _ name: String, on: Bool) -> some View {
-        if index == 0, !outline.parts.isEmpty {
-            let part = min(places?.part ?? 0, outline.parts.count - 1)
-            let label = partsLabel(name, part: part, on: on)
-            // From another section the first tap comes back to the words; there, it opens the list. One control and not a
-            // second row, which would take a line of the words on a phone.
-            if on {
-                Menu {
-                    ForEach(Array(outline.parts.enumerated()), id: \.offset) { index, item in
-                        Toggle(isOn: Binding(get: { index == part }, set: { _ in jump(to: index) })) {
-                            Text(item.name)
-                            if !item.first.isEmpty { Text(item.first) }
-                        }
-                    }
-                } label: {
-                    label
-                }
-                .menuOrder(.fixed)
-                .menuStyle(.button)
-                .buttonStyle(PressStyle())
-                .accessibilityLabel("\(name), \(outline.parts[part].name)")
-                .accessibilityHint("Abre las partes de la letra")
-                .accessibilityAddTraits(.isSelected)
-            } else {
-                Button { go(to: index) } label: { label }
-                    .buttonStyle(PressStyle())
-                    .accessibilityLabel("\(name), \(outline.parts[part].name)")
-            }
-        } else {
-            Button { go(to: index) } label: { framed(title(name, on: on), on: on) }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel(name)
-                .accessibilityAddTraits(on ? .isSelected : [])
-        }
+        Button { go(to: index) } label: { framed(title(name, on: on), on: on) }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func go(to index: Int) {
         tapped += 1
         places?.go(toSection: index, still: reduceMotion)
-    }
-
-    private func jump(to index: Int) {
-        tapped += 1
-        places?.go(toPart: index, still: reduceMotion)
     }
 
     /// As wide as in semibold whether it is or not: the section changes while the page moves, and the tabs after it stay still.
@@ -238,33 +203,6 @@ struct SongMenu: View {
         }
         .lineLimit(1)
         .fixedSize()
-    }
-
-    /// A heading is free text: a long one must not push «Letra» or the arrow off a small phone. The list says it whole.
-    private static func short(_ name: String) -> String { name.count > 18 ? name.prefix(17) + "…" : name }
-
-    /// «Letra | Coro (2)».
-    private func partsLabel(_ name: String, part: Int, on: Bool) -> some View {
-        framed(
-            HStack(spacing: 9) {
-                title(name, on: on)
-                Rectangle().fill(BS.ink.opacity(0.20)).frame(width: 1, height: 16)
-                // Every name in the same place: as wide as the longest.
-                ZStack(alignment: .leading) {
-                    ForEach(Array(Set(outline.parts.map { Self.short($0.name) })).sorted(), id: \.self) { Text($0).hidden() }
-                    Text(Self.short(outline.parts[part].name))
-                }
-                .font(.bsBody(15, .semibold))
-                .foregroundStyle(on ? BS.ink : BS.inkMuted)
-                .lineLimit(1)
-                .fixedSize()
-                .animation(nil, value: part)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(on ? BS.accent : BS.inkMuted)
-            },
-            on: on
-        )
     }
 
     private func framed(_ label: some View, on: Bool) -> some View {
@@ -292,25 +230,7 @@ struct SongMenuInPage: View {
     var body: some View {
         SongMenu(outline: outline, places: places)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SongPlaces.space)) } action: { places?.menuStands($0) }
-            .accessibilityHidden(places?.stuck ?? false)
             .onChange(of: outline, initial: true) { _, outline in places?.holds(outline) }
-    }
-}
-
-/// The same menu held at the top of the screen, there only while the page is past its own. A second one, and not the
-/// page's pushed down with the scroll: what is drawn away from its place may not take the finger there.
-struct PinnedSongMenu: View {
-    let outline: SongOutline
-    let places: SongPlaces
-
-    var body: some View {
-        if places.stuck, outline.hasMenu {
-            SongMenu(outline: outline, places: places)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .bottom) { Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1) }
-                // Up to the top edge: the words must not pass between the bar's buttons.
-                .background(BS.base, ignoresSafeAreaEdges: .top)
-        }
     }
 }
 
@@ -359,11 +279,13 @@ struct SongPartHeading: ViewModifier {
     /// VoiceOver goes where the page went.
     @AccessibilityFocusState private var focused: Bool
     let part: Int?
+    var ink: Color = BS.inkMuted
+    var litInk: Color = BS.accent
 
     func body(content: Content) -> some View {
         let lit = part != nil && places?.lit == part
         content
-            .foregroundStyle(lit ? BS.accent : BS.inkMuted)
+            .foregroundStyle(lit ? litInk : ink)
             .animation(Motion.fade, value: lit)
             .accessibilityFocused($focused)
             .onChange(of: lit) { _, lit in if lit { focused = true } }
