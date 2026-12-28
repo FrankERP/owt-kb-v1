@@ -382,9 +382,13 @@ private fun TeamSection(section: AppSection, startsOpen: Boolean) {
                     },
                     style = bsBody(17),
                 )
-                if (!open) Text(joinNames(faces.map { it.name }), style = bsBody(13), color = BS.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                AnimatedVisibility(!open, enter = Motion.Unfold, exit = Motion.Fold) {
+                    Text(joinNames(faces.map { it.name }), style = bsBody(13), color = BS.inkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
-            if (!open) Box(Modifier.clearAndSetSemantics { }) { FaceStack(section.people, max = 4, size = 24.dp) }
+            AnimatedVisibility(!open, Modifier.clearAndSetSemantics { }, enter = Motion.Appear, exit = Motion.Vanish) {
+                FaceStack(section.people, max = 4, size = 24.dp)
+            }
             Box(Modifier.size(28.dp).border(1.dp, BS.ink.copy(alpha = 0.10f), CircleShape), contentAlignment = Alignment.Center) {
                 LineIcon(LineIcons.chevronDown, 13.dp, BS.inkDim, Modifier.turned(open))
             }
