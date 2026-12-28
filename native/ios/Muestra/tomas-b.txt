@@ -1,0 +1,3 @@
+# device look size stops name
+phone dark large cancion,calendario oscuro
+phone dark accessibility-large inicio,cancion,roles grande

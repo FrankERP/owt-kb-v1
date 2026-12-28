@@ -10,6 +10,10 @@ permissions:
   contents: read
 jobs:
   fotos:
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [a, b, c]
     runs-on: xcode-27
     timeout-minutes: 80
     steps:
@@ -32,7 +36,7 @@ jobs:
       - name: Fotos
         timeout-minutes: 70
         run: |
-          cd native/ios; cat Muestra/tomas.txt
+          cd native/ios; cat Muestra/tomas-${{ matrix.parte }}.txt
           nohup python3 Muestra/servidor.py > servidor.log 2>&1 &
           for u in $PHONE $PAD; do xcrun simctl boot $u || true; done
           for u in $PHONE $PAD; do xcrun simctl bootstatus $u -b > /dev/null; xcrun simctl status_bar $u override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true; done
@@ -55,8 +59,8 @@ jobs:
               done
             done; }
           # The iPhone and the iPad each on their own, side by side.
-          ( grep -v '^#' Muestra/tomas.txt | grep '^phone' | while read d look size stops name; do tanda $PHONE $look $size "$stops" $name < /dev/null; done ) & A=$!
-          ( grep -v '^#' Muestra/tomas.txt | grep '^pad' | while read d look size stops name; do tanda $PAD $look $size "$stops" $name < /dev/null; done ) & B=$!
+          ( grep -v '^#' Muestra/tomas-${{ matrix.parte }}.txt | grep '^phone' | while read d look size stops name; do tanda $PHONE $look $size "$stops" $name < /dev/null; done ) & A=$!
+          ( grep -v '^#' Muestra/tomas-${{ matrix.parte }}.txt | grep '^pad' | while read d look size stops name; do tanda $PAD $look $size "$stops" $name < /dev/null; done ) & B=$!
           wait $A $B || true
           sort servidor.log | uniq -c | sort -rn | head -30; find fotos | head -80
       - name: Print

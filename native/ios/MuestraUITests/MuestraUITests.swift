@@ -75,7 +75,11 @@ final class MuestraUITests: XCTestCase {
     func testCalendario() {
         guard wants("calendario") else { return }
         start()
-        if tap("Calendario", kind: .button) { pause(1.5); keep("calendario"); app.swipeUp(velocity: .slow); keep("calendario-abajo") }
+        if tap("Calendario", kind: .button) { pause(1.5); keep("calendario")
+            // The month as a grid, with its dots.
+            let month = app.buttons.matching(NSPredicate(format: "label == %@", "Mes")).firstMatch
+            if month.exists, month.isHittable { month.tap(); pause(1.4); keep("calendario-mes"); tap("Agenda", kind: .button, scrolls: 0) }
+            app.swipeUp(velocity: .slow); keep("calendario-abajo") }
     }
 
     func testRoles() {

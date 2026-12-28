@@ -1,0 +1,2 @@
+# device look size stops name
+phone light large inicio,servicio,cancion,biblioteca,calendario,roles,jovenes claro
