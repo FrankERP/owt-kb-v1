@@ -1106,13 +1106,15 @@ struct SongPage: View {
         .background(alignment: .top) {
             // The record's own colours behind the head: the small tile, blurred past recognition
             // and faded into the page — an atmosphere, never a picture (ADR-0088).
+            // From the top edge of the screen, under the status bar and the glass buttons, as a record's page does.
             RemoteImage(seed.cover) { Color.clear }
-                .frame(height: compact ? 240 : 380)
+                .frame(height: compact ? 400 : 540)
                 .frame(maxWidth: .infinity)
                 .clipped()
                 .blur(radius: 60)
-                .opacity(0.30)
-                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .init(x: 0.5, y: 0.25), endPoint: .bottom))
+                .opacity(0.34)
+                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .init(x: 0.5, y: 0.45), endPoint: .bottom))
+                .offset(y: -160)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

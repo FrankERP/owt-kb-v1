@@ -274,7 +274,7 @@ struct MonthRolesCard: View {
         let leaf = ServiceDay.leaf(service.date)
         return VStack(spacing: 5) {
             VStack(spacing: 0) {
-                LeafHead(weekday: leaf.weekday, color: tone.color, size: 11)
+                LeafHead(weekday: leaf.weekday, color: tone.fill, size: 11)
                 Text(leaf.day)
                     .font(.bsDisplay(28))
                     .monospacedDigit()

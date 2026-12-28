@@ -17,7 +17,7 @@ struct DateLeaf: View {
     var body: some View {
         let leaf = ServiceDay.leaf(date)
         VStack(spacing: 0) {
-            LeafHead(weekday: leaf.weekday, color: tone.color)
+            LeafHead(weekday: leaf.weekday, color: tone.fill)
             Text(leaf.day)
                 .font(.bsDisplay(28))
                 .monospacedDigit()
@@ -411,7 +411,7 @@ struct ServiceBand: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background {
                     // Past the top on its own page: the colour also covers the pull of a scroll.
-                    tone.color.padding(.top, bleeds ? -1200 : 0)
+                    tone.fill.padding(.top, bleeds ? -1200 : 0)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spoken)
@@ -463,8 +463,9 @@ struct ServiceBand: View {
         }
     }
 
+    /// «ENE» over «SÁBADO»; a special service's name does not say its day, so «JUE · ENE» over it.
     private func eyebrow(_ leaf: (weekday: String, day: String, month: String)) -> some View {
-        Text("\(leaf.weekday) · \(leaf.month)".uppercased())
+        Text((service.kind == .special ? "\(leaf.weekday) · \(leaf.month)" : leaf.month).uppercased())
             .font(.bsLabel(12))
             .tracking(12 * 0.16)
             .lineLimit(1)

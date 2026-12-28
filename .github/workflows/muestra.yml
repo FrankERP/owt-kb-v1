@@ -39,8 +39,9 @@ jobs:
           XT=$(ls dd/Build/Products/*.xctestrun | head -1)
           tanda() { # device udid, look, size, stops, name
             xcrun simctl ui $1 appearance $2; xcrun simctl ui $1 content_size $3
-            TEST_RUNNER_SHOT_DIR="$PWD/fotos/$5" TEST_RUNNER_STOPS="$4" xcodebuild test-without-building -xctestrun "$XT" -destination "id=$1" > t-$5.log 2>&1 || true
-            echo "== $5"; grep -E "error:|Test Case.*(passed|failed)|no encontr" t-$5.log | sort -u | head -30 || true; }
+            TEST_RUNNER_SHOT_DIR="$PWD/fotos/$5" TEST_RUNNER_STOPS="$4" xcodebuild test-without-building -xctestrun "$XT" -destination "id=$1" -test-timeouts-enabled YES -default-test-execution-time-allowance 150 -maximum-test-execution-time-allowance 150 > t-$5.log 2>&1 || true
+            echo "== $5"; grep -E "error:|Test Case.*(passed|failed)|no encontr" t-$5.log | sort -u | head -30 || true
+            grep -iE "idle|exceeded|timed out|crash|terminat|hang" t-$5.log | cut -c1-200 | sort -u | head -8 | sed "s/^/== diag $5 /" || true; }
           # The iPhone and the iPad each on their own, side by side.
           ( grep -v '^#' Muestra/tomas.txt | grep '^phone' | while read d look size stops name; do tanda $PHONE $look $size "$stops" $name < /dev/null; done ) & A=$!
           ( grep -v '^#' Muestra/tomas.txt | grep '^pad' | while read d look size stops name; do tanda $PAD $look $size "$stops" $name < /dev/null; done ) & B=$!

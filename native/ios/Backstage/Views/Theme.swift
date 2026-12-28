@@ -37,9 +37,10 @@ enum BS {
     static let inkMuted = role(dark: (204, 207, 214), light: (48, 51, 58))
     static let inkDim = role(dark: (150, 154, 164), light: (88, 92, 102))
 
-    // A day's colour: the solid block that says which day it is (the date leaf's head, a service's band), and the few
-    // words that name it. Never a state, never something to touch. In dark the block is the bright value with dark
-    // words on it; in light the deep value with white ones: `onDay`.
+    // A day's colour, never a state and never something to touch. Two values each: the one for the few WORDS and dots
+    // that name it (`daySaturday`…), and the one for the solid BLOCK that says which day it is (`dayFill…`: the date
+    // leaf's head, a service's band). In dark the block is deep with white words on it, in light bright with dark ones
+    // (`onDay`), so the status bar reads over a band that runs to the top of the screen: white in dark, black in light.
     /// It is a Saturday.
     static let daySaturday = role(dark: (255, 132, 112), light: (186, 40, 58))
     /// It is a Sunday.
@@ -50,8 +51,11 @@ enum BS {
     static let ministryKids = role(dark: (250, 204, 60), light: (118, 88, 0))
     /// It belongs to all of Jóvenes (a group has its own colour, `JovenesTone`).
     static let ministryJovenes = role(dark: (196, 236, 84), light: (72, 98, 0))
-    /// Words on a day's or a ministry's block: 7:1 or more on each of them, in both themes.
-    static let onDay = role(dark: (12, 12, 16), light: (255, 255, 255))
+    static let dayFillSaturday = role(dark: (206, 70, 56), light: (232, 92, 74))
+    static let dayFillSunday = role(dark: (62, 101, 219), light: (84, 128, 255))
+    static let dayFillSpecial = role(dark: (158, 75, 178), light: (188, 104, 208))
+    /// Words on a block: 4.6:1 or more on each of them, in both themes; each block 3:1 or more from the page and a card.
+    static let onDay = role(dark: (255, 255, 255), light: (17, 18, 22))
     /// The key as a block: rose behind, `onKey` on it (8.4:1 in dark, 5.9:1 in light).
     static let keyFill = role(dark: (227, 155, 198), light: (163, 63, 117))
     static let onKey = role(dark: (40, 12, 30), light: (255, 255, 255))
@@ -142,6 +146,15 @@ enum ServiceTone {
         case .sunday: BS.daySunday
         case .saturday: BS.daySaturday
         case .special: BS.daySpecial
+        }
+    }
+
+    /// The day's solid block; its words are `BS.onDay`.
+    var fill: Color {
+        switch self {
+        case .sunday: BS.dayFillSunday
+        case .saturday: BS.dayFillSaturday
+        case .special: BS.dayFillSpecial
         }
     }
 

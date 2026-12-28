@@ -15,7 +15,7 @@ struct MiniLeaf: View {
     var body: some View {
         let leaf = ServiceDay.leaf(date)
         VStack(spacing: 0) {
-            LeafHead(weekday: leaf.weekday, color: tone.color, size: 9, pad: 2)
+            LeafHead(weekday: leaf.weekday, color: tone.fill, size: 9, pad: 2)
             Text(leaf.day)
                 .font(.bsDisplay(20))
                 .monospacedDigit()

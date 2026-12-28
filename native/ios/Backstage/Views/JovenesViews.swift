@@ -32,8 +32,25 @@ enum JovenesTone {
         return groups[key] ?? BS.inkDim
     }
 
-    /// The meeting's leading colour (the date leaf's band): its first audience's.
+    /// The meeting's leading colour: its first audience's.
     static func lead(_ meeting: JovenesMeeting) -> Color { color(meeting.audience.first?.key ?? "none") }
+
+    /// The same hues as solid blocks (a date leaf's head), with `BS.onDay` on them: deep in dark, bright in light, like a
+    /// service day's.
+    private static let fills: [String: Color] = [
+        "ministry": role(dark: (86, 124, 14), light: (112, 148, 24)),
+        "otro-nivel": role(dark: (49, 106, 208), light: (59, 128, 252)),
+        "invencibles": role(dark: (123, 86, 209), light: (149, 104, 253)),
+        "emprendedores": role(dark: (14, 123, 110), light: (17, 150, 133)),
+        "adrenalin": role(dark: (176, 83, 28), light: (213, 100, 33)),
+        "guerreras": role(dark: (187, 62, 125), light: (226, 75, 151)),
+    ]
+    private static let plainFill = role(dark: (107, 110, 117), light: (130, 133, 142))
+
+    static func fill(_ key: String) -> Color { fills[key] ?? plainFill }
+
+    /// The head of the meeting's date leaf: its first audience's block.
+    static func leadFill(_ meeting: JovenesMeeting) -> Color { fill(meeting.audience.first?.key ?? "none") }
 }
 
 // MARK: Small pieces
@@ -183,7 +200,7 @@ private struct MeetingHead: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting))
+            JovenesDateLeaf(date: meeting.date, color: JovenesTone.leadFill(meeting))
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
                     Text(meeting.heading.uppercased())
@@ -503,7 +520,7 @@ private struct TurnsCard: View {
                 if index > 0 { Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1) }
                 Button { open(m) } label: {
                     HStack(spacing: 14) {
-                        JovenesDateLeaf(date: m.date, color: JovenesTone.lead(m))
+                        JovenesDateLeaf(date: m.date, color: JovenesTone.leadFill(m))
                         VStack(alignment: .leading, spacing: 6) {
                             Text(m.heading.uppercased())
                                 .font(.bsDisplay(20))
@@ -1155,7 +1172,7 @@ struct JovenesMeetingScreen: View {
     private func header(_ meeting: JovenesMeeting, today: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 16) {
-                JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting), scale: 1.25)
+                JovenesDateLeaf(date: meeting.date, color: JovenesTone.leadFill(meeting), scale: 1.25)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(meeting.heading.uppercased())
                         .font(.bsDisplay(28, relativeTo: .largeTitle))

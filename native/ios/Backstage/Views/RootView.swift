@@ -710,11 +710,11 @@ struct TopBar: View {
     /// into the page's own colour before it reaches the status bar (the system's soft edge, drawn the same on iOS 17).
     private var veil: some View {
         LinearGradient(
-            stops: [.init(color: BS.base, location: 0), .init(color: BS.base.opacity(0.92), location: 0.55), .init(color: BS.base.opacity(0), location: 1)],
+            stops: [.init(color: BS.base, location: 0), .init(color: BS.base, location: 0.62), .init(color: BS.base.opacity(0.8), location: 0.84), .init(color: BS.base.opacity(0), location: 1)],
             startPoint: .top,
             endPoint: .bottom
         )
-        .padding(.bottom, -14)
+        .padding(.bottom, -18)
         .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
     }
