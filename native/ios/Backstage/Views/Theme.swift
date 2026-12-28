@@ -51,7 +51,7 @@ enum BS {
     static let ministryKids = role(dark: (250, 204, 60), light: (118, 88, 0))
     /// It belongs to all of Jóvenes (a group has its own colour, `JovenesTone`).
     static let ministryJovenes = role(dark: (196, 236, 84), light: (72, 98, 0))
-    static let dayFillSaturday = role(dark: (206, 70, 56), light: (232, 92, 74))
+    static let dayFillSaturday = role(dark: (206, 70, 56), light: (238, 84, 100))
     static let dayFillSunday = role(dark: (62, 101, 219), light: (84, 128, 255))
     static let dayFillSpecial = role(dark: (158, 75, 178), light: (188, 104, 208))
     /// Words on a block: 4.6:1 or more on each of them, in both themes; each block 3:1 or more from the page and a card.
