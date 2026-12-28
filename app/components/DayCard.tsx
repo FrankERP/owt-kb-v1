@@ -7,6 +7,7 @@ import { ChainLinkIcon } from "./ChainLinkIcon";
 import { StageSetButton } from "./song/StageButton";
 import PracticePlaylistButton from "./PracticePlaylistButton";
 import Button from "./ui/Button";
+import LitFollow from "@/app/components/ui/LitFollow";
 import { usePlayer } from "@/app/context/PlayerContext";
 import { useStage } from "@/app/context/StageContext";
 import type { SetRun } from "@/app/utils/stage";
@@ -759,12 +760,14 @@ function PendingProposalLink({ proposal }: { proposal: HomePendingProposal }) {
   );
 }
 
-/** The one light pass around the card's border, or nothing: the wrapper clips and opens the
+/** The one light pass around the card's border and, with a mouse, the light that follows it
+ *  (`LitFollow`, ADR-0110), or nothing: the wrapper clips and opens the
  *  1 px gap the light shows through (`brand.css`), so only a card told to be `lit` wears it. */
 function Lit({ on, children }: { on: boolean; children: React.ReactNode }) {
   return on ? (
     <div className="brand-lit-card" data-lit="">
       {children}
+      <LitFollow />
     </div>
   ) : (
     <>{children}</>

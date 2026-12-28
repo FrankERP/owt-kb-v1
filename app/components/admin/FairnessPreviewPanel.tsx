@@ -24,6 +24,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Button from "@/app/components/ui/Button";
 import Collapse from "@/app/components/ui/Collapse";
 import CueDialog from "@/app/components/ui/CueDialog";
+import { DisclosureChevron } from "@/app/components/ui/icons";
 import SegmentedControl from "@/app/components/ui/SegmentedControl";
 import Skeleton, { SkeletonGroup } from "@/app/components/ui/Skeleton";
 import { resolveMonthEligibility, type EligibilityMember } from "@/app/utils/fairnessEligibility";
@@ -272,9 +273,7 @@ export default function FairnessPreviewPanel(props: FairnessPreviewPanelProps) {
       */}
       <Button variant="ghost" size="md" onClick={toggle} aria-expanded={open} aria-controls={bodyId} className="w-full justify-between px-0 font-body text-[15px] font-semibold text-ink">
         {COPY.disclosure}
-        <svg aria-hidden="true" viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 text-ink-dim transition-transform duration-fast ${open ? "rotate-180" : ""}`}>
-          <path d="M6 8l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <DisclosureChevron size={16} open={open} className="text-ink-dim" />
       </Button>
       <Collapse id={bodyId} open={open} className="space-y-3 pb-4 pt-1">
         {engine === "v2" && (

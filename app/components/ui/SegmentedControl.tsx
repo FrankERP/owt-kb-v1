@@ -10,8 +10,9 @@
 // thumb, and the FIRST option is the tab stop so the keyboard can still enter.
 
 import { useId, type KeyboardEvent } from "react";
+import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
-import { EASE_OUT, MS } from "@/app/utils/motionPresets";
+import { EASE_IN, EASE_OUT, EXIT_MS, MS, SPRINGS, VARIANTS } from "@/app/utils/motionPresets";
 
 export type SegmentedOption<V extends string> = {
   value: V;
@@ -166,11 +167,21 @@ export default function SegmentedControl<V extends string>({
               <span aria-hidden className={`absolute bottom-[3px] left-1/2 h-1 w-1 -translate-x-1/2 rounded-full ${checked ? "bg-on-brand" : "bg-accent"}`} />
             )}
             {o.busy && <span className="sr-only"> — guardando</span>}
-            {typeof o.badge === "number" && o.badge > 0 && (
-              <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-recency-fg text-[10px] font-extrabold text-scrim">
-                {o.badge}
-              </span>
-            )}
+            {/* Still on the first paint; it pops when the first one comes and shrinks away with the last. A
+                `m.span` and not `Presence`, whose hosts are blocks a <button> may not hold. */}
+            <AnimatePresence initial={false}>
+              {typeof o.badge === "number" && o.badge > 0 && (
+                <m.span
+                  key="badge"
+                  initial={VARIANTS.pop.initial}
+                  animate={{ ...VARIANTS.pop.animate, transition: SPRINGS.pop }}
+                  exit={{ ...VARIANTS.pop.exit, transition: { duration: EXIT_MS / 1000, ease: EASE_IN } }}
+                  className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-recency-fg text-[10px] font-extrabold text-scrim"
+                >
+                  {o.badge}
+                </m.span>
+              )}
+            </AnimatePresence>
           </button>
         );
       })}

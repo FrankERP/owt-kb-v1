@@ -8,4 +8,5 @@
 • Marca los días en que no puedes con un solo toque.
 • Tu calendario ahora también trae Oasis Kids y Jóvenes.
 • Para los líderes: el orden del programa de Jóvenes se puede cambiar, y los roles de todo el mes se ven en tarjetas, una por servicio, con lo que falta marcado.
+• Animaciones nuevas: una luz marca tu próximo servicio, las canciones se acomodan mientras buscas y las tarjetas entran en orden.
 • Arreglos varios.

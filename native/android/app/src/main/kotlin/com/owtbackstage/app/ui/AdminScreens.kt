@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -568,7 +567,7 @@ fun AdminOptionsFold(open: Boolean, toggle: () -> Unit, attention: String?, cont
             subtitleColor = if (attention == null) BS.inkDim else BS.warning,
             onClick = toggle,
             modifier = Modifier.semantics { stateDescription = if (open) "Abiertas" else "Cerradas" },
-            trailing = { LineIcon(LineIcons.chevronDown, 13.dp, BS.inkDim, Modifier.rotate(if (open) 180f else 0f)) },
+            trailing = { LineIcon(LineIcons.chevronDown, 13.dp, BS.inkDim, Modifier.turned(open)) },
         )
         if (open) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
     }

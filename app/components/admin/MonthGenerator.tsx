@@ -72,6 +72,7 @@ import LeadPoolHistoryPanel from "./LeadPoolHistoryPanel";
 import FairnessPreviewPanel from "./FairnessPreviewPanel";
 import Button from "@/app/components/ui/Button";
 import Collapse from "@/app/components/ui/Collapse";
+import { DisclosureChevron } from "@/app/components/ui/icons";
 import Menu, { MenuItem, MenuSeparator } from "@/app/components/ui/Menu";
 import CueDialog from "@/app/components/ui/CueDialog";
 import Skeleton, { SkeletonGroup } from "@/app/components/ui/Skeleton";
@@ -5702,9 +5703,7 @@ export default function MonthGenerator({
             }}
           >
             ⇄ Intercambiar equipos
-            <svg aria-hidden="true" viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 transition-transform duration-fast ${swapOpen ? "rotate-180" : ""}`}>
-              <path d="M6 8l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <DisclosureChevron size={16} open={swapOpen} />
           </Button>
           )}
           <Collapse id={swapRegionId} open={swapOpen} className="flex flex-wrap items-center gap-2 pt-2">
@@ -5784,9 +5783,7 @@ export default function MonthGenerator({
               className="w-full justify-between px-0 font-semibold text-ink"
             >
               <span className="font-body text-[15px]">No disponibles este mes · {byPerson.size}</span>
-              <svg aria-hidden="true" viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 text-ink-dim transition-transform duration-fast ${unavailOpen ? "rotate-180" : ""}`}>
-                <path d="M6 8l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+              <DisclosureChevron size={16} open={unavailOpen} className="text-ink-dim" />
             </Button>
             <Collapse id={unavailRegionId} open={unavailOpen} className="space-y-1.5 pb-4">
               {Array.from(byPerson.entries()).map(([name, items]) => (

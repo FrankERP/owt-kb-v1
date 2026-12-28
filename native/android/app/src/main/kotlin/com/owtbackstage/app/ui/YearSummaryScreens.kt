@@ -182,7 +182,7 @@ private fun YearSeat(group: YearSeatGroup, most: Int, open: Boolean, toggle: () 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(group.label, style = bsBody(16, BodyWeight.Semibold), color = BS.ink, modifier = Modifier.weight(1f))
                 Text(if (empty) YearSummaryCopy.NOBODY else "${group.people.size}", style = bsBody(14), color = BS.inkDim)
-                if (!empty) LineIcon(if (open) LineIcons.chevronUp else LineIcons.chevronDown, 12.dp, BS.inkDim)
+                if (!empty) LineIcon(LineIcons.chevronDown, 12.dp, BS.inkDim, Modifier.turned(open))
             }
             Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(BS.ink.copy(alpha = 0.08f))) {
                 val share = group.people.size.toFloat() / most.toFloat()

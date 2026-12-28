@@ -20,10 +20,12 @@ struct LibraryFiltersPill: View {
                     Text("\(count)")
                         .font(.bsBody(12, .semibold))
                         .monospacedDigit()
+                        .contentTransition(.numericText())
                         .foregroundStyle(BS.onBrand)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
                         .brandFill(Capsule())
+                        .transition(Motion.counted)
                 }
             }
             .foregroundStyle(count > 0 ? BS.accent : BS.ink)
@@ -31,6 +33,8 @@ struct LibraryFiltersPill: View {
             .frame(minHeight: 36)
             .background(Capsule().fill(count > 0 ? BS.accent.opacity(0.12) : BS.ink.opacity(0.06)))
             .overlay(Capsule().strokeBorder(count > 0 ? BS.accent.opacity(0.4) : BS.ink.opacity(0.12), lineWidth: 1))
+            // The whole pill, which makes room for the count as it pops.
+            .animation(Motion.pop, value: count)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }

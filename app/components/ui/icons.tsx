@@ -43,6 +43,19 @@ export function ChevronDownIcon(props: IconProps) {
   return <Icon name="chevron-down" {...props}><path d="M6 9l6 6 6-6" /></Icon>;
 }
 
+/**
+ * The arrow of anything that unfolds in place: down when closed, turned over when open. 200 ms, not the
+ * panel's 320: the arrow answers the tap, the panel is what comes after it.
+ */
+export function DisclosureChevron({ open, className = "", ...rest }: IconProps & { open: boolean }) {
+  return (
+    <ChevronDownIcon
+      {...rest}
+      className={`shrink-0 transition-transform duration-base ease-out-brand ${open ? "rotate-180" : ""} ${className}`.trim()}
+    />
+  );
+}
+
 export function ChevronUpIcon(props: IconProps) {
   return <Icon name="chevron-up" {...props}><path d="m18 15-6-6-6 6" /></Icon>;
 }

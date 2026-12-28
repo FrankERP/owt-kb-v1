@@ -8,7 +8,7 @@ import Button from "@/app/components/ui/Button";
 import Presence from "@/app/components/ui/Presence";
 import { revealProps } from "@/app/utils/reveal";
 import { PAGE_LEDE, PAGE_TITLE, SHEET_TITLE } from "@/app/utils/homeHero";
-import { HAIRLINE_INPUT_CLASS, HAIRLINE_LABEL_CLASS } from "@/app/components/ui/hairlineField";
+import HairlineField from "@/app/components/ui/HairlineField";
 
 function SignInForm() {
   const searchParams = useSearchParams();
@@ -94,41 +94,37 @@ function SignInForm() {
             <span className="h-px flex-1 bg-ink/[0.10]" />
           </div>
 
-          {/* Credentials — the hairline fields of Mi perfil (`ui/hairlineField.ts`). */}
+          {/* Credentials — the hairline fields of Mi perfil (`ui/HairlineField`). */}
           <form onSubmit={handleCredentials} className="space-y-6">
             <div className="space-y-5">
-              <div className="space-y-1.5" {...revealProps(5)}>
-                <label htmlFor={emailId} className={`block ${HAIRLINE_LABEL_CLASS}`}>Correo</label>
-                <input
+              <div {...revealProps(5)}>
+                <HairlineField
                   id={emailId}
+                  label="Correo"
                   type="email"
                   placeholder="tu@correo.com"
                   autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className={HAIRLINE_INPUT_CLASS}
                 />
               </div>
-              <div className="space-y-1.5" {...revealProps(6)}>
-                <label htmlFor={passwordId} className={`block ${HAIRLINE_LABEL_CLASS}`}>Contraseña</label>
-                {/* «Mostrar» sits on the field's own rule: a sign-in typed on a phone is
-                    the one place a member cannot see what they wrote. A sibling of the
-                    input, never inside its <label> (a second labelable control there is
-                    invalid and would read into the field's name); its own text IS its
-                    state, so it carries no `aria-pressed` (a swapped label plus a pressed
-                    state announce two contradictory things). */}
-                <div className="relative">
-                  <input
-                    id={passwordId}
-                    type={showPassword ? "text" : "password"}
-                    placeholder="••••••••"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    className={`${HAIRLINE_INPUT_CLASS} pr-24`}
-                  />
+              {/* «Mostrar» sits on the field's own rule: a sign-in typed on a phone is
+                  the one place a member cannot see what they wrote. Its own text IS its
+                  state, so it carries no `aria-pressed` (a swapped label plus a pressed
+                  state announce two contradictory things). */}
+              <div {...revealProps(6)}>
+                <HairlineField
+                  id={passwordId}
+                  label="Contraseña"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  className="pr-24"
+                >
                   <Button
                     variant="ghost"
                     size="sm"
@@ -139,7 +135,7 @@ function SignInForm() {
                   >
                     {showPassword ? "Ocultar" : "Mostrar"}
                   </Button>
-                </div>
+                </HairlineField>
               </div>
             </div>
             <div {...revealProps(7)}>

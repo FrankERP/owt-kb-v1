@@ -70,8 +70,9 @@ struct MixSection: View {
                     HStack(spacing: 8) {
                         Text(showingAll ? "Ver menos" : "Ver todas las pistas (\(foldedCount) más)")
                             .font(.bsBody(15, .semibold))
-                        Image(systemName: showingAll ? "chevron.up" : "chevron.down")
+                        Image(systemName: "chevron.down")
                             .font(.system(size: 12, weight: .semibold))
+                            .rotationEffect(.degrees(showingAll ? 180 : 0))
                             .accessibilityHidden(true)
                     }
                     .foregroundStyle(BS.accent)

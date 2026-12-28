@@ -478,13 +478,13 @@ describe("colour KEYS are colour names, not utility names", () => {
       path.join(REPO_ROOT, "app/(client)/auth/signin/page.tsx"), "utf8",
     );
     expect(
-      (signin.match(/HAIRLINE_INPUT_CLASS/g) ?? []).length,
+      (signin.match(/<HairlineField\b/g) ?? []).length,
       "both sign-in inputs must carry the hairline field",
-    ).toBeGreaterThanOrEqual(3);
+    ).toBe(2);
     const hairline = readFileSync(
       path.join(REPO_ROOT, "app/components/ui/hairlineField.ts"), "utf8",
     );
-    expect(hairline).toMatch(/HAIRLINE_INPUT_CLASS =\s*"[^"]*\bborder-b border-ink\/\[0\.18\]/);
+    expect(hairline).toMatch(/HAIRLINE_FIELD_CLASS =\s*"[^"]*\bborder-b border-ink\/\[0\.18\]/);
   });
 
   it("every `placeholder:text-*` class in app/ resolves to a declared colour", () => {
