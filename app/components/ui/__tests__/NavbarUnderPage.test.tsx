@@ -16,14 +16,14 @@ const bar = () => render(<nav><NavbarUnderPage /></nav>).container.querySelector
 describe("NavbarUnderPage", () => {
   it("says «top» before the first paint, and stops saying it once the page goes under", () => {
     const nav = bar();
-    expect(nav.hasAttribute("data-top")).toBe(true);
+    expect(nav.getAttribute("data-at")).toBe("top");
     act(() => say([{ isIntersecting: false }]));
-    expect(nav.hasAttribute("data-top")).toBe(false);
+    expect(nav.getAttribute("data-at")).toBe("under");
   });
 
   it("leaves the bar whole where it cannot know", () => {
     vi.stubGlobal("IntersectionObserver", undefined);
-    expect(bar().hasAttribute("data-top")).toBe(false);
+    expect(bar().hasAttribute("data-at")).toBe(false);
   });
 
   it("takes its strip away with it", () => {

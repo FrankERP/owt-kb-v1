@@ -175,7 +175,7 @@ exclusive to the sign-in lockup, where it already lived before this list existed
 | `Skeleton`, `SkeletonGroup` | neutral | loading placeholders with the shimmer; one `aria-busy` status region per loading surface |
 | `HairlineField` | neutral | a hairline text field whose label stands where the words go and rises when the cursor comes or something is written, with the drawn rule. CSS only (`brand.css`, «Hairline field»), so it works before hydration and with a saved password. `children` is a control on the field's own rule («Mostrar»). Sign-in and Mi perfil; a form that mixes text with dates, menus and chips keeps `HAIRLINE_INPUT_CLASS` under a fixed label. |
 | `RevealOnScroll` | client | mounted once by `template.tsx`: holds the `[data-reveal]` blocks under the fold (`data-below`) and lets each go as it comes into view. See «The ten transitions». |
-| `NavbarUnderPage` | client | rendered by `Navbar`: `data-top` on the bar while the page is at its top. |
+| `NavbarUnderPage` | client | rendered by `Navbar`: `data-at="top"` or `"under"` on the bar. |
 | `LitFollow` | client | inside the two `.brand-lit-card[data-lit]` wrappers only (ADR-0110). |
 | `Button` | neutral | `variant` primary/secondary/ghost/danger/icon/pill/round/roundCta/disclosure · `size` sm/md/lg (`round`/`roundCta` are a fixed 44 px circle and take no size) · `busy`/`busyLabel` · `done`/`doneLabel` (the write landed: a check that pops once and «Guardado», for `DONE_MS` = 1500 ms; keep a live region with the words beside it. A button given `done` is never `disabled` while busy or done, only deaf with `aria-disabled`, so the focus stays on it) · `href`. Defaults to `md`; the spec's phone-width `lg` default is applied per call site, not by the primitive. `busy`/`busyLabel` are rejected by the types on the `href` branch — a link has no loading state to represent. `className` is additive only (appended after the variant/size classes, never a padding/radius/colour override). The `primary` variant sets `overflow: hidden` for the hover sheen (only where there is hover, or it would clip the finger's 44 px), so an absolutely positioned badge nested inside a primary button is clipped — anchor badges outside the button instead. The `pill` variant also takes a `tone` (R3): `"accent"` (default) or `"availability"` — `AvailabilityGrid`'s «Seleccionar fechas» pill since F3 retired the tone's original consumer, `WeekendList`'s weekend toggles; pressed text is `soft` rather than `strong` to clear 4.5:1 contrast in light. The `icon` variant takes the same prop with ONE value, `"danger"` (R5 fix round 2): `hover:text-negative-fg hover:bg-negative-surface/40` for a destructive row action («Eliminar» in Contenido). It lives in the primitive for the same reason the pill's tone does — a `hover:` pair passed as an additive `className` sits beside the variant's own and Tailwind's emission order picks the winner. |
 | `revealProps(i)` (`app/utils/reveal.ts`) | neutral | spread on a block a page reveals; `template.tsx` replays it per navigation |
@@ -1818,7 +1818,7 @@ just happened, or was already there; the same table holds for the three platform
 | Spotlight border | the lit card, its two sites (ADR-0110) |
 | Bottom sheet spring | `CueDialog` on `SPRINGS.sheet`, and the system's own sheets in the apps. Unchanged: more bounce moves the buttons someone is about to press |
 | Floating label | `HairlineField` (sign-in, Mi perfil), the iPhone's `FloatingField`, Material's own field on Android |
-| Sticky header shrink | the bar's ground, line and mark (`data-top`). Its HEIGHT does not change: `NAVBAR_H_CLASS` and everything sticky under the bar are measured from it |
+| Sticky header shrink | the bar's ground, line and mark (`data-at`). Its HEIGHT does not change: `NAVBAR_H_CLASS` and everything sticky under the bar are measured from it |
 | Accordion glide | `Collapse` (since M0b). Every fold's arrow is now `DisclosureChevron` or turns at its same 200 ms |
 | Badge pop | the avisos count, a segment's `badge`; «Filtros · N» rolls its number (`NumberRoll`) |
 | Scroll reveal stagger | the route reveal, held under the fold until the reader gets there (`RevealOnScroll`) |
@@ -1831,7 +1831,7 @@ just happened, or was already there; the same table holds for the three platform
   (`--bottom-nav-h`): a page leaves that much room under its last block, so the last one always gets there.
   What is INSIDE a held block waits with it (`[data-below] *`), or a card's rail and faces would finish before
   the card came in. `dev-verify --full-page` asks for reduced motion, since nobody scrolls that picture.
-- **The bar is whole unless it knows it is at the top** (`data-top`, set before the first paint): before
+- **The bar is whole unless it knows it is at the top** (`data-at`, set before the first paint): before
   hydration, or without an observer, words never run behind a clear bar. `NavbarSkeleton` draws no line for the
   same reason: a page opens at its top.
 - **The avisos count pops only when it rose** against the last one this tab saw. The bar mounts again on every

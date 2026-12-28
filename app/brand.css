@@ -788,18 +788,18 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
 }
 
 /* At the top of a page the bar and the page are one sheet: its ground, its line and its
-   shadow come out when the page goes under it (`data-top`, `NavbarUnderPage`), and on a
-   phone the mark steps back with it. Without that attribute the bar is whole, so words
-   never run behind a clear one. The height never changes. */
+   shadow come out when the page goes under it (`data-at`, `NavbarUnderPage`), and on a
+   phone the mark steps back with it. Until it is known the bar is whole and the mark at
+   its size: words never run behind a clear bar, and opening the app moves nothing. The height never changes. */
 .brand-navbar::before { transition: opacity var(--motion-base) var(--ease-out); }
-.brand-navbar[data-top]::before { opacity: 0; }
+.brand-navbar[data-at="top"]::before { opacity: 0; }
 
 .brand-navbar .brand-lockup-mark {
   transform-origin: left center;
   transition: transform var(--motion-base) var(--ease-out);
 }
 @media (max-width: 1023.98px) {
-  .brand-navbar:not([data-top]) .brand-lockup-mark { transform: scale(0.84); }
+  .brand-navbar[data-at="under"] .brand-lockup-mark { transform: scale(0.84); }
 }
 
 .brand-facet-panel {
