@@ -63,6 +63,11 @@ enum Motion {
     @MainActor static var pop: Animation? { unless(reduced, spring) }
     @MainActor static func arriving(_ index: Int) -> Animation? { unless(reduced, curve(base).delay(turn(index))) }
 
+    /// What may only show once something else is out of its place: a field's example, after its label.
+    @MainActor static var afterMove: Animation? { unless(reduced, fadeFast.delay(base)) }
+    /// A song of the list: one that goes is gone in `fast`, before the ones that stay are over it.
+    static let row: AnyTransition = .asymmetric(insertion: .opacity, removal: .opacity.animation(leaving(fast)))
+
     /// A count on a button: in with `pop`, out with no bounce.
     @MainActor static var counted: AnyTransition {
         guard !reduced else { return .identity }
