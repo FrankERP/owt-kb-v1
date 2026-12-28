@@ -54,7 +54,7 @@ jobs:
           P
       - uses: actions/cache/restore@v4
         id: dd
-        with: { path: native/ios/dd, key: film-dd }
+        with: { path: native/ios/dd, key: film-dd-2, restore-keys: film-dd }
       - name: Build
         run: |
           cd native/ios
@@ -63,7 +63,7 @@ jobs:
           grep -E "error:|\*\* " b.log; exit $r
       - uses: actions/cache/save@v4
         if: steps.dd.outputs.cache-hit != 'true'
-        with: { path: native/ios/dd, key: film-dd }
+        with: { path: native/ios/dd, key: film-dd-2, restore-keys: film-dd }
       - name: Film
         timeout-minutes: 20
         run: |
