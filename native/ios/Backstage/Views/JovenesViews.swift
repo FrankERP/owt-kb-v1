@@ -19,16 +19,16 @@ enum JovenesTone {
     }
 
     private static let groups: [String: Color] = [
-        "otro-nivel": role(dark: (106, 168, 255), light: (29, 95, 191)),
-        "invencibles": role(dark: (177, 140, 255), light: (109, 63, 209)),
-        "emprendedores": role(dark: (45, 212, 191), light: (8, 105, 96)),
-        "adrenalin": role(dark: (255, 138, 76), light: (168, 62, 10)),
-        "guerreras": role(dark: (244, 114, 182), light: (185, 28, 105)),
+        "otro-nivel": role(dark: (126, 180, 244), light: (29, 103, 177)),
+        "invencibles": role(dark: (163, 123, 255), light: (95, 24, 210)),
+        "emprendedores": role(dark: (20, 220, 200), light: (0, 98, 94)),
+        "adrenalin": role(dark: (254, 148, 75), light: (176, 60, 0)),
+        "guerreras": role(dark: (242, 88, 158), light: (180, 32, 110)),
     ]
 
     /// The whole ministry in the accent, a known group in its hue, anything else neutral.
     static func color(_ key: String) -> Color {
-        if key == "ministry" { return BS.accent }
+        if key == "ministry" { return BS.ministryJovenes }
         return groups[key] ?? BS.inkDim
     }
 

@@ -709,7 +709,14 @@ struct TopBar: View {
     /// The page shows through, blurred, as it slides under the bar; the navy veil keeps the
     /// material from turning the system's grey.
     private var veil: some View {
-        BS.base.opacity(0.45).background(.ultraThinMaterial).ignoresSafeArea(edges: .top)
+        LinearGradient(
+            stops: [.init(color: BS.base, location: 0), .init(color: BS.base.opacity(0.92), location: 0.6), .init(color: BS.base.opacity(0), location: 1)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .padding(.bottom, -18)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
     }
 
     private var bar: some View {
@@ -723,10 +730,14 @@ struct TopBar: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .accessibilityHidden(true)
                     Spacer(minLength: 0)
-                    if let noticesBell {
-                        NoticesBellButton(bell: noticesBell)
+                    HStack(spacing: 0) {
+                        if let noticesBell {
+                            NoticesBellButton(bell: noticesBell)
+                        }
+                        ProfileButton(me: me, action: profile)
+                            .padding(.trailing, 4)
                     }
-                    ProfileButton(me: me, action: profile)
+                    .floatingGlass(Capsule())
                 }
                 Group {
                     if let ministrySwitch {
@@ -744,9 +755,9 @@ struct TopBar: View {
                 // Read first, as when it sat between the mark and the avatar.
                 .accessibilitySortPriority(1)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
         }
     }
 }
@@ -810,10 +821,10 @@ struct MinistryMenuLabel: View {
                     .offset(x: 8, y: -4)
             }
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 16)
         .frame(minHeight: 44)
-        .contentShape(Rectangle())
+        .contentShape(Capsule())
+        .floatingGlass(Capsule())
     }
 }
 
@@ -896,42 +907,61 @@ struct HomeScreen: View {
     @ViewBuilder
     private func loaded(today: String, list: [AppService]) -> some View {
         let greeting = HomeGreeting.make(name: me.displayName, today: today, services: list)
-        greetingBlock(greeting, hideLead: false, showSub: greeting.serviceID != list.first?.id)
-        availabilityRow
-        if let next = list.first {
-            // One under another on a phone; on a wide screen what comes after sits beside the next one.
-            PageColumns(gap: 40, lead: 28) {
+        let weekends = Weekend<AppService>.group(list) { $0.date }
+        if let first = weekends.first, let next = list.first {
+            let here = first.saturday + first.sunday + first.others
+            // The columns right under it already say the seat, the hour and the songs.
+            greetingBlock(greeting, hideLead: false, showSub: !here.contains { $0.id == greeting.serviceID })
+            availabilityRow
+            // One under another on a phone; on a wide screen what comes after sits beside this weekend.
+            PageColumns(gap: 36, lead: 28) {
                 VStack(alignment: .leading, spacing: 0) {
-                    SheetTitle(text: "Próximo servicio", hairline: true)
-                        .padding(.top, 28)
-                        .padding(.bottom, 12)
-                    ServiceFullCard(service: next, today: today)
-                        // MA1 D4: the next service shown whole counts as opened, as the web's hero card.
+                    HStack(spacing: 12) {
+                        SheetTitle(text: first.id == WeekendMath.saturday(of: today) ? "Este fin de semana" : "Próximo fin de semana")
+                        Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
+                        Text(first.title)
+                            .font(.bsBody(14))
+                            .foregroundStyle(BS.inkDim)
+                            .lineLimit(1)
+                            .layoutPriority(1)
+                    }
+                    .padding(.top, 26)
+                    .padding(.bottom, 12)
+                    ServicesWeekend(weekend: first, today: today, large: true, zoom: zoom, open: open, addToCalendar: addToCalendar)
+                        // MA1 D4: the next service shown with its seat and its songs counts as opened, as the web's hero card.
                         .recordsServiceOpen(next.id)
-                        .contextMenu {
-                            if let addToCalendar, ServiceEvent.make(next) != nil {
-                                Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
-                            }
-                        }
                         .litOnce(key: next.id)
                         // Never wider than a page.
                         .columnWide()
                         .arrives(0, key: next.id, on: "inicio")
+                    ForEach(here.filter(\.hasNotes)) { service in
+                        VStack(alignment: .leading, spacing: 10) {
+                            if let message = service.pastorMessage {
+                                NoteBox(title: "Mensaje del pastor · \(ServiceDay.weekday(service.date))", text: message, symbol: "megaphone", pastor: true)
+                            }
+                            if let notes = service.teamNotes {
+                                NoteBox(title: "Notas para el equipo · \(ServiceDay.weekday(service.date))", text: notes, symbol: "text.bubble", pastor: false)
+                            }
+                        }
+                        .columnWide()
+                        .padding(.top, 14)
+                    }
+                    ForEach(here.filter(\.mayPropose)) { service in
+                        // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
+                        ProposeEntry(service: service)
+                            .columnWide()
+                            .padding(.top, 14)
+                    }
                     if adminActions, let openProposal {
                         // A lead's proposal for this service that waits on the admin (Frank, 2026-12-16).
                         NextServicePendingProposal(service: next, open: openProposal)
                             .columnWide()
                     }
-                    if adminActions {
-                        // This card opens no page, so its admin rows live here (the same as on its page),
-                        // folded behind «Opciones del servicio»; keyed on the service so a new one starts closed.
-                        NextServiceAdminFold(service: next, today: today)
-                            .id(next.id)
-                            .columnWide()
-                    }
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    let rest = Array(list.dropFirst()).filter { !onlyMine || $0.isMine }
+                    let rest = Weekend<AppService>.group(
+                        list.filter { WeekendMath.saturday(of: $0.date) != first.id && (!onlyMine || $0.isMine) }
+                    ) { $0.date }
                     // One line; at the biggest text the filter goes under the name, which stays whole.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 12) {
@@ -953,27 +983,25 @@ struct HomeScreen: View {
                             .icon("calendar")
                         )
                     }
-                    ForEach(ServiceMonth.group(rest)) { month in
-                        SheetTitle(text: month.title, count: month.services.count)
-                            .padding(.top, 20)
+                    // Weekend after weekend: read down, the left side is every Saturday and the right every Sunday.
+                    ForEach(Array(rest.enumerated()), id: \.element.id) { index, weekend in
+                        Text(weekend.title)
+                            .font(.bsBody(15, .semibold))
+                            .foregroundStyle(BS.inkMuted)
+                            .padding(.top, index == 0 ? 10 : 22)
                             .padding(.bottom, 10)
-                        // One under another on a phone; a grid of phone-width cards on a wide screen.
-                        AdaptiveCardStack {
-                            ForEach(month.services) { service in
-                                let index = rest.firstIndex { $0.id == service.id } ?? 0
-                                Button { open(service) } label: {
-                                    ServiceFoldedCard(service: service, today: today)
-                                }
-                                .buttonStyle(CardPressStyle())
-                                .serviceMenu(service, today: today, open: { open(service) }, addToCalendar: addToCalendar)
-                                .zoomSource(id: service.id, in: zoom)
-                                .arrives(index + 1, key: service.id, on: "inicio")
-                            }
-                        }
+                            .accessibilityAddTraits(.isHeader)
+                        ServicesWeekend(
+                            weekend: weekend, today: today, zoom: zoom, gap: onlyMine ? "No te toca" : "Sin servicio",
+                            open: open, addToCalendar: addToCalendar
+                        )
+                        .arrives(index + 1, key: weekend.id, on: "inicio")
                     }
                 }
             }
         } else {
+            greetingBlock(greeting, hideLead: false)
+            availabilityRow
             QuietState("Todavía no hay servicios publicados para los próximos tres meses.", .icon("calendar"))
         }
     }
@@ -1084,11 +1112,9 @@ struct PageCornerButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(BS.ink)
-                .frame(width: 36, height: 36)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
                 .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+                .contentShape(Circle())
+                .floatingGlass(Circle())
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(label)
@@ -1141,12 +1167,10 @@ private struct ClosablePage: ViewModifier {
                             Text(action.label)
                                 .font(.bsBody(15, .semibold))
                                 .foregroundStyle(BS.ink)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(.ultraThinMaterial, in: Capsule())
-                                .overlay(Capsule().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                                .padding(.horizontal, 16)
                                 .frame(minHeight: 44)
-                                .contentShape(Rectangle())
+                                .contentShape(Capsule())
+                                .floatingGlass(Capsule())
                         }
                         .buttonStyle(PressStyle())
                     }
@@ -1154,8 +1178,9 @@ private struct ClosablePage: ViewModifier {
                         PageCornerButton("xmark", label: "Cerrar", action: closePage)
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 16)
                 .padding(.top, 2)
+                .padding(.bottom, 6)
                 .background { if veiled { veil } }
             }
     }

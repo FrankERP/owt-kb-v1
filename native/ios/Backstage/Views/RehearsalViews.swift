@@ -12,6 +12,10 @@ struct RehearseButton: View {
     @Environment(MixPlayer.self) private var player: MixPlayer?
     @Environment(\.openURL) private var openURL
     let service: AppService
+    /// Shorter where two of them stand side by side.
+    var title: String = RehearsalCopy.title
+    var quiet = false
+    var compact = false
     @State private var showing = false
     @State private var video: VideoList?
     /// Chosen in the sheet, opened once it is gone: one page cannot rise while another still falls.
@@ -19,9 +23,9 @@ struct RehearseButton: View {
 
     var body: some View {
         Button { showing = true } label: {
-            Label(RehearsalCopy.title, systemImage: "headphones")
+            Label(title, systemImage: "headphones")
         }
-        .buttonStyle(BrandButtonStyle())
+        .buttonStyle(BrandButtonStyle(quiet: quiet, compact: compact))
         .sheet(isPresented: $showing, onDismiss: openChosen) {
             RehearsalSheet(service: service, read: { await model?.rehearsal(for: service) }) { run in
                 player?.play(run.tracks.map(\.mix))

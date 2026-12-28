@@ -59,7 +59,11 @@ final class MuestraUITests: XCTestCase {
         guard wants("inicio") || wants("servicio") else { return }
         start(); tree("arbol-inicio"); keep("inicio")
         app.swipeUp(velocity: .slow); keep("inicio-abajo")
-        if tap("domingo 3 de enero", kind: .button) { keep("servicio"); app.swipeUp(velocity: .slow); keep("servicio-abajo") }
+        guard tap("domingo 3 de enero", kind: .button) else { return }
+        keep("servicio"); app.swipeUp(velocity: .slow); keep("servicio-abajo")
+        // A song opened from the set: the rest of the set stays at hand.
+        app.swipeDown(velocity: .slow); pause(1)
+        if tap("Alto y claro", kind: .button, scrolls: 1) { pause(1.5); keep("cancion-set") }
     }
 
     func testCancion() {

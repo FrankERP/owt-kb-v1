@@ -84,11 +84,22 @@ enum CalendarTone: CaseIterable, Sendable {
 
     var color: Color {
         switch self {
-        case .sunday: BS.accent
-        case .saturday: BS.warning
-        case .special: BS.info
-        case .kids: BS.inkDim
-        case .jovenes: BS.inkMuted
+        case .sunday: BS.daySunday
+        case .saturday: BS.daySaturday
+        case .special: BS.daySpecial
+        case .kids: BS.ministryKids
+        case .jovenes: BS.ministryJovenes
+        }
+    }
+
+    /// The same as a block, with `BS.onFill` over it.
+    var fill: Color {
+        switch self {
+        case .sunday: BS.daySundayFill
+        case .saturday: BS.daySaturdayFill
+        case .special: BS.daySpecialFill
+        case .kids: BS.ministryKidsFill
+        case .jovenes: BS.ministryJovenesFill
         }
     }
 

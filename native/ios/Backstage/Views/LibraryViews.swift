@@ -705,12 +705,12 @@ struct KeyPill: View {
             Text(typed ? Transpose.typed(key) : Transpose.shown(key))
                 .font(.bsLabel(large ? 16 : 13))
         }
-        .foregroundStyle(BS.key)
-        .padding(.horizontal, large ? 14 : 9)
-        .padding(.vertical, large ? 6 : 3)
-        .frame(minWidth: large ? 44 : 34)
-        .background(Capsule().fill(BS.key.opacity(0.10)))
-        .overlay(Capsule().strokeBorder(BS.key.opacity(0.35), lineWidth: 1))
+        // The key is a block of its rose, everywhere: the one thing a player looks for in a row.
+        .foregroundStyle(BS.onFill)
+        .padding(.horizontal, large ? 13 : 7)
+        .padding(.vertical, large ? 7 : 4)
+        .frame(minWidth: large ? 46 : 32)
+        .background(RoundedRectangle(cornerRadius: large ? 11 : 8, style: .continuous).fill(BS.keyFill))
     }
 }
 
@@ -809,6 +809,7 @@ private struct SongScreen: View {
     /// The Biblioteca's chosen song on an iPad sits on no stack: a deleted song clears the choice instead.
     @Environment(\.closePage) private var closePage
     @Environment(\.songAlone) private var songAlone
+    @Environment(\.dynamicTypeSize) private var typeSize
     let seed: SongSeed
     let openNext: (SongSeed) -> Void
     @State private var load: AppModel.SongLoad?
@@ -836,7 +837,19 @@ private struct SongScreen: View {
         return PageAction(label: "Editar") { editing = true }
     }
 
+    /// The coming days that sing this song, for a page opened outside a set.
+    private var uses: [SongUse] {
+        guard seed.place == nil, case .loaded(_, let list) = model.services else { return [] }
+        return SongUse.coming(slug: currentSlug, in: list)
+    }
+
+    /// The parts down the edge: with more than one, and letters that leave room for them.
+    private var railParts: [SongPart] {
+        typeSize.isAccessibilitySize || outline.parts.count < 2 ? [] : outline.parts
+    }
+
     var body: some View {
+        let rail = railParts
         ScrollView {
             SongPage(
                 seed: seed,
@@ -845,13 +858,22 @@ private struct SongScreen: View {
                 autoscroll: autoscroll,
                 places: places,
                 room: autoscroll.roomHeight,
-                openNext: openNext
+                openNext: openNext,
+                uses: uses,
+                rail: !rail.isEmpty
             ) {
                 Task { await fetch() }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { autoscroll.roomHeight = $0 }
         .fadesUnderBars()
+        .overlay(alignment: .trailing) {
+            if !rail.isEmpty {
+                PartsRail(parts: rail, places: places)
+                    .padding(.trailing, 6)
+                    .padding(.top, 150)
+            }
+        }
         .overlay(alignment: .top) { PinnedSongMenu(outline: outline, places: places) }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if autoscroll.mode != .off {
@@ -918,6 +940,10 @@ struct SongPage: View {
     var room: CGFloat = 0
     /// Puts the set's next song in this one's place; nil where nothing navigates.
     var openNext: ((SongSeed) -> Void)?
+    /// The coming days that sing it, when it was not opened from a set.
+    var uses: [SongUse] = []
+    /// The parts stand down the trailing edge: the words leave them room.
+    var rail = false
     let retry: () -> Void
 
     private var detail: SongDetail? {
@@ -941,6 +967,13 @@ struct SongPage: View {
         let named = outline.hasMenu
         VStack(alignment: .leading, spacing: 0) {
             hero
+            if let place = seed.place, place.run.songs.count > 1, let openNext {
+                SetStrip(place: place, open: openNext)
+                    .padding(.top, 10)
+            } else if !uses.isEmpty {
+                SongUses(uses: uses)
+                    .padding(.top, 12)
+            }
             if named {
                 SongMenuInPage(outline: outline, places: places)
                     .padding(.top, 8)
@@ -1013,7 +1046,8 @@ struct SongPage: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.leading, 20)
+            .padding(.trailing, rail ? 46 : 20)
             .padding(.top, named ? SongPlaces.air : compact ? 18 : 28)
             .padding(.bottom, 56)
         }
@@ -1106,13 +1140,15 @@ struct SongPage: View {
         .background(alignment: .top) {
             // The record's own colours behind the head: the small tile, blurred past recognition
             // and faded into the page — an atmosphere, never a picture (ADR-0088).
+            // From the top edge of the screen, under the bar's glass, which takes its colour.
             RemoteImage(seed.cover) { Color.clear }
-                .frame(height: compact ? 240 : 380)
+                .frame(height: compact ? 470 : 600)
                 .frame(maxWidth: .infinity)
                 .clipped()
-                .blur(radius: 60)
-                .opacity(0.30)
-                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .init(x: 0.5, y: 0.25), endPoint: .bottom))
+                .blur(radius: 70)
+                .opacity(0.62)
+                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .init(x: 0.5, y: 0.35), endPoint: .bottom))
+                .offset(y: -130)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -1140,6 +1176,8 @@ struct FactPill: View {
     let text: String
     /// Something it started is running (the tempo's click).
     var on = false
+    /// Its own colour at rest: the tempo's.
+    var tint: Color = BS.inkMuted
 
     var body: some View {
         HStack(spacing: 5) {
@@ -1150,7 +1188,7 @@ struct FactPill: View {
                 .font(.bsLabel(13))
                 .monospacedDigit()
         }
-        .foregroundStyle(on ? BS.accent : BS.inkMuted)
+        .foregroundStyle(on ? BS.accent : tint)
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.6) : BS.ink.opacity(0.16), lineWidth: 1))
