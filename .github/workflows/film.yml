@@ -2,57 +2,31 @@
 name: Film
 on:
   push:
-    branches: [claude/ten-transitions-shots-2]
+    branches: [claude/ten-transitions-shots-3]
 concurrency:
-  group: film-2
+  group: film-3
   cancel-in-progress: true
 permissions:
   contents: read
 jobs:
-  ios:
-    runs-on: xcode-27
-    timeout-minutes: 60
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)"
-      - run: brew install xcodegen ffmpeg > /dev/null 2>&1
-      - run: cd native/ios && xcodegen generate
-      - name: Build
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Frames
+        working-directory: native/android
         run: |
-          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
-          echo "udid=$udid" >> "$GITHUB_ENV"
-          xcrun simctl boot "$udid" || true
-          cd native/ios
-          set +e
-          xcodebuild build-for-testing -project Backstage.xcodeproj -scheme Backstage -destination "id=$udid" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO > b.log 2>&1; r=$?
-          grep -E "error:|\*\* " b.log; exit $r
-      - name: Film
-        timeout-minutes: 12
-        run: |
-          cd native/ios
-          cat > film.py <<'P'
-          import os, signal, subprocess, time
-          u = os.environ["udid"]
-          subprocess.run(["xcrun", "simctl", "bootstatus", u, "-b"], timeout=240)
-          subprocess.run(["xcrun", "simctl", "status_bar", u, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100", "--cellularBars", "4"], timeout=60)
-          rec = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec=h264", "--force", "film.mov"])
-          time.sleep(3)
-          try:
-              subprocess.run(["xcodebuild", "test-without-building", "-project", "Backstage.xcodeproj", "-scheme", "Backstage", "-destination", "id=" + u, "-derivedDataPath", "dd", "-only-testing:BackstageTests/MotionFilmTests", "CODE_SIGNING_ALLOWED=NO"], stdout=open("t.log", "w"), stderr=subprocess.STDOUT, timeout=300)
-          except subprocess.TimeoutExpired:
-              print("the test did not end in time")
-          rec.send_signal(signal.SIGINT)
-          try:
-              rec.wait(40)
-          except subprocess.TimeoutExpired:
-              print("the recording did not end in time"); rec.terminate()
-          P
-          python3 film.py
-          grep -E "error:|Test Case|Executed|\*\* " t.log || tail -20 t.log
-          ls -la film.mov
+          for a in 1 2 3; do ./gradlew :app:dependencies --configuration debugRuntimeClasspath > /dev/null 2>&1 && break; sleep 20; done
+          ./gradlew --continue :app:recordRoborazziDebug --tests '*MotionFramesTest*' > g.log 2>&1 || true
+          grep -E "FAILED|e: |Exception|BUILD|error:" g.log | head -40
       - name: Print
+        if: always()
         run: |
-          cd native/ios
-          mkdir -p out; ffmpeg -y -loglevel error -i film.mov -vf "scale=590:-2,fps=60" -c:v libx264 -crf 20 -pix_fmt yuv420p out/ios.mp4
-          ls -la out; ffprobe -v error -show_entries format=duration -of csv=p=0 out/ios.mp4
-          echo "BEGIN-FILM"; tar -czf - out | base64 -b 120; echo "END-FILM"
+          sudo apt-get install -y ffmpeg > /dev/null 2>&1
+          mkdir -p out; for d in native/android/app/build/outputs/roborazzi/film-*; do n=$(basename $d); s=$(ls $d | head -1 | sed 's/.png//'); ffmpeg -y -loglevel error -framerate 60 -start_number $((10#$s)) -i $d/%04d.png -vf "scale=590:-2" -c:v libx264 -crf 18 -pix_fmt yuv420p out/$n.mp4; ls $d | wc -l; done
+          ls -la out; echo "BEGIN-FILM"; tar -czf - out | base64 -w 120; echo "END-FILM"
