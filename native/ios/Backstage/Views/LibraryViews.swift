@@ -175,6 +175,8 @@ struct LibraryView: View {
     @State private var columns: NavigationSplitViewVisibility = .all
     /// The chosen song has the whole screen.
     @State private var songAlone = false
+    /// The letter being read.
+    @State private var letters = RunPlaces()
     /// The way it is drawn, which waits for a sheet to close before it follows the width (`followsWidth`).
     @State private var drawnWide: Bool?
     @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
@@ -240,27 +242,46 @@ struct LibraryView: View {
         }
     }
 
+    /// The track: the letters that have songs, while the list goes by letter.
+    private func pista(_ reader: ScrollViewProxy) -> Pista? {
+        guard case .loaded(let songs) = model.catalogue, filters.isEmpty, query.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        let letters = self.letters
+        return .places(
+            "Letras",
+            Library.byLetter(songs).map { (id: $0.letter, over: nil, short: $0.letter, name: "\($0.letter) · \($0.songs.count)") },
+            live: { letters.current },
+            pick: { letter in
+                letters.go(letter)
+                withAnimation(Motion.slide) { reader.scrollTo(letter, anchor: .top) }
+            }
+        )
+    }
+
     private var list: some View {
-        ScrollView {
-            LibraryScreen(
-                catalogue: model.catalogue,
-                query: $query,
-                // A page that opens beside the list grows from nothing.
-                zoom: split ? nil : zoom,
-                open: { show($0) },
-                retry: { Task { await model.loadCatalogue(force: true) } },
-                filters: filters,
-                withoutLyrics: me.managesSongs ? model.songCatalog.map { Set($0.withoutLyrics) } : nil,
-                editFilters: { editingFilters = true },
-                newSong: me.managesSongs ? { creating = true } : nil,
-                searchFocus: searchFocus
-            )
-        }
-        .scrollDismissesKeyboard(.immediately)
-        .background(BS.base.ignoresSafeArea())
-        .floatingTop { TopBar(me: me, profile: profile) }
-        .refreshable {
-            await model.loadCatalogue(force: true)
+        ScrollViewReader { reader in
+            ScrollView {
+                LibraryScreen(
+                    catalogue: model.catalogue,
+                    query: $query,
+                    // A page that opens beside the list grows from nothing.
+                    zoom: split ? nil : zoom,
+                    open: { show($0) },
+                    retry: { Task { await model.loadCatalogue(force: true) } },
+                    filters: filters,
+                    withoutLyrics: me.managesSongs ? model.songCatalog.map { Set($0.withoutLyrics) } : nil,
+                    editFilters: { editingFilters = true },
+                    newSong: me.managesSongs ? { creating = true } : nil,
+                    searchFocus: searchFocus,
+                    letters: letters
+                )
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .background(BS.base.ignoresSafeArea())
+            .floatingTop { TopBar(me: me, profile: profile) }
+            .pista(pista(reader))
+            .refreshable {
+                await model.loadCatalogue(force: true)
+            }
         }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -400,12 +421,14 @@ struct LibraryScreen: View {
     var newSong: (() -> Void)?
     /// Each bump puts the cursor in the search.
     var searchFocus = 0
+    /// Where each letter stands, for the track; nil in a test.
+    var letters: RunPlaces?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .lastTextBaseline) {
+            HStack(alignment: .center) {
                 Text("Biblioteca")
-                    .font(.bsDisplay(52, relativeTo: .largeTitle))
+                    .font(.bsDisplay(48, relativeTo: .largeTitle))
                     .bigTitle()
                     .foregroundStyle(BS.ink)
                     .accessibilityAddTraits(.isHeader)
@@ -416,16 +439,15 @@ struct LibraryScreen: View {
                         Image(systemName: "plus")
                             .font(.system(size: 18, weight: .semibold))
                             .foregroundStyle(BS.onBrand)
-                            .frame(width: 40, height: 40)
-                            .brandFill(Circle())
                             .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
+                            .brandFill(Circle())
+                            .contentShape(Circle())
                     }
                     .buttonStyle(CardPressStyle())
                     .accessibilityLabel("Nueva canción")
                 }
             }
-            .padding(.top, 28)
+            .padding(.top, 18)
             switch catalogue {
             case .idle, .loading:
                 VStack(spacing: 10) {
@@ -471,16 +493,16 @@ struct LibraryScreen: View {
     @ViewBuilder
     private func loaded(_ all: [LibrarySong]) -> some View {
         Text(lede(all))
-            .font(.bsBody(17))
+            .font(.bsBody(16))
             .foregroundStyle(BS.inkMuted)
-            .padding(.top, 4)
-        HStack(alignment: .center, spacing: 12) {
+            .padding(.top, 2)
+        HStack(alignment: .center, spacing: 10) {
             SearchLine(query: $query, focusRequest: searchFocus)
             if let editFilters {
                 LibraryFiltersPill(count: filters.count, action: editFilters)
             }
         }
-        .padding(.top, 20)
+        .padding(.top, 14)
         // Filters first, then the search (the web's order).
         let songs = filters.apply(all, withoutLyricsIds: withoutLyrics ?? [])
         VStack(alignment: .leading, spacing: 0) {
@@ -543,10 +565,13 @@ struct LibraryScreen: View {
             .padding(.horizontal, -20)
         }
         ForEach(Library.byLetter(songs)) { group in
-            SheetTitle(text: group.letter, hairline: true, count: group.songs.count)
-                .padding(.top, 28)
-                .padding(.bottom, 6)
-            rows(group.songs)
+            VStack(alignment: .leading, spacing: 0) {
+                SheetTitle(text: group.letter, count: group.songs.count)
+                    .padding(.top, 26)
+                    .padding(.bottom, 4)
+                rows(group.songs)
+            }
+            .runPlace(group.letter, in: letters)
         }
     }
 
@@ -571,16 +596,16 @@ struct LibraryScreen: View {
             .zoomSource(id: origin, in: zoom)
             .overlay(alignment: .top) {
                 Rectangle()
-                    .fill(BS.ink.opacity(0.06))
+                    .fill(BS.ink.opacity(0.07))
                     .frame(height: 1)
-                    .padding(.leading, 62)
+                    .padding(.leading, 68)
                     .opacity(ruled ? 1 : 0)
                     .allowsHitTesting(false)
             }
     }
 }
 
-/// The web's hairline search: a glass, the words, a line under them. 17 pt, so iOS never zooms.
+/// The search: a field one can see is a field, as tall as a touch. 17 pt, so iOS never zooms.
 /// The Biblioteca's, and «Editar equipo»'s picker.
 struct SearchLine: View {
     @Binding var query: String
@@ -596,52 +621,37 @@ struct SearchLine: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 15))
-                    .foregroundStyle(focused ? BS.accent : BS.inkDim)
-                TextField("", text: $query, prompt: Text(prompt).foregroundStyle(BS.inkDim))
-                    .font(.bsBody(17))
-                    .foregroundStyle(BS.ink)
-                    .tint(BS.accent)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .submitLabel(.search)
-                    .focused($focused)
-                if !query.isEmpty {
-                    Button { query = "" } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(BS.inkDim)
-                            .reach(14)
-                    }
-                    .buttonStyle(PressStyle())
-                    .accessibilityLabel("Borrar la búsqueda")
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(focused ? BS.accent : BS.inkMuted)
+            TextField("", text: $query, prompt: Text(prompt).foregroundStyle(BS.inkDim))
+                .font(.bsBody(17))
+                .foregroundStyle(BS.ink)
+                .tint(BS.accent)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .submitLabel(.search)
+                .focused($focused)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(BS.inkDim)
+                        .reach(14)
                 }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Borrar la búsqueda")
             }
-            Rectangle()
-                .fill(BS.ink.opacity(0.16))
-                .frame(height: 1)
-                .overlay { SweptLine(on: focused) }
         }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 48)
+        .background(Capsule().fill(BS.ink.opacity(0.09)))
+        .overlay(Capsule().strokeBorder(BS.accent, lineWidth: 1.5).opacity(focused ? 1 : 0))
+        .contentShape(Capsule())
+        .onTapGesture { focused = true }
         .animation(Motion.fadeFast, value: focused)
         .onChange(of: focusRequest) { _, _ in focused = true }
-    }
-}
-
-/// The line under a field, drawn from left to right as it takes the cursor: «you are writing here». It goes with a fade,
-/// never backwards, and is back at its start once nobody sees it. Under Reduce Motion it is there whole.
-private struct SweptLine: View {
-    let on: Bool
-
-    var body: some View {
-        Rectangle()
-            .fill(BS.accent)
-            .scaleEffect(x: on ? 1 : 0, anchor: .leading)
-            .animation(on ? Motion.slide : Motion.unseen, value: on)
-            .opacity(on ? 1 : 0)
-            .animation(on ? Motion.fadeFast : Motion.leaving(Motion.fast), value: on)
     }
 }
 
@@ -651,28 +661,30 @@ struct LibraryRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            CoverView(url: song.cover, size: 48)
-            VStack(alignment: .leading, spacing: 2) {
+            CoverView(url: song.cover, size: 54)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(song.title)
-                    .font(.bsBody(17, .semibold))
+                    .font(.bsBody(18, .semibold))
                     .foregroundStyle(BS.ink)
                     .lineLimit(1)
-                if let byline = song.byline {
-                    Text(byline)
-                        .font(.bsBody(14))
-                        .foregroundStyle(BS.inkMuted)
-                        .lineLimit(1)
+                HStack(spacing: 8) {
+                    if let byline = song.byline {
+                        Text(byline).lineLimit(1)
+                    }
+                    if let bpm = song.bpm {
+                        HStack(spacing: 3) {
+                            Image(systemName: "metronome").font(.system(size: 11)).foregroundStyle(BS.tempo)
+                            Text("\(bpm)").monospacedDigit()
+                        }
+                        .fixedSize()
+                    }
                 }
+                .font(.bsBody(14))
+                .foregroundStyle(BS.inkMuted)
             }
             Spacer(minLength: 8)
-            if let bpm = song.bpm {
-                Text("\(bpm)")
-                    .font(.bsLabel(12))
-                    .monospacedDigit()
-                    .foregroundStyle(BS.tempo)
-            }
             if let key = song.key {
-                KeyPill(key: key)
+                KeyLetter(key: key)
             }
         }
         .padding(.vertical, 9)
@@ -744,7 +756,7 @@ private struct ShelfTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             CoverView(url: song.coverLarge ?? song.cover, size: 132)
-                .shadow(color: .black.opacity(0.18), radius: 8, y: 5)
+                .shadow(color: .black.opacity(0.28), radius: 10, y: 6)
             Text(song.title)
                 .font(.bsBody(15, .semibold))
                 .foregroundStyle(BS.ink)

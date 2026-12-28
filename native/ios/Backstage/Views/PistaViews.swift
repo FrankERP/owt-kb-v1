@@ -31,6 +31,8 @@ struct PistaStop: Identifiable, Equatable {
     var missing = 0
     /// After the run itself: the page's other sections. No colour of its own.
     var aside = false
+    /// Closed, it is grey: a letter or a month is a place, and only being there gives it a colour.
+    var plain = false
     /// What VoiceOver reads.
     var spoken: String
 }
@@ -149,6 +151,7 @@ struct PistaTrack: View {
 
     private func fill(_ stop: PistaStop, open: Bool) -> Color {
         if stop.aside { return open ? BS.ink.opacity(0.20) : .clear }
+        if stop.plain, !open { return BS.ink.opacity(0.09) }
         return open ? stop.color : stop.color.opacity(stop.strong ? 0.46 : 0.24)
     }
 
@@ -383,6 +386,60 @@ extension Pista {
             },
             pick: { if let index = Int($0) { pick(index) } }
         )
+    }
+}
+
+extension Pista {
+    /// Letters, months: places with no colour of their own.
+    static func places(
+        _ label: String, _ stops: [(id: String, over: String?, short: String, name: String)], current: String? = nil,
+        live: (@MainActor () -> String?)? = nil, pick: @escaping @MainActor (String) -> Void
+    ) -> Pista {
+        Pista(
+            label: label,
+            stops: stops.map {
+                PistaStop(id: $0.id, over: $0.over, short: $0.short, name: $0.name, color: BS.brand, onColor: BS.onBrand, plain: true, spoken: $0.name)
+            },
+            current: current, live: live, pick: pick
+        )
+    }
+}
+
+/// Which block of a long page is being read, for its track: the blocks say where they stand, the last one that started
+/// above the reading line is it.
+@MainActor
+@Observable
+final class RunPlaces {
+    private(set) var current: String?
+    @ObservationIgnored private var tops: [String: CGFloat] = [:]
+    /// What was tapped keeps the mark while the page travels to it.
+    @ObservationIgnored private var held: (id: String, until: Date)?
+
+    init() {}
+
+    func stands(_ id: String, at top: CGFloat?, line: CGFloat = 170) {
+        tops[id] = top
+        if let held, held.until > .now {
+            if current != held.id { current = held.id }
+            return
+        }
+        let above = tops.filter { $0.value <= line }.max { $0.value < $1.value }
+        let now = above?.key ?? tops.min { $0.value < $1.value }?.key
+        if current != now { current = now }
+    }
+
+    func go(_ id: String) {
+        held = (id, Date.now.addingTimeInterval(0.8))
+        current = id
+    }
+}
+
+extension View {
+    /// A block of the page the track goes to, by this id.
+    func runPlace(_ id: String, in places: RunPlaces?) -> some View {
+        onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView(axis: .vertical)).minY } action: { places?.stands(id, at: $0) }
+            .onDisappear { places?.stands(id, at: nil) }
+            .id(id)
     }
 }
 

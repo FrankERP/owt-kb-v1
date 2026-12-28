@@ -17,29 +17,25 @@ struct MyAvailabilityEntry: View {
     var body: some View {
         let line = Self.subtitle(model.myAvailability.summary)
         Button(action: open) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Image(systemName: "calendar.badge.minus")
-                    .font(.system(size: 15))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(BS.availability)
-                    .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.availability.opacity(0.14)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(MyAvailabilityCopy.title)
-                        .font(.bsBody(16, .semibold))
-                        .foregroundStyle(BS.ink)
-                    Text(line.text)
-                        .font(.bsBody(13))
-                        .foregroundStyle(line.tone)
-                }
+                Text(MyAvailabilityCopy.title)
+                    .font(.bsBody(16, .semibold))
+                    .foregroundStyle(BS.ink)
                 Spacer(minLength: 4)
+                Text(line.text)
+                    .font(.bsBody(15))
+                    .foregroundStyle(line.tone)
+                    .multilineTextAlignment(.trailing)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(BS.inkDim)
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.availability.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.availability.opacity(0.25), lineWidth: 1))
+            .padding(.horizontal, 16)
+            .frame(minHeight: 50)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(BS.ink.opacity(0.07)))
             .contentShape(Rectangle())
         }
         .buttonStyle(CardPressStyle())

@@ -72,7 +72,7 @@ struct HomeStage<Extra: View>: View {
                 }
                 .padding(.top, 24)
                 VStack(alignment: .leading, spacing: 24) {
-                    TeamStrip(service: service) { open(service) }
+                    FacesStrip(service: service) { open(service) }
                         .zoomSource(id: service.id, in: zoom)
                     ServiceNotes(service: service)
                 }
@@ -200,7 +200,7 @@ struct SeatBadge: View {
 }
 
 /// Who one serves with, as faces: one each, with every place they have. The whole team, by sections, is on the service.
-struct TeamStrip: View {
+struct FacesStrip: View {
     let service: AppService
     let open: () -> Void
 

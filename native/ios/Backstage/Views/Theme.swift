@@ -83,6 +83,7 @@ enum BS {
     static let daySunFill = role(dark: (88, 140, 255), light: (88, 140, 255))
     static let daySpecialFill = role(dark: (238, 150, 255), light: (238, 150, 255))
     static let jovenesFill = role(dark: (255, 214, 56), light: (255, 214, 56))
+    static let kidsFill = role(dark: (73, 209, 188), light: (73, 209, 188))
     static let onFill = onBrand
     /// «Falta» as a solid mark, one value in both themes.
     static let missingFill = role(dark: (248, 176, 10), light: (248, 176, 10))

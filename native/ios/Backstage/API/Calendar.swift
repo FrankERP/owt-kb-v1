@@ -92,6 +92,17 @@ enum CalendarTone: CaseIterable, Sendable {
         }
     }
 
+    /// The same as a solid shape, one value in both themes; what is written on it is `BS.onFill`.
+    var fill: Color {
+        switch self {
+        case .sunday: BS.daySunFill
+        case .saturday: BS.daySatFill
+        case .special: BS.daySpecialFill
+        case .kids: BS.kidsFill
+        case .jovenes: BS.jovenesFill
+        }
+    }
+
     var label: String {
         switch self {
         case .saturday: "Sábado"

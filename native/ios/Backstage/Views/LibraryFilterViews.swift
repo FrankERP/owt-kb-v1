@@ -29,14 +29,14 @@ struct LibraryFiltersPill: View {
                 }
             }
             .foregroundStyle(count > 0 ? BS.accent : BS.ink)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 36)
-            .background(Capsule().fill(count > 0 ? BS.accent.opacity(0.12) : BS.ink.opacity(0.06)))
-            .overlay(Capsule().strokeBorder(count > 0 ? BS.accent.opacity(0.4) : BS.ink.opacity(0.12), lineWidth: 1))
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .background(Capsule().fill(BS.ink.opacity(0.09)))
             // The whole pill, which makes room for the count as it pops.
             .animation(Motion.pop, value: count)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(count > 0 ? "Filtros, \(count) activos" : "Filtros")
