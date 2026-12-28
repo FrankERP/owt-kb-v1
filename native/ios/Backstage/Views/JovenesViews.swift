@@ -524,7 +524,7 @@ struct MeetingFoldedCard: View {
     }
 }
 
-/// The reader's next turns as one card with the green rail (the web's `Turns`).
+/// The reader's next turns as one card (the web's `Turns`); what is theirs says so in green, as everywhere.
 private struct TurnsCard: View {
     let turns: [JovenesMeeting]
     let today: String
@@ -536,11 +536,10 @@ private struct TurnsCard: View {
                 if index > 0 { Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1) }
                 Button { open(m) } label: {
                     HStack(spacing: 14) {
-                        JovenesDateLeaf(date: m.date, color: JovenesTone.lead(m))
+                        JovenesDateLeaf(date: m.date, color: JovenesTone.lead(m), fill: m.audience.first.flatMap { JovenesTone.fill($0.key) })
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(m.heading.uppercased())
-                                .font(.bsDisplay(20))
-                                .tracking(0.4)
+                            Text(m.heading)
+                                .font(.bsDisplay(22))
                                 .foregroundStyle(BS.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                             CountdownReader(
@@ -569,7 +568,6 @@ private struct TurnsCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BS.card)
-        .overlay(alignment: .leading) { Rectangle().fill(BS.positive).frame(width: 4) }
         .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
     }

@@ -175,7 +175,8 @@ struct EscenaLight: View {
                 )
         }
         .opacity(on || !plays || key == nil ? 1 : 0.25)
-        .onAppear {
+        // Also when the page learns whose stage it is only after its data arrives.
+        .onChange(of: key, initial: true) {
             guard let key, plays, !on else { return }
             withAnimation(SeenOnce.lit.first("escena-\(key)") ? Motion.curve(Motion.reveal) : nil) { on = true }
         }

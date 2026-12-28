@@ -399,10 +399,7 @@ struct ChipRow<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { content }
-            VStack(alignment: .leading, spacing: 6) { content }
-        }
+        FlowLayout(spacing: 6, lineSpacing: 6) { content }
     }
 }
 
