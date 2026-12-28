@@ -1118,7 +1118,7 @@ private struct SongPoster: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(title)
                     .font(.bsDisplay(compact ? 34 : 44, relativeTo: .largeTitle))
-                    .lineSpacing(-4)
+                    .tightLines()
                     .minimumScaleFactor(0.7)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -1147,7 +1147,7 @@ private struct SongPoster: View {
         let paint: CoverPaint?
 
         func body(content: Content) -> some View {
-            content.poster(scheme: paint?.scheme ?? scheme) { paint?.color ?? BS.raised }
+            content.poster(scheme: paint?.scheme ?? scheme, width: AdaptiveLayout.wide) { paint?.color ?? BS.raised }
         }
     }
 }

@@ -315,7 +315,7 @@ struct ServiceFacts: View {
                 }
                 .foregroundStyle(BS.inkDim)
             } else {
-                HStack(spacing: 8) {
+                FlowLayout(spacing: 9, lineSpacing: 4) {
                     // One strip, as sleeves side by side on a shelf.
                     HStack(spacing: 2) {
                         ForEach(Array(service.songs.prefix(5).enumerated()), id: \.offset) { _, song in
@@ -323,6 +323,7 @@ struct ServiceFacts: View {
                         }
                     }
                     Text(service.songs.count == 1 ? "1 canción" : "\(service.songs.count) canciones")
+                        .frame(minHeight: 30)
                         .font(.bsBody(14))
                         .foregroundStyle(BS.inkMuted)
                 }
@@ -988,7 +989,6 @@ struct ServiceOptionsToggle: View {
 
 struct ServiceDetailView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.pageBesideList) private var besideList
     let service: AppService
     let today: String
 
@@ -1006,7 +1006,7 @@ struct ServiceDetailView: View {
                     ServicePoster(service: current, today: today)
                         .arrivalPart(.head)
                         .padding(.horizontal, 20)
-                        .padding(.top, besideList ? 24 : 6)
+                        .padding(.top, 6)
                         .padding(.bottom, 26)
                         .pageWide()
                         .poster { ServiceTone(current.kind).paint }

@@ -26,8 +26,6 @@ jobs:
           pick() { xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; w=sys.argv[1:]; a=[(k,x) for k in sorted(d, reverse=True) if "iOS" in k for x in d[k]]; print(next(x["udid"] for n in w for k,x in a if x["name"]==n or x["name"].startswith(n+"-")))' "$@"; }
           echo "PHONE=$(pick 'iPhone 18 Pro' 'iPhone 17')" >> "$GITHUB_ENV"
           echo "PAD=$(pick 'iPad Pro 11' 'iPad Pro 11-inch (M5)' 'iPad Air 11-inch (M4)')" >> "$GITHUB_ENV"
-          # The first boot of a simulator takes as long as the build: both at once.
-          eval "$(tail -n 2 "$GITHUB_ENV" | grep -E '^(PHONE|PAD)=')"; for u in $PHONE $PAD; do (xcrun simctl boot $u || true) > /dev/null 2>&1; done
           cd native/ios; set +e
           time xcodebuild build-for-testing -project Backstage.xcodeproj -scheme Muestra -destination "generic/platform=iOS Simulator" -derivedDataPath dd -clonedSourcePackagesDirPath spm CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 > b.log 2>&1; r=$?
           grep -E "error:|\*\* " b.log | sort -u | head -60; exit $r

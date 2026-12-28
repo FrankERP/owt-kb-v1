@@ -748,7 +748,10 @@ private struct TabTools: ToolbarContent {
             }
             ToolbarItem(placement: .principal) {
                 if let ministrySwitch {
+                    // The bar gives its title no glass, and this one is pressed.
                     MinistryMenu(control: ministrySwitch)
+                        .padding(.horizontal, 6)
+                        .floatingGlass(in: Capsule())
                 } else {
                     Text("BACKSTAGE")
                         .font(.bsLabel(15))
@@ -1194,7 +1197,7 @@ struct HomePoster: View {
         // It does not sink: it is the top of the page, not something laid on it.
         .buttonStyle(.plain)
         .disabled(open == nil)
-        .poster { ServiceTone(service.kind).paint }
+        .poster(width: AdaptiveLayout.wide) { ServiceTone(service.kind).paint }
         .zoomSource(id: Self.origin, in: zoom)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)

@@ -34,23 +34,22 @@ extension View {
     func posterBar() -> some View { modifier(PosterBar()) }
 
     /// Flat paint behind this, from side to side of the page and up past its top: a pull down shows more paint, never the
-    /// page behind it.
-    func poster<Paint: View>(scheme: ColorScheme = .light, @ViewBuilder paint: () -> Paint) -> some View {
-        modifier(PosterPaint(scheme: scheme, paint: paint()))
+    /// page behind it. Under an iPad's tabs, whose white words would be lost on it, it is a sheet of `width` below them.
+    func poster<Paint: View>(
+        scheme: ColorScheme = .light, width: CGFloat = AdaptiveLayout.column, @ViewBuilder paint: () -> Paint
+    ) -> some View {
+        modifier(PosterPaint(scheme: scheme, width: width, paint: paint()))
     }
 }
 
 private struct PosterBar: ViewModifier {
     @Environment(\.colorScheme) private var own
-    @Environment(\.pageTools) private var pageTools
     @State private var scheme: ColorScheme?
 
     func body(content: Content) -> some View {
         content
             // Always said, never nil: a bar that is told nothing keeps the last ink it was given.
             .toolbarColorScheme(scheme ?? own, for: .navigationBar)
-            // On an iPad the tabs are up there too, over the same paint.
-            .toolbarColorScheme(pageTools == nil ? own : scheme ?? own, for: .tabBar)
             .softTopEdge()
             .environment(\.posterScheme, $scheme)
     }
@@ -70,12 +69,31 @@ extension View {
 
 private struct PosterPaint<Paint: View>: ViewModifier {
     @Environment(\.posterScheme) private var bar
-    @Environment(\.pageBesideList) private var besideList
+    @Environment(\.pageTools) private var tabsOnTop
+    /// The song chosen in the Biblioteca on an iPad: its side has a bar of its own, below the tabs.
+    @Environment(\.closePage) private var closePage
     let scheme: ColorScheme
+    let width: CGFloat
     let paint: Paint
     @State private var underBar = true
 
+    @ViewBuilder
     func body(content: Content) -> some View {
+        if tabsOnTop != nil, closePage == nil {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 14)
+                .background(paint)
+                .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .pageWide(width)
+        } else {
+            bleeding(content)
+        }
+    }
+
+    private func bleeding(_ content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(alignment: .bottom) { paint.padding(.top, -1_400) }
@@ -88,10 +106,21 @@ private struct PosterPaint<Paint: View>: ViewModifier {
             .onAppear { tell(underBar ? scheme : nil) }
     }
 
-    /// Beside a list (an iPad's Calendario) the bar is over both sides: it keeps the page's own.
     private func tell(_ scheme: ColorScheme?) {
-        guard !besideList, let bar, bar.wrappedValue != scheme else { return }
+        guard let bar, bar.wrappedValue != scheme else { return }
         bar.wrappedValue = scheme
+    }
+}
+
+extension View {
+    /// The display face stands its lines far apart, for labels of one: a title of two or three reads as one thing closer.
+    @ViewBuilder
+    func tightLines() -> some View {
+        if #available(iOS 26.0, *) {
+            lineHeight(.multiple(factor: 0.95))
+        } else {
+            self
+        }
     }
 }
 
@@ -158,6 +187,7 @@ struct ServicePoster: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(service.title)
                     .font(.bsDisplay(size == .page ? 50 : 38, relativeTo: .largeTitle))
+                    .tightLines()
                     .lineLimit(3)
                     .minimumScaleFactor(0.6)
                     .fixedSize(horizontal: false, vertical: true)

@@ -28,7 +28,7 @@ struct CalendarTab: View {
     /// The way it is drawn, which waits for unsaved work before it follows the width (`followsWidth`).
     @State private var drawnWide: Bool?
     @State private var onScreen = false
-    @State private var lens: CalendarTabLens = UIDevice.current.userInterfaceIdiom == .pad ? .month : .agenda // TEMP
+    @State private var lens: CalendarTabLens = .agenda
     @Namespace private var zoom
 
     private var wide: Bool { drawnWide ?? (sizeClass == .regular) }
@@ -518,7 +518,7 @@ struct CalendarMonthGrid: View {
             let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
             LazyVGrid(columns: columns, spacing: 6) {
                 ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { _, d in
-                    Text(d).font(.bsLabel(11)).foregroundStyle(BS.inkDim).frame(maxWidth: .infinity).accessibilityHidden(true)
+                    Text(d).font(.bsBody(14, .semibold)).foregroundStyle(BS.inkDim).frame(maxWidth: .infinity).accessibilityHidden(true)
                 }
                 ForEach(Array(JovenesCalendar.cells(month).enumerated()), id: \.offset) { _, cell in
                     if let cell {
@@ -541,17 +541,22 @@ struct CalendarMonthGrid: View {
             VStack(spacing: 3) {
                 // The day is painted as its card is: one block, or one per thing on it, side by side.
                 let tones = Array((mark?.tones ?? []).prefix(3))
+                // Black by day, Jóvenes' own ink would not carry the dark number of the paint beside it.
+                let alone = tones == [.jovenes] && mark?.groups.first == ""
                 Text("\(cell.day)")
                     .font(lit ? .bsDisplay(22) : .bsBody(16))
                     .monospacedDigit()
-                    .foregroundStyle(lit ? (tones.contains(.jovenes) && tones.count == 1 ? BS.onPaintJovenes : BS.onPaint) : BS.inkDim)
+                    .foregroundStyle(lit ? (alone ? BS.onPaintJovenes : BS.onPaint) : BS.inkDim)
                     .frame(maxWidth: .infinity, minHeight: 40)
                     .background {
                         if lit {
                             HStack(spacing: 0) {
-                                ForEach(Array(tones.enumerated()), id: \.offset) { _, tone in
-                                    // Black by day, it would not carry the dark number of the paint beside it.
-                                    Rectangle().fill(tone == .jovenes && tones.count > 1 ? BS.paintJovenesShared : tone.paint)
+                                ForEach(Array(tones.enumerated()), id: \.offset) { index, tone in
+                                    let group = mark?.groups[index] ?? ""
+                                    Rectangle().fill(
+                                        !group.isEmpty ? JovenesTone.paint([group]).fill
+                                            : tone == .jovenes && !alone ? BS.paintJovenesShared : tone.paint
+                                    )
                                 }
                             }
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -595,9 +600,23 @@ struct CalendarLegend: View {
             ForEach(legend.tones, id: \.self) { tone in
                 item(tone.label) { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(tone.paint).frame(width: 14, height: 14) }
             }
+            // A group's own meeting is painted in the group's colour, so it is named here.
+            ForEach(groups, id: \.key) { group in
+                item(group.label) {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous).fill(JovenesTone.paint([group.key]).fill).frame(width: 14, height: 14)
+                }
+            }
             if legend.mine { item("Te toca") { Capsule().fill(BS.positive).frame(width: 14, height: 4) } }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var groups: [JovenesAudience] {
+        var seen = Set<String>()
+        return entries.compactMap { entry in
+            guard case .jovenes(let meeting) = entry, !entry.group.isEmpty, seen.insert(entry.group).inserted else { return nil }
+            return meeting.audience.first
+        }
     }
 
     private func item(_ label: String, @ViewBuilder mark: () -> some View) -> some View {

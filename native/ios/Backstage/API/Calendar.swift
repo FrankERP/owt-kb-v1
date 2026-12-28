@@ -67,6 +67,12 @@ enum CalendarEntry: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// The one group a Jóvenes meeting is for; empty for all of them, for several and for anything else.
+    var group: String {
+        guard case .jovenes(let m) = self, m.audience.count == 1, let key = m.audience.first?.key, key != "ministry" else { return "" }
+        return key
+    }
+
     /// The entry's name in a day's spoken label.
     var spoken: String {
         switch self {
@@ -275,6 +281,8 @@ enum CalendarMath {
     /// A day on the month grid: its dots (one per entry, by tone), and whether the reader serves.
     struct DayMark: Equatable {
         var tones: [CalendarTone] = []
+        /// Beside each tone, the entry's `group`.
+        var groups: [String] = []
         var mine = false
         var labels: [String] = []
     }
@@ -284,6 +292,7 @@ enum CalendarMath {
         for e in entries {
             var mark = out[e.date] ?? DayMark()
             mark.tones.append(e.tone)
+            mark.groups.append(e.group)
             mark.mine = mark.mine || e.isMine
             mark.labels.append(e.spoken)
             out[e.date] = mark

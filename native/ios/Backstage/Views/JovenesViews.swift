@@ -218,7 +218,7 @@ private struct MeetingPoster: View {
                 if let over { Text(over).font(.bsBody(18, .semibold)) }
                 Text(meeting.heading)
                     .font(.bsDisplay(large ? 46 : 36, relativeTo: .largeTitle))
-                    .lineSpacing(-4)
+                    .tightLines()
                     .minimumScaleFactor(0.7)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("\(ServiceDay.weekday(meeting.date)) · \(ServiceDay.monthName(meeting.date))".capitalizedFirst)
@@ -1067,7 +1067,6 @@ struct JovenesCalendarScreen: View {
 
 struct JovenesMeetingScreen: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.pageBesideList) private var besideList
     @Environment(\.dismiss) private var dismiss
     /// Beside the Calendario on an iPad it sits on no stack.
     @Environment(\.closePage) private var closePage
@@ -1184,7 +1183,7 @@ struct JovenesMeetingScreen: View {
     private func header(_ meeting: JovenesMeeting, today: String) -> some View {
         MeetingPoster(meeting: meeting, today: today, large: true)
             .padding(.horizontal, 20)
-            .padding(.top, besideList ? 24 : 6)
+            .padding(.top, 6)
             .pageWide()
             .paintedFor(meeting)
     }

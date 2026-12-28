@@ -32,16 +32,15 @@ struct PushInviteRow: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: "bell.badge")
-                        .font(.system(size: 15))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(BS.accent)
-                        .frame(width: 32, height: 32)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
+                        .frame(width: 28)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(PushCopy.inviteTitle)
-                            .font(.bsBody(16, .semibold))
+                            .font(.bsBody(17, .semibold))
                             .foregroundStyle(BS.ink)
                         Text(PushCopy.inviteBody)
-                            .font(.bsBody(13))
+                            .font(.bsBody(15))
                             .foregroundStyle(BS.inkMuted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -61,9 +60,8 @@ struct PushInviteRow: View {
                     .padding(.horizontal, 12)
                 }
             }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.25), lineWidth: 1))
+            .padding(16)
+            .cardSurface()
             .transition(.opacity)
         }
     }
