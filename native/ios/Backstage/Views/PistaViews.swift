@@ -335,9 +335,9 @@ private struct PistaHost: ViewModifier {
                 if !rides, let held {
                     PistaTrack(pista: held, hugs: sizeClass == .regular)
                         .padding(.horizontal, 6)
-                        .frame(maxWidth: sizeClass == .regular ? 620 : .infinity)
                         .glass(Capsule(), interactive: false)
                         .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+                        .frame(maxWidth: sizeClass == .regular ? 620 : .infinity)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 8)
                         .frame(maxWidth: .infinity)
