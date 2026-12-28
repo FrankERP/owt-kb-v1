@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -86,9 +87,9 @@ object Motion {
     fun pulledAway(toRight: Boolean): ExitTransition =
         scaleOut(enter(), targetScale = 0.9f) + slideOutHorizontally(enter()) { (if (toRight) it else -it) / 12 } +
             fadeOut(tween(BASE - FAST, delayMillis = FAST, easing = In))
-    /** Something that makes room for itself under a header. */
-    val Unfold: EnterTransition = expandVertically(enter(SLOW)) + Appear
-    val Fold: ExitTransition = shrinkVertically(enter()) + Vanish
+    /** Something that makes room for itself under a header: what is inside stays still and is uncovered from the top. */
+    val Unfold: EnterTransition = expandVertically(enter(SLOW), expandFrom = Alignment.Top) + Appear
+    val Fold: ExitTransition = shrinkVertically(enter(), shrinkTowards = Alignment.Top) + Vanish
 
     /** The app's one spring, the web's `SPRINGS.pop` (stiffness 520, damping 30): a count that comes up because something arrived. */
     private val Pop = spring<Float>(dampingRatio = 0.66f, stiffness = 520f)
