@@ -69,7 +69,7 @@ struct CoverTone: Equatable {
     private static func fuller(_ c: [Double]) -> [Double] {
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         color(c).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        guard s > 0.2 else { return c }
+        guard s > 0.2, s < 0.6 else { return c }
         var r: CGFloat = 0, g: CGFloat = 0, bl: CGFloat = 0
         UIColor(hue: h, saturation: min(1, s * 1.35), brightness: min(1, b * 1.25), alpha: 1).getRed(&r, green: &g, blue: &bl, alpha: &a)
         return [Double(r) * 255, Double(g) * 255, Double(bl) * 255]

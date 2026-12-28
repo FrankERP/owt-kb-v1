@@ -71,6 +71,8 @@ struct PistaTrack: View {
     let pista: Pista
     /// Beside the shrunk tab bar: less room.
     var tight = false
+    /// Only as wide as what it holds, on a screen with room to spare.
+    var hugs = false
     @State private var width: CGFloat = 0
     @State private var taps = 0
 
@@ -81,29 +83,13 @@ struct PistaTrack: View {
         let current = pista.live?() ?? pista.current
         HStack(spacing: 2) {
             if !pista.places.isEmpty { list(current) }
-            ScrollViewReader { reader in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Self.gap) {
-                        ForEach(pista.stops) { stop in
-                            segment(stop, open: stop.id == current).id(stop.id)
-                        }
-                    }
-                    .padding(.horizontal, 4)
+            if hugs {
+                ViewThatFits(in: .horizontal) {
+                    segments(current)
+                    scroller(current)
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                .mask {
-                    HStack(spacing: 0) {
-                        LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 6)
-                        Color.black
-                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 10)
-                    }
-                }
-                .onAppear { if let current { reader.scrollTo(current, anchor: .center) } }
-                .onChange(of: current) { _, now in
-                    guard let now else { return }
-                    withAnimation(reduceMotion ? nil : Motion.slide) { reader.scrollTo(now, anchor: .center) }
-                }
-                .onChange(of: tight) { _, _ in if let current { reader.scrollTo(current, anchor: .center) } }
+            } else {
+                scroller(current)
             }
         }
         .frame(height: 48)
@@ -115,8 +101,38 @@ struct PistaTrack: View {
         .accessibilityLabel(pista.label)
     }
 
+    private func segments(_ current: String?) -> some View {
+        HStack(spacing: Self.gap) {
+            ForEach(pista.stops) { stop in
+                segment(stop, open: stop.id == current).id(stop.id)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func scroller(_ current: String?) -> some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) { segments(current) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .mask {
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 6)
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 10)
+                }
+            }
+            .onAppear { if let current { reader.scrollTo(current, anchor: .center) } }
+            .onChange(of: current) { _, now in
+                guard let now else { return }
+                withAnimation(reduceMotion ? nil : Motion.slide) { reader.scrollTo(now, anchor: .center) }
+            }
+            .onChange(of: tight) { _, _ in if let current { reader.scrollTo(current, anchor: .center) } }
+        }
+    }
+
     /// A closed segment is as wide as the room gives, between a finger's width and a comfortable one.
     private var closed: CGFloat {
+        if hugs { return 54 }
         let count = CGFloat(max(1, pista.stops.count - 1))
         let open: CGFloat = pista.stops.contains(where: \.isSong) ? 0 : 118
         let room = (width - 8 - open - Self.gap * count) / count
@@ -317,7 +333,7 @@ private struct PistaHost: ViewModifier {
             .overlay { if held != nil { Color.clear.fadesUnderBars().allowsHitTesting(false) } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !rides, let held {
-                    PistaTrack(pista: held)
+                    PistaTrack(pista: held, hugs: sizeClass == .regular)
                         .padding(.horizontal, 6)
                         .frame(maxWidth: sizeClass == .regular ? 620 : .infinity)
                         .glass(Capsule(), interactive: false)

@@ -60,7 +60,6 @@ struct HomeStage<Extra: View>: View {
                         Button { addToCalendar(service) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
                     }
                 }
-            extra
             PageColumns(gap: 36, lead: 0) {
                 VStack(alignment: .leading, spacing: 20) {
                     if let openProposal {
@@ -75,6 +74,8 @@ struct HomeStage<Extra: View>: View {
                     FacesStrip(service: service) { open(service) }
                         .zoomSource(id: service.id, in: zoom)
                     ServiceNotes(service: service)
+                    // After what the page is for: they are asked once and stay out of the way.
+                    extra
                 }
                 .padding(.top, 24)
             }
@@ -208,6 +209,7 @@ struct SeatBadge: View {
 
 /// Who one serves with, as faces: one each, with every place they have. The whole team, by sections, is on the service.
 struct FacesStrip: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let service: AppService
     let open: () -> Void
 
@@ -250,32 +252,39 @@ struct FacesStrip: View {
             if members.isEmpty {
                 Text("Todavía no hay equipo.").font(.bsBody(15)).foregroundStyle(BS.inkMuted)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(members) { member in
-                            VStack(spacing: 6) {
-                                FaceView(name: member.person.name, photo: member.person.photo, mine: member.person.mine, size: 60)
-                                VStack(spacing: 0) {
-                                    Text(member.person.mine ? "Tú" : member.person.name)
-                                        .font(.bsBody(14, .semibold))
-                                        .foregroundStyle(member.person.mine ? BS.positive : BS.ink)
-                                    Text(member.seats.joined(separator: ", "))
-                                        .font(.bsBody(12))
-                                        .foregroundStyle(BS.inkDim)
-                                }
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                            }
-                            .frame(width: 74)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(member.person.mine ? "Tú" : member.person.name), \(member.seats.joined(separator: ", "))")
-                        }
+                if sizeClass == .regular {
+                    // A wide screen has room for all of them at once.
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 12, alignment: .top)], spacing: 16) { faces(members) }
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 12) { faces(members) }
+                            .padding(.horizontal, 20)
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, -20)
+                    .scrollClipDisabled()
                 }
-                .padding(.horizontal, -20)
-                .scrollClipDisabled()
             }
+        }
+    }
+
+    private func faces(_ members: [Member]) -> some View {
+        ForEach(members) { member in
+            VStack(spacing: 6) {
+                FaceView(name: member.person.name, photo: member.person.photo, mine: member.person.mine, size: 60)
+                VStack(spacing: 0) {
+                    Text(member.person.mine ? "Tú" : member.person.name)
+                        .font(.bsBody(14, .semibold))
+                        .foregroundStyle(member.person.mine ? BS.positive : BS.ink)
+                    Text(member.seats.joined(separator: ", "))
+                        .font(.bsBody(12))
+                        .foregroundStyle(BS.inkDim)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            }
+            .frame(width: 74)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(member.person.mine ? "Tú" : member.person.name), \(member.seats.joined(separator: ", "))")
         }
     }
 }

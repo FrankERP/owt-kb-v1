@@ -308,7 +308,8 @@ struct CornerLight: View {
     var body: some View {
         GeometryReader { box in
             RadialGradient(colors: [color.opacity(0.32), color.opacity(0)], center: .topLeading, startRadius: 0, endRadius: min(box.size.width, 460) * 0.85)
-                .frame(height: min(box.size.height, 260), alignment: .top)
+                // Down to where the light is gone: cut before, a tall card showed its edge.
+                .frame(height: min(box.size.height, 400), alignment: .top)
                 .clipped()
         }
         .allowsHitTesting(false)

@@ -549,6 +549,7 @@ struct SongRun: Identifiable {
 
 struct SetlistSection: View {
     @Environment(\.openSong) private var openSong
+    @Environment(\.dynamicTypeSize) private var typeSize
     let songs: [AppSong]
     /// A service's own set, whose songs open with the rest behind them («Sigue», «Atril»). A past day's is only looked
     /// at: a song picked in it opens in that day's key, alone, and «Sigue» never leads through a set nobody is playing.
@@ -568,7 +569,8 @@ struct SetlistSection: View {
             // What the set is for comes before its list: rehearse it, or put it on the stand from its first song. Not
             // where it is only looked at (a preview, the Calendario's day).
             if !songs.isEmpty, rehearse != nil || openSong != nil {
-                HStack(spacing: 10) {
+                let line = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                line {
                     if let rehearse { RehearseButton(service: rehearse) }
                     if openSong != nil, let set, !set.songs.isEmpty {
                         StageButton(place: SetPlace(run: set, index: 0), tall: rehearse != nil)
@@ -615,12 +617,13 @@ struct SetlistSection: View {
                             }
                             // One line behind the covers ties the ones played without stopping.
                             .background(alignment: .leading) {
-                                Rectangle()
+                                // With the biggest letters the rows have no fixed height to tie: the words say it.
+                                if !typeSize.isAccessibilitySize { Rectangle()
                                     .fill(BS.ink.opacity(0.28))
                                     .frame(width: 4)
                                     .padding(.top, 62)
                                     .padding(.bottom, 40)
-                                    .padding(.leading, SongRowView.lead + 26)
+                                    .padding(.leading, SongRowView.lead + 26) }
                             }
                             .padding(.bottom, 4)
                         } else if let entry = run.songs.first {
@@ -687,9 +690,10 @@ struct SongRowView: View {
                     .font(.bsBody(18, .semibold))
                     .foregroundStyle(isCurrent ? BS.accent : BS.ink)
                     .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                HStack(spacing: 8) {
+                let line = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
+                line {
                     if let author = song.author {
-                        Text(author).lineLimit(1)
+                        Text(author).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     }
                     if let bpm = song.bpm {
                         HStack(spacing: 3) {

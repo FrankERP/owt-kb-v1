@@ -334,6 +334,8 @@ struct LibraryView: View {
             .environment(\.openSong) { detailPath.append(.song($0)) }
             .environment(\.songZoom, zoom)
             .environment(\.songAlone, SongAlone(on: songAlone) { setAlone(!songAlone) })
+            // Its light stops at its own side: a sheet beside the list, not a cut across the screen.
+            .mask { UnevenRoundedRectangle(topLeadingRadius: songAlone ? 0 : 28, style: .continuous).ignoresSafeArea(edges: songAlone ? .all : .bottom) }
         }
         .navigationSplitViewStyle(.balanced)
         .onChange(of: columns) { _, now in

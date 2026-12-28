@@ -119,9 +119,11 @@ struct SongReadingHeader<Lead: View, Tools: View, Folded: View>: View {
                         Text("Aa")
                             .font(.bsBody(17, .semibold))
                             .foregroundStyle(open ? BS.onBrand : BS.ink)
+                            .fixedSize()
+                            .padding(.horizontal, 10)
                             .frame(minWidth: 44, minHeight: 44)
-                            .background(Circle().fill(open ? BS.brand : BS.ink.opacity(0.10)))
-                            .contentShape(Circle())
+                            .background(Capsule().fill(open ? BS.brand : BS.ink.opacity(0.10)))
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityLabel(chords ? "Tamaño de letra y acordes" : "Tamaño de letra")

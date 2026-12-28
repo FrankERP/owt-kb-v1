@@ -60,11 +60,12 @@ struct CalendarTab: View {
                         PageToolsRow()
                         HStack(spacing: 0) {
                             list.frame(minWidth: 340, maxWidth: 440)
-                            Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1).ignoresSafeArea(edges: .bottom)
+                            Color.clear.frame(width: 8)
                             CalendarBeside(
                                 controller: controller, pick: $pick, addPhoto: profile
                             )
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .mask { UnevenRoundedRectangle(topLeadingRadius: 28, style: .continuous).ignoresSafeArea(edges: .bottom) }
                         }
                     }
                 } else {
