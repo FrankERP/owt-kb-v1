@@ -18,21 +18,39 @@ jobs:
       - run: brew install xcodegen ffmpeg > /dev/null 2>&1
       - run: cd native/ios && xcodegen generate
       - name: The recording works
-        timeout-minutes: 6
+        timeout-minutes: 12
         run: |
           xcrun simctl list devices available | grep iPhone | head -20
           udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; import re; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if re.fullmatch(r"iPhone \d+( Pro)?", x["name"])))')
           echo "udid=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid" || true
           export udid
-          python3 - <<'P'
-          import os, signal, subprocess, time
+          cat > "$RUNNER_TEMP/rec.py" <<'P'
+          import os, signal, subprocess, sys, threading, time
           u = os.environ["udid"]
+          out, seconds, test = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
           subprocess.run(["xcrun", "simctl", "bootstatus", u, "-b"], timeout=240)
-          r = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec=h264", "--force", "/tmp/try.mov"])
-          time.sleep(6); r.send_signal(signal.SIGINT); r.wait(40)
+          subprocess.run(["xcrun", "simctl", "status_bar", u, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100", "--cellularBars", "4"], timeout=60)
+          r = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec=h264", "--force", out], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+          on = threading.Event()
+          def read():
+              for line in r.stdout:
+                  print("rec:", line.strip(), flush=True)
+                  if "started" in line.lower(): on.set()
+          threading.Thread(target=read, daemon=True).start()
+          print("on:", on.wait(120), flush=True)
+          try:
+              if test: subprocess.run(test, stdout=open("t.log", "w"), stderr=subprocess.STDOUT, timeout=300)
+              else: time.sleep(seconds)
+          except subprocess.TimeoutExpired: print("the test did not end in time")
+          time.sleep(1)
+          r.send_signal(signal.SIGINT)
+          try: r.wait(90)
+          except subprocess.TimeoutExpired: print("did not end"); r.terminate()
+          print("size:", os.path.exists(out) and os.path.getsize(out), flush=True)
           P
-          ls -la /tmp/try.mov
+          python3 "$RUNNER_TEMP/rec.py" /tmp/try.mov 5
+          test -s /tmp/try.mov
       - uses: actions/cache/restore@v4
         id: dd
         with: { path: native/ios/dd, key: film-dd }
@@ -49,24 +67,7 @@ jobs:
         timeout-minutes: 12
         run: |
           cd native/ios
-          cat > film.py <<'P'
-          import os, signal, subprocess, time
-          u = os.environ["udid"]
-          subprocess.run(["xcrun", "simctl", "bootstatus", u, "-b"], timeout=240)
-          subprocess.run(["xcrun", "simctl", "status_bar", u, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100", "--cellularBars", "4"], timeout=60)
-          rec = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec=h264", "--force", "film.mov"])
-          time.sleep(3)
-          try:
-              subprocess.run(["xcodebuild", "test-without-building", "-project", "Backstage.xcodeproj", "-scheme", "Backstage", "-destination", "id=" + u, "-derivedDataPath", "dd", "-only-testing:BackstageTests/MotionFilmTests", "CODE_SIGNING_ALLOWED=NO"], stdout=open("t.log", "w"), stderr=subprocess.STDOUT, timeout=300)
-          except subprocess.TimeoutExpired:
-              print("the test did not end in time")
-          rec.send_signal(signal.SIGINT)
-          try:
-              rec.wait(40)
-          except subprocess.TimeoutExpired:
-              print("the recording did not end in time"); rec.terminate()
-          P
-          python3 film.py
+          python3 "$RUNNER_TEMP/rec.py" film.mov 0 xcodebuild test-without-building -project Backstage.xcodeproj -scheme Backstage -destination "id=$udid" -derivedDataPath dd -only-testing:BackstageTests/MotionFilmTests CODE_SIGNING_ALLOWED=NO
           grep -E "error:|Test Case|Executed|\*\* " t.log || tail -20 t.log
           ls -la film.mov
       - name: Print
