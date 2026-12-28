@@ -17,13 +17,14 @@ final class MuestraUITests: XCTestCase {
         return stops.split(separator: ",").contains(Substring(stop))
     }
 
-    private func start() {
+    /// `ministry` in the argument domain: nothing a run before left behind decides which one opens.
+    private func start(_ ministry: String = "worship") {
         app = XCUIApplication()
         app.launchEnvironment["MUESTRA"] = "1"
-        app.launchArguments = ["-AppleLanguages", "(es-MX)", "-AppleLocale", "es_MX"]
+        app.launchArguments = ["-AppleLanguages", "(es-MX)", "-AppleLocale", "es_MX", "-main.ministry.m0", ministry]
         app.launch()
-        _ = app.staticTexts["Próximo servicio"].waitForExistence(timeout: 8)
-        pause(2.5)
+        _ = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ministerio")).firstMatch.waitForExistence(timeout: 15)
+        pause(4)
     }
 
     private func pause(_ s: Double) { RunLoop.current.run(until: Date().addingTimeInterval(s)) }
@@ -57,7 +58,7 @@ final class MuestraUITests: XCTestCase {
         guard wants("inicio") || wants("servicio") else { return }
         start(); tree("arbol-inicio"); keep("inicio")
         app.swipeUp(velocity: .slow); keep("inicio-abajo")
-        if tap("domingo 3 de enero") { keep("servicio"); app.swipeUp(velocity: .slow); keep("servicio-abajo") }
+        if tap("domingo 3 de enero", kind: .button) { keep("servicio"); app.swipeUp(velocity: .slow); keep("servicio-abajo") }
     }
 
     func testCancion() {
@@ -67,7 +68,7 @@ final class MuestraUITests: XCTestCase {
         pause(1.5); keep("biblioteca")
         guard tap("Luz de la mañana") else { return }
         pause(1.5); keep("cancion"); tree("arbol-cancion")
-        if tap("Letra, ", kind: .button, scrolls: 0) { keep("partes") }
+        if tap("Acordes, ", kind: .button, scrolls: 0) { keep("partes") }
     }
 
     func testCalendario() {
@@ -92,9 +93,7 @@ final class MuestraUITests: XCTestCase {
 
     func testJovenes() {
         guard wants("jovenes") else { return }
-        start()
-        guard tap("Ministerio", kind: .button, scrolls: 0) else { return }
-        guard tap("Jóvenes", kind: .button, scrolls: 0) else { return }
+        start("jovenes")
         pause(2); keep("jovenes"); app.swipeUp(velocity: .slow); keep("jovenes-abajo")
     }
 }
