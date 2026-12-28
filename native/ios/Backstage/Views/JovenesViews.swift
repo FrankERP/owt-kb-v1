@@ -42,6 +42,12 @@ enum JovenesTone {
     ]
     static func fill(_ key: String) -> Color? { fills[key] }
 
+    /// The light of a page about a meeting: Jóvenes' yellow, or its first group's hue.
+    static func glow(_ meeting: JovenesMeeting) -> Color {
+        guard let key = meeting.audience.first?.key, key != "ministry", let hue = fills[key] else { return BS.glowJovenes }
+        return BS.glow(hue)
+    }
+
     /// The meeting's leading colour (the date leaf's band): its first audience's.
     static func lead(_ meeting: JovenesMeeting) -> Color { color(meeting.audience.first?.key ?? "none") }
 }
@@ -78,40 +84,20 @@ struct JovenesDateLeaf: View {
                 .padding(.bottom, 6 * scale)
         }
         .frame(width: 58 * scale)
-        .background(BS.base.opacity(0.6))
-        .clipShape(RoundedRectangle(cornerRadius: 12 * scale, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12 * scale, style: .continuous).strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
+        .background(BS.base.opacity(0.7))
+        .clipShape(RoundedRectangle(cornerRadius: 14 * scale, style: .continuous))
         .accessibilityHidden(true)
     }
 }
 
-/// `.brand-surface` with the meeting's rail: one segment per audience, top to bottom (the web's `AudienceRail`).
+/// The app's card in the light of whom the meeting is for: its first audience's colour (`light`, or the first of `rail`).
 struct JovenesCardSurface: ViewModifier {
     let rail: [Color]
     var muted = false
     var light: Color?
 
     func body(content: Content) -> some View {
-        content
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background { if let light, !muted { CornerLight(color: light) } }
-            .background(BS.card)
-            .overlay(alignment: .leading) {
-                VStack(spacing: 0) {
-                    ForEach(Array(rail.enumerated()), id: \.offset) { _, color in
-                        Rectangle().fill(color)
-                    }
-                }
-                .frame(width: 3)
-                .opacity(muted ? 0.5 : 1)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                    .strokeBorder(BS.ink.opacity(0.08), lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
-            .shadow(color: .black.opacity(0.05), radius: 6, y: 4)
+        content.modifier(CardSurface(light: muted ? nil : light ?? rail.first))
     }
 }
 
@@ -124,7 +110,7 @@ extension View {
 /// A capsule chip.
 struct JovenesChip: View {
     let text: String
-    var color: Color = BS.inkMuted
+    var color: Color = BS.ink
     var dot: Color?
     var mine = false
 
@@ -133,13 +119,12 @@ struct JovenesChip: View {
             if let dot {
                 Circle().fill(dot).frame(width: 7, height: 7)
             }
-            Text(text).font(.bsLabel(12))
+            Text(text).font(.bsBody(14, mine ? .extrabold : .semibold))
         }
-        .foregroundStyle(mine ? BS.positive : color)
+        .foregroundStyle(mine ? BS.onPositive : color)
         .padding(.horizontal, 10)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(mine ? BS.positive.opacity(0.10) : .clear))
-        .overlay(Capsule().strokeBorder(mine ? BS.positive.opacity(0.35) : BS.ink.opacity(0.16), lineWidth: 1))
+        .padding(.vertical, 4)
+        .background(Capsule().fill(mine ? BS.positive : BS.ink.opacity(0.10)))
     }
 }
 
@@ -173,7 +158,7 @@ private struct MeetingMeta: View {
     private var parts: some View {
         if meeting.time != nil || meeting.arrival != nil {
             HStack(spacing: 6) {
-                Image(systemName: "clock").font(.system(size: 13)).foregroundStyle(BS.inkDim)
+                Image(systemName: "clock").font(.system(size: 13, weight: .semibold)).foregroundStyle(BS.inkMuted)
                 if let time = meeting.time {
                     Text(time).font(.bsBody(15, .semibold)).monospacedDigit().foregroundStyle(BS.ink)
                 }
@@ -185,7 +170,7 @@ private struct MeetingMeta: View {
         }
         if let place = meeting.place {
             HStack(spacing: 6) {
-                Image(systemName: "mappin.and.ellipse").font(.system(size: 13)).foregroundStyle(BS.inkDim)
+                Image(systemName: "mappin.and.ellipse").font(.system(size: 13, weight: .semibold)).foregroundStyle(BS.inkMuted)
                 Text(place).font(.bsBody(15)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -204,24 +189,10 @@ private struct MeetingHead: View {
         HStack(alignment: .top, spacing: 14) {
             JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting), fill: meeting.audience.first.flatMap { JovenesTone.fill($0.key) })
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top) {
-                    Text(meeting.heading.uppercased())
-                        .font(.bsDisplay(22))
-                        .tracking(0.44)
-                        .foregroundStyle(BS.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 2)
-                    Spacer(minLength: 8)
-                    if chevron {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(BS.inkMuted)
-                            .frame(width: 34, height: 34)
-                            .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
-                            .reach(5)
-                            .offset(x: 4, y: -4)
-                    }
-                }
+                Text(meeting.heading)
+                    .font(.bsDisplay(24, relativeTo: .title3))
+                    .foregroundStyle(BS.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 MeetingMeta(meeting: meeting)
                 CountdownReader(
                     today: today, date: meeting.date, time: meeting.time,
@@ -305,12 +276,11 @@ private struct MeetingBodyView: View {
     private func seatView(_ seat: JovenesSeat) -> some View {
         let words = personWords(name: seat.name, mine: seat.mine)
         return HStack(spacing: 10) {
-            FaceView(name: seat.name ?? "?", photo: seat.photo, mine: seat.mine, size: 36)
+            FaceView(name: seat.name ?? "?", photo: seat.photo, mine: seat.mine, size: 46)
             VStack(alignment: .leading, spacing: 2) {
-                Text(seat.label.uppercased())
-                    .font(.bsLabel(10))
-                    .tracking(1.6)
-                    .foregroundStyle(BS.inkDim)
+                Text(seat.label)
+                    .font(.bsBody(13, .semibold))
+                    .foregroundStyle(BS.inkMuted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Text(words.text)
@@ -372,7 +342,7 @@ private struct StepView: View {
     /// both in any order, ADR-0104, so they read the same).
     private var freeLine: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(step.label).font(.bsBody(16, .semibold)).foregroundStyle(BS.ink)
+            Text(step.label).font(.bsBody(18, .semibold)).foregroundStyle(BS.ink)
             if !step.everyone.isEmpty { peopleChips }
             if let note = step.note {
                 Text(note).font(.bsBody(14)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
@@ -396,7 +366,7 @@ private struct StepView: View {
     private var partDetail: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(step.label).font(.bsBody(16, .semibold)).foregroundStyle(BS.ink)
+                Text(step.label).font(.bsBody(18, .semibold)).foregroundStyle(BS.ink)
                 if let music = step.music { JovenesChip(text: music) }
             }
             if step.part == "alabanza" {
@@ -441,8 +411,9 @@ private struct StepView: View {
 
 // MARK: Cards
 
-/// The next meeting, open and lit: the head, then the team, the program and the notes.
-private struct MeetingFullCard: View {
+/// The meeting on stage: its name, when and where, what the reader does there, and its whole programme. In 2.0 it is the page
+/// and not a card in it; the track puts any other meeting on the same stage.
+private struct MeetingStage: View {
     let meeting: JovenesMeeting
     let today: String
     let open: () -> Void
@@ -450,27 +421,52 @@ private struct MeetingFullCard: View {
     let addPhoto: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 28) {
             Button(action: open) {
-                MeetingHead(meeting: meeting, today: today, countdown: true, chevron: true)
-                    .padding(.vertical, 16)
-                    .padding(.leading, 20)
-                    .padding(.trailing, 16)
-                    .background(alignment: .top) {
-                        LinearGradient(colors: [BS.ink.opacity(0.06), .clear], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 144)
-                    }
+                MeetingBanner(meeting: meeting, today: today)
                     .contentShape(Rectangle())
             }
             .buttonStyle(CardPressStyle())
             .accessibilityHint("Abre la reunión")
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
             MeetingBodyView(meeting: meeting, openPart: openPart, addPhoto: addPhoto, teamTitle: "Equipo")
-                .padding(.vertical, 20)
-                .padding(.leading, 20)
-                .padding(.trailing, 16)
         }
-        .jovenesCard(meeting)
+    }
+}
+
+/// A meeting's head, on the page: its name first, big; then the day, the hours, the place, and whose it is.
+private struct MeetingBanner: View {
+    let meeting: JovenesMeeting
+    let today: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(meeting.heading)
+                .font(.bsDisplay(46, relativeTo: .largeTitle))
+                .lineSpacing(-4)
+                .foregroundStyle(BS.ink)
+                .lineLimit(3)
+                .minimumScaleFactor(0.6)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(ServiceDay.longLabel(meeting.date).capitalizedFirst)
+                .font(.bsBody(18, .semibold))
+                .foregroundStyle(BS.ink)
+            MeetingMeta(meeting: meeting)
+            CountdownReader(
+                today: today, date: meeting.date, time: meeting.time,
+                other: meeting.date >= today ? JovenesCalendar.countdown(today: today, date: meeting.date) : nil
+            ) { words, look in
+                FlowLayout(spacing: 6, lineSpacing: 6) {
+                    if meeting.isMine { JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true) }
+                    if let words { CountdownChip(text: words, look: look) }
+                    AudienceChips(audience: meeting.audience)
+                }
+            }
+            .padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -503,9 +499,7 @@ struct MeetingFoldedCard: View {
                 .padding(.leading, 72)
             }
         }
-        .padding(.vertical, 16)
-        .padding(.leading, 20)
-        .padding(.trailing, 16)
+        .padding(16)
         .jovenesCard(meeting, muted: held)
     }
 }
@@ -524,9 +518,8 @@ private struct TurnsCard: View {
                     HStack(spacing: 14) {
                         JovenesDateLeaf(date: m.date, color: JovenesTone.lead(m))
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(m.heading.uppercased())
-                                .font(.bsDisplay(20))
-                                .tracking(0.4)
+                            Text(m.heading)
+                                .font(.bsDisplay(22, relativeTo: .title3))
                                 .foregroundStyle(BS.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                             CountdownReader(
@@ -544,9 +537,7 @@ private struct TurnsCard: View {
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(BS.inkDim)
                     }
-                    .padding(.vertical, 14)
-                    .padding(.leading, 20)
-                    .padding(.trailing, 16)
+                    .padding(16)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(CardPressStyle())
@@ -554,10 +545,7 @@ private struct TurnsCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(BS.card)
-        .overlay(alignment: .leading) { Rectangle().fill(BS.positive).frame(width: 4) }
-        .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
+        .cardSurface()
     }
 }
 
@@ -589,8 +577,7 @@ struct JovenesQuietStyle: ButtonStyle {
             .foregroundStyle(BS.ink)
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
-            .background(Capsule().fill(BS.ink.opacity(0.05)))
-            .overlay(Capsule().strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
+            .background(Capsule().fill(BS.ink.opacity(0.10)))
             .contentShape(Capsule())
             .pressFeel(configuration.isPressed)
     }
@@ -610,18 +597,45 @@ struct JovenesTab: View {
     @State private var path: [JovenesRoute] = []
     /// A tapped meeting taken while the list was still loading: opened once it lands (Fable review 2026-12-23).
     @State private var pushedMeeting: String?
+    /// The meeting on stage, once the person picked one on the track; until then the next one.
+    @State private var chosen: String?
     @Namespace private var zoom
+
+    private var stage: JovenesMeeting? {
+        guard case .loaded(let body) = controller.phase else { return nil }
+        return JovenesPick.on(chosen, in: body)
+    }
+
+    /// The track: every meeting ahead, each in the colour of whom it is for.
+    private var pista: Pista? {
+        guard case .loaded(let body) = controller.phase else { return nil }
+        return Pista(
+            label: "Reuniones",
+            stops: body.coming.filter(\.published).map { meeting in
+                let leaf = ServiceDay.leaf(meeting.date)
+                return PistaStop(
+                    id: meeting.token, over: leaf.weekday.uppercased(), short: leaf.day, name: "\(leaf.weekday) \(leaf.day) \(leaf.month)",
+                    color: meeting.audience.first.flatMap { JovenesTone.fill($0.key) } ?? BS.jovenesFill, mine: meeting.isMine,
+                    spoken: "\(meeting.heading), \(ServiceDay.longLabel(meeting.date))" + (meeting.isMine ? ", te toca" : "")
+                )
+            },
+            current: stage?.token,
+            pick: { token in withAnimation(Motion.slide) { chosen = token } }
+        )
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                if me.invitesPush(on: .jovenes) {
-                    PushInviteRow()
-                        .padding(.horizontal, 20)
-                        .padding(.top, 12)
-                }
-                JovenesHomeScreen(
+                VStack(spacing: 0) {
+                    if me.invitesPush(on: .jovenes) {
+                        PushInviteRow()
+                            .padding(.horizontal, 20)
+                            .padding(.top, 12)
+                    }
+                    JovenesHomeScreen(
                     phase: controller.phase,
+                    chosen: chosen,
                     reloadFailed: controller.reloadFailed,
                     zoom: zoom,
                     open: { token, origin, part in path.append(.meeting(JovenesMeetingRoute(token: token, part: part, origin: origin))) },
@@ -631,19 +645,25 @@ struct JovenesTab: View {
                     addPhoto: profile,
                     retry: { Task { await controller.retry() } }
                 )
+                }
+                .pageWidth()
+                .dayLight(stage.map { JovenesTone.glow($0) })
             }
             .background(BS.base.ignoresSafeArea())
+            .pista(pista)
             .floatingTop { TopBar(me: me, profile: profile) }
             .refreshable {
                 await controller.reload()
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: JovenesRoute.self) { route in
+                // The tab and a meeting go edge to edge for their light; the rest keeps a page's width.
                 switch route {
                 case .calendar:
                     JovenesCalendarScreen(controller: controller, zoom: zoom) { token, origin in
                         path.append(.meeting(JovenesMeetingRoute(token: token, part: nil, origin: origin)))
                     }
+                    .readableColumn()
                 case .meeting(let target):
                     if let origin = target.origin {
                         JovenesMeetingScreen(controller: controller, route: target, addPhoto: profile)
@@ -652,12 +672,13 @@ struct JovenesTab: View {
                         JovenesMeetingScreen(controller: controller, route: target, addPhoto: profile)
                     }
                 case .myAvailability:
-                    MyAvailabilityScreen()
+                    MyAvailabilityScreen().readableColumn()
                 case .planner:
                     JovenesPlannerScreen(
                         openMeeting: { token, date in path.append(.plannedMeeting(token: token, date: date)) },
                         lostAccess: { Task { await controller.reload() } }
                     )
+                    .readableColumn()
                 case .plannedMeeting(let token, let date):
                     PlannedMeetingScreen(token: token, date: date, addPhoto: profile)
                 }
@@ -717,9 +738,18 @@ struct JovenesTab: View {
     }
 }
 
+/// Which meeting is on stage: the one picked on the track while it is still ahead, else the next one.
+enum JovenesPick {
+    static func on(_ chosen: String?, in body: JovenesBody) -> JovenesMeeting? {
+        body.coming.first { $0.token == chosen } ?? body.home.next.flatMap { body.meeting($0) }
+    }
+}
+
 /// The tab's content (the web's `/jovenes`), apart from the controller so a test can draw it.
 struct JovenesHomeScreen: View {
     let phase: JovenesController.Phase
+    /// The meeting on stage, when the person picked one.
+    var chosen: String?
     var reloadFailed = false
     var zoom: Namespace.ID?
     /// Opens a meeting: its token, the card it grows from, and a part whose form opens with it.
@@ -744,25 +774,19 @@ struct JovenesHomeScreen: View {
                 .overlay(alignment: .leading) { Rectangle().fill(BS.warning).frame(width: 2) }
                 .padding(.top, 16)
             }
-            Text("Jóvenes")
-                .font(.bsDisplay(52, relativeTo: .largeTitle))
-                .bigTitle()
-                .foregroundStyle(BS.ink)
-                .accessibilityAddTraits(.isHeader)
-                .leavesUnderBar()
-                .besidePageTools()
-                .padding(.top, 28)
-            if case .loaded(let answer) = phase, answer.home.next != nil {
-                lede(answer.lede).padding(.top, 8)
-            }
-            HStack(spacing: 8) {
-                Button(action: availability) { Label("Disponibilidad", systemImage: "calendar.badge.minus") }
-                    .buttonStyle(JovenesQuietStyle())
-                if case .loaded(let answer) = phase, answer.plans {
-                    Button(action: plan) { Label("Planear", systemImage: "calendar") }
-                        .buttonStyle(JovenesQuietStyle())
+            // The bar already says «Jóvenes»: the line under it says how much comes and when it is one's turn.
+            Group {
+                if case .loaded(let answer) = phase, answer.home.next != nil {
+                    lede(answer.lede)
+                } else {
+                    Text("Jóvenes")
+                        .font(.bsDisplay(46, relativeTo: .largeTitle))
+                        .bigTitle()
+                        .foregroundStyle(BS.ink)
+                        .accessibilityAddTraits(.isHeader)
                 }
             }
+            .besidePageTools()
             .padding(.top, 18)
             switch phase {
             case .loading:
@@ -786,7 +810,7 @@ struct JovenesHomeScreen: View {
         if let mine = lede.mine {
             text = text + Text(" · ").foregroundColor(BS.inkMuted) + Text(mine).foregroundColor(BS.ink)
         }
-        return text.font(.bsBody(17)).fixedSize(horizontal: false, vertical: true)
+        return text.font(.bsBody(16, .semibold)).fixedSize(horizontal: false, vertical: true)
     }
 
     private func title(_ text: String, count: Int? = nil, first: Bool = false) -> some View {
@@ -795,41 +819,42 @@ struct JovenesHomeScreen: View {
             .padding(.bottom, 12)
     }
 
+    /// The two doors of the tab, after what the page is about.
+    private func tools(_ body: JovenesBody) -> some View {
+        HStack(spacing: 8) {
+            Button(action: availability) { Label("Disponibilidad", systemImage: "calendar.badge.minus").frame(maxWidth: .infinity) }
+                .buttonStyle(JovenesQuietStyle())
+            if body.plans {
+                Button(action: plan) { Label("Planear", systemImage: "calendar").frame(maxWidth: .infinity) }
+                    .buttonStyle(JovenesQuietStyle())
+            }
+        }
+    }
+
     @ViewBuilder
     private func loaded(_ body: JovenesBody) -> some View {
         let home = body.home
-        title("Próxima reunión", first: true)
-        if let token = home.next, let next = body.meeting(token) {
-            MeetingFullCard(
-                meeting: next,
-                today: body.today,
-                open: { open(next.token, nil, nil) },
-                openPart: { open(next.token, nil, $0) },
-                addPhoto: addPhoto
-            )
-            .litOnce(key: next.token)
-            .arrives(0, key: next.token, on: "jovenes")
+        if let next = JovenesPick.on(chosen, in: body) {
+            ZStack(alignment: .top) {
+                MeetingStage(
+                    meeting: next,
+                    today: body.today,
+                    open: { open(next.token, nil, nil) },
+                    openPart: { open(next.token, nil, $0) },
+                    addPhoto: addPhoto
+                )
+                .id(next.token)
+                .transition(.opacity)
+            }
+            .padding(.top, 10)
         } else {
             QuietState(home.previous != nil ? "No hay próximas reuniones publicadas." : "Aún no hay reuniones publicadas.", .icon("calendar"))
         }
+        tools(body).padding(.top, 32)
         let turns = home.turns.compactMap { body.meeting($0) }
         if !turns.isEmpty {
             title("Te toca", count: home.turnsTotal)
             TurnsCard(turns: turns, today: body.today) { open($0.token, nil, nil) }
-        }
-        let upcoming = home.upcoming.compactMap { body.meeting($0) }
-        if !upcoming.isEmpty {
-            title("Lo que sigue")
-            VStack(spacing: 12) {
-                ForEach(upcoming) { m in
-                    let origin = "upcoming-\(m.token)"
-                    let index = upcoming.firstIndex { $0.token == m.token } ?? 0
-                    Button { open(m.token, origin, nil) } label: { MeetingFoldedCard(meeting: m, today: body.today) }
-                        .buttonStyle(CardPressStyle())
-                        .zoomSource(id: origin, in: zoom)
-                        .arrives(index + 1, key: m.token, on: "jovenes")
-                }
-            }
         }
         if home.next != nil {
             Button(action: calendar) {
@@ -1077,8 +1102,10 @@ struct JovenesMeetingScreen: View {
         ScrollView {
             if let shown = meeting ?? lastSeen, let answer = controller.body {
                 page(shown, body: answer)
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 20)
                     .padding(.vertical, 12)
+                    .pageWidth()
+                    .dayLight(JovenesTone.glow(shown))
             } else {
                 switch controller.phase {
                 case .failed:
@@ -1153,12 +1180,8 @@ struct JovenesMeetingScreen: View {
                 SheetTitle(text: mine.count == 1 ? "Tu parte" : "Tus partes", hairline: true).padding(.top, 14)
                 ForEach(mine, id: \.part) { form in partCard(form, meeting: meeting, body: body) }
             }
-            SheetTitle(text: "La reunión", hairline: true).padding(.top, 14)
             MeetingBodyView(meeting: meeting, openPart: nil, addPhoto: addPhoto, teamTitle: "Equipo")
-                .padding(.vertical, 20)
-                .padding(.leading, 20)
-                .padding(.trailing, 16)
-                .jovenesCard(meeting)
+                .padding(.top, 14)
             let others = meeting.othersForms
             if !others.isEmpty {
                 SheetTitle(text: "Llenar por alguien más", hairline: true).padding(.top, 14)
@@ -1172,35 +1195,7 @@ struct JovenesMeetingScreen: View {
     }
 
     private func header(_ meeting: JovenesMeeting, today: String) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 16) {
-                JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting), scale: 1.25)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(meeting.heading.uppercased())
-                        .font(.bsDisplay(28, relativeTo: .largeTitle))
-                        .tracking(0.5)
-                        .foregroundStyle(BS.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(ServiceDay.longLabel(meeting.date).capitalizedFirst)
-                        .font(.bsBody(16))
-                        .foregroundStyle(BS.inkMuted)
-                }
-            }
-            MeetingMeta(meeting: meeting)
-            // As the web's page: how soon, only for a meeting still to come.
-            CountdownReader(
-                today: today, date: meeting.date, time: meeting.time,
-                other: meeting.date >= today ? JovenesCalendar.countdown(today: today, date: meeting.date) : nil
-            ) { words, look in
-                ChipRow {
-                    AudienceChips(audience: meeting.audience)
-                    if let words { CountdownChip(text: words, look: look) }
-                    if meeting.isMine { JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true) }
-                }
-            }
-        }
-        .padding(.top, 8)
-        .accessibilityElement(children: .combine)
+        MeetingBanner(meeting: meeting, today: today).padding(.top, 8)
     }
 
     /// A part as stored, with its button (D7).

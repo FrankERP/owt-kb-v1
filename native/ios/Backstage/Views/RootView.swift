@@ -421,7 +421,6 @@ extension MainTabs {
             // can still be stopped from here.
             JovenesTab(me: me, controller: jovenes, opensAvailability: showing) { showingProfile = true }
                 .miniPlayer()
-                .readableColumn()
                 .toastLine()
         } else if set.first == .kids {
             KidsTab(me: me, controller: kids, opensAvailability: showing) { showingProfile = true }
@@ -482,7 +481,6 @@ extension MainTabs {
             JovenesTab(me: me, controller: jovenes, opensAvailability: showing && owner == .jovenes) {
                 showingProfile = true
             }
-                .readableColumn()
         case .kids:
             KidsTab(me: me, controller: kids, opensAvailability: showing && owner == .kids) { showingProfile = true }
                 .readableColumn()
