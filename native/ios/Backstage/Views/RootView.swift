@@ -706,10 +706,17 @@ struct TopBar: View {
         }
     }
 
-    /// The page shows through, blurred, as it slides under the bar; the navy veil keeps the
-    /// material from turning the system's grey.
+    /// No slab and no hairline: the mark, the ministry and the two buttons float, and what scrolls beneath them fades
+    /// into the page's own colour before it reaches the status bar (the system's soft edge, drawn the same on iOS 17).
     private var veil: some View {
-        BS.base.opacity(0.45).background(.ultraThinMaterial).ignoresSafeArea(edges: .top)
+        LinearGradient(
+            stops: [.init(color: BS.base, location: 0), .init(color: BS.base.opacity(0.92), location: 0.55), .init(color: BS.base.opacity(0), location: 1)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .padding(.bottom, -14)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
     }
 
     private var bar: some View {
@@ -744,9 +751,9 @@ struct TopBar: View {
                 // Read first, as when it sat between the mark and the avatar.
                 .accessibilitySortPriority(1)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
+            .padding(.horizontal, 16)
+            .padding(.top, 2)
+            .padding(.bottom, 6)
         }
     }
 }
@@ -810,8 +817,9 @@ struct MinistryMenuLabel: View {
                     .offset(x: 8, y: -4)
             }
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 16)
+        .frame(height: 40)
+        .floatingGlass(in: Capsule())
         .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
@@ -1084,9 +1092,8 @@ struct PageCornerButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(BS.ink)
-                .frame(width: 36, height: 36)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                .frame(width: 40, height: 40)
+                .floatingGlass(in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -1141,10 +1148,9 @@ private struct ClosablePage: ViewModifier {
                             Text(action.label)
                                 .font(.bsBody(15, .semibold))
                                 .foregroundStyle(BS.ink)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(.ultraThinMaterial, in: Capsule())
-                                .overlay(Capsule().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                                .padding(.horizontal, 16)
+                                .frame(height: 40)
+                                .floatingGlass(in: Capsule())
                                 .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                         }

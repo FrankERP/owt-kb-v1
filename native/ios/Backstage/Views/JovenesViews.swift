@@ -28,7 +28,7 @@ enum JovenesTone {
 
     /// The whole ministry in the accent, a known group in its hue, anything else neutral.
     static func color(_ key: String) -> Color {
-        if key == "ministry" { return BS.accent }
+        if key == "ministry" { return BS.ministryJovenes }
         return groups[key] ?? BS.inkDim
     }
 
@@ -47,13 +47,7 @@ struct JovenesDateLeaf: View {
     var body: some View {
         let leaf = ServiceDay.leaf(date)
         VStack(spacing: 0) {
-            Text(leaf.weekday.uppercased())
-                .font(.bsLabel(10 * scale))
-                .tracking(10 * scale * 0.16)
-                .foregroundStyle(color)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 3 * scale)
-                .background(color.opacity(0.14))
+            LeafHead(weekday: leaf.weekday, color: color, size: 10 * scale, pad: 3 * scale)
             Text(leaf.day)
                 .font(.bsDisplay(28 * scale))
                 .monospacedDigit()
@@ -89,7 +83,7 @@ struct JovenesCardSurface: ViewModifier {
                         Rectangle().fill(color)
                     }
                 }
-                .frame(width: 3)
+                .frame(width: 0)
                 .opacity(muted ? 0.5 : 1)
             }
             .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))

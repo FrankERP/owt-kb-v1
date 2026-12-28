@@ -17,13 +17,7 @@ struct DateLeaf: View {
     var body: some View {
         let leaf = ServiceDay.leaf(date)
         VStack(spacing: 0) {
-            Text(leaf.weekday.uppercased())
-                .font(.bsLabel(10))
-                .tracking(10 * 0.16)
-                .foregroundStyle(tone.color)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 3)
-                .background(tone.wash)
+            LeafHead(weekday: leaf.weekday, color: tone.color)
             Text(leaf.day)
                 .font(.bsDisplay(28))
                 .monospacedDigit()
@@ -392,6 +386,120 @@ struct ChipRow<Content: View>: View {
     }
 }
 
+// MARK: The band (the next service, and a service's page)
+
+/// The service's day as one solid block in its colour: the number, the weekday and the month, the day's name, the hour.
+/// On Inicio it is the top of the card; on the service's own page (`bleeds`) the colour runs up to the edge of the
+/// screen, under the status bar and the island, and the glass way back floats on it. The chips come under it, on the
+/// page's own colour. One element for VoiceOver, with the words the leaf and the head used to say.
+struct ServiceBand: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let service: AppService
+    let today: String
+    var bleeds = false
+
+    private var tone: ServiceTone { ServiceTone(service.kind) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            block
+                .foregroundStyle(BS.onDay)
+                .padding(.leading, 20)
+                .padding(.trailing, 16)
+                .padding(.top, bleeds ? 6 : 14)
+                .padding(.bottom, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    // Past the top on its own page: the colour also covers the pull of a scroll.
+                    tone.color.padding(.top, bleeds ? -1200 : 0)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken)
+                .accessibilityAddTraits(.isHeader)
+            CountdownReader(
+                today: today, date: service.date, time: service.time,
+                other: ServiceDay.countdown(from: today, to: service.date)
+            ) { words, look in
+                chips(words, look)
+            }
+        }
+    }
+
+    private var spoken: String {
+        [service.title, ServiceDay.longLabel(service.date), service.time].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    @ViewBuilder
+    private var block: some View {
+        let leaf = ServiceDay.leaf(service.date)
+        if typeSize.isAccessibilitySize {
+            // The biggest letters: one thing per line, nothing squeezed beside the number.
+            VStack(alignment: .leading, spacing: 2) {
+                eyebrow(leaf)
+                Text("\(leaf.day) · \(service.title.uppercased())")
+                    .font(.bsDisplay(30, relativeTo: .title))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let time = service.time { clock(time) }
+            }
+        } else {
+            HStack(alignment: .center, spacing: 14) {
+                Text(leaf.day)
+                    .font(.bsDisplay(bleeds ? 72 : 60, relativeTo: .largeTitle))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+                VStack(alignment: .leading, spacing: 2) {
+                    eyebrow(leaf)
+                    Text(service.title.uppercased())
+                        .font(.bsDisplay(bleeds ? 30 : 26, relativeTo: .title))
+                        .tracking(0.5)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.7)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                if let time = service.time { clock(time).fixedSize() }
+            }
+        }
+    }
+
+    private func eyebrow(_ leaf: (weekday: String, day: String, month: String)) -> some View {
+        Text("\(leaf.weekday) · \(leaf.month)".uppercased())
+            .font(.bsLabel(12))
+            .tracking(12 * 0.16)
+            .lineLimit(1)
+    }
+
+    private func clock(_ time: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "clock").font(.system(size: 14, weight: .semibold))
+            Text(time).font(.bsBody(17, .semibold)).monospacedDigit()
+        }
+    }
+
+    @ViewBuilder
+    private func chips(_ countdown: String?, _ look: ServiceCountdown.Look) -> some View {
+        let night = service.worshipNight
+            && service.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) != "noche de alabanza"
+        if countdown != nil || service.isMine || night {
+            ChipRow {
+                if let countdown { CountdownChip(text: countdown, look: look) }
+                if service.isMine { MineChip(seats: service.mySeats) }
+                if night {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkles").font(.system(size: 12))
+                        Text("Noche de alabanza").font(.bsBody(15))
+                    }
+                    .foregroundStyle(BS.inkMuted)
+                }
+            }
+            .padding(.leading, 20)
+            .padding(.trailing, 16)
+            .padding(.top, 14)
+        }
+    }
+}
+
 // MARK: The folded card (a list row)
 
 /// A service in the list: an object with an edge — its date, who leads as faces, its songs as
@@ -431,20 +539,21 @@ struct ServiceFullCard: View {
     let today: String
     /// «Proponer setlist» (W1); off where no navigation stack can take the link (the Calendario's day sheet).
     var proposes = true
+    /// The service's own page: no card, the band's colour up to the edge of the screen and the rest on the page.
+    var page = false
 
     var body: some View {
+        if page {
+            content
+        } else {
+            content.cardSurface(tone: ServiceTone(service.kind))
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ServiceHead(service: service, today: today)
+            ServiceBand(service: service, today: today, bleeds: page)
                 .arrivalPart(.head)
-                .padding(.vertical, 16)
-                .padding(.leading, 20)
-                .padding(.trailing, 16)
-                .background(alignment: .top) {
-                    // Light on the head: a neutral wash that fades out before the body.
-                    LinearGradient(colors: [BS.ink.opacity(0.06), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 144)
-                }
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
             VStack(alignment: .leading, spacing: 24) {
                 if service.hasNotes {
                     VStack(alignment: .leading, spacing: 24) {
@@ -482,7 +591,6 @@ struct ServiceFullCard: View {
             .padding(.leading, 20)
             .padding(.trailing, 16)
         }
-        .cardSurface(tone: ServiceTone(service.kind))
     }
 }
 
@@ -648,7 +756,8 @@ struct SetlistSection: View {
 }
 
 /// A song on the setlist: its cover with its place, the title, the author and tempo, who leads it
-/// on a worship night, and the key as an INK pill (inside a day card the key stays ink, ADR-0071).
+/// on a worship night, and the key as the rose block it is everywhere else (it used to be ink inside a day card,
+/// ADR-0071: with the day's colour gone from the rail there is no second colour here to fight it).
 struct SongRowView: View {
     @Environment(\.openSong) private var openSong
     @Environment(\.songZoom) private var zoom
@@ -716,12 +825,7 @@ struct SongRowView: View {
             }
             Spacer(minLength: 4)
             if let key = song.key ?? song.songKey {
-                Text(Transpose.shown(key))
-                    .font(.bsLabel(14))
-                    .foregroundStyle(BS.ink)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .overlay(Capsule().strokeBorder(BS.ink.opacity(0.18), lineWidth: 1))
+                KeyPill(key: key)
             }
         }
         .padding(.vertical, 6)
@@ -1052,13 +1156,16 @@ struct ServiceDetailView: View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(spacing: 14) {
-                    ServiceFullCard(service: current, today: today)
-                    ServiceAdminActions(service: current, today: today)
-                    // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
-                    ServiceSeenSection(roleId: current.id)
+                    // The day's colour from the top edge of the screen: the page is the service, not a card on a page.
+                    ServiceFullCard(service: current, today: today, page: true)
+                    Group {
+                        ServiceAdminActions(service: current, today: today)
+                        // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
+                        ServiceSeenSection(roleId: current.id)
+                    }
+                    .padding(.horizontal, 16)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.bottom, 12)
             }
             // «Cambió el setlist», «Mensaje del pastor», «Cambió tu servicio»: the page goes to that part, back to the top
             // too when it was already open further down, and marks it once.
@@ -1067,7 +1174,7 @@ struct ServiceDetailView: View {
             }
         }
         .background(BS.base.ignoresSafeArea())
-        .closablePage()
+        .closablePage(veiled: false)
         // MA1 D4: «abrió el servicio» (throttled per service).
         .recordsServiceOpen(service.id)
     }

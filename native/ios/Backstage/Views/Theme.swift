@@ -3,11 +3,12 @@ import UIKit
 
 // Backstage's design system, ported from the web (app/brand.css, app/brandFonts.ts, ADR-0070,
 // ADR-0071, ADR-0088) so the app and the web read as one product:
-// - the navy surfaces and their light counterparts (the app follows the device, like the web);
+// - near-black neutral surfaces and their light counterparts (the app follows the device): the page carries no hue of
+//   its own, so every colour on it is a role («Bloque y vidrio», the iPhone-first colour study);
 // - three faces: Advent Pro for display, Urbanist for body, Jura for small-caps labels;
-// - cyan for navigation and the Sunday, amber the Saturday, violet a special service — a DAY's
-//   colour on its rail and its date leaf only; green is «tú» and nothing else; rose is the
-//   musical key and nothing else (and inside a day card the key stays ink).
+// - cyan is what a finger touches and nothing else; a DAY has its own colour (coral the Saturday, blue the Sunday,
+//   plum a special service) as a SOLID block with its name written on it; green is «tú» and nothing else; rose is
+//   the musical key and nothing else, a solid block too; a chord is sky.
 
 enum BS {
     private static func rgb(_ c: (Double, Double, Double)) -> UIColor {
@@ -28,13 +29,32 @@ enum BS {
         })
     }
 
-    static let base = role(dark: (1, 11, 23), light: (245, 247, 250))
+    static let base = role(dark: (10, 10, 12), light: (244, 244, 241))
     /// `--surface-card`: the raised-alt navy in dark, white in light.
-    static let card = role(dark: (10, 25, 41), light: (255, 255, 255))
-    static let raised = role(dark: (13, 34, 52), light: (255, 255, 255))
-    static let ink = role(dark: (215, 231, 246), light: (10, 25, 41))
-    static let inkMuted = role(dark: (200, 216, 235), light: (31, 50, 71))
-    static let inkDim = role(dark: (127, 148, 168), light: (74, 92, 114))
+    static let card = role(dark: (21, 22, 26), light: (255, 255, 255))
+    static let raised = role(dark: (34, 35, 40), light: (255, 255, 255))
+    static let ink = role(dark: (240, 241, 244), light: (17, 18, 22))
+    static let inkMuted = role(dark: (204, 207, 214), light: (48, 51, 58))
+    static let inkDim = role(dark: (150, 154, 164), light: (88, 92, 102))
+
+    // A day's colour: the solid block that says which day it is (the date leaf's head, a service's band), and the few
+    // words that name it. Never a state, never something to touch. In dark the block is the bright value with dark
+    // words on it; in light the deep value with white ones: `onDay`.
+    /// It is a Saturday.
+    static let daySaturday = role(dark: (255, 132, 112), light: (186, 40, 58))
+    /// It is a Sunday.
+    static let daySunday = role(dark: (122, 160, 255), light: (32, 78, 200))
+    /// It is a special service.
+    static let daySpecial = role(dark: (190, 132, 200), light: (112, 22, 118))
+    /// It belongs to Oasis Kids.
+    static let ministryKids = role(dark: (250, 204, 60), light: (118, 88, 0))
+    /// It belongs to all of Jóvenes (a group has its own colour, `JovenesTone`).
+    static let ministryJovenes = role(dark: (196, 236, 84), light: (72, 98, 0))
+    /// Words on a day's or a ministry's block: 7:1 or more on each of them, in both themes.
+    static let onDay = role(dark: (12, 12, 16), light: (255, 255, 255))
+    /// The key as a block: rose behind, `onKey` on it (8.4:1 in dark, 5.9:1 in light).
+    static let keyFill = role(dark: (227, 155, 198), light: (163, 63, 117))
+    static let onKey = role(dark: (40, 12, 30), light: (255, 255, 255))
     static let accent = role(dark: (0, 191, 255), light: (0, 53, 114))
     static let warning = role(dark: (245, 158, 11), light: (120, 53, 15))
     static let info = role(dark: (167, 139, 250), light: (76, 29, 149))
@@ -44,7 +64,7 @@ enum BS {
     static let key = role(dark: (227, 155, 198), light: (163, 63, 117))
     /// A chord over its word, and nothing else: in light the accent is a navy an eye takes for the words' own ink. At
     /// least 5.1:1 on the page and on a card. The same value on the web and Android.
-    static let chord = role(dark: (0, 191, 255), light: (0, 110, 170))
+    static let chord = role(dark: (150, 216, 255), light: (0, 104, 164))
     /// The web's `--availability-fg`: the one meaning «no puedo» (M-D1 D8). Never Saturday's `warning`.
     /// For fills, dots, borders and icons; WORDS in this colour take `availabilityInk`.
     static let availability = role(dark: (249, 115, 22), light: (234, 88, 12))
@@ -57,7 +77,7 @@ enum BS {
     /// `SHEET_TITLE`'s ink: ink-muted at 50 % in dark, 70 % in light.
     static let sheetTitle = Color(uiColor: UIColor { traits in
         let light = traits.userInterfaceStyle == .light
-        return rgb(light ? (31, 50, 71) : (200, 216, 235)).withAlphaComponent(light ? 0.7 : 0.5)
+        return rgb(light ? (48, 51, 58) : (204, 207, 214)).withAlphaComponent(light ? 0.78 : 0.62)
     })
 
     /// The brand's cyan as a FILL (a primary button, a chosen value, a switch that is on), the same in both themes: in light
@@ -68,8 +88,8 @@ enum BS {
     static let brandEdge = role(dark: (0, 191, 255), light: (0, 110, 170))
     /// `--skeleton-base` and `--skeleton-sweep`: what is loading, and the light over it. In dark the base is a little
     /// stronger than the web's (0.18): here it sits on cards, where that one is lost.
-    static let skeleton = tint(dark: (0, 53, 114), 0.35, light: (0, 31, 63), 0.10)
-    static let skeletonLight = tint(dark: (0, 191, 255), 0.14, light: (0, 53, 114), 0.18)
+    static let skeleton = tint(dark: (240, 241, 244), 0.10, light: (17, 18, 22), 0.10)
+    static let skeletonLight = tint(dark: (240, 241, 244), 0.10, light: (255, 255, 255), 0.55)
     /// `--brand-radius-panel`.
     static let panelRadius: CGFloat = 16
 }
@@ -105,7 +125,7 @@ extension View {
     func bigTitle() -> some View { lineLimit(1).minimumScaleFactor(0.5) }
 }
 
-/// A day's colour (`SERVICE_TONE`): the rail and the date leaf's band, never anything else.
+/// A day's colour (`SERVICE_TONE`): the solid head of its date leaf and the band of its card, never anything else.
 enum ServiceTone {
     case sunday, saturday, special
 
@@ -119,9 +139,9 @@ enum ServiceTone {
 
     var color: Color {
         switch self {
-        case .sunday: BS.accent
-        case .saturday: BS.warning
-        case .special: BS.info
+        case .sunday: BS.daySunday
+        case .saturday: BS.daySaturday
+        case .special: BS.daySpecial
         }
     }
 
@@ -241,8 +261,9 @@ struct BrandSegments<Value: Hashable>: View {
     }
 }
 
-/// `.brand-surface`: the opaque card with a hairline edge, a soft shadow and the panel radius,
-/// with the day's 3 pt rail on its leading edge when a tone is given.
+/// `.brand-surface`: the opaque card with a hairline edge, a soft shadow and the panel radius. A day's card says its
+/// day on the solid head of its date leaf (or its band); the 3 pt rail that repeated it on the edge is gone, so `tone`
+/// draws nothing here.
 struct CardSurface: ViewModifier {
     var tone: ServiceTone?
 
@@ -250,11 +271,6 @@ struct CardSurface: ViewModifier {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(BS.card)
-            .overlay(alignment: .leading) {
-                if let tone {
-                    Rectangle().fill(tone.color).frame(width: 3)
-                }
-            }
             .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
@@ -262,6 +278,47 @@ struct CardSurface: ViewModifier {
             )
             .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
             .shadow(color: .black.opacity(0.05), radius: 6, y: 4)
+    }
+}
+
+/// What floats over a page (the way back, the bell, the ministry's name): the system's Liquid Glass from iOS 26, which
+/// takes the colour of whatever passes beneath it; before that, the thin material with a hairline. With «Reducir
+/// transparencia» the system itself draws both solid.
+struct FloatingGlass<S: Shape>: ViewModifier {
+    let shape: S
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: shape)
+        } else {
+            content
+                .background(.ultraThinMaterial, in: shape)
+                .overlay(shape.stroke(BS.ink.opacity(0.10), lineWidth: 1))
+        }
+    }
+}
+
+extension View {
+    func floatingGlass<S: Shape>(in shape: S) -> some View { modifier(FloatingGlass(shape: shape)) }
+}
+
+/// A date leaf's head: the weekday on the day's solid colour.
+struct LeafHead: View {
+    let weekday: String
+    let color: Color
+    var size: CGFloat = 10
+    var pad: CGFloat = 3
+
+    var body: some View {
+        Text(weekday.uppercased())
+            .font(.bsLabel(size))
+            .tracking(size * 0.16)
+            .foregroundStyle(BS.onDay)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, pad)
+            .background(color)
     }
 }
 

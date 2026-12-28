@@ -686,7 +686,8 @@ struct LibraryRow: View {
     }
 }
 
-/// The musical key, the one place rose appears (ADR-0071).
+/// The musical key, the one place rose appears (ADR-0071): a solid block with the note on it, so a column of keys reads
+/// at a glance and never looks like something to press (what is pressed is cyan or glass).
 struct KeyPill: View {
     let key: String
     var large = false
@@ -705,12 +706,11 @@ struct KeyPill: View {
             Text(typed ? Transpose.typed(key) : Transpose.shown(key))
                 .font(.bsLabel(large ? 16 : 13))
         }
-        .foregroundStyle(BS.key)
-        .padding(.horizontal, large ? 14 : 9)
-        .padding(.vertical, large ? 6 : 3)
+        .foregroundStyle(BS.onKey)
+        .padding(.horizontal, large ? 12 : 8)
+        .padding(.vertical, large ? 6 : 4)
         .frame(minWidth: large ? 44 : 34)
-        .background(Capsule().fill(BS.key.opacity(0.10)))
-        .overlay(Capsule().strokeBorder(BS.key.opacity(0.35), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: large ? 10 : 8, style: .continuous).fill(BS.keyFill))
     }
 }
 
