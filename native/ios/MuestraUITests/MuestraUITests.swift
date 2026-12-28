@@ -92,6 +92,25 @@ final class MuestraUITests: XCTestCase {
         pause(1); keep("roles"); tree("arbol-roles")
     }
 
+    /// What shows the 2.0's idea best: «Ensayar» from the bar on the tabs, the song's console with «Aa» open, and the
+    /// console still there once the song has scrolled.
+    func testExtras() {
+        guard wants("extra") else { return }
+        start()
+        if tap("Ensayar el setlist", kind: .button, scrolls: 0) {
+            pause(1.5); keep("ensayar")
+            app.swipeDown(velocity: .fast); pause(1.5)
+        }
+        guard tap("Biblioteca", kind: .button, scrolls: 0) else { return }
+        guard tap("Luz de la mañana") else { return }
+        pause(1.5)
+        if tap("Tamaño de letra", kind: .button, scrolls: 0) {
+            keep("cancion-aa")
+            tap("Tamaño de letra", kind: .button, scrolls: 0)
+        }
+        app.swipeUp(velocity: .slow); keep("cancion-abajo")
+    }
+
     func testJovenes() {
         guard wants("jovenes") else { return }
         start(nil)

@@ -7,33 +7,47 @@ import SwiftUI
 
 /// The way in, over a service's songs. It owns the sheet, so every card that shows a set carries it whole.
 struct RehearseButton: View {
-    /// Optional: a drawing test hosts the card with neither.
-    @Environment(AppModel.self) private var model: AppModel?
-    @Environment(MixPlayer.self) private var player: MixPlayer?
-    @Environment(\.openURL) private var openURL
     let service: AppService
     @State private var showing = false
-    @State private var video: VideoList?
-    /// Chosen in the sheet, opened once it is gone: one page cannot rise while another still falls.
-    @State private var chosen: VideoList?
 
     var body: some View {
         Button { showing = true } label: {
             Label(RehearsalCopy.title, systemImage: "headphones")
         }
         .buttonStyle(BrandButtonStyle())
-        .sheet(isPresented: $showing, onDismiss: openChosen) {
-            RehearsalSheet(service: service, read: { await model?.rehearsal(for: service) }) { run in
-                player?.play(run.tracks.map(\.mix))
-                showing = false
-            } openList: { list in
-                chosen = URL(string: list.url).flatMap { $0.scheme == "https" ? VideoList(url: $0) : nil }
-                showing = false
+        .rehearsal(of: service, showing: $showing)
+    }
+}
+
+/// What «Ensayar el setlist» opens, apart from the button that asks for it: the button may be the card's own or the one
+/// that rides on the tab bar (2.0, `RehearseAccessory`), and a sheet is raised from the page, never from inside the bar.
+private struct RehearsalFlow: ViewModifier {
+    /// Optional: a drawing test hosts the card with neither.
+    @Environment(AppModel.self) private var model: AppModel?
+    @Environment(MixPlayer.self) private var player: MixPlayer?
+    @Environment(\.openURL) private var openURL
+    let service: AppService?
+    @Binding var showing: Bool
+    @State private var video: VideoList?
+    /// Chosen in the sheet, opened once it is gone: one page cannot rise while another still falls.
+    @State private var chosen: VideoList?
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showing, onDismiss: openChosen) {
+                if let service {
+                    RehearsalSheet(service: service, read: { await model?.rehearsal(for: service) }) { run in
+                        player?.play(run.tracks.map(\.mix))
+                        showing = false
+                    } openList: { list in
+                        chosen = URL(string: list.url).flatMap { $0.scheme == "https" ? VideoList(url: $0) : nil }
+                        showing = false
+                    }
+                }
             }
-        }
-        .fullScreenCover(item: $video) { list in
-            SafariPage(url: list.url).ignoresSafeArea()
-        }
+            .fullScreenCover(item: $video) { list in
+                SafariPage(url: list.url).ignoresSafeArea()
+            }
     }
 
     /// The list opens in Safari's own page inside the app and not in the YouTube app: YouTube turns this kind of address
@@ -49,6 +63,29 @@ struct RehearseButton: View {
         video = list
         #endif
     }
+}
+
+extension View {
+    /// «Ensayar el setlist» of this service, raised while `showing`.
+    func rehearsal(of service: AppService?, showing: Binding<Bool>) -> some View {
+        modifier(RehearsalFlow(service: service, showing: showing))
+    }
+}
+
+/// The service whose page is open, for the bar that rides on the tabs: «Ensayar el setlist» there is that service's, and
+/// Inicio's own (the person's next) with no page open.
+@MainActor
+@Observable
+final class RehearsalFocus {
+    var page: AppService?
+
+    init() {}
+}
+
+extension EnvironmentValues {
+    /// The id of the service whose «Ensayar el setlist» rides on the tab bar right now: that service's card draws no
+    /// second button. Nil where the bar carries none (before iOS 26.1, an iPad, while a mix plays).
+    @Entry var rehearsalInBar: String? = nil
 }
 
 private struct VideoList: Identifiable {

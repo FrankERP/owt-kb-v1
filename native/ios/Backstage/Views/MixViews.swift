@@ -758,24 +758,115 @@ private struct MiniPlayerAccessory: View {
     }
 }
 
+/// «Ensayar el setlist» riding on the tab bar (2.0): the next thing to do for the service in sight, under the thumb on
+/// every tab. Once something plays, the player takes this same place.
+@available(iOS 26.1, *)
+private struct RehearseAccessory: View {
+    @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    let service: AppService
+    let start: () -> Void
+
+    private var sub: String {
+        let leaf = ServiceDay.leaf(service.date)
+        let songs = service.songs.count == 1 ? "1 canción" : "\(service.songs.count) canciones"
+        return "\(service.title) \(leaf.day) · \(songs)"
+    }
+
+    var body: some View {
+        let inline = placement == .inline
+        Button(action: start) {
+            HStack(spacing: 10) {
+                Image(systemName: "headphones")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(BS.onBrand)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(BS.brand))
+                    .overlay(Circle().strokeBorder(BS.brandEdge, lineWidth: 1))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(inline ? "Ensayar" : RehearsalCopy.title)
+                        .font(.bsBody(14, .semibold))
+                        .foregroundStyle(BS.ink)
+                        .lineLimit(1)
+                    if !inline {
+                        Text(sub)
+                            .font(.bsBody(12))
+                            .foregroundStyle(BS.inkMuted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                }
+                Spacer(minLength: 0)
+                if !inline {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(BS.inkMuted)
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel("\(RehearsalCopy.title), \(sub)")
+    }
+}
+
+/// What rides on the tab bar: the player while a mix is loaded, else «Ensayar el setlist».
+@available(iOS 26.1, *)
+private struct TabBarAccessory: View {
+    let player: MixPlayer
+    let service: AppService?
+    let expand: () -> Void
+    let rehearse: () -> Void
+
+    var body: some View {
+        if player.track != nil {
+            MiniPlayerAccessory(player: player, expand: expand)
+        } else if let service {
+            RehearseAccessory(service: service, start: rehearse)
+        }
+    }
+}
+
 private struct MiniPlayerTabAccessory: ViewModifier {
     @Environment(MixPlayer.self) private var player: MixPlayer?
+    @Environment(AppModel.self) private var model: AppModel?
+    @Environment(RehearsalFocus.self) private var focus: RehearsalFocus?
+    /// Alabanza's tabs: the only ones with a set to rehearse.
+    var rehearses = false
     @State private var showingPlayer = false
+    @State private var rehearsing = false
+    /// The service the sheet was raised for: the bar may change under it.
+    @State private var rehearsed: AppService?
+
+    /// The service to rehearse from the bar: the one whose page is open, else the one Inicio shows whole.
+    private var service: AppService? {
+        guard rehearses, let model else { return nil }
+        if let page = focus?.page { return page.songs.isEmpty ? nil : page }
+        guard case .signedIn(let me) = model.phase, case .loaded(let today, let list) = model.services else { return nil }
+        return HomeScreen.hero(me: me, today: today, list: list).flatMap { $0.songs.isEmpty ? nil : $0 }
+    }
 
     func body(content: Content) -> some View {
         // 26.1, not 26.0: only there can the accessory be absent while nothing is loaded.
         // A phone only: there the tab bar sits at the bottom with the accessory on it. An iPad
         // keeps the card until the accessory has been seen on one.
         if #available(iOS 26.1, *), let player, UIDevice.current.userInterfaceIdiom == .phone {
+            let service = self.service
             content
                 .tabBarMinimizeBehavior(.onScrollDown)
-                .tabViewBottomAccessory(isEnabled: player.track != nil) {
-                    MiniPlayerAccessory(player: player) { showingPlayer = true }
+                .tabViewBottomAccessory(isEnabled: player.track != nil || service != nil) {
+                    TabBarAccessory(player: player, service: service, expand: { showingPlayer = true }) {
+                        rehearsed = service
+                        rehearsing = true
+                    }
                 }
                 .environment(\.miniPlayerInTabBar, true)
+                .environment(\.rehearsalInBar, player.track == nil ? service?.id : nil)
                 .sheet(isPresented: $showingPlayer) {
                     MixPlayerSheet(player: player)
                 }
+                .rehearsal(of: rehearsed, showing: $rehearsing)
         } else {
             content
         }
@@ -810,7 +901,7 @@ private struct MiniPlayerInset: ViewModifier {
 extension View {
     /// On the tab view: the loaded mix's bar rides on the tab bar itself where the system can
     /// carry it, and the tab bar shrinks while the page scrolls down.
-    func miniPlayerAccessory() -> some View { modifier(MiniPlayerTabAccessory()) }
+    func miniPlayerAccessory(rehearses: Bool = false) -> some View { modifier(MiniPlayerTabAccessory(rehearses: rehearses)) }
 
     /// On a tab's stack: the loaded mix's bar as a card over the bottom edge, wherever the tab
     /// bar does not already carry it.

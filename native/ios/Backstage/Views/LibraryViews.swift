@@ -686,7 +686,8 @@ struct LibraryRow: View {
     }
 }
 
-/// The musical key, the one place rose appears (ADR-0071).
+/// The musical key, the one place rose appears (ADR-0071): a solid block with the note on it, so a column of keys reads
+/// at a glance and never looks like something to press (what is pressed is cyan or glass).
 struct KeyPill: View {
     let key: String
     var large = false
@@ -705,12 +706,11 @@ struct KeyPill: View {
             Text(typed ? Transpose.typed(key) : Transpose.shown(key))
                 .font(.bsLabel(large ? 16 : 13))
         }
-        .foregroundStyle(BS.key)
-        .padding(.horizontal, large ? 14 : 9)
-        .padding(.vertical, large ? 6 : 3)
+        .foregroundStyle(BS.onKey)
+        .padding(.horizontal, large ? 12 : 8)
+        .padding(.vertical, large ? 6 : 4)
         .frame(minWidth: large ? 44 : 34)
-        .background(Capsule().fill(BS.key.opacity(0.10)))
-        .overlay(Capsule().strokeBorder(BS.key.opacity(0.35), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: large ? 10 : 8, style: .continuous).fill(BS.keyFill))
     }
 }
 
@@ -853,13 +853,21 @@ private struct SongScreen: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { autoscroll.roomHeight = $0 }
         .fadesUnderBars()
         .overlay(alignment: .top) { PinnedSongMenu(outline: outline, places: places) }
+        .environment(\.songConsoled, true)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if autoscroll.mode != .off {
-                AutoscrollBar(autoscroll: autoscroll)
-                    .padding(.bottom, 8)
-                    .liftsToast()
-                    .transition(.opacity)
+            VStack(spacing: 0) {
+                if autoscroll.mode != .off {
+                    AutoscrollBar(autoscroll: autoscroll)
+                        .padding(.bottom, 8)
+                        .transition(.opacity)
+                }
+                // The console: the key, the letter, Atril and play, under the thumb while the song scrolls.
+                if case .loaded(let detail) = read, SongConsole.has(detail) {
+                    SongConsole(detail: detail, seed: seed, keys: model.songKeys, autoscroll: autoscroll)
+                        .transition(.opacity)
+                }
             }
+            .liftsToast()
         }
         .animation(Motion.fade, value: autoscroll.mode == .off)
         .background(BS.base.ignoresSafeArea())
@@ -906,6 +914,10 @@ private struct SongScreen: View {
 /// The page itself, apart from the model so a test can draw it. `load` nil = still reading.
 struct SongPage: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Set on the Biblioteca's song beside its list (iPad): there the page starts under the list's bar, not at the top
+    /// of the screen, and the cover's colours stay inside its head.
+    @Environment(\.closePage) private var closesBesideList
+    @Environment(\.songConsoled) private var consoled
     let seed: SongSeed
     let load: AppModel.SongLoad?
     /// Where the key picked on this song is kept while the app is open; nil in a test.
@@ -973,7 +985,8 @@ struct SongPage: View {
                             bpm: detail.song.bpm,
                             stage: stage,
                             autoscroll: autoscroll,
-                            named: named
+                            named: named,
+                            consoleRising: keys?.rises
                         ) { picked in
                             keys?.remember(picked, slug: seed.slug, playKey: seed.playKey)
                         }
@@ -1057,6 +1070,8 @@ struct SongPage: View {
 
     private var hero: some View {
         let song = detail?.song
+        // How far above the head the cover's colours start: past the glass buttons and the status bar.
+        let rise: CGFloat = closesBesideList == nil ? 160 : 0
         // The key that sounds from the chart below: it moves with the chart's own − and +.
         let heard = detail.map {
             ChartOpening.head($0, playKey: seed.playKey, picked: keys?.choice(slug: seed.slug, playKey: seed.playKey))
@@ -1093,7 +1108,8 @@ struct SongPage: View {
                 }
                 // On a phone play keeps the trailing edge, wherever the pills wrap; on a wide page it closes their row.
                 .frame(maxWidth: compact ? .infinity : nil, alignment: .leading)
-                if let detail {
+                // With a console at the foot, play is there, beside the key; a song with no words keeps it here.
+                if let detail, !(consoled && SongConsole.has(detail)) {
                     SongPlayButton(detail: detail, playKey: seed.playKey)
                         .fixedSize()
                         .layoutPriority(1)
@@ -1106,13 +1122,15 @@ struct SongPage: View {
         .background(alignment: .top) {
             // The record's own colours behind the head: the small tile, blurred past recognition
             // and faded into the page — an atmosphere, never a picture (ADR-0088).
+            // From the top edge of the screen, under the status bar and the glass buttons, as a record's page does.
             RemoteImage(seed.cover) { Color.clear }
-                .frame(height: compact ? 240 : 380)
+                .frame(height: (compact ? 240 : 380) + rise)
                 .frame(maxWidth: .infinity)
                 .clipped()
                 .blur(radius: 60)
-                .opacity(0.30)
-                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .init(x: 0.5, y: 0.25), endPoint: .bottom))
+                .opacity(0.34)
+                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .init(x: 0.5, y: rise > 0 ? 0.45 : 0.25), endPoint: .bottom))
+                .offset(y: -rise)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -1140,20 +1158,23 @@ struct FactPill: View {
     let text: String
     /// Something it started is running (the tempo's click).
     var on = false
+    /// The colour of what it measures (lime for the tempo); the sign always wears it, the words once it runs.
+    var tint: Color?
 
     var body: some View {
         HStack(spacing: 5) {
             if let symbol {
-                Image(systemName: symbol).font(.system(size: 12))
+                Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(tint ?? (on ? BS.accent : BS.inkMuted))
             }
             Text(text)
                 .font(.bsLabel(13))
                 .monospacedDigit()
         }
-        .foregroundStyle(on ? BS.accent : BS.inkMuted)
+        .foregroundStyle(on ? (tint ?? BS.accent) : BS.inkMuted)
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.6) : BS.ink.opacity(0.16), lineWidth: 1))
+        .background(Capsule().fill((tint ?? BS.accent).opacity(on ? 0.14 : 0)))
+        .overlay(Capsule().strokeBorder(on ? (tint ?? BS.accent).opacity(0.7) : BS.ink.opacity(0.16), lineWidth: 1))
     }
 }
 
@@ -1311,6 +1332,10 @@ struct ChartSection: View {
     @ScaledMetric(relativeTo: .body) private var plainSize: CGFloat = 14
     @Environment(AppShortcuts.self) private var shortcuts: AppShortcuts?
     @Environment(\.pageID) private var pageID
+    /// The key and its half steps are on the page's console.
+    @Environment(\.songConsoled) private var consoled
+    /// The way the console's last key change was heard; nil where there is no console.
+    var consoleRising: Bool?
 
     init(
         charts: [SongChart],
@@ -1321,8 +1346,10 @@ struct ChartSection: View {
         stage: SetPlace? = nil,
         autoscroll: Autoscroll? = nil,
         named: Bool = false,
+        consoleRising: Bool? = nil,
         remember: @escaping (ChartChoice) -> Void = { _ in }
     ) {
+        self.consoleRising = consoleRising
         self.charts = charts
         self.songKey = songKey
         self.playKey = playKey
@@ -1373,7 +1400,9 @@ struct ChartSection: View {
                     selection: Binding(get: { selected }, set: { pick(chart: $0, semitones: 0) })
                 )
             }
-            if let movable {
+            if consoled {
+                EmptyView()
+            } else if let movable {
                 KeyStepper(
                     written: movable,
                     semitones: semitones,
@@ -1392,7 +1421,7 @@ struct ChartSection: View {
                     sounding: written.map { Transpose.key($0, by: semitones) },
                     showChords: showChords,
                     scale: scale,
-                    rising: rising
+                    rising: consoled ? (consoleRising ?? rising) : rising
                 )
                 // Another version is another chart: its chords are simply there, they did not move.
                 .id(selected)

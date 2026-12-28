@@ -824,6 +824,15 @@ final class SongKeyMemory {
         picked[Place(slug: slug, playKey: playKey)] = choice
     }
 
+    /// The way the last key change made from a song's console was heard: its chords step in from there.
+    private(set) var rises = true
+
+    /// A key moved from the console at the foot of the song's page.
+    func move(_ choice: ChartChoice, rising: Bool, slug: String, playKey: String?) {
+        rises = rising
+        remember(choice, slug: slug, playKey: playKey)
+    }
+
     func clear() { picked = [:] }
 }
 

@@ -28,12 +28,29 @@ enum JovenesTone {
 
     /// The whole ministry in the accent, a known group in its hue, anything else neutral.
     static func color(_ key: String) -> Color {
-        if key == "ministry" { return BS.accent }
+        if key == "ministry" { return BS.ministryJovenes }
         return groups[key] ?? BS.inkDim
     }
 
-    /// The meeting's leading colour (the date leaf's band): its first audience's.
+    /// The meeting's leading colour: its first audience's.
     static func lead(_ meeting: JovenesMeeting) -> Color { color(meeting.audience.first?.key ?? "none") }
+
+    /// The same hues as solid blocks (a date leaf's head), with `BS.onDay` on them: deep in dark, bright in light, like a
+    /// service day's.
+    private static let fills: [String: Color] = [
+        "ministry": role(dark: (250, 212, 76), light: (236, 190, 40)),
+        "otro-nivel": role(dark: (106, 168, 255), light: (59, 128, 252)),
+        "invencibles": role(dark: (177, 140, 255), light: (149, 104, 253)),
+        "emprendedores": role(dark: (45, 212, 191), light: (17, 150, 133)),
+        "adrenalin": role(dark: (255, 138, 76), light: (213, 100, 33)),
+        "guerreras": role(dark: (244, 114, 182), light: (226, 75, 151)),
+    ]
+    private static let plainFill = role(dark: (150, 154, 164), light: (130, 133, 142))
+
+    static func fill(_ key: String) -> Color { fills[key] ?? plainFill }
+
+    /// The head of the meeting's date leaf: its first audience's block.
+    static func leadFill(_ meeting: JovenesMeeting) -> Color { fill(meeting.audience.first?.key ?? "none") }
 }
 
 // MARK: Small pieces
@@ -47,13 +64,7 @@ struct JovenesDateLeaf: View {
     var body: some View {
         let leaf = ServiceDay.leaf(date)
         VStack(spacing: 0) {
-            Text(leaf.weekday.uppercased())
-                .font(.bsLabel(10 * scale))
-                .tracking(10 * scale * 0.16)
-                .foregroundStyle(color)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 3 * scale)
-                .background(color.opacity(0.14))
+            LeafHead(weekday: leaf.weekday, color: color, size: 10 * scale, pad: 3 * scale)
             Text(leaf.day)
                 .font(.bsDisplay(28 * scale))
                 .monospacedDigit()
@@ -89,7 +100,7 @@ struct JovenesCardSurface: ViewModifier {
                         Rectangle().fill(color)
                     }
                 }
-                .frame(width: 3)
+                .frame(width: 0)
                 .opacity(muted ? 0.5 : 1)
             }
             .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
@@ -189,7 +200,7 @@ private struct MeetingHead: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting))
+            JovenesDateLeaf(date: meeting.date, color: JovenesTone.leadFill(meeting))
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
                     Text(meeting.heading.uppercased())
@@ -509,7 +520,7 @@ private struct TurnsCard: View {
                 if index > 0 { Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1) }
                 Button { open(m) } label: {
                     HStack(spacing: 14) {
-                        JovenesDateLeaf(date: m.date, color: JovenesTone.lead(m))
+                        JovenesDateLeaf(date: m.date, color: JovenesTone.leadFill(m))
                         VStack(alignment: .leading, spacing: 6) {
                             Text(m.heading.uppercased())
                                 .font(.bsDisplay(20))
@@ -1161,7 +1172,7 @@ struct JovenesMeetingScreen: View {
     private func header(_ meeting: JovenesMeeting, today: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 16) {
-                JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting), scale: 1.25)
+                JovenesDateLeaf(date: meeting.date, color: JovenesTone.leadFill(meeting), scale: 1.25)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(meeting.heading.uppercased())
                         .font(.bsDisplay(28, relativeTo: .largeTitle))

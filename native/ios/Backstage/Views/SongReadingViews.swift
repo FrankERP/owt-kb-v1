@@ -84,6 +84,8 @@ struct SongReadingHeader<Tools: View, Folded: View>: View {
     private let named: Bool
     private let tools: Tools
     private let folded: Folded
+    /// The page's console holds the tools and «Aa»: only the title is left here, where the menu does not already say it.
+    @Environment(\.songConsoled) private var consoled
     @State private var open = false
     @AppStorage(SongChordsSwitch.storageKey) private var showChords = true
 
@@ -97,6 +99,14 @@ struct SongReadingHeader<Tools: View, Folded: View>: View {
     }
 
     var body: some View {
+        if consoled {
+            if !named { SongSectionTitle(text: title, symbol: symbol) }
+        } else {
+            inPage
+        }
+    }
+
+    private var inPage: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 // `tools` keeps its one place in both: Atril hangs from its button, and moving it would close it.

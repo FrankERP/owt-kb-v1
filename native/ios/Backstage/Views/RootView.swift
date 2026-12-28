@@ -221,6 +221,8 @@ struct MainTabs: View {
     @State private var kids = KidsController()
     /// The Calendario's windows (N-C1): this view's own, like Jóvenes'.
     @State private var calendar = CalendarController()
+    /// The service whose page is open, for «Ensayar el setlist» on the tab bar (2.0).
+    @State private var rehearsalFocus = RehearsalFocus()
 
     /// The ministry showing, per person and remembered across launches (Frank 2026-12-11).
     @AppStorage private var ministryRaw: String
@@ -298,6 +300,7 @@ struct MainTabs: View {
             tabs[ministry] = MainDestinations.availabilityTab(in: destinations)
         }
         .environment(\.ministrySwitch, ministrySwitch)
+        .environment(rehearsalFocus)
         // The bell counts every unread aviso the doors return, whatever ministry shows (N-N1 D8).
         .environment(\.noticesBell, NoticesBell(unread: model.notices.totalUnread) { showingNotices = true })
         // Only here, in the app itself: a screen drawn anywhere else is drawn arrived.
@@ -412,7 +415,7 @@ extension MainTabs {
         let set = MainDestinations.of(me, showing: page)
         if set.count > 1 {
             ministryTabs(page, set: set, showing: showing)
-                .miniPlayerAccessory()
+                .miniPlayerAccessory(rehearses: page == .worship)
                 // A tab the set no longer has (Jóvenes taken away, J1 D5) is never left selected.
                 .onChange(of: set) { _, now in tabs[page] = MainDestinations.resolve(tab(page).wrappedValue, in: now) }
                 .onAppear { tabs[page] = MainDestinations.resolve(tab(page).wrappedValue, in: set) }
@@ -561,10 +564,11 @@ struct HomeView: View {
                     retry: { Task { await model.retryServices() } }
                 )
             }
-            .background(BS.base.ignoresSafeArea())
+            .background(PageBackdrop(light: light))
             .safeAreaInset(edge: .top, spacing: 0) {
                 TopBar(me: me, profile: profile)
             }
+            .environment(\.pageLight, light)
             .refreshable {
                 await model.reload()
             }
@@ -592,6 +596,12 @@ struct HomeView: View {
         // Alabanza comes forward for it.
         .task(id: model.pushTargetTick) { openPushTarget() }
         .onChange(of: ministryShowing) { _, now in if now { openPushTarget() } }
+    }
+
+    /// The light of Inicio: the day of the service shown whole.
+    private var light: Color? {
+        guard case .loaded(let today, let list) = model.services else { return nil }
+        return HomeScreen.hero(me: me, today: today, list: list).map { ServiceTone($0.kind).fill }
     }
 
     /// An open «Proponer setlist» may hold an unsaved draft: it stays, and the tap only brings
@@ -691,6 +701,7 @@ struct TopBar: View {
     @Environment(\.ministrySwitch) private var ministrySwitch
     @Environment(\.noticesBell) private var noticesBell
     @Environment(\.pageTools) private var pageTools
+    @Environment(\.pageLight) private var pageLight
     let me: Me
     let profile: () -> Void
 
@@ -706,10 +717,26 @@ struct TopBar: View {
         }
     }
 
-    /// The page shows through, blurred, as it slides under the bar; the navy veil keeps the
-    /// material from turning the system's grey.
+    /// No slab and no hairline: the mark, the ministry and the two buttons float, and what scrolls beneath them fades
+    /// into the page's own backdrop before it reaches the status bar: the page's colour and, where the page has one, the
+    /// very same light (`PageBackdrop`), both fixed to the top of the screen, so no seam shows between the two.
     private var veil: some View {
-        BS.base.opacity(0.45).background(.ultraThinMaterial).ignoresSafeArea(edges: .top)
+        BS.base
+            .overlay(alignment: .top) {
+                if let pageLight {
+                    StageLight(color: pageLight, softSides: true).frame(height: 380)
+                }
+            }
+            .clipped()
+            .mask(
+                LinearGradient(
+                    stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.66), .init(color: .black.opacity(0.8), location: 0.84), .init(color: .clear, location: 1)],
+                    startPoint: .top, endPoint: .bottom
+                )
+            )
+            .padding(.bottom, -18)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
     }
 
     private var bar: some View {
@@ -744,9 +771,9 @@ struct TopBar: View {
                 // Read first, as when it sat between the mark and the avatar.
                 .accessibilitySortPriority(1)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
+            .padding(.horizontal, 16)
+            .padding(.top, 2)
+            .padding(.bottom, 6)
         }
     }
 }
@@ -810,8 +837,9 @@ struct MinistryMenuLabel: View {
                     .offset(x: 8, y: -4)
             }
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 16)
+        .frame(height: 40)
+        .floatingGlass(in: Capsule())
         .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
@@ -889,6 +917,12 @@ struct HomeScreen: View {
         }
     }
 
+    /// The service Inicio shows whole: the one the greeting speaks of (the person's next), else the next on the calendar.
+    static func hero(me: Me, today: String, list: [AppService]) -> AppService? {
+        let greeting = HomeGreeting.make(name: me.displayName, today: today, services: list)
+        return list.first { $0.id == greeting.serviceID } ?? list.first
+    }
+
     private var helloLine: String? {
         me.displayName.split(whereSeparator: \.isWhitespace).first.map { "Hola, \($0)" }
     }
@@ -896,13 +930,21 @@ struct HomeScreen: View {
     @ViewBuilder
     private func loaded(today: String, list: [AppService]) -> some View {
         let greeting = HomeGreeting.make(name: me.displayName, today: today, services: list)
-        greetingBlock(greeting, hideLead: false, showSub: greeting.serviceID != list.first?.id)
+        // 2.0: the card shown whole is the service the person serves in next (what do I play, in which key, what do I
+        // rehearse), not simply the next one on the calendar; with none of their own it is the next one, as before.
+        let hero = Self.hero(me: me, today: today, list: list)
+        greetingBlock(greeting, hideLead: false, showSub: greeting.serviceID != hero?.id)
+        if list.count > 1 {
+            // «La tira»: every service that comes, one tile a day, the person's own marked. A tap opens the day.
+            UpcomingStrip(services: list, open: open)
+                .padding(.top, 22)
+        }
         availabilityRow
-        if let next = list.first {
+        if let next = hero {
             // One under another on a phone; on a wide screen what comes after sits beside the next one.
             PageColumns(gap: 40, lead: 28) {
                 VStack(alignment: .leading, spacing: 0) {
-                    SheetTitle(text: "Próximo servicio", hairline: true)
+                    SheetTitle(text: next.isMine ? "Tu próximo servicio" : "Próximo servicio", hairline: true)
                         .padding(.top, 28)
                         .padding(.bottom, 12)
                     ServiceFullCard(service: next, today: today)
@@ -931,7 +973,7 @@ struct HomeScreen: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    let rest = Array(list.dropFirst()).filter { !onlyMine || $0.isMine }
+                    let rest = list.filter { $0.id != next.id && (!onlyMine || $0.isMine) }
                     // One line; at the biggest text the filter goes under the name, which stays whole.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 12) {
@@ -1084,9 +1126,8 @@ struct PageCornerButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(BS.ink)
-                .frame(width: 36, height: 36)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                .frame(width: 40, height: 40)
+                .floatingGlass(in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -1141,10 +1182,9 @@ private struct ClosablePage: ViewModifier {
                             Text(action.label)
                                 .font(.bsBody(15, .semibold))
                                 .foregroundStyle(BS.ink)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(.ultraThinMaterial, in: Capsule())
-                                .overlay(Capsule().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                                .padding(.horizontal, 16)
+                                .frame(height: 40)
+                                .floatingGlass(in: Capsule())
                                 .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                         }
