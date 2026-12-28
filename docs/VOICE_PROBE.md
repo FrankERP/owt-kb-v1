@@ -12,8 +12,8 @@ It is a tool for that answer, not a feature. **Delete it once the recorder exist
 
 ## Who sees it, and what leaves the phone
 
-- **Only a build made for it has it.** The normal app of both platforms carries no screen, no code of it and no microphone
-  permission; `ios.yml`, `android.yml` and the two release workflows fail if that stops being true.
+- **Only a build made for it has it.** The normal app of both platforms carries no screen and no microphone
+  permission (on Android, only `:core`'s pure sums, which nothing calls); `ios.yml`, `android.yml` and the two release workflows fail if that stops being true.
 - In that build the entry «Prueba de voces» (Admin → options) shows only to a super-admin (`managesPeople`).
 - **The recordings never leave memory**: no file, no upload, gone with the screen. Only the numbers are kept, on the phone,
   and shared by hand with «Compartir resultados». The sound is made note by note in the code: no bought track.

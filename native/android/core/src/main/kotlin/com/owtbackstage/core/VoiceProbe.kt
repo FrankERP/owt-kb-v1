@@ -266,6 +266,9 @@ data class ProbeEarTest(val low: Double, val high: Double, val swaps: List<Boole
         const val QUESTIONS = 5
         const val REACH = 180.0
 
+        /** What five answers leave open, to each side: [REACH] times 0.65 five times. */
+        const val MARGIN = 21
+
         /** Starts somewhere around [measured], off by up to 120 ms, so the person cannot just agree with the machine. */
         fun around(measured: Double, random: Random = Random.Default): ProbeEarTest {
             val start = measured + random.nextDouble(-120.0, 120.0)
@@ -326,7 +329,7 @@ data class ProbeRun(
         if (sung.isNotEmpty()) add("3. Cantadas: ${sung.joinToString(" y ") { ProbeCopy.lag(it) }}. " + when (inTime) { true -> "Suenan juntas"; false -> "Suenan corridas"; null -> "Sin contestar" })
         if (ear != null) {
             val off = measured?.let { ", a ${ProbeCopy.ms(abs(ear - it))} de lo medido (empezó a ${ProbeCopy.ms(earStart?.let { s -> abs(s - it) })})" } ?: ""
-            add("4. De oído: ${ProbeCopy.n(ear)} ms$off")
+            add("4. De oído: ${ProbeCopy.n(ear)} ms (±${ProbeEarTest.MARGIN})$off")
         }
         if (system.isNotEmpty()) add("Teléfono: $system")
     }

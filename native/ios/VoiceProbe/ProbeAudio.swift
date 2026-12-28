@@ -38,6 +38,13 @@ final class ProbeAudio {
     private var engine: AVAudioEngine?
     private var observers: [NSObjectProtocol] = []
     private var finish: ((Result<Void, ProbeFailure>) -> Void)?
+    /// Told when the phone, and not the person, ends the sound.
+    var onCut: (() -> Void)?
+
+    /// What a take lasts beyond its song: the silence before it, what is heard after it, and the last buffers.
+    nonisolated static let around = lead + tail + 0.3
+    private nonisolated static let lead = 0.6
+    private nonisolated static let tail = 0.9
 
     /// How the phone describes itself, for the shared text.
     private(set) var system = ""
@@ -86,8 +93,8 @@ final class ProbeAudio {
         Self.listen(on: input, heardFormat, into: tape)
         defer { input.removeTap(onBus: 0) }
         let start = try begin(song, rate: rate, on: engine, looping: false)
-        let seconds = Double(song.count) / Double(rate) + 0.9
-        try await wait(seconds + 0.5)
+        let seconds = Double(song.count) / Double(rate) + Self.tail
+        try await wait(Double(song.count) / Double(rate) + Self.around)
         return tape.aligned(to: start, rate: rate, frames: Int(seconds * Double(rate)))
     }
 
@@ -134,7 +141,7 @@ final class ProbeAudio {
         watch(engine)
         player.scheduleBuffer(buffer, at: nil, options: looping ? .loops : [])
         // A little ahead, so the headphones are already awake when the first sound leaves.
-        let start = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: looping ? 0.1 : 0.6)
+        let start = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: looping ? 0.1 : Self.lead)
         player.play(at: AVAudioTime(hostTime: start))
         return AVAudioTime.seconds(forHostTime: start)
     }
@@ -144,15 +151,29 @@ final class ProbeAudio {
         let center = NotificationCenter.default
         let interruption = center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             guard note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue else { return }
-            Task { @MainActor [weak self] in self?.silence() }
+            Task { @MainActor [weak self] in self?.cut() }
         }
         let output = center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 // A change the engine lived through is not a cut.
-                if let self, let engine = self.engine, !engine.isRunning { self.silence() }
+                if let self, let engine = self.engine, !engine.isRunning { self.cut() }
             }
         }
-        observers = [interruption, output]
+        // Headphones that go leave the sound on the phone's own speaker, with the engine still running.
+        let before = Self.outputs()
+        let route = center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                if let self, self.engine != nil, Self.outputs() != before { self.cut() }
+            }
+        }
+        observers = [interruption, output, route]
+    }
+
+    private static func outputs() -> [String] { AVAudioSession.sharedInstance().currentRoute.outputs.map(\.uid) }
+
+    private func cut() {
+        silence()
+        onCut?()
     }
 
     /// Waits for the take, or for whatever cuts it.

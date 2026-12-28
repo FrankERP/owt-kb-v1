@@ -68,7 +68,11 @@ internal class ProbeController(private val context: Context, private val scope: 
 
     private class Clip(val band: FloatArray, val voice: FloatArray, val from: Int)
 
-    private val audio = ProbeAudio(context)
+    private val audio = ProbeAudio(context, onCut = {
+        // A call or another app: the sound stops by itself, and its button with it.
+        sounding = null
+        listening = false
+    })
     private val kept = context.getSharedPreferences("voice_probe", Context.MODE_PRIVATE)
     private var layers: List<FloatArray> = emptyList()
         set(value) {
@@ -111,8 +115,10 @@ internal class ProbeController(private val context: Context, private val scope: 
     private fun beside() = take(
         ProbeStep.Beside,
         make = {
-            val count = ProbeSound.count(RATE)
-            listOf(count + ProbeSound.band(RATE, 72), count + ProbeSound.band(RATE, 12))
+            {
+                val count = ProbeSound.count(RATE)
+                listOf(count + ProbeSound.band(RATE, 72), count + ProbeSound.band(RATE, 12))
+            }
         },
     ) { songs, tapes ->
         val from = ProbeSound.beatFrames(RATE) * ProbeSound.COUNT_BEATS
@@ -123,7 +129,7 @@ internal class ProbeController(private val context: Context, private val scope: 
     }
 
     /** 2. The headphones worn as for singing: does the count reach the microphone by itself? */
-    private fun worn() = take(ProbeStep.Worn, make = { listOf(ProbeSound.count(RATE)) }) { songs, tapes ->
+    private fun worn() = take(ProbeStep.Worn, make = { { listOf(ProbeSound.count(RATE)) } }) { songs, tapes ->
         val lag = ProbeMath.lag(songs[0], tapes[0], RATE)
         val room = ProbeMath.room(tapes[0], RATE)
         fun() { run = run.copy(worn = lag, room = room) }
@@ -133,13 +139,16 @@ internal class ProbeController(private val context: Context, private val scope: 
     private fun sing() {
         if (busy) return
         if (layers.size >= 2) forgetLayers()
-        val before = layers
-        val lates = run.sung.map(::late)
         take(
             ProbeStep.Sing,
             make = {
-                val gain = before.firstOrNull()?.let(ProbeMath::voiceGain) ?: 1f
-                listOf(ProbeSound.count(RATE) + ProbeMath.mix(ProbeSound.band(RATE, SUNG_BEATS), before.zip(lates), RATE, gain))
+                // Read once the headphones are known: another pair starts without the layers of the one before.
+                val before = layers
+                val lates = run.sung.map(::late)
+                fun(): List<FloatArray> {
+                    val gain = before.firstOrNull()?.let(ProbeMath::voiceGain) ?: 1f
+                    return listOf(ProbeSound.count(RATE) + ProbeMath.mix(ProbeSound.band(RATE, SUNG_BEATS), before.zip(lates), RATE, gain))
+                }
             },
         ) { _, tapes ->
             // The count is what was played there, whatever sounded after it.
@@ -167,6 +176,8 @@ internal class ProbeController(private val context: Context, private val scope: 
         if (listening) return hush()
         if (busy || layers.isEmpty() || !opened()) return
         val layers = layers
+        // Another pair of headphones has none yet.
+        if (layers.isEmpty()) return
         val lates = run.sung.map(::late)
         listening = true
         scope.launch {
@@ -181,17 +192,20 @@ internal class ProbeController(private val context: Context, private val scope: 
     fun say(inTime: Boolean) {
         hush()
         run = run.copy(inTime = inTime)
+        save()
     }
 
     // MARK: 4. The ear
 
     private fun startEar() {
-        val voice = layers.firstOrNull() ?: return
-        if (busy || !opened()) return
+        if (busy || layers.isEmpty() || !opened()) return
         hush()
-        phase = ProbePhase.Preparing(ProbeStep.Ear)
+        // Another pair of headphones has none yet.
+        val voice = layers.firstOrNull() ?: return
+        val mine = ProbePhase.Preparing(ProbeStep.Ear)
+        phase = mine
         scope.launch {
-            clip = withContext(Dispatchers.Default) {
+            val cut = withContext(Dispatchers.Default) {
                 val beat = ProbeSound.beatFrames(RATE)
                 val frames = beat * 4
                 // From the bar where the voice comes in, on a beat, so it repeats in time.
@@ -200,6 +214,8 @@ internal class ProbeController(private val context: Context, private val scope: 
                 for (i in band.indices) band[i] *= 0.7f
                 Clip(band, voice, from)
             }
+            if (phase !== mine) return@launch
+            clip = cut
             // With nothing measured, around what Bluetooth usually takes.
             val test = ProbeEarTest.around(run.measured ?: if (headphones?.bluetooth == true) 180.0 else 20.0)
             run = run.copy(earStart = test.result, ear = null)
@@ -228,7 +244,10 @@ internal class ProbeController(private val context: Context, private val scope: 
         hush()
         heard.clear()
         heardBoth = false
-        if (test.done) run = run.copy(ear = test.result)
+        if (test.done) {
+            run = run.copy(ear = test.result)
+            save()
+        }
         phase = if (test.done) ProbePhase.Idle else ProbePhase.Asking(test)
     }
 
@@ -236,32 +255,40 @@ internal class ProbeController(private val context: Context, private val scope: 
 
     /** Forgets every number, this phone's earlier pairs too. */
     fun clear() {
-        run = ProbeRun(headphones?.label ?: NONE)
-        leave()
+        stop()
+        close(headphones?.label ?: NONE)
         earlier = emptyList()
         kept.edit { remove(KEY) }
     }
 
-    /** The screen goes: silence, and the pair's numbers are kept. */
+    /** The screen goes: silence, no recordings, and the pair's numbers join the ones from before. */
     fun leave() {
         stop()
-        layers = emptyList()
-        clip = null
-        keep()
-        run = ProbeRun(run.headphones)
+        close(run.headphones)
     }
 
+    /** Whatever was going on ends here. The app going to the background too: the numbers so far are kept. */
     fun stop() {
         phase = ProbePhase.Idle
         hush()
         audio.close()
+        save()
     }
 
-    /** The pair's numbers join the ones from before. */
-    private fun keep() {
-        val block = ProbeCopy.block(run) ?: return
-        earlier = earlier + block
-        kept.edit { putString(KEY, earlier.joinToString(BETWEEN)) }
+    /** This pair is over; [next] starts with nothing. */
+    private fun close(next: String) {
+        ProbeCopy.block(run)?.let { earlier = earlier + it }
+        layers = emptyList()
+        clip = null
+        run = ProbeRun(next)
+        audio.forget()
+        save()
+    }
+
+    /** Writes down every pair, the one in hand too: the phone may close the app at any moment. */
+    private fun save() {
+        val blocks = earlier + listOfNotNull(ProbeCopy.block(run))
+        if (blocks.isNotEmpty()) kept.edit { putString(KEY, blocks.joinToString(BETWEEN)) }
     }
 
     private fun hush() {
@@ -276,6 +303,7 @@ internal class ProbeController(private val context: Context, private val scope: 
     }
 
     private fun sound(samples: FloatArray): Boolean = try {
+        audio.open()
         audio.loop(samples)
         true
     } catch (e: ProbeException) {
@@ -298,12 +326,7 @@ internal class ProbeController(private val context: Context, private val scope: 
         }
         headphones = audio.headphones()
         val label = headphones?.label ?: NONE
-        if (label != run.headphones) {
-            keep()
-            layers = emptyList()
-            clip = null
-            run = ProbeRun(label)
-        }
+        if (label != run.headphones) close(label)
         return true
     }
 
@@ -311,15 +334,16 @@ internal class ProbeController(private val context: Context, private val scope: 
      * Plays and records each song [make] gives, then works out what [keep] writes down. The sums run off the main
      * thread, and what they answer is written on it.
      */
-    private fun take(step: ProbeStep, make: () -> List<FloatArray>, keep: (List<FloatArray>, List<FloatArray>) -> (() -> Unit)) {
+    private fun take(step: ProbeStep, make: () -> (() -> List<FloatArray>), keep: (List<FloatArray>, List<FloatArray>) -> (() -> Unit)) {
         if (busy) return
         hush()
         if (!opened()) return
         val mine = ProbePhase.Preparing(step)
         phase = mine
+        val compose = make()
         scope.launch {
             try {
-                val songs = withContext(Dispatchers.Default) { make() }
+                val songs = withContext(Dispatchers.Default) { compose() }
                 // Stopped by the person: nothing to say, here and below.
                 if (phase !== mine) return@launch
                 val enters = if (step == ProbeStep.Sing) 0.6 + ProbeSound.beatFrames(RATE) * (ProbeSound.COUNT_BEATS + 4.0) / RATE else null
@@ -332,6 +356,7 @@ internal class ProbeController(private val context: Context, private val scope: 
                 if (phase !== sums) return@launch
                 run = run.copy(system = audio.system)
                 write()
+                save()
                 phase = ProbePhase.Idle
             } catch (e: ProbeException) {
                 if (phase != ProbePhase.Idle) fail(e)

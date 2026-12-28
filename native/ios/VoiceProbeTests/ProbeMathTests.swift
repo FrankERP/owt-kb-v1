@@ -111,7 +111,7 @@ final class ProbeMathTests: XCTestCase {
            Entre las dos capas: 0.5 ms. Con el valor guardado: 3.5 ms
            Durante un minuto: de 187.5 a 188.5 ms, oído 2 de 3
         2. Puestos: no se oyó (1.2). Cuarto -61.2 dB
-        4. De oído: 195.0 ms, a 8.0 ms de lo medido (empezó a 87.0 ms)
+        4. De oído: 195.0 ms (±21), a 8.0 ms de lo medido (empezó a 87.0 ms)
         """)
     }
 

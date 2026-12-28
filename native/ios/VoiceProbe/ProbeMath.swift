@@ -254,6 +254,8 @@ struct ProbeEarTest: Equatable {
 
     static let questions = 5
     static let reach = 180.0
+    /// What five answers leave open, to each side.
+    static let margin = (reach * pow(0.65, Double(questions))).rounded()
 
     private(set) var low: Double
     private(set) var high: Double
@@ -365,7 +367,7 @@ struct ProbeRun: Equatable, Sendable {
             if let measured {
                 off = ", a \(ProbeCopy.ms(abs(ear - measured))) de lo medido (empezó a \(ProbeCopy.ms(earStart.map { abs($0 - measured) })))"
             }
-            out.append("4. De oído: \(ProbeCopy.n(ear)) ms\(off)")
+            out.append("4. De oído: \(ProbeCopy.n(ear)) ms (±\(Int(ProbeEarTest.margin)))\(off)")
         }
         if !system.isEmpty { out.append("Teléfono: \(system)") }
         return out

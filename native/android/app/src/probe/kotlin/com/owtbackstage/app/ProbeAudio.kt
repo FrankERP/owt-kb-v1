@@ -17,8 +17,11 @@ import com.owtbackstage.core.ProbeCopy
 import com.owtbackstage.core.ProbeMath
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.withContext
 import kotlin.concurrent.thread
 import kotlin.math.floor
@@ -43,7 +46,7 @@ internal class ProbeException(val failure: ProbeFailure) : Exception(failure.wor
  * The hidden test's sound: plays a made track in the headphones while the phone's own microphone records, and hands back
  * the recording on the track's clock (the same index is the same moment). Nothing is written to disk.
  */
-internal class ProbeAudio(context: Context) {
+internal class ProbeAudio(context: Context, private val onCut: () -> Unit) {
     private val manager = context.getSystemService(AudioManager::class.java)
     private val media = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
     private var focus: AudioFocusRequest? = null
@@ -52,6 +55,17 @@ internal class ProbeAudio(context: Context) {
     /** How the phone describes itself, for the shared text. */
     @Volatile var system = ""
         private set
+
+    /** Whether every take of this pair of headphones had the phone's own word for its times, and the gaps of all of them. */
+    @Volatile private var exact = true
+    @Volatile private var gaps = 0
+
+    /** Another pair of headphones: what the phone said about the one before does not count. */
+    fun forget() {
+        system = ""
+        exact = true
+        gaps = 0
+    }
 
     /** One sound on its way out. [cut] is why it ended early, if it did. */
     private class Playing(val track: AudioTrack) {
@@ -88,6 +102,7 @@ internal class ProbeAudio(context: Context) {
         playing?.cut = true
         silence()
         focus = null
+        onCut()
     }
 
     fun silence() {
@@ -128,10 +143,16 @@ internal class ProbeAudio(context: Context) {
     /** Plays [song] once and answers with what the microphone heard from its first sample to 0.9 s after its last. */
     suspend fun record(song: FloatArray): FloatArray = coroutineScope {
         silence()
-        val recorder = recorder()
         val now = Playing(track())
+        val recorder = try {
+            recorder()
+        } catch (e: ProbeException) {
+            now.track.release()
+            throw e
+        }
         playing = now
         val ready = CompletableDeferred<Unit>()
+        var work: List<Job> = emptyList()
         try {
             recorder.startRecording()
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw ProbeException(ProbeFailure.NoSound)
@@ -141,6 +162,7 @@ internal class ProbeAudio(context: Context) {
                 ready.await()
                 send(song, now)
             }
+            work = listOf(tape, sent)
             val out = sent.await()
             val heard = tape.await()
             if (now.cut) throw ProbeException(ProbeFailure.Cut)
@@ -150,7 +172,10 @@ internal class ProbeAudio(context: Context) {
             now.stopped = true
             if (playing === now) playing = null
             ready.complete(Unit)
+            runCatching { now.track.pause() }
             runCatching { recorder.stop() }
+            // The two threads let go before what they use does, even when the screen is already gone.
+            withContext(NonCancellable) { work.joinAll() }
             recorder.release()
             now.track.release()
         }
@@ -271,6 +296,8 @@ internal class ProbeAudio(context: Context) {
 
     private fun describe(recorder: AudioRecord, track: AudioTrack, out: Sent, tape: Tape) {
         val mic = recorder.routedDevice?.type
+        exact = exact && out.exact && tape.exact
+        gaps += out.underruns
         system = listOf(
             "${track.sampleRate} Hz",
             when (mic) {
@@ -280,9 +307,9 @@ internal class ProbeAudio(context: Context) {
             },
             if (recorder.audioSource == MediaRecorder.AudioSource.UNPROCESSED) "sin proceso" else "modo voz",
             // Without the phone's own word for when each sample went by, the numbers of two takes are not comparable.
-            if (out.exact && tape.exact) "reloj exacto" else "reloj aproximado",
+            if (exact) "reloj exacto" else "reloj aproximado",
             "salida empezó ${ProbeCopy.ms((out.start - tape.start) / 1e6)} después",
-            "cortes ${out.underruns}",
+            "cortes $gaps",
         ).joinToString(", ")
     }
 

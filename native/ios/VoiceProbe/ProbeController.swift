@@ -38,6 +38,8 @@ final class ProbeController {
     private(set) var listening = false
 
     @ObservationIgnored private let audio = ProbeAudio()
+    /// One more each time everything stops: what was waiting for something then finds it is late, and does nothing.
+    @ObservationIgnored private var turn = 0
     @ObservationIgnored private var rate = 48_000
     @ObservationIgnored private var layers: [[Float]] = []
     @ObservationIgnored private var clip: (band: [Float], voice: [Float], from: Int)?
@@ -48,6 +50,11 @@ final class ProbeController {
     init(kept: UserDefaults = .standard) {
         self.kept = kept
         earlier = kept.stringArray(forKey: Self.key) ?? []
+        // A call, or headphones that go: the sound stops by itself, and its button with it.
+        audio.onCut = { [weak self] in
+            self?.sounding = nil
+            self?.listening = false
+        }
     }
 
     var busy: Bool {
@@ -82,10 +89,12 @@ final class ProbeController {
 
     /// 1. One headphone against the microphone: a minute of band, then a second take, as two layers would be.
     func beside() async {
-        await take(.beside) { rate in
-            let first = ProbeSound.count(rate) + ProbeSound.band(rate, beats: 72)
-            let second = ProbeSound.count(rate) + ProbeSound.band(rate, beats: 12)
-            return [first, second]
+        await take(.beside) { _ in
+            { rate in
+                let first = ProbeSound.count(rate) + ProbeSound.band(rate, beats: 72)
+                let second = ProbeSound.count(rate) + ProbeSound.band(rate, beats: 12)
+                return [first, second]
+            }
         } keep: { songs, tapes, rate in
             let from = ProbeSound.beatFrames(rate) * ProbeSound.countBeats
             let takes = zip(songs, tapes).map { song, tape in
@@ -100,7 +109,7 @@ final class ProbeController {
 
     /// 2. The headphones worn as for singing: does the count reach the microphone by itself?
     func worn() async {
-        await take(.worn) { [ProbeSound.count($0)] } keep: { songs, tapes, rate in
+        await take(.worn) { _ in { rate in [ProbeSound.count(rate)] } } keep: { songs, tapes, rate in
             let lag = ProbeMath.lag(songs[0], tapes[0], rate: rate)
             let room = ProbeMath.room(tapes[0], rate: rate)
             return { controller in
@@ -115,13 +124,16 @@ final class ProbeController {
     /// 3. A sung layer over the band, and over the first layer if there is one.
     func sing() async {
         if layers.count >= 2 { forgetLayers() }
-        let before = layers
-        let lates = run.sung.map { late($0) }
-        await take(.sing) { rate in
-            let band = ProbeSound.band(rate, beats: Self.sungBeats)
-            let gain = before.first.map(ProbeMath.voiceGain) ?? 1
-            let voices = zip(before, lates).map { (samples: $0, lateMs: $1) }
-            return [ProbeSound.count(rate) + ProbeMath.mix(band, voices: voices, rate: rate, voiceGain: gain)]
+        await take(.sing) { controller in
+            // Read once the headphones are known: another pair starts without the layers of the one before.
+            let before = controller.layers
+            let lates = controller.run.sung.map { controller.late($0) }
+            return { rate in
+                let band = ProbeSound.band(rate, beats: Self.sungBeats)
+                let gain = before.first.map(ProbeMath.voiceGain) ?? 1
+                let voices = zip(before, lates).map { (samples: $0, lateMs: $1) }
+                return [ProbeSound.count(rate) + ProbeMath.mix(band, voices: voices, rate: rate, voiceGain: gain)]
+            }
         } keep: { _, tapes, rate in
             // The count is what was played there, whatever sounded after it.
             let from = ProbeSound.beatFrames(rate) * ProbeSound.countBeats
@@ -147,14 +159,16 @@ final class ProbeController {
 
     func listen() async {
         if listening { return hush() }
-        guard !busy, !layers.isEmpty, await opened() else { return }
+        guard !busy, !layers.isEmpty, await opened(), let first = layers.first else { return }
+        let mine = turn
         let layers = layers
         let lates = run.sung.map { late($0) }
         let rate = rate
         let sound = await Task.detached {
             let band = ProbeSound.band(rate, beats: Self.sungBeats).map { $0 * 0.6 }
-            return ProbeMath.mix(band, voices: zip(layers, lates).map { (samples: $0, lateMs: $1) }, rate: rate, voiceGain: ProbeMath.voiceGain(layers[0]))
+            return ProbeMath.mix(band, voices: zip(layers, lates).map { (samples: $0, lateMs: $1) }, rate: rate, voiceGain: ProbeMath.voiceGain(first))
         }.value
+        guard mine == turn, !busy else { return }
         do {
             try audio.play(sound, rate: rate, looping: true)
             listening = true
@@ -166,15 +180,24 @@ final class ProbeController {
     func say(inTime: Bool) {
         hush()
         run.inTime = inTime
+        save()
     }
 
     // MARK: 4. The ear
 
     func startEar() async {
-        guard !busy, let voice = layers.first, await opened() else { return }
+        guard !busy, !layers.isEmpty else { return }
         hush()
+        phase = .preparing(.ear)
+        guard await opened() else { return }
+        // Another pair of headphones has no layer yet.
+        guard let voice = layers.first else {
+            phase = .idle
+            return
+        }
+        let mine = turn
         let rate = rate
-        clip = await Task.detached {
+        let cut: (band: [Float], voice: [Float], from: Int) = await Task.detached {
             let beat = ProbeSound.beatFrames(rate)
             let frames = beat * 4
             // From the bar where the voice comes in, on a beat, so it repeats in time.
@@ -183,6 +206,8 @@ final class ProbeController {
             let band = ProbeSound.band(rate, beats: Self.sungBeats)
             return (Array(band[from..<from + frames]).map { $0 * 0.7 }, voice, from)
         }.value
+        guard mine == turn else { return }
+        clip = cut
         // With nothing measured, around what Bluetooth usually takes.
         let around = run.measured ?? (headphones?.bluetooth == true ? 180 : 20)
         let test = ProbeEarTest.around(around)
@@ -197,12 +222,10 @@ final class ProbeController {
         guard case .asking(let test) = phase, let clip else { return }
         if sounding == which { return hush() }
         let late = which == 1 ? test.pair.one : test.pair.two
-        let voice = Array(clip.voice.dropFirst(clip.from))
-        // The voice may start before its cut when the lag is under zero.
-        let shift = Int((late * Double(rate) / 1000).rounded())
-        let cut = (0..<clip.band.count).map { i in
+        let shift = clip.from + Int((late * Double(rate) / 1000).rounded())
+        let cut: [Float] = (0..<clip.band.count).map { i in
             let at = i + shift
-            return at >= 0 && at < voice.count ? voice[at] : 0
+            return at >= 0 && at < clip.voice.count ? clip.voice[at] : 0
         }
         let sound = ProbeMath.mix(clip.band, voices: [(samples: cut, lateMs: 0)], rate: rate, voiceGain: ProbeMath.voiceGain(clip.voice))
         do {
@@ -223,6 +246,7 @@ final class ProbeController {
         heardBoth = false
         if test.done {
             run.ear = test.result
+            save()
             phase = .idle
         } else {
             phase = .asking(test)
@@ -233,33 +257,43 @@ final class ProbeController {
 
     /// Forgets every number, this phone's earlier pairs too.
     func clear() {
-        leave()
-        earlier = []
-        kept.removeObject(forKey: Self.key)
-        run = ProbeRun(headphones: headphones?.label ?? "sin audífonos")
-        phase = .idle
-    }
-
-    /// The screen goes, or the app does: silence, and the pair's numbers are kept.
-    func leave() {
-        audio.close()
-        sounding = nil
-        listening = false
+        stop()
         layers = []
         clip = nil
-        if case .asking = phase { phase = .idle }
-        if let block = ProbeCopy.block(run) {
-            earlier.append(block)
-            kept.set(earlier, forKey: Self.key)
-        }
-        run = ProbeRun(headphones: run.headphones)
+        earlier = []
+        run = ProbeRun(headphones: headphones?.label ?? "sin audífonos")
+        kept.removeObject(forKey: Self.key)
     }
 
+    /// The screen goes: silence, no recordings, and the pair's numbers join the ones from before.
+    func leave() {
+        stop()
+        close(for: run.headphones)
+    }
+
+    /// Whatever was going on ends here. The app going to the background too: the numbers so far are kept.
     func stop() {
+        turn += 1
         audio.close()
         sounding = nil
         listening = false
         phase = .idle
+        save()
+    }
+
+    /// This pair is over; the next one starts with nothing.
+    private func close(for next: String) {
+        if let block = ProbeCopy.block(run) { earlier.append(block) }
+        layers = []
+        clip = nil
+        run = ProbeRun(headphones: next)
+        save()
+    }
+
+    /// Writes down every pair, the one in hand too: the app may be closed at any moment.
+    private func save() {
+        let blocks = earlier + [ProbeCopy.block(run)].compactMap { $0 }
+        if !blocks.isEmpty { kept.set(blocks, forKey: Self.key) }
     }
 
     private func hush() {
@@ -275,7 +309,11 @@ final class ProbeController {
 
     /// The microphone allowed, headphones on, and the run of the pair that is on.
     private func opened() async -> Bool {
-        guard await ProbeAudio.allowed() else {
+        let mine = turn
+        let allowed = await ProbeAudio.allowed()
+        // Left or stopped while the phone asked.
+        guard mine == turn else { return false }
+        guard allowed else {
             phase = .failed(ProbeFailure.noMicrophone.words)
             return false
         }
@@ -288,14 +326,7 @@ final class ProbeController {
         }
         headphones = ProbeHeadphones.current()
         let label = headphones?.label ?? "sin audífonos"
-        if label != run.headphones {
-            if let block = ProbeCopy.block(run) {
-                earlier.append(block)
-                kept.set(earlier, forKey: Self.key)
-            }
-            layers = []
-            run = ProbeRun(headphones: label)
-        }
+        if label != run.headphones { close(for: label) }
         run.system = audio.system
         return true
     }
@@ -303,34 +334,40 @@ final class ProbeController {
     /// Plays and records each song `make` gives, then works out what `keep` writes down. The sums run off the main thread.
     private func take(
         _ step: Step,
-        make: @escaping @Sendable (Int) -> [[Float]],
+        make: @MainActor (ProbeController) -> @Sendable (Int) -> [[Float]],
         keep: @escaping @Sendable ([[Float]], [[Float]], Int) -> @MainActor @Sendable (ProbeController) -> Void
     ) async {
         guard !busy else { return }
         hush()
         phase = .preparing(step)
         guard await opened() else { return }
+        let mine = turn
         let rate = rate
-        let songs = await Task.detached { make(rate) }.value
-        guard phase == .preparing(step) else { return }
+        let compose = make(self)
+        let songs = await Task.detached { compose(rate) }.value
+        guard mine == turn else { return }
         // The phone must not sleep in the middle.
         UIApplication.shared.isIdleTimerDisabled = true
         defer { UIApplication.shared.isIdleTimerDisabled = false }
         do {
             var tapes: [[Float]] = []
-            let whole = songs.reduce(0.0) { $0 + Double($1.count) / Double(rate) + 1.4 }
+            let whole = songs.reduce(0.0) { $0 + Double($1.count) / Double(rate) + ProbeAudio.around }
             let enters = step == .sing ? 0.6 + Double(ProbeSound.beatFrames(rate) * (ProbeSound.countBeats + 4)) / Double(rate) : nil
             phase = .live(Live(step: step, since: Date(), seconds: whole, entersAt: enters))
-            for song in songs { tapes.append(try await audio.record(song, rate: rate)) }
+            for song in songs {
+                tapes.append(try await audio.record(song, rate: rate))
+                guard mine == turn else { return }
+            }
             phase = .preparing(step)
             let recorded = tapes
             let write = await Task.detached { keep(songs, recorded, rate) }.value
-            guard phase == .preparing(step) else { return }
+            guard mine == turn else { return }
             write(self)
+            save()
             phase = .idle
         } catch {
             // Stopped by the person: nothing to say.
-            if phase != .idle { fail(error) }
+            if mine == turn { fail(error) }
         }
     }
 }
