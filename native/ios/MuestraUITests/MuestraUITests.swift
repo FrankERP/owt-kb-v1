@@ -59,6 +59,8 @@ final class MuestraUITests: XCTestCase {
         guard wants("inicio") || wants("servicio") else { return }
         start(); tree("arbol-inicio"); keep("inicio")
         app.swipeUp(velocity: .slow); keep("inicio-abajo")
+        // The way to a day's page is the strip at the top of Inicio.
+        app.swipeDown(velocity: .fast); pause(1.5)
         if tap("domingo 3 de enero", kind: .button) { keep("servicio"); app.swipeUp(velocity: .slow); keep("servicio-abajo") }
     }
 

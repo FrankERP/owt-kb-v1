@@ -41,8 +41,9 @@ struct KidsTab: View {
                             retry: { Task { await controller.retry() } }
                         )
                     }
-                    .background(BS.base.ignoresSafeArea())
+                    .background(PageBackdrop(light: BS.ministryKids))
                     .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
+                    .environment(\.pageLight, BS.ministryKids)
                     .refreshable {
                         await controller.reload()
                     }

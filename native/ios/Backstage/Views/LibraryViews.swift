@@ -809,6 +809,7 @@ private struct SongScreen: View {
     /// The Biblioteca's chosen song on an iPad sits on no stack: a deleted song clears the choice instead.
     @Environment(\.closePage) private var closePage
     @Environment(\.songAlone) private var songAlone
+    @Environment(RehearsalFocus.self) private var focus: RehearsalFocus?
     let seed: SongSeed
     let openNext: (SongSeed) -> Void
     @State private var load: AppModel.SongLoad?
@@ -877,10 +878,12 @@ private struct SongScreen: View {
         .onAppear {
             ScreenAwake.hold()
             places.autoscroll = autoscroll
+            focus?.songs += 1
         }
         .onDisappear {
             ScreenAwake.release()
             autoscroll.stop()
+            if let focus { focus.songs = max(0, focus.songs - 1) }
         }
         .task {
             // The phone's copy at once (the only one with no signal), then what the server says now.

@@ -1153,7 +1153,6 @@ struct ServiceOptionsToggle: View {
 struct ServiceDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(RehearsalFocus.self) private var focus: RehearsalFocus?
-    @Environment(\.isPresented) private var isPresented
     let service: AppService
     let today: String
 
@@ -1190,8 +1189,8 @@ struct ServiceDetailView: View {
         .closablePage(veiled: false)
         // MA1 D4: «abrió el servicio» (throttled per service).
         .recordsServiceOpen(service.id)
-        // The bar on the tabs rehearses THIS service while its page is open, also under a song opened from it.
+        // The bar on the tabs rehearses THIS service while its page is the one on screen.
         .onAppear { focus?.page = current }
-        .onDisappear { if !isPresented, focus?.page?.id == service.id { focus?.page = nil } }
+        .onDisappear { if focus?.page?.id == service.id { focus?.page = nil } }
     }
 }

@@ -630,8 +630,9 @@ struct JovenesTab: View {
                     retry: { Task { await controller.retry() } }
                 )
             }
-            .background(BS.base.ignoresSafeArea())
+            .background(PageBackdrop(light: JovenesTone.fill("ministry")))
             .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
+            .environment(\.pageLight, JovenesTone.fill("ministry"))
             .refreshable {
                 await controller.reload()
             }

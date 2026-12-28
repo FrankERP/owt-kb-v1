@@ -18,7 +18,7 @@ struct StageButton: View {
     /// What else has to stop first: the page's autoscroll.
     var opening: () -> Void = {}
     @State private var open = false
-    /// Only the sign, where a row has no room for the word (the song's console on a narrow phone).
+    /// Only the word, where a row has no room for its sign too (the song's console on a narrow phone).
     var compact = false
 
     var body: some View {
@@ -29,16 +29,17 @@ struct StageButton: View {
             open = true
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .accessibilityHidden(true)
+                // The word stays: the sign alone could be «pantalla completa» of anything.
                 if !compact {
-                    Text("Atril")
-                        .font(.bsBody(15, .semibold))
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .accessibilityHidden(true)
                 }
+                Text("Atril")
+                    .font(.bsBody(15, .semibold))
             }
             .foregroundStyle(BS.ink)
-            .padding(.horizontal, compact ? 0 : 14)
+            .padding(.horizontal, compact ? 12 : 14)
             .frame(minWidth: 44, minHeight: 44)
             .overlay(Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
             .contentShape(Capsule())

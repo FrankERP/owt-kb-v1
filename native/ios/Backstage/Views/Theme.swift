@@ -43,7 +43,7 @@ enum BS {
     // leaf's head, a service's band). In dark the block is deep with white words on it, in light bright with dark ones
     // (`onDay`), so the status bar reads over a band that runs to the top of the screen: white in dark, black in light.
     /// It is a Saturday.
-    static let daySaturday = role(dark: (255, 140, 112), light: (176, 50, 30))
+    static let daySaturday = role(dark: (255, 134, 122), light: (176, 50, 30))
     /// It is a Sunday.
     static let daySunday = role(dark: (124, 170, 255), light: (28, 84, 204))
     /// It is a special service.
@@ -52,7 +52,7 @@ enum BS {
     static let ministryKids = role(dark: (118, 226, 196), light: (0, 106, 88))
     /// It belongs to all of Jóvenes (a group has its own colour, `JovenesTone`).
     static let ministryJovenes = role(dark: (250, 212, 76), light: (116, 84, 0))
-    static let dayFillSaturday = role(dark: (255, 140, 112), light: (244, 124, 96))
+    static let dayFillSaturday = role(dark: (255, 134, 122), light: (244, 124, 96))
     static let dayFillSunday = role(dark: (124, 170, 255), light: (104, 150, 255))
     static let dayFillSpecial = role(dark: (216, 146, 234), light: (204, 128, 224))
     /// Words on a block: 4.6:1 or more on each of them, in both themes; each block 3:1 or more from the page and a card.
@@ -290,7 +290,7 @@ struct CardSurface: ViewModifier {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(alignment: .top) {
                 if let tone {
-                    StageLight(color: tone.fill, strength: 0.55).frame(height: 150)
+                    StageLight(color: tone.fill, strength: 0.8).frame(height: 170)
                 }
             }
             .background(BS.card)

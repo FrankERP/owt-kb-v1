@@ -78,6 +78,8 @@ extension View {
 @Observable
 final class RehearsalFocus {
     var page: AppService?
+    /// Song pages on screen: a song has its own console at the foot, and the bar leaves it the room.
+    var songs = 0
 
     init() {}
 }

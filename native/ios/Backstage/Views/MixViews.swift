@@ -834,6 +834,8 @@ private struct MiniPlayerTabAccessory: ViewModifier {
     @Environment(RehearsalFocus.self) private var focus: RehearsalFocus?
     /// Alabanza's tabs: the only ones with a set to rehearse.
     var rehearses = false
+    /// Inicio is the tab showing: with no service's page open, the bar rehearses the one Inicio shows whole.
+    var home = false
     @State private var showingPlayer = false
     @State private var rehearsing = false
     /// The service the sheet was raised for: the bar may change under it.
@@ -841,9 +843,9 @@ private struct MiniPlayerTabAccessory: ViewModifier {
 
     /// The service to rehearse from the bar: the one whose page is open, else the one Inicio shows whole.
     private var service: AppService? {
-        guard rehearses, let model else { return nil }
+        guard rehearses, let model, (focus?.songs ?? 0) == 0 else { return nil }
         if let page = focus?.page { return page.songs.isEmpty ? nil : page }
-        guard case .signedIn(let me) = model.phase, case .loaded(let today, let list) = model.services else { return nil }
+        guard home, case .signedIn(let me) = model.phase, case .loaded(let today, let list) = model.services else { return nil }
         return HomeScreen.hero(me: me, today: today, list: list).flatMap { $0.songs.isEmpty ? nil : $0 }
     }
 
@@ -901,7 +903,9 @@ private struct MiniPlayerInset: ViewModifier {
 extension View {
     /// On the tab view: the loaded mix's bar rides on the tab bar itself where the system can
     /// carry it, and the tab bar shrinks while the page scrolls down.
-    func miniPlayerAccessory(rehearses: Bool = false) -> some View { modifier(MiniPlayerTabAccessory(rehearses: rehearses)) }
+    func miniPlayerAccessory(rehearses: Bool = false, home: Bool = false) -> some View {
+        modifier(MiniPlayerTabAccessory(rehearses: rehearses, home: home))
+    }
 
     /// On a tab's stack: the loaded mix's bar as a card over the bottom edge, wherever the tab
     /// bar does not already carry it.

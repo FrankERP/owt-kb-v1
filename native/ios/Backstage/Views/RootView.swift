@@ -415,7 +415,7 @@ extension MainTabs {
         let set = MainDestinations.of(me, showing: page)
         if set.count > 1 {
             ministryTabs(page, set: set, showing: showing)
-                .miniPlayerAccessory(rehearses: page == .worship)
+                .miniPlayerAccessory(rehearses: page == .worship, home: tab(page).wrappedValue == .home)
                 // A tab the set no longer has (Jóvenes taken away, J1 D5) is never left selected.
                 .onChange(of: set) { _, now in tabs[page] = MainDestinations.resolve(tab(page).wrappedValue, in: now) }
                 .onAppear { tabs[page] = MainDestinations.resolve(tab(page).wrappedValue, in: set) }
