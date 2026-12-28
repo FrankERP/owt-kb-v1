@@ -2,6 +2,9 @@ package com.owtbackstage.app.ui
 
 import android.animation.ValueAnimator
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -64,12 +68,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
+import com.owtbackstage.core.Moves
 import com.owtbackstage.core.OfflineCopy
 import com.owtbackstage.core.ServiceDay
 import com.owtbackstage.core.ServiceKind
 import com.owtbackstage.core.AppPerson
 import com.owtbackstage.core.uniqueFaces
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** A card with an edge: the card colour, the day's 3dp rail on the left, a hairline and a soft shadow. */
 @Composable
@@ -88,6 +94,67 @@ fun Modifier.railSurface(rail: Color?): Modifier {
         .background(card)
         .drawBehind { if (rail != null) drawRect(rail, size = Size(3.dp.toPx(), size.height)) }
         .border(1.dp, border, shape)
+}
+
+/** The cards that had their light since the app opened. */
+private val litAlready = mutableSetOf<String>()
+
+/**
+ * The light that goes once around the edge of ONE card, the one that says what comes next, and rests: Inicio's next service
+ * and Jóvenes' next meeting, nowhere else (`GrammarTest`; docs/MOTION.md, «The beam»). Once per [card] while the app stays
+ * open, so changing tabs does not light it again; left halfway, it does not come back. Goes outside the card and takes no
+ * touch. With the phone's animations off there is no light.
+ */
+@Composable
+internal fun Modifier.litOnce(card: String): Modifier {
+    val pass = remember(card) { Animatable(0f) }
+    LaunchedEffect(card) {
+        if (!litAlready.add(card) || !ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
+        // Even here, and curved below: its brightness follows the time, only its way around has the curve.
+        pass.animateTo(1f, tween(Motion.LIT, delayMillis = Motion.REVEAL, easing = LinearEasing))
+    }
+    val light = BS.accent
+    return drawWithContent {
+        drawContent()
+        val at = pass.value
+        if (at <= 0f || at >= 1f) return@drawWithContent
+        // A sweep starts at three o'clock and the web's at twelve: a quarter back.
+        val turn = Motion.InOut.transform(at) - 1.25f
+        val stops = Moves.beam(turn).map { (place, strength) -> place to light.copy(alpha = 0.9f * strength * Moves.lit(at)) }
+        val line = 1.dp.toPx()
+        drawRoundRect(
+            Brush.sweepGradient(*stops.toTypedArray(), center = Offset(size.width / 2, size.height / 2)),
+            topLeft = Offset(line / 2, line / 2),
+            size = Size(size.width - line, size.height - line),
+            cornerRadius = CornerRadius(PanelRadius.toPx() - line / 2),
+            style = Stroke(line),
+        )
+    }
+}
+
+/**
+ * The line under a field: grey, and while it is [on] the accent is drawn over it from the left, where the words start. It
+ * leaves by fading, never backwards. With the phone's animations off it only changes colour.
+ */
+@Composable
+internal fun SweepLine(on: Boolean, modifier: Modifier = Modifier) {
+    val along = remember { Animatable(if (on) 1f else 0f) }
+    val shown = remember { Animatable(if (on) 1f else 0f) }
+    LaunchedEffect(on) {
+        if (on) {
+            launch { shown.animateTo(1f, Motion.enter(Motion.FAST)) }
+            along.animateTo(1f, Motion.enter(Motion.SLOW))
+        } else {
+            shown.animateTo(0f, Motion.leave())
+            along.snapTo(0f)
+        }
+    }
+    val accent = BS.accent
+    Box(
+        modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.16f)).drawBehind {
+            drawRect(accent.copy(alpha = shown.value), size = Size(size.width * along.value, size.height))
+        },
+    )
 }
 
 /** «PRÓXIMO SERVICIO ———— 3»: Jura in capitals, an optional hairline and count. */

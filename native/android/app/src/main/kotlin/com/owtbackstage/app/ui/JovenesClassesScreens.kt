@@ -38,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -246,7 +245,7 @@ private fun RosterView(roster: ClassRoster, body: ClassesBody, state: JovenesCla
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            LineIcon(LineIcons.chevronDown, 12.dp, BS.inkMuted, Modifier.rotate(if (state.showPast) 180f else 0f))
+            LineIcon(LineIcons.chevronDown, 12.dp, BS.inkMuted, Modifier.turned(state.showPast))
             Text("Anteriores (${roster.past.size})", style = bsBody(15, BodyWeight.Semibold), color = BS.inkMuted)
         }
         if (state.showPast) ClassCards(roster.past, roster, state, act)

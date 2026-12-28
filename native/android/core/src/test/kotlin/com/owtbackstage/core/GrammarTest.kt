@@ -2,6 +2,7 @@ package com.owtbackstage.core
 
 import java.io.File
 import kotlin.math.pow
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +35,8 @@ class GrammarTest {
         for ((name, millis) in listOf("FAST" to "120", "BASE" to "200", "SLOW" to "320", "REVEAL" to "480", "SHIMMER" to "1_600")) {
             assertTrue(name, motion.contains("const val $name = $millis\n"))
         }
+        // `brand-lit-pass`, and the step between two `[data-reveal]`.
+        for ((name, millis) in listOf("LIT" to "900", "STEP" to "40")) assertTrue(name, motion.contains("const val $name = $millis\n"))
         assertEquals(listOf(4_000L, 6_000L), listOf(AppToast.MILLIS, AppToast.ACTION_MILLIS))
     }
 
@@ -42,6 +45,29 @@ class GrammarTest {
         setOf("Motion.kt"),
         "use Motion",
     )
+
+    /** `motionPresets.ts`: SPRINGS.pop is stiffness 520 and damping 30, which is this ratio for a mass of 1. */
+    @Test fun thePopIsTheWebs() {
+        val motion = files.single { it.name == "Motion.kt" }.readText()
+        val (ratio, stiffness) = Regex("""dampingRatio = ([\d.]+)f, stiffness = ([\d.]+)f""").find(motion)!!.destructured
+        assertEquals(520.0, stiffness.toDouble(), 0.0)
+        assertEquals(30 / (2 * sqrt(520.0)), ratio.toDouble(), 0.005)
+    }
+
+    /** An arrow that turns at once says nothing of what it opened. */
+    @Test fun everyArrowTurns() = assertNone("""\brotate\(if \(""", emptySet(), "use turned")
+
+    /** The light means «this comes next»: one card of Inicio and one of Jóvenes, and another place is a decision first. */
+    @Test fun onlyTwoCardsAreLit() =
+        assertEquals(listOf("MinistryScreens.kt", "Screens.kt"), lines().filter { ".litOnce(" in it.text && "fun Modifier" !in it.text }.map { it.file }.sorted())
+
+    /** Whatever moves or hides something asks whether the phone's animations are on: with them off it is simply there. */
+    @Test fun whatMayHideAsksThePhoneFirst() {
+        for ((file, name) in listOf("Motion.kt" to "rememberArrival", "PageScroll.kt" to "Modifier.leavesUnderBar", "Components.kt" to "Modifier.litOnce", "LibraryScreen.kt" to "Modifier.makesRoom")) {
+            val body = files.single { it.name == file }.readText().substringAfter("fun $name(").substringBefore("\n}\n")
+            assertTrue("$name with the animations off", "areAnimatorsEnabled()" in body)
+        }
+    }
 
     @Test fun noScreenWritesItsOwnHaptic() = assertNone("""performHapticFeedback|LocalHapticFeedback""", setOf("Haptics.kt"), "use Haptic")
 

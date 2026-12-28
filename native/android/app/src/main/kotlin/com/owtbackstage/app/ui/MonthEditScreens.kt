@@ -62,7 +62,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -572,7 +571,7 @@ private fun MonthServicesLens(st: MonthEditController.State, today: String, phot
             ) {
                 LineIcon(EditIcons.lock, 12.dp, BS.inkDim)
                 Text(MonthEditViews.pastFold(past.size), style = bsBody(14, BodyWeight.Semibold), color = BS.inkDim, modifier = Modifier.weight(1f))
-                LineIcon(LineIcons.chevronDown, 11.dp, BS.inkDim, Modifier.rotate(if (showsPast) 180f else 0f))
+                LineIcon(LineIcons.chevronDown, 11.dp, BS.inkDim, Modifier.turned(showsPast))
             }
             if (showsPast) {
                 past.forEach { service ->
@@ -1160,7 +1159,7 @@ fun MonthEditBar(edit: MonthEditState, undo: () -> Unit, discard: () -> Unit, sa
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        LineIcon(LineIcons.chevronDown, 11.dp, BS.warning, Modifier.rotate(if (showsAll) 180f else 0f))
+                        LineIcon(LineIcons.chevronDown, 11.dp, BS.warning, Modifier.turned(showsAll))
                     }
                     if (showsAll) warnings.forEach { Text(it, style = bsBody(14), color = BS.warning) }
                 }
