@@ -67,6 +67,7 @@ jobs:
         timeout-minutes: 12
         run: |
           cd native/ios
+          for d in com.apple.keyboard.preferences com.apple.Preferences; do xcrun simctl spawn "$udid" defaults write $d DidShowContinuousPathIntroduction -bool true; done
           python3 "$RUNNER_TEMP/rec.py" film.mov 0 xcodebuild test-without-building -project Backstage.xcodeproj -scheme Backstage -destination "id=$udid" -derivedDataPath dd -only-testing:BackstageTests/MotionFilmTests CODE_SIGNING_ALLOWED=NO
           grep -E "error:|Test Case|Executed|\*\* " t.log || tail -20 t.log
           ls -la film.mov

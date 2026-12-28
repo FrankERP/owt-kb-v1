@@ -15,7 +15,14 @@ final class MotionFilmTests: XCTestCase {
         window.windowLevel = .normal + 1
         window.rootViewController = UIHostingController(rootView: FilmView(state: state))
         window.makeKeyAndVisible()
+        // The keyboard's first time stops the main thread: it is over before anything plays.
+        let warm = UITextField(frame: CGRect(x: 0, y: -80, width: 10, height: 10))
+        window.addSubview(warm)
+        warm.becomeFirstResponder()
         try await Task.sleep(for: .seconds(4))
+        warm.resignFirstResponder()
+        warm.removeFromSuperview()
+        try await Task.sleep(for: .seconds(1.5))
         // Inicio arrives, its light goes round, the bell counts, the page scrolls under the bar and back.
         state.page = .home
         try await Task.sleep(for: .seconds(2.6))
