@@ -97,7 +97,18 @@ function visitorCaused(code: string, details: unknown): boolean {
   return false;
 }
 
-const isQuiet = (text: string): boolean => QUIET_PREFIXES.some((p) => text === p || text.startsWith(p + " ") || text.startsWith(p + ":"));
+/**
+ * Node's own notices, `(node:<pid>) [CODE] ExperimentalWarning: …`: something may change in a later Node.
+ * Nothing failed, and a new Node release comes with its own tests. The one seen in production, about
+ * `vm.USE_MAIN_CONTEXT_DEFAULT_LOADER`, is in none of our code or packages (most likely how Vercel loads the server).
+ * Only these two names, and only as Node prints them: its other warnings (a listener leak, an unhandled
+ * rejection) are real problems.
+ */
+const NODE_NOTICE = /^\(node:\d+\) (?:\[\w+\] )?(?:Experimental|Deprecation)Warning: /;
+
+/** Asked again when mailing, so what was stored before a text became quiet is not mailed either. */
+export const isQuiet = (text: string): boolean =>
+  NODE_NOTICE.test(text) || QUIET_PREFIXES.some((p) => text === p || text.startsWith(p + " ") || text.startsWith(p + ":"));
 
 /** A structured line, `{"event":"…"}`: its name and reason only. Other fields can carry member ids. */
 function eventText(line: string): string | null {
