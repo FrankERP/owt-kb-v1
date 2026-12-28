@@ -906,6 +906,9 @@ private struct SongScreen: View {
 /// The page itself, apart from the model so a test can draw it. `load` nil = still reading.
 struct SongPage: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Set on the Biblioteca's song beside its list (iPad): there the page starts under the list's bar, not at the top
+    /// of the screen, and the cover's colours stay inside its head.
+    @Environment(\.closePage) private var closesBesideList
     let seed: SongSeed
     let load: AppModel.SongLoad?
     /// Where the key picked on this song is kept while the app is open; nil in a test.
@@ -1057,6 +1060,8 @@ struct SongPage: View {
 
     private var hero: some View {
         let song = detail?.song
+        // How far above the head the cover's colours start: past the glass buttons and the status bar.
+        let rise: CGFloat = closesBesideList == nil ? 160 : 0
         // The key that sounds from the chart below: it moves with the chart's own − and +.
         let heard = detail.map {
             ChartOpening.head($0, playKey: seed.playKey, picked: keys?.choice(slug: seed.slug, playKey: seed.playKey))
@@ -1108,13 +1113,13 @@ struct SongPage: View {
             // and faded into the page — an atmosphere, never a picture (ADR-0088).
             // From the top edge of the screen, under the status bar and the glass buttons, as a record's page does.
             RemoteImage(seed.cover) { Color.clear }
-                .frame(height: compact ? 400 : 540)
+                .frame(height: (compact ? 240 : 380) + rise)
                 .frame(maxWidth: .infinity)
                 .clipped()
                 .blur(radius: 60)
                 .opacity(0.34)
-                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .init(x: 0.5, y: 0.45), endPoint: .bottom))
-                .offset(y: -160)
+                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .init(x: 0.5, y: rise > 0 ? 0.45 : 0.25), endPoint: .bottom))
+                .offset(y: -rise)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
