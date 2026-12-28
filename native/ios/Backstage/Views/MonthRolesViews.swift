@@ -65,6 +65,7 @@ struct MonthRolesScreen: View {
     private func pista(_ reader: ScrollViewProxy) -> Pista? {
         guard case .loaded(let answer)? = controller.phase else { return nil }
         let places = self.places
+        places.order = answer.services.map(\.id)
         return Pista(
             label: "Servicios del mes",
             stops: answer.services.map { service in

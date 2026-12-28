@@ -431,7 +431,14 @@ final class RunPlaces {
     /// What was tapped keeps the mark while the page travels to it.
     @ObservationIgnored private var held: (id: String, until: Date)?
 
+    /// The run's own order: of two cards in one row (an iPad), the earlier one is being read.
+    @ObservationIgnored var order: [String] = []
+
     init() {}
+
+    private func earlier(_ a: (key: String, value: CGFloat), _ b: (key: String, value: CGFloat)) -> Bool {
+        (order.firstIndex(of: a.key) ?? .max) < (order.firstIndex(of: b.key) ?? .max)
+    }
 
     func stands(_ id: String, at top: CGFloat?, line: CGFloat = 170) {
         tops[id] = top
@@ -439,8 +446,8 @@ final class RunPlaces {
             if current != held.id { current = held.id }
             return
         }
-        let above = tops.filter { $0.value <= line }.max { $0.value < $1.value }
-        let now = above?.key ?? tops.min { $0.value < $1.value }?.key
+        let above = tops.filter { $0.value <= line }.max { abs($0.value - $1.value) < 1 ? earlier($1, $0) : $0.value < $1.value }
+        let now = above?.key ?? tops.min { abs($0.value - $1.value) < 1 ? earlier($0, $1) : $0.value < $1.value }?.key
         if current != now { current = now }
     }
 
