@@ -1,4 +1,2 @@
 # device look size stops name
-phone dark large inicio,servicio oscuro
-phone light large calendario claro
-pad dark large cancion ipad
+pad dark large inicio,cancion ipad
