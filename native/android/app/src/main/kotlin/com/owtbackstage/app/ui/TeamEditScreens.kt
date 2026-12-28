@@ -40,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -738,7 +737,7 @@ private fun WarningStrip(warnings: List<String>, showsAll: Boolean, toggle: () -
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            LineIcon(LineIcons.chevronDown, 11.dp, BS.warning, Modifier.rotate(if (showsAll) 180f else 0f))
+            LineIcon(LineIcons.chevronDown, 11.dp, BS.warning, Modifier.turned(showsAll))
         }
         if (showsAll) warnings.forEach { Text(it, style = bsBody(14), color = BS.warning) }
     }

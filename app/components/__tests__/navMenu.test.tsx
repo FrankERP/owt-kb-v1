@@ -119,3 +119,29 @@ describe("NavMenu — account menu", () => {
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("NavMenu: the avisos count", () => {
+  const serve = (count: number) => vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ count }) })));
+  /** `Presence` draws on a div; a count that is simply there sits in a span. */
+  const host = () => screen.getByText("3").closest(".absolute")!.tagName;
+  beforeEach(() => sessionStorage.clear());
+
+  it("pops when more came than this tab had seen, and is simply there on the next page", async () => {
+    serve(3);
+    mount();
+    await act(async () => {});
+    expect(host()).toBe("DIV");
+    cleanup();
+    mount();
+    await act(async () => {});
+    expect(host()).toBe("SPAN");
+  });
+
+  it("does not pop when the same count is read again later", async () => {
+    sessionStorage.setItem("owt_notif_count", JSON.stringify({ c: 3, t: 0 }));
+    serve(3);
+    mount();
+    await act(async () => {});
+    expect(host()).toBe("SPAN");
+  });
+});

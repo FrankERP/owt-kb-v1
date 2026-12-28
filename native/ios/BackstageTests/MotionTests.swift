@@ -42,6 +42,68 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual([AppToast.seconds, AppToast.secondsWithAction], [4, 6])
     }
 
+    /// What the ten transitions added (2026-12-28): the web's `brand-lit-pass`, `--motion-rise` and `SPRINGS.pop`.
+    func testTheEntrancesAreTheWebs() {
+        XCTAssertEqual([Motion.lit, Motion.litEdge, Motion.stagger], [0.9, 0.09, 0.04])
+        XCTAssertEqual(Motion.rise, 8)
+        XCTAssertEqual(Motion.spring, .spring(response: 0.28, dampingFraction: 0.66))
+    }
+
+    /// Nobody waits for a card: the seventh and all after it come together, and even they are there in half a second.
+    func testTheCardsTakeTurnsAndStopWaiting() {
+        XCTAssertEqual(Motion.turn(0), 0)
+        XCTAssertEqual(Motion.turn(-1), 0)
+        XCTAssertEqual(Motion.turn(3), 0.12, accuracy: 0.0001)
+        XCTAssertEqual(Motion.turn(6), Motion.turn(40))
+        XCTAssertLessThan(Motion.turn(40) + Motion.base, 0.5)
+    }
+
+    /// Under Reduce Motion there is no animation at all, so what would move is already in its place.
+    func testReduceMotionLeavesNothingToMove() {
+        XCTAssertNil(Motion.unless(true, Motion.spring))
+        XCTAssertEqual(Motion.unless(false, Motion.spring), Motion.spring)
+    }
+
+    func testAnEntranceIsMadeOnce() {
+        var seen = SeenOnce()
+        XCTAssertTrue(seen.first("r1"))
+        XCTAssertFalse(seen.first("r1"))
+        XCTAssertTrue(seen.first("r2"))
+    }
+
+    /// The cards of a page that opens take turns; one built later, as someone scrolls to it, does not wait.
+    func testOnlyAPageThatOpensMakesItsCardsWait() {
+        var pages = PageOpening()
+        let start = Date(timeIntervalSince1970: 0)
+        XCTAssertTrue(pages.isOpening("inicio", now: start))
+        XCTAssertTrue(pages.isOpening("inicio", now: start.addingTimeInterval(0.1)))
+        XCTAssertFalse(pages.isOpening("inicio", now: start.addingTimeInterval(3)))
+        XCTAssertTrue(pages.isOpening("jovenes", now: start.addingTimeInterval(3)))
+    }
+
+    /// The arrow of something that opens turns; it is never swapped for another one.
+    func testEveryArrowTurns() throws {
+        try assertNone(#""chevron\.up" : "chevron\.down""#, except: [], "use rotationEffect")
+    }
+
+    /// A screen drawn outside the app (every snapshot) is drawn arrived: only `MainTabs` lets the entrances play.
+    func testEntrancesPlayOnlyInTheApp() throws {
+        XCTAssertFalse(EnvironmentValues().entrancesPlay)
+        let turnedOn = try sourceLines().filter { $0.text.contains(#"environment(\.entrancesPlay, true)"#) }
+        XCTAssertEqual(turnedOn.map(\.file), ["RootView.swift"])
+    }
+
+    /// The light means «this is the next one»: the same two cards as the web (`litCard.test.ts`), one on each screen.
+    func testOnlyTheNextServiceAndTheNextMeetingAreLit() throws {
+        let lit = try sourceLines().filter { $0.text.contains(".litOnce(") }
+        XCTAssertEqual(lit.map(\.file).sorted(), ["JovenesViews.swift", "RootView.swift"])
+    }
+
+    /// Cards arrive; the rows of a long list never do.
+    func testOnlyCardsArrive() throws {
+        try assertNone(#"\.arrives\("#, except: ["RootView.swift", "JovenesViews.swift"], "a list's rows are simply there")
+    }
+
     func testNoScreenWritesItsOwnMotion() throws {
         try assertNone(
             #"\.(easeOut|easeIn|easeInOut|snappy|spring|smooth|bouncy|interactiveSpring|timingCurve)\b|\banimation\(\.default|duration: [0-9.]"#,

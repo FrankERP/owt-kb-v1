@@ -30,7 +30,7 @@ vi.mock("next/image", () => ({
 }));
 
 import SignInPage from "../signin/page";
-import { HAIRLINE_INPUT_CLASS } from "@/app/components/ui/hairlineField";
+import { HAIRLINE_FIELD_CLASS } from "@/app/components/ui/hairlineField";
 import { PAGE_TITLE } from "@/app/utils/homeHero";
 
 // Warm the LazyMotion feature chunk (ADR-0031), precedent Collapse.test.tsx.
@@ -80,9 +80,9 @@ describe("sign-in", () => {
 
   it("draws the hairline fields, never under 16px on a phone", () => {
     renderSignIn();
-    expect(screen.getByLabelText("Correo").className).toContain(HAIRLINE_INPUT_CLASS);
-    expect(screen.getByLabelText("Contraseña").className).toContain(HAIRLINE_INPUT_CLASS);
-    expect(HAIRLINE_INPUT_CLASS).toMatch(/text-\[17px\]/);
+    expect(screen.getByLabelText("Correo").className).toContain(HAIRLINE_FIELD_CLASS);
+    expect(screen.getByLabelText("Contraseña").className).toContain(HAIRLINE_FIELD_CLASS);
+    expect(HAIRLINE_FIELD_CLASS).toMatch(/text-\[17px\]/);
   });
 
   it("reveals the typed password behind «Mostrar» and hides it again", () => {

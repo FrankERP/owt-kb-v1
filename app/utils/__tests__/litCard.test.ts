@@ -132,6 +132,16 @@ describe("app/** — data-lit has exactly two sites (ADR-0086, ADR-0088)", () =>
     expect(hosts).toEqual(["app/(client)/page.tsx"]);
   });
 
+  it("the light that follows the mouse lives inside those two wrappers and nowhere else (ADR-0110)", () => {
+    const hosts = tsxFiles("app").filter((rel) => /<LitFollow\b/.test(read(rel)));
+    expect(hosts.sort()).toEqual(["app/components/DayCard.tsx", "app/components/jovenes/MeetingCard.tsx"]);
+    for (const rel of hosts) expect(read(rel)).toMatch(/brand-lit-card" data-lit="">\s*\{(?:children|card)\}\s*<LitFollow \/>/);
+    // Only a mouse, and never under reduced motion: it moves the light itself, where the global CSS rule cannot reach.
+    const follow = read("app/components/ui/LitFollow.tsx");
+    expect(follow).toMatch(/\(hover: hover\) and \(pointer: fine\)/);
+    expect(follow).toMatch(/prefers-reduced-motion: reduce/);
+  });
+
   it("the card lights only when it is the featured one", () => {
     // Every card is a `JovenesMeetingCard`; an unconditional `data-lit` would light the whole
     // list at once. The wrapper exists only inside the `featured` branch.

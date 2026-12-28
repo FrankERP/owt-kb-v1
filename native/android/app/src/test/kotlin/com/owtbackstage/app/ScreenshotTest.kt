@@ -21,12 +21,14 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
@@ -355,6 +357,27 @@ class ScreenshotTest {
     }
 
     // Part 2: the Biblioteca.
+
+    /** The light around the next service, halfway round: the only shot taken while something moves. Any other waits until it is still. */
+    @Test fun homeLit() {
+        // A service of its own: a card has its light once while the tests' process lives.
+        val services = SampleData.services.map { it.copy(id = "luz-${it.id}") }
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            BackstageTheme(dark = true) { BackstageApp(signedIn.copy(services = ServicesState.Loaded(SampleData.TODAY, services)), SampleData.NOW, NoActions) }
+        }
+        compose.mainClock.advanceTimeBy(930)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/163-inicio-luz.png")
+    }
+
+    /** What is found has slid to its place and is whole, and the line under the field is drawn all the way. */
+    @Test fun librarySearch() {
+        compose.setContent { BackstageTheme(dark = true) { BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Library) } }
+        compose.onNode(hasSetTextAction()).performTextInput("a")
+        compose.waitForIdle()
+        compose.onNodeWithText("RESULTADOS").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/164-biblioteca-buscando.png")
+    }
 
     @Test fun library() = shot("20-biblioteca") {
         BackstageApp(everywhere, SampleData.NOW, NoActions, initialTab = MainTab.Library)

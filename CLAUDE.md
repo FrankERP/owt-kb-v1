@@ -444,7 +444,7 @@ each one owns, and its rules) and `docs/UTILITIES_AND_COMPONENTS.md`. Most are "
   `Presence`, `Skeleton`/`SkeletonGroup`, `AnimatedList`, `SlidingIndicator`, `NumberRoll`,
   `SwipeStrip`, `useToast` (fixed stack) vs `useTransientValue` (inline flash) — not
   interchangeable, `useLongPress`, `useMediaQuery` (a media query a RENDER depends on; server/jsdom = false), `QuickActions`, `PullToRefresh` (mounted once),
-  `blackout()`, `Equalizer`/`PlayPauseGlyph`, `revealProps`, `CueStrip`,
+  `blackout()`, `Equalizer`/`PlayPauseGlyph`, `revealProps`, `HairlineField` (a floating label; text-only forms), `DisclosureChevron` (every fold's arrow), `CueStrip`,
   `NAVBAR_H_CLASS`, `AdminRail`, `PanelSkeleton`/`PanelBoundary`, `MembersPanel`,
   `BottomNavBar` (presentational half of `BottomNav`).
 - **Song page:** `TransposeProvider`/`useTransposeOptional`, `SongHeroPills` (the one key

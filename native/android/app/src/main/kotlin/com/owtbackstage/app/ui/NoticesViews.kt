@@ -1,5 +1,6 @@
 package com.owtbackstage.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -64,7 +65,10 @@ import com.owtbackstage.core.NoticesState
 // «Avisos» (N-N1 D8), as on the iPhone: the bell on the top bar and the sheet it opens. One list, newest first,
 // every ministry together with a tag per row; a tap reads the aviso and opens what it is about.
 
-/** The bell left of the avatar, with the total unread as a small badge (none at 0, «9+» past 9). */
+/**
+ * The bell left of the avatar, with the total unread as a small badge (none at 0, «9+» past 9). The badge pops when the first
+ * one arrives; on a bell that already had some it is simply there.
+ */
 @Composable
 fun NoticesBell(unread: Int, open: () -> Unit) {
     Box(
@@ -79,16 +83,23 @@ fun NoticesBell(unread: Int, open: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         LineIcon(LineIcons.bell, 20.dp, BS.ink)
-        NoticesCopy.badge(unread)?.let { badge ->
+        val badge = NoticesCopy.badge(unread)
+        // What it said stays drawn while it leaves.
+        var last by remember { mutableStateOf(badge) }
+        if (badge != null) last = badge
+        AnimatedVisibility(
+            badge != null,
+            Modifier.align(Alignment.TopEnd).offset(x = (-3).dp, y = 5.dp),
+            enter = Motion.PopIn,
+            exit = Motion.PopOut,
+        ) {
             Box(
                 Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = (-3).dp, y = 5.dp)
                     .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
                     .brandFill(CircleShape)
                     .padding(horizontal = 5.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(badge, style = bsBody(11, BodyWeight.Extrabold), color = BS.onBrand) }
+            ) { Text(last.orEmpty(), style = bsBody(11, BodyWeight.Extrabold), color = BS.onBrand) }
         }
     }
 }

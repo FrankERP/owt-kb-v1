@@ -1287,7 +1287,7 @@ private fun AvailabilityList(state: MyAvailabilityState, open: (List<String>) ->
         if (pastThisMonth.isNotEmpty()) {
             item(key = "past") {
                 Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextAction("Días anteriores", { showPast = !showPast }, icon = if (showPast) LineIcons.chevronUp else LineIcons.chevronDown, color = BS.inkMuted)
+                    TextAction("Días anteriores", { showPast = !showPast }, icon = LineIcons.chevronDown, iconModifier = Modifier.turned(showPast), color = BS.inkMuted)
                     if (showPast) {
                         pastThisMonth.forEach { day ->
                             Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

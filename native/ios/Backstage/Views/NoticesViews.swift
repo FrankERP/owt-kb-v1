@@ -13,23 +13,33 @@ struct NoticesBellButton: View {
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(BS.ink)
                 .frame(width: 44, height: 44)
-                .overlay(alignment: .topTrailing) {
-                    if let badge = NoticesCopy.badge(bell.unread) {
-                        Text(badge)
-                            .font(.system(size: 11, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(BS.onBrand)
-                            .padding(.horizontal, 5)
-                            .frame(minWidth: 18, minHeight: 18)
-                            .brandFill(Capsule())
-                            .offset(x: -1, y: 3)
-                    }
-                }
+                .overlay(alignment: .topTrailing) { count }
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .accessibilityLabel(NoticesCopy.bell)
         .accessibilityValue(NoticesCopy.bellValue(bell.unread))
+    }
+
+    /// It pops when something comes, and only then: a tab that opens with it already there shows it still. No haptic: it
+    /// comes by itself.
+    private var count: some View {
+        let badge = NoticesCopy.badge(bell.unread)
+        return ZStack {
+            if let badge {
+                Text(badge)
+                    .font(.system(size: 11, weight: .bold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(BS.onBrand)
+                    .padding(.horizontal, 5)
+                    .frame(minWidth: 18, minHeight: 18)
+                    .brandFill(Capsule())
+                    .transition(Motion.counted)
+            }
+        }
+        .offset(x: -1, y: 3)
+        .animation(Motion.pop, value: badge)
     }
 }
 

@@ -275,8 +275,9 @@ private struct YearSeatsCard: View {
                     .foregroundStyle(BS.inkDim)
                     .monospacedDigit()
                 if !group.people.isEmpty {
-                    Image(systemName: opened == group.seat ? "chevron.up" : "chevron.down")
+                    Image(systemName: "chevron.down")
                         .font(.system(size: 12, weight: .semibold))
+                        .rotationEffect(.degrees(opened == group.seat ? 180 : 0))
                         .foregroundStyle(BS.inkDim)
                 }
             }

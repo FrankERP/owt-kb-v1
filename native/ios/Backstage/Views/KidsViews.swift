@@ -110,6 +110,7 @@ struct KidsHomeScreen: View {
                 .bigTitle()
                 .foregroundStyle(BS.ink)
                 .accessibilityAddTraits(.isHeader)
+                .leavesUnderBar()
                 .besidePageTools()
                 .padding(.top, 28)
             if case .loaded(let body) = phase, let lede = Self.lede(body) {

@@ -24,14 +24,14 @@ export default function AnimatedList({
 }) {
   return (
     <Host className={`relative ${className}`.trim()}>
-      {/* popLayout pops leavers out of flow so the survivors slide at once (NumberRoll precedent); the host is `relative` because a popped item positions against it. */}
+      {/* popLayout pops leavers out of flow so the survivors slide at once (NumberRoll precedent); the host is `relative` because a popped item positions against it. A row that joins waits until the others have moved out of its place, or it would come in over them. */}
       <AnimatePresence initial={false} mode="popLayout">
         {items.map((it) => (
           <m.li
             key={it.key}
             layout="position"
             initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
+            animate={{ opacity: 1, transition: { duration: MS.fast / 1000, delay: MS.fast / 1000 } }}
             exit={{ opacity: 0, transition: { duration: MS.fast / 1000 } }}
             transition={{ duration: MS.base / 1000, ease: EASE_OUT }}
             className={itemClassName}

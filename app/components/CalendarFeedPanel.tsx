@@ -6,7 +6,7 @@ import Collapse from "./ui/Collapse";
 import CueDialog from "./ui/CueDialog";
 import SegmentedControl from "./ui/SegmentedControl";
 import { useToast } from "./ui/Toast";
-import { ArrowRightIcon, ChevronDownIcon, CopyIcon, ExternalLinkIcon } from "./ui/icons";
+import { ArrowRightIcon, CopyIcon, DisclosureChevron, ExternalLinkIcon } from "./ui/icons";
 import { ACCOUNT_ROW_CLASS, AccountRowBody } from "./account/AccountList";
 import { feedLinks, type CalendarFeedState, type FeedScope, type FeedUrls } from "@/app/utils/calendarFeed";
 
@@ -145,7 +145,7 @@ export default function CalendarFeedPanel({ initial }: { initial: CalendarFeedSt
           onClick={() => setHowOpen((v) => !v)}
         >
           ¿Cómo funciona?
-          <ChevronDownIcon size={13} className={`transition-transform duration-fast ease-out-brand${howOpen ? " rotate-180" : ""}`} />
+          <DisclosureChevron size={13} open={howOpen} />
         </Button>
         <Collapse open={howOpen} id={howId}>
           <p className="pt-2 font-body text-sm leading-snug text-ink-muted">
