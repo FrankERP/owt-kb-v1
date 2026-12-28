@@ -442,31 +442,64 @@ struct CalendarScreen: View {
             QuietState(emptyLine(window), .icon("calendar"))
         }
         let shown = Set(beside(entries, today: window.today).map(\.id))
-        ForEach(months) { month in
-            SheetTitle(text: month.title, hairline: true, count: month.entries.count)
-                .padding(.top, 28)
-                .padding(.bottom, 12)
-            VStack(spacing: 12) {
-                ForEach(month.entries) { entry in
-                    row(entry, today: window.today)
-                        .opacity(entry.date < window.today ? 0.6 : 1)
-                        .shownBeside(shown.contains(entry.id))
+        // Weekend after weekend, every ministry in its day: read down, the left side is every Saturday and the right
+        // every Sunday. What falls on a weekday goes across, over its weekend.
+        let weekends = Weekend<CalendarEntry>.group(months.flatMap(\.entries)) { $0.date }
+        ForEach(Array(weekends.enumerated()), id: \.element.id) { index, weekend in
+            HStack(spacing: 12) {
+                Text(weekend.title)
+                    .font(.bsBody(15, .semibold))
+                    .foregroundStyle(BS.inkMuted)
+                    .accessibilityAddTraits(.isHeader)
+                Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
+            }
+            .padding(.top, index == 0 ? 22 : 26)
+            .padding(.bottom, 10)
+            VStack(spacing: 10) {
+                ForEach(weekend.others) { entry in
+                    cell(entry, today: window.today, shown: shown)
+                }
+                if !weekend.saturday.isEmpty || !weekend.sunday.isEmpty {
+                    WeekendPair {
+                        half(weekend.saturday, date: weekend.id, today: window.today, shown: shown)
+                    } sunday: {
+                        half(weekend.sunday, date: weekend.sundayDate, today: window.today, shown: shown)
+                    }
                 }
             }
         }
     }
 
     @ViewBuilder
+    private func half(_ entries: [CalendarEntry], date: String, today: String, shown: Set<String>) -> some View {
+        if entries.isEmpty {
+            WeekendGap(date: date, words: "Nada este día")
+        } else {
+            VStack(spacing: 10) {
+                ForEach(entries) { entry in
+                    cell(entry, today: today, shown: shown)
+                }
+            }
+        }
+    }
+
+    private func cell(_ entry: CalendarEntry, today: String, shown: Set<String>) -> some View {
+        row(entry, today: today)
+            .opacity(entry.date < today ? 0.6 : 1)
+            .shownBeside(shown.contains(entry.id))
+    }
+
+    @ViewBuilder
     private func row(_ entry: CalendarEntry, today: String) -> some View {
         switch entry {
         case .service(let service):
-            Button { open(service) } label: { ServiceFoldedCard(service: service, today: today) }
+            Button { open(service) } label: { WeekendCell(service: service, today: today) }
                 .buttonStyle(CardPressStyle())
                 .zoomSource(id: service.id, in: zoom)
         case .kids(let sunday):
-            KidsMemberSundayCard(sunday: sunday, today: today)
+            KidsWeekendCell(sunday: sunday)
         case .jovenes(let meeting):
-            Button { openMeeting(CalendarMeetingTarget(meeting)) } label: { MeetingFoldedCard(meeting: meeting, today: today) }
+            Button { openMeeting(CalendarMeetingTarget(meeting)) } label: { MeetingWeekendCell(meeting: meeting) }
                 .buttonStyle(CardPressStyle())
                 .accessibilityHint("Abre la reunión en Jóvenes")
         }
@@ -521,8 +554,18 @@ struct CalendarMonthGrid: View {
                 .accessibilityAddTraits(.isHeader)
             let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
             LazyVGrid(columns: columns, spacing: 6) {
-                ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { _, d in
-                    Text(d).font(.bsLabel(11)).foregroundStyle(BS.inkDim).frame(maxWidth: .infinity).accessibilityHidden(true)
+                ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { at, d in
+                    // The weekend's two columns under a block of their colour, as everywhere else.
+                    Text(d)
+                        .font(.bsLabel(11))
+                        .foregroundStyle(at >= 5 ? BS.onFill : BS.inkDim)
+                        .frame(maxWidth: .infinity, minHeight: 18)
+                        .background {
+                            if at >= 5 {
+                                RoundedRectangle(cornerRadius: 5, style: .continuous).fill(at == 5 ? BS.daySaturdayFill : BS.daySundayFill)
+                            }
+                        }
+                        .accessibilityHidden(true)
                 }
                 ForEach(Array(JovenesCalendar.cells(month).enumerated()), id: \.offset) { _, cell in
                     if let cell {
@@ -557,12 +600,15 @@ struct CalendarMonthGrid: View {
                     }
                     .overlay { if isToday { Circle().strokeBorder(BS.accent, lineWidth: 1.5) } }
                 HStack(spacing: 3) {
+                    // Round: a service of Alabanza. Square: another ministry. A bar: it is your turn.
                     ForEach(Array((mark?.tones ?? []).prefix(3).enumerated()), id: \.offset) { _, tone in
-                        Circle().fill(tone.color).frame(width: 5, height: 5)
+                        RoundedRectangle(cornerRadius: tone == .kids || tone == .jovenes ? 1 : 3, style: .continuous)
+                            .fill(tone.color)
+                            .frame(width: 6, height: 6)
                     }
-                    if mark?.mine == true { Circle().fill(BS.positive).frame(width: 5, height: 5) }
+                    if mark?.mine == true { Capsule().fill(BS.positive).frame(width: 10, height: 4) }
                 }
-                .frame(height: 5)
+                .frame(height: 6)
             }
             .frame(maxWidth: .infinity, minHeight: 48)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BS.accent.opacity(cell.date == chosen ? 0.16 : 0)))
@@ -593,15 +639,19 @@ struct CalendarLegend: View {
     var body: some View {
         let legend = CalendarMath.legend(entries)
         FlowLayout(spacing: 14) {
-            ForEach(legend.tones, id: \.self) { tone in item(tone.color, tone.label) }
-            if legend.mine { item(BS.positive, "Te toca") }
+            ForEach(legend.tones, id: \.self) { tone in item(tone.color, tone.label, square: tone == .kids || tone == .jovenes) }
+            if legend.mine { item(BS.positive, "Te toca", bar: true) }
         }
         .accessibilityElement(children: .combine)
     }
 
-    private func item(_ color: Color, _ label: String) -> some View {
+    private func item(_ color: Color, _ label: String, square: Bool = false, bar: Bool = false) -> some View {
         HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 6, height: 6)
+            if bar {
+                Capsule().fill(color).frame(width: 10, height: 4)
+            } else {
+                RoundedRectangle(cornerRadius: square ? 1 : 3.5, style: .continuous).fill(color).frame(width: 7, height: 7)
+            }
             Text(label).font(.bsBody(13)).foregroundStyle(BS.inkMuted)
         }
     }

@@ -230,6 +230,14 @@ struct LibraryView: View {
         if !Task.isCancelled { searchFocus += 1 }
     }
 
+    /// The first weekend to come with a song in it.
+    private var comingWeekend: Weekend<AppService>? {
+        guard case .loaded(_, let services) = model.services else { return nil }
+        return Weekend<AppService>.group(services) { $0.date }.first { weekend in
+            (weekend.saturday + weekend.sunday + weekend.others).contains { !$0.songs.isEmpty }
+        }
+    }
+
     /// A phone pushes the song's page; an iPad shows it on the right, in place of the one shown.
     private func show(_ seed: SongSeed) {
         if split {
@@ -253,7 +261,8 @@ struct LibraryView: View {
                 withoutLyrics: me.managesSongs ? model.songCatalog.map { Set($0.withoutLyrics) } : nil,
                 editFilters: { editingFilters = true },
                 newSong: me.managesSongs ? { creating = true } : nil,
-                searchFocus: searchFocus
+                searchFocus: searchFocus,
+                weekend: comingWeekend
             )
         }
         .scrollDismissesKeyboard(.immediately)
@@ -403,6 +412,8 @@ struct LibraryScreen: View {
     var newSong: (() -> Void)?
     /// Each bump puts the cursor in the search.
     var searchFocus = 0
+    /// The coming weekend's sets, first on the list: what has to be rehearsed now. Nil draws none.
+    var weekend: Weekend<AppService>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -527,6 +538,20 @@ struct LibraryScreen: View {
 
     @ViewBuilder
     private func byLetter(_ songs: [LibrarySong]) -> some View {
+        if let weekend {
+            HStack(spacing: 12) {
+                SheetTitle(text: "Se canta el fin de semana")
+                Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
+                Text(weekend.title)
+                    .font(.bsBody(14))
+                    .foregroundStyle(BS.inkDim)
+                    .lineLimit(1)
+                    .layoutPriority(1)
+            }
+            .padding(.top, 28)
+            .padding(.bottom, 12)
+            SetsWeekend(weekend: weekend, zoom: zoom, open: open)
+        }
         let recent = Library.recent(songs)
         if !recent.isEmpty {
             SheetTitle(text: "Recién agregadas", hairline: true)

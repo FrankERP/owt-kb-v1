@@ -119,6 +119,8 @@ struct DayBlock: View {
     /// What stands at its trailing foot («En 5 días»).
     var note: String?
     var large = true
+    /// A day not published yet: its outline in this colour and no fill.
+    var outline: Color?
 
     var body: some View {
         let leaf = ServiceDay.leaf(date)
@@ -159,13 +161,28 @@ struct DayBlock: View {
             }
         }
         .lineLimit(1)
-        .foregroundStyle(BS.onFill)
+        .foregroundStyle(outline ?? BS.onFill)
         .padding(.horizontal, 12)
         .padding(.top, large ? 10 : 6)
         .padding(.bottom, large ? 2 : 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(fill)
+        .background(outline.map { $0.opacity(0.10) } ?? fill)
+        .overlay(alignment: .bottom) {
+            if let outline {
+                Line().stroke(outline, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])).frame(height: 1.5)
+            }
+        }
         .accessibilityHidden(true)
+    }
+}
+
+/// A straight line across, to be dashed.
+private struct Line: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return path
     }
 }
 
@@ -351,17 +368,22 @@ struct WeekendColumn: View {
 }
 
 /// A song in a column: its cover with its place, its name, its key as a block.
-private struct WeekendSongRow: View {
+struct WeekendSongRow: View {
     @Environment(\.openSong) private var openSong
-    @Environment(\.songZoom) private var zoom
+    @Environment(\.songZoom) private var songZoom
     let number: Int
     let song: AppSong
     let set: SetRun
     let spot: Int
     let origin: String
+    /// Where the page has its own way of opening a song (the Biblioteca); else the stack's.
+    var open: ((SongSeed) -> Void)?
+    var zoomIn: Namespace.ID?
+
+    private var zoom: Namespace.ID? { zoomIn ?? songZoom }
 
     var body: some View {
-        if let openSong, let seed = SongSeed(song, origin: zoom == nil ? nil : origin, set: set, spot: spot) {
+        if let openSong = open ?? openSong, let seed = SongSeed(song, origin: zoom == nil ? nil : origin, set: set, spot: spot) {
             Button { openSong(seed) } label: { row.contentShape(Rectangle()) }
                 .buttonStyle(PressStyle())
                 .zoomSource(id: origin, in: zoom)
@@ -525,5 +547,193 @@ struct ServicesWeekend: View {
         .buttonStyle(CardPressStyle())
         .serviceMenu(service, today: today, open: { open(service) }, addToCalendar: addToCalendar)
         .zoomSource(id: service.id, in: zoom)
+    }
+}
+
+// MARK: A weekend's sets (the Biblioteca)
+
+/// One day's set as a column: its strip, then each song with its key. A song opens with the rest of the set behind it.
+struct SetColumn: View {
+    let service: AppService
+    var zoom: Namespace.ID?
+    let open: (SongSeed) -> Void
+
+    var body: some View {
+        let tone = ServiceTone(service.kind)
+        VStack(alignment: .leading, spacing: 0) {
+            DayBlock(date: service.date, fill: tone.fill, time: service.time, large: false)
+            if service.songs.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "music.note").font(.system(size: 12))
+                    Text("Setlist pendiente").font(.bsBody(14))
+                }
+                .foregroundStyle(BS.inkDim)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+            } else {
+                let set = SetRun(service.songs)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(service.songs.enumerated()), id: \.offset) { index, song in
+                        WeekendSongRow(
+                            number: index + 1, song: song, set: set, spot: SetRun.spot(ofRow: index, in: service.songs),
+                            origin: "set-\(service.id)-\(index)", open: open, zoomIn: zoom
+                        )
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 6)
+                .padding(.bottom, 8)
+            }
+        }
+        .weekendSurface(tone.fill, radius: 16)
+    }
+}
+
+/// What is sung this weekend, Saturday's set beside Sunday's.
+struct SetsWeekend: View {
+    let weekend: Weekend<AppService>
+    var zoom: Namespace.ID?
+    let open: (SongSeed) -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(weekend.others) { service in
+                SetColumn(service: service, zoom: zoom, open: open)
+            }
+            if !weekend.saturday.isEmpty || !weekend.sunday.isEmpty {
+                WeekendPair {
+                    half(weekend.saturday, date: weekend.id)
+                } sunday: {
+                    half(weekend.sunday, date: weekend.sundayDate)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func half(_ services: [AppService], date: String) -> some View {
+        if services.isEmpty {
+            WeekendGap(date: date)
+        } else {
+            VStack(spacing: 10) {
+                ForEach(services) { service in
+                    SetColumn(service: service, zoom: zoom, open: open)
+                }
+            }
+        }
+    }
+}
+
+// MARK: The other ministries in a weekend (the Calendario)
+
+/// Whose it is, in that ministry's colour, with its sign.
+private struct MinistryWord: View {
+    let text: String
+    let symbol: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+            Text(text.uppercased())
+                .font(.bsLabel(12))
+                .tracking(1.4)
+        }
+        .foregroundStyle(color)
+    }
+}
+
+/// «Tú · Encargado», in the one green of «tú».
+private struct TurnChip: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.bsLabel(12))
+            .foregroundStyle(BS.positive)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(BS.positive.opacity(0.10)))
+            .overlay(Capsule().strokeBorder(BS.positive.opacity(0.35), lineWidth: 1))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A Jóvenes meeting in its half of a weekend.
+struct MeetingWeekendCell: View {
+    let meeting: JovenesMeeting
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DayBlock(date: meeting.date, fill: BS.ministryJovenesFill, time: meeting.time, large: false)
+            VStack(alignment: .leading, spacing: 7) {
+                MinistryWord(text: "Jóvenes", symbol: "person.3.fill", color: BS.ministryJovenes)
+                Text(meeting.heading)
+                    .font(.bsBody(15, .semibold))
+                    .foregroundStyle(BS.ink)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !meeting.audience.isEmpty {
+                    Text(meeting.audience.map(\.label).joined(separator: " · "))
+                        .font(.bsBody(13))
+                        .foregroundStyle(BS.inkMuted)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+                if meeting.isMine {
+                    TurnChip(text: "Tú · \(meeting.mine.joined(separator: " · "))")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
+        }
+        .weekendSurface(BS.ministryJovenesFill, radius: 16)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var spoken: String {
+        var parts = ["Jóvenes", meeting.heading, ServiceDay.longLabel(meeting.date)]
+        if let time = meeting.time { parts.append(time) }
+        if meeting.isMine { parts.append("te toca: \(meeting.mine.joined(separator: ", "))") }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// A Sunday of Oasis Kids in its half of a weekend: each seat and its pair.
+struct KidsWeekendCell: View {
+    let sunday: KidsMemberSunday
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DayBlock(date: sunday.date, fill: BS.ministryKidsFill, large: false)
+            VStack(alignment: .leading, spacing: 7) {
+                MinistryWord(text: KidsCopy.title, symbol: "figure.and.child.holdinghands", color: BS.ministryKids)
+                if !sunday.mine.isEmpty {
+                    TurnChip(text: KidsCopy.turn(sunday.mine))
+                }
+                ForEach(sunday.seats) { seat in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(seat.label.uppercased())
+                            .font(.bsLabel(11))
+                            .tracking(1.2)
+                            .foregroundStyle(seat.mine ? BS.positive : BS.inkDim)
+                        Text(seat.pair ?? "Sin asignar")
+                            .font(.bsBody(14, seat.mine ? .semibold : .regular))
+                            .foregroundStyle(seat.pair == nil ? BS.inkDim : seat.mine ? BS.positive : BS.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
+        }
+        .weekendSurface(BS.ministryKidsFill, radius: 16)
+        .accessibilityElement(children: .combine)
     }
 }

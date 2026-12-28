@@ -59,11 +59,13 @@ final class MuestraUITests: XCTestCase {
         guard wants("inicio") || wants("servicio") else { return }
         start(); tree("arbol-inicio"); keep("inicio")
         app.swipeUp(velocity: .slow); keep("inicio-abajo")
-        guard tap("domingo 3 de enero", kind: .button) else { return }
+        // Back to the top: the day's block must not be under the bar's glass when it is tapped.
+        app.swipeDown(velocity: .fast); pause(1)
+        guard tap("domingo 3 de enero", kind: .button, scrolls: 1) else { return }
         keep("servicio"); app.swipeUp(velocity: .slow); keep("servicio-abajo")
         // A song opened from the set: the rest of the set stays at hand.
         app.swipeDown(velocity: .slow); pause(1)
-        if tap("Alto y claro", kind: .button, scrolls: 1) { pause(1.5); keep("cancion-set") }
+        if tap("Alto y claro", kind: .button, scrolls: 1) { pause(1.5); keep("cancion-set"); app.swipeUp(velocity: .slow); keep("cancion-abajo") }
     }
 
     func testCancion() {

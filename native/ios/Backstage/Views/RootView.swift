@@ -710,11 +710,11 @@ struct TopBar: View {
     /// material from turning the system's grey.
     private var veil: some View {
         LinearGradient(
-            stops: [.init(color: BS.base, location: 0), .init(color: BS.base.opacity(0.92), location: 0.6), .init(color: BS.base.opacity(0), location: 1)],
+            stops: [.init(color: BS.base, location: 0), .init(color: BS.base.opacity(0.96), location: 0.72), .init(color: BS.base.opacity(0), location: 1)],
             startPoint: .top,
             endPoint: .bottom
         )
-        .padding(.bottom, -18)
+        .padding(.bottom, -22)
         .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
     }

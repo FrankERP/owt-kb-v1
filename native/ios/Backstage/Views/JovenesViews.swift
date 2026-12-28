@@ -34,6 +34,22 @@ enum JovenesTone {
 
     /// The meeting's leading colour (the date leaf's band): its first audience's.
     static func lead(_ meeting: JovenesMeeting) -> Color { color(meeting.audience.first?.key ?? "none") }
+
+    /// The same hues as a block, the vivid value in both themes, with `BS.onFill` over it.
+    private static let fills: [String: Color] = [
+        "otro-nivel": role(dark: (126, 180, 244), light: (126, 180, 244)),
+        "invencibles": role(dark: (177, 143, 255), light: (177, 143, 255)),
+        "emprendedores": role(dark: (20, 220, 200), light: (20, 220, 200)),
+        "adrenalin": role(dark: (254, 148, 75), light: (254, 148, 75)),
+        "guerreras": role(dark: (246, 110, 170), light: (246, 110, 170)),
+    ]
+
+    static func fill(_ key: String) -> Color {
+        if key == "ministry" { return BS.ministryJovenesFill }
+        return fills[key] ?? BS.ministryJovenesFill
+    }
+
+    static func leadFill(_ meeting: JovenesMeeting) -> Color { fill(meeting.audience.first?.key ?? "ministry") }
 }
 
 // MARK: Small pieces
@@ -43,6 +59,8 @@ struct JovenesDateLeaf: View {
     let date: String
     let color: Color
     var scale: CGFloat = 1
+    /// Its band as a block of this colour, with the block's dark ink; nil keeps the colour as words on its wash.
+    var fill: Color?
 
     var body: some View {
         let leaf = ServiceDay.leaf(date)
@@ -50,10 +68,10 @@ struct JovenesDateLeaf: View {
             Text(leaf.weekday.uppercased())
                 .font(.bsLabel(10 * scale))
                 .tracking(10 * scale * 0.16)
-                .foregroundStyle(color)
+                .foregroundStyle(fill == nil ? color : BS.onFill)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 3 * scale)
-                .background(color.opacity(0.14))
+                .background(fill ?? color.opacity(0.14))
             Text(leaf.day)
                 .font(.bsDisplay(28 * scale))
                 .monospacedDigit()
@@ -82,23 +100,20 @@ struct JovenesCardSurface: ViewModifier {
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(BS.card)
-            .overlay(alignment: .leading) {
-                VStack(spacing: 0) {
-                    ForEach(Array(rail.enumerated()), id: \.offset) { _, color in
-                        Rectangle().fill(color)
-                    }
+            .background {
+                BS.card
+                // Its first audience's light, as a service takes its day's. Every audience is still named on its chips.
+                if let first = rail.first {
+                    DayLight(color: first, strength: muted ? 0.08 : 0.16)
                 }
-                .frame(width: 3)
-                .opacity(muted ? 0.5 : 1)
             }
             .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
                     .strokeBorder(BS.ink.opacity(0.08), lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
-            .shadow(color: .black.opacity(0.05), radius: 6, y: 4)
+            .shadow(color: .black.opacity(0.10), radius: 1, y: 1)
+            .shadow(color: .black.opacity(0.14), radius: 12, y: 8)
     }
 }
 
@@ -144,9 +159,11 @@ struct AudienceChips: View {
 /// The clock, the arrival and the place, each optional (the web's `MeetingMeta`).
 private struct MeetingMeta: View {
     let meeting: JovenesMeeting
+    /// Off where the day's block over it already says the hour: the arrival and the place only.
+    var clock = true
 
     var body: some View {
-        let time = meeting.time
+        let time = clock ? meeting.time : nil
         let arrival = meeting.arrival
         if time != nil || arrival != nil || meeting.place != nil {
             ViewThatFits(in: .horizontal) {
@@ -158,14 +175,15 @@ private struct MeetingMeta: View {
 
     @ViewBuilder
     private var parts: some View {
-        if meeting.time != nil || meeting.arrival != nil {
+        let time = clock ? meeting.time : nil
+        if time != nil || meeting.arrival != nil {
             HStack(spacing: 6) {
                 Image(systemName: "clock").font(.system(size: 13)).foregroundStyle(BS.inkDim)
-                if let time = meeting.time {
+                if let time {
                     Text(time).font(.bsBody(15, .semibold)).monospacedDigit().foregroundStyle(BS.ink)
                 }
                 if let arrival = meeting.arrival {
-                    Text(meeting.time == nil ? "llegada \(arrival)" : "· llegada \(arrival)")
+                    Text(time == nil ? "llegada \(arrival)" : "· llegada \(arrival)")
                         .font(.bsBody(15)).monospacedDigit().foregroundStyle(BS.inkMuted)
                 }
             }
@@ -189,7 +207,7 @@ private struct MeetingHead: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting))
+            JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting), fill: JovenesTone.leadFill(meeting))
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top) {
                     Text(meeting.heading.uppercased())
@@ -439,17 +457,47 @@ private struct MeetingFullCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: open) {
-                MeetingHead(meeting: meeting, today: today, countdown: true, chevron: true)
-                    .padding(.vertical, 16)
+                VStack(alignment: .leading, spacing: 0) {
+                    // The day as a block of the meeting's colour, as a service's: the same piece in every ministry.
+                    CountdownReader(
+                        today: today, date: meeting.date, time: meeting.time,
+                        other: JovenesCalendar.countdown(today: today, date: meeting.date)
+                    ) { words, _ in
+                        DayBlock(date: meeting.date, fill: JovenesTone.leadFill(meeting), time: meeting.time, note: words)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .top) {
+                            Text(meeting.heading.uppercased())
+                                .font(.bsDisplay(26))
+                                .tracking(0.5)
+                                .foregroundStyle(BS.ink)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(BS.accent)
+                                .padding(.top, 8)
+                        }
+                        MeetingMeta(meeting: meeting, clock: false)
+                        ChipRow {
+                            AudienceChips(audience: meeting.audience)
+                            if meeting.isMine {
+                                JovenesChip(text: "Tú · \(meeting.mine.joined(separator: " · "))", mine: true)
+                            }
+                        }
+                    }
+                    .padding(.top, 14)
+                    .padding(.bottom, 16)
                     .padding(.leading, 20)
                     .padding(.trailing, 16)
-                    .background(alignment: .top) {
-                        LinearGradient(colors: [BS.ink.opacity(0.06), .clear], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 144)
-                    }
-                    .contentShape(Rectangle())
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(CardPressStyle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken)
+            .accessibilityAddTraits(.isButton)
             .accessibilityHint("Abre la reunión")
             Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
             MeetingBodyView(meeting: meeting, openPart: openPart, addPhoto: addPhoto, teamTitle: "Equipo")
@@ -458,6 +506,15 @@ private struct MeetingFullCard: View {
                 .padding(.trailing, 16)
         }
         .jovenesCard(meeting)
+    }
+
+    private var spoken: String {
+        var parts = [meeting.heading, ServiceDay.longLabel(meeting.date)]
+        if let time = meeting.time { parts.append(time) }
+        if let place = meeting.place { parts.append(place) }
+        parts.append(meeting.audience.map(\.label).joined(separator: ", "))
+        if meeting.isMine { parts.append("te toca: \(meeting.mine.joined(separator: ", "))") }
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -509,7 +566,7 @@ private struct TurnsCard: View {
                 if index > 0 { Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1) }
                 Button { open(m) } label: {
                     HStack(spacing: 14) {
-                        JovenesDateLeaf(date: m.date, color: JovenesTone.lead(m))
+                        JovenesDateLeaf(date: m.date, color: JovenesTone.lead(m), fill: JovenesTone.leadFill(m))
                         VStack(alignment: .leading, spacing: 6) {
                             Text(m.heading.uppercased())
                                 .font(.bsDisplay(20))
@@ -1161,7 +1218,7 @@ struct JovenesMeetingScreen: View {
     private func header(_ meeting: JovenesMeeting, today: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 16) {
-                JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting), scale: 1.25)
+                JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting), scale: 1.25, fill: JovenesTone.leadFill(meeting))
                 VStack(alignment: .leading, spacing: 6) {
                     Text(meeting.heading.uppercased())
                         .font(.bsDisplay(28, relativeTo: .largeTitle))

@@ -58,15 +58,18 @@ struct MonthRolesScreen: View {
     init(month: String) { _controller = State(initialValue: MonthRolesController(month: month)) }
 
     var body: some View {
-        ScrollView {
-            MonthRolesContent(
-                month: controller.month,
-                load: controller.phase,
-                opening: opening,
-                move: { by in Task { await controller.show(CalendarMath.addMonths(controller.month, by), read: model.loadMonthRoles) } },
-                open: { service in Task { await open(service) } },
-                retry: { Task { await read() } }
-            )
+        ScrollViewReader { page in
+            ScrollView {
+                MonthRolesContent(
+                    month: controller.month,
+                    load: controller.phase,
+                    opening: opening,
+                    move: { by in Task { await controller.show(CalendarMath.addMonths(controller.month, by), read: model.loadMonthRoles) } },
+                    open: { service in Task { await open(service) } },
+                    retry: { Task { await read() } },
+                    jump: { weekend in withAnimation(Motion.slide) { page.scrollTo(weekend, anchor: .top) } }
+                )
+            }
         }
         .background(BS.base.ignoresSafeArea())
         .navigationTitle("Roles del mes")
@@ -126,6 +129,8 @@ struct MonthRolesContent: View {
     let move: (Int) -> Void
     let open: (MonthRolesService) -> Void
     let retry: () -> Void
+    /// Brings a weekend's table to the top of the page; nil where nothing scrolls (a test).
+    var jump: ((String) -> Void)?
 
     private var wide: Bool { sizeClass == .regular }
 
@@ -190,256 +195,466 @@ struct MonthRolesContent: View {
         .accessibilityLabel(label)
     }
 
+    /// The month at a glance, then weekend after weekend: Saturday on the left, Sunday on the right, a seat on each line.
     private func cards(_ answer: MonthRolesResponse) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            AdaptiveCardStack(spacing: 10) {
-                ForEach(answer.services) { service in
-                    Button { open(service) } label: {
-                        MonthRolesCard(
-                            service: service, draft: answer.mixed && !service.published, stacked: typeSize.isAccessibilitySize,
-                            fills: wide, opening: opening == service.id
-                        )
-                    }
-                    .buttonStyle(CardPressStyle())
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(service.spoken)
-                    .accessibilityHint("Abre el servicio")
-                    .accessibilityAddTraits(.isButton)
-                    .opacity(service.date < answer.today ? 0.6 : 1)
-                }
+        let weekends = Weekend<MonthRolesService>.group(answer.services) { $0.date }
+        let stacked = typeSize.isAccessibilitySize
+        return VStack(alignment: .leading, spacing: 12) {
+            MonthRolesMap(services: answer.services, today: answer.today) { service in
+                jump?(MonthRolesRows.anchor(WeekendMath.saturday(of: service.date)))
             }
-            if answer.mixed { legend("Sin publicar: solo lo ven los admins", "eye.slash", BS.warning) }
-            if answer.services.contains(where: \.someoneAway) {
-                legend("Marcó que no puede ese día", MonthRolesCard.awaySymbol, BS.availabilityInk)
+            FlowLayout(spacing: 14, lineSpacing: 6) {
+                legend("Cubierto", "circle.fill", BS.inkMuted)
+                if answer.services.contains(where: \.hasMine) { legend("Tú", MonthRolesRows.mineSymbol, BS.positive) }
+                if answer.services.contains(where: \.hasMissing) { legend("Falta", "exclamationmark.circle", BS.warning) }
+                if answer.services.contains(where: \.someoneAway) {
+                    legend("Marcó que no puede", MonthRolesRows.awaySymbol, BS.availabilityInk)
+                }
+                if answer.mixed { legend("Sin publicar: solo admins", "eye.slash", BS.warning) }
+            }
+            .padding(.bottom, 4)
+            AdaptiveCardStack(spacing: 18) {
+                ForEach(weekends) { weekend in
+                    let days = weekend.saturday + weekend.sunday
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(weekend.title)
+                            .font(.bsBody(15, .semibold))
+                            .foregroundStyle(BS.inkMuted)
+                            .padding(.horizontal, 4)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(weekend.others) { service in
+                            table([.service(service)], answer)
+                        }
+                        if stacked {
+                            ForEach(days) { service in
+                                table([.service(service)], answer)
+                            }
+                        } else if !days.isEmpty {
+                            table(MonthRolesTable.Column.pair(weekend), answer)
+                        }
+                    }
+                    .id(MonthRolesRows.anchor(weekend.id))
+                }
             }
         }
     }
 
-    /// What a sign on the cards means; each card already says it to VoiceOver.
+    private func table(_ columns: [MonthRolesTable.Column], _ answer: MonthRolesResponse) -> some View {
+        MonthRolesTable(
+            columns: columns, today: answer.today, mixed: answer.mixed, opening: opening,
+            stacked: typeSize.isAccessibilitySize, open: open
+        )
+    }
+
+    /// What a sign on the map and the tables means; each column already says it to VoiceOver.
     private func legend(_ text: String, _ symbol: String, _ tint: Color) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
             Image(systemName: symbol).foregroundStyle(tint)
             Text(text).foregroundStyle(BS.inkDim)
         }
         .font(.bsBody(13))
-        .padding(.horizontal, 4)
         .accessibilityHidden(true)
     }
 }
 
-/// One service: its day, who sings, and the band along the foot.
-struct MonthRolesCard: View {
+// MARK: What the map and the tables read
+
+/// The lines of a month's roster, the same in the map and in every table: who sings first, then the band, then whatever
+/// else somebody holds.
+enum MonthRolesRows {
     static let awaySymbol = "calendar.badge.minus"
-    /// The band's five fit across a phone; anything after them starts a second row.
-    private static let across = 5
+    static let mineSymbol = "person.fill"
+    static let voices = ["Líderes", "BGVs", "Coro"]
+    static let band = ["Batería", "Bajo", "Eléctrica", "Acústica", "Keys"]
+    /// In the map, where a column is a finger wide.
+    static let short: [String: String] = ["Líderes": "Líder", "BGVs": "BGV", "Batería": "Bat", "Eléctrica": "EG", "Acústica": "AG"]
 
-    let service: MonthRolesService
-    /// Unpublished in a month that also has published ones.
-    let draft: Bool
-    /// The biggest letters leave no room for columns: each place takes a line of its own.
-    let stacked: Bool
-    /// In a grid: as tall as the tallest card beside it.
-    let fills: Bool
-    let opening: Bool
+    static func anchor(_ saturday: String) -> String { "finde-\(saturday)" }
 
-    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 54
+    static func labels(_ services: [MonthRolesService]) -> [String] {
+        var seen: [String] = []
+        for service in services {
+            for place in service.singers + service.players where place.label != "Banda" && !seen.contains(place.label) {
+                seen.append(place.label)
+            }
+        }
+        let known = voices + band
+        return voices.filter { seen.contains($0) } + (services.isEmpty ? [] : band) + seen.filter { !known.contains($0) }
+    }
 
-    private var tone: ServiceTone { ServiceTone(service.kind) }
+    /// Nil: that service has no such place (a Saturday's Coro).
+    static func place(_ label: String, in service: MonthRolesService) -> MonthRolesPlace? {
+        let all = service.singers + service.players
+        if let found = all.first(where: { $0.label == label }) { return found }
+        // Nobody at all in the band is said once on the server's side: here it is every one of its seats.
+        if band.contains(label), all.contains(where: { $0.label == "Banda" }) {
+            return MonthRolesPlace(kind: .band, label: label, people: [])
+        }
+        return nil
+    }
+
+    static func glyph(_ label: String) -> String {
+        if voices.contains(label) { return "SeatMic" }
+        switch label {
+        case "Batería": return "SeatDrum"
+        case "Keys": return "SeatKeys"
+        case "Bajo", "Eléctrica", "Acústica": return "SeatGuitar"
+        default:
+            let key = label.lowercased()
+            return key.hasPrefix("foh") || key == "console" || key == "visuals" ? "SeatSliders" : "SeatNote"
+        }
+    }
+
+    /// Whoever sings, plays or is in the booth: the family's colour, on the line's glyph only.
+    static func tint(_ label: String) -> Color {
+        if voices.contains(label) { return BS.voices }
+        return glyph(label) == "SeatSliders" ? BS.booth : BS.band
+    }
+}
+
+extension MonthRolesService {
+    var hasMine: Bool { (singers + players).contains { $0.people.contains(where: \.mine) } }
+    var hasMissing: Bool { (singers + players).contains { $0.people.isEmpty } }
+    var missing: Int {
+        MonthRolesRows.labels([self]).filter { MonthRolesRows.place($0, in: self)?.people.isEmpty == true }.count
+    }
+}
+
+// MARK: The month at a glance
+
+/// Every service of the month as a column a finger wide and every seat as a line: a dot where somebody is, a sign where
+/// nobody is. What is missing in the whole month shows without scrolling. A tap on a column brings its weekend's table up.
+/// A diagram: its sizes are its own and do not grow with the letter; the tables under it say the same in words.
+struct MonthRolesMap: View {
+    let services: [MonthRolesService]
+    let today: String
+    let jump: (MonthRolesService) -> Void
+
+    private static let line: CGFloat = 22
+    private static let head: CGFloat = 40
 
     var body: some View {
+        let rows = MonthRolesRows.labels(services)
+        let missing = services.map(\.missing).reduce(0, +)
         VStack(alignment: .leading, spacing: 10) {
-            if stacked {
-                day
-                singers
-            } else {
-                HStack(alignment: .top, spacing: 12) {
-                    day
-                    singers
-                }
-            }
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
-            players
-        }
-        // Its own height always: a name shrinks for the width it has, never because the page was offered less height.
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.leading, 14)
-        .padding(.trailing, 12)
-        .padding(.vertical, 12)
-        .frame(maxHeight: fills ? .infinity : nil, alignment: .top)
-        .cardSurface(tone: tone)
-        .contentShape(Rectangle())
-    }
-
-    private var day: some View {
-        let leaf = ServiceDay.leaf(service.date)
-        return VStack(spacing: 5) {
-            VStack(spacing: 0) {
-                Text(leaf.weekday.uppercased())
-                    .font(.bsLabel(11))
-                    .tracking(11 * 0.12)
-                    .foregroundStyle(tone.color)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 3)
-                    .background(tone.wash)
-                Text(leaf.day)
-                    .font(.bsDisplay(28))
-                    .monospacedDigit()
-                    .foregroundStyle(BS.ink)
-                    .padding(.vertical, 5)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .frame(width: stacked ? 96 : 52)
-            .background(BS.base.opacity(0.6))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
-            if opening {
-                ProgressView().controlSize(.mini)
-            } else if draft {
-                Image(systemName: "eye.slash")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(BS.warning)
-            }
-        }
-    }
-
-    private var singers: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let heading = service.heading {
-                Text(heading)
-                    .font(.bsBody(14, .semibold))
-                    .foregroundStyle(tone.color)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            ForEach(service.singers) { place in
-                if stacked {
-                    label(place)
-                    pills(place)
-                } else {
-                    HStack(alignment: .top, spacing: 6) {
-                        // On the first row of pills, whose words sit 2 pt in.
-                        label(place).padding(.top, 3).frame(width: labelWidth, alignment: .leading)
-                        pills(place)
+            HStack(alignment: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: Self.head + 4)
+                    ForEach(rows, id: \.self) { label in
+                        HStack(spacing: 4) {
+                            LineIcon(name: MonthRolesRows.glyph(label), size: 10)
+                                .foregroundStyle(MonthRolesRows.tint(label))
+                            Text(MonthRolesRows.short[label] ?? label)
+                                .font(.custom("Urbanist-Regular", fixedSize: 12))
+                                .foregroundStyle(BS.inkMuted)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        .frame(height: Self.line)
                     }
                 }
+                .frame(width: 58, alignment: .leading)
+                ForEach(Array(services.enumerated()), id: \.element.id) { index, service in
+                    let opens = index > 0 && WeekendMath.saturday(of: service.date) != WeekendMath.saturday(of: services[index - 1].date)
+                    Button { jump(service) } label: {
+                        column(service, rows: rows)
+                            .padding(.leading, opens ? 8 : 2)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+            HStack(spacing: 6) {
+                Image(systemName: missing == 0 ? "checkmark.circle" : "exclamationmark.circle")
+                Text(missing == 0 ? "Nadie falta este mes" : missing == 1 ? "Falta 1 lugar por cubrir este mes" : "Faltan \(missing) lugares por cubrir este mes")
+            }
+            .font(.bsBody(14, .semibold))
+            .foregroundStyle(missing == 0 ? BS.positive : BS.warning)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).fill(BS.card))
+        .overlay(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(missing == 0 ? "El mes de un vistazo: nadie falta" : "El mes de un vistazo: faltan \(missing) lugares por cubrir")
+    }
+
+    private func column(_ service: MonthRolesService, rows: [String]) -> some View {
+        let tone = ServiceTone(service.kind)
+        let leaf = ServiceDay.leaf(service.date)
+        return VStack(spacing: 0) {
+            // A day already published is a block; one still to publish is its outline.
+            VStack(spacing: -2) {
+                Text(String(leaf.weekday.prefix(1)).uppercased())
+                    .font(.custom("Jura-SemiBold", fixedSize: 10))
+                Text(leaf.day)
+                    .font(.custom("AdventPro-SemiBold", fixedSize: 19))
+                    .monospacedDigit()
+            }
+            .foregroundStyle(service.published ? BS.onFill : tone.color)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.head)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(service.published ? tone.fill : tone.color.opacity(0.10)))
+            .overlay {
+                if !service.published {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(tone.color, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5]))
+                }
+            }
+            .padding(.bottom, 4)
+            ForEach(rows, id: \.self) { label in
+                mark(MonthRolesRows.place(label, in: service))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: Self.line)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
+        .opacity(service.date < today ? 0.5 : 1)
     }
 
-    private func label(_ place: MonthRolesPlace) -> some View {
-        Text(place.label)
-            .font(.bsBody(14))
-            .foregroundStyle(BS.inkDim)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
-    }
-
-    private func pills(_ place: MonthRolesPlace) -> some View {
-        FlowLayout(spacing: 6, lineSpacing: 6) {
+    /// Somebody: a dot, or how many. You: the person. Marked as away: the crossed calendar. Nobody: the sign in a broken
+    /// ring. No such place that day: a short line. Each one a shape of its own, whatever its colour.
+    @ViewBuilder
+    private func mark(_ place: MonthRolesPlace?) -> some View {
+        if let place {
             if place.people.isEmpty {
-                Text("Falta")
-                    .font(.bsBody(15, .semibold))
+                Image(systemName: "exclamationmark")
+                    .font(.system(size: 9, weight: .heavy))
                     .foregroundStyle(BS.warning)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 2)
-                    .overlay(Capsule().strokeBorder(BS.warning.opacity(0.5), lineWidth: 1))
+                    .frame(width: 17, height: 17)
+                    .overlay(Circle().strokeBorder(BS.warning, style: StrokeStyle(lineWidth: 1.4, dash: [2.5, 2])))
+            } else if place.people.contains(where: \.away) {
+                Image(systemName: MonthRolesRows.awaySymbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(BS.availability)
+            } else if place.people.contains(where: \.mine) {
+                Image(systemName: MonthRolesRows.mineSymbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(BS.positive)
+            } else if place.people.count > 1 {
+                Text("\(place.people.count)")
+                    .font(.custom("Jura-SemiBold", fixedSize: 12))
+                    .monospacedDigit()
+                    .foregroundStyle(BS.inkMuted)
+            } else {
+                Circle().fill(BS.inkMuted).frame(width: 7, height: 7)
             }
-            ForEach(Array(place.people.enumerated()), id: \.offset) { _, person in
-                MonthRolesPill(person: person, kind: place.kind)
+        } else {
+            Capsule().fill(BS.ink.opacity(0.16)).frame(width: 7, height: 1.5)
+        }
+    }
+}
+
+// MARK: A weekend's table
+
+/// A weekend's roster as a table: its days across, each under a block of its colour, and a seat on each line, so Saturday
+/// and Sunday are read against each other. A day's block opens its service.
+struct MonthRolesTable: View {
+    enum Column: Identifiable {
+        case service(MonthRolesService)
+        /// The half of a weekend with no service: its date.
+        case gap(String)
+
+        var id: String {
+            switch self {
+            case .service(let service): return service.id
+            case .gap(let date): return "gap-\(date)"
             }
+        }
+
+        /// Saturday's then Sunday's, with the date of a half that has none.
+        static func pair(_ weekend: Weekend<MonthRolesService>) -> [Column] {
+            var out: [Column] = []
+            if weekend.saturday.isEmpty { out.append(.gap(weekend.id)) }
+            for service in weekend.saturday { out.append(.service(service)) }
+            if weekend.sunday.isEmpty { out.append(.gap(weekend.sundayDate)) }
+            for service in weekend.sunday { out.append(.service(service)) }
+            return out
+        }
+    }
+
+    let columns: [Column]
+    let today: String
+    /// The month has published and unpublished services: each unpublished one says so.
+    let mixed: Bool
+    let opening: String?
+    /// The biggest letters: a seat's name over who is in it.
+    let stacked: Bool
+    let open: (MonthRolesService) -> Void
+
+    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 74
+
+    private var services: [MonthRolesService] {
+        columns.compactMap { column -> MonthRolesService? in
+            if case .service(let service) = column { return service }
+            return nil
+        }
+    }
+
+    var body: some View {
+        let rows = MonthRolesRows.labels(services)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 1) {
+                if !stacked { Color.clear.frame(width: labelWidth, height: 1) }
+                ForEach(columns) { column in
+                    head(column).frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+            }
+            ForEach(Array(rows.enumerated()), id: \.element) { index, label in
+                if index > 0 {
+                    Rectangle().fill(BS.ink.opacity(0.07)).frame(height: 1).padding(.leading, stacked ? 12 : labelWidth)
+                }
+                row(label)
+            }
+        }
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(BS.card)
+        .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
+        .shadow(color: .black.opacity(0.14), radius: 12, y: 8)
+    }
+
+    @ViewBuilder
+    private func head(_ column: Column) -> some View {
+        switch column {
+        case .gap(let date):
+            let leaf = ServiceDay.leaf(date)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(leaf.weekday.uppercased()) \(leaf.day)")
+                    .font(.bsLabel(13))
+                    .tracking(1.6)
+                Text("Sin servicio").font(.bsBody(13))
+            }
+            .foregroundStyle(BS.inkDim)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(ServiceDay.longLabel(date).capitalizedFirst): sin servicio")
+        case .service(let service):
+            let tone = ServiceTone(service.kind)
+            Button { open(service) } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    DayBlock(
+                        date: service.date, fill: tone.fill, time: service.kind == .special ? service.time : nil, large: false,
+                        outline: service.published ? nil : tone.color
+                    )
+                    if let heading = service.kind == .special ? service.title : nil {
+                        Text(heading)
+                            .font(.bsBody(14, .semibold))
+                            .foregroundStyle(tone.color)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 12)
+                            .padding(.top, 6)
+                    }
+                    if opening == service.id {
+                        ProgressView().controlSize(.mini).padding(.horizontal, 12).padding(.top, 6)
+                    } else if mixed, !service.published {
+                        HStack(spacing: 4) {
+                            Image(systemName: "eye.slash").font(.system(size: 11, weight: .semibold))
+                            Text("Sin publicar").font(.bsBody(12, .semibold))
+                        }
+                        .foregroundStyle(BS.warning)
+                        .padding(.horizontal, 12)
+                        .padding(.top, 6)
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            .opacity(service.date < today ? 0.6 : 1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(service.spoken)
+            .accessibilityHint("Abre el servicio")
+            .accessibilityAddTraits(.isButton)
         }
     }
 
     @ViewBuilder
-    private var players: some View {
-        let places = service.players
+    private func row(_ label: String) -> some View {
+        let name = HStack(spacing: 5) {
+            LineIcon(name: MonthRolesRows.glyph(label), size: 12)
+                .foregroundStyle(MonthRolesRows.tint(label))
+            Text(label)
+                .font(.bsBody(13))
+                .foregroundStyle(BS.inkDim)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
         if stacked {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(places) { cell($0) }
+            VStack(alignment: .leading, spacing: 4) {
+                name
+                ForEach(columns) { column in cell(label, column) }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(stride(from: 0, to: places.count, by: Self.across)), id: \.self) { start in
-                    HStack(alignment: .top, spacing: 8) {
-                        ForEach(start..<(start + Self.across), id: \.self) { at in
-                            Group {
-                                if at < places.count { cell(places[at]) } else { Color.clear.frame(height: 1) }
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                name
+                    .padding(.leading, 12)
+                    .frame(width: labelWidth, alignment: .leading)
+                ForEach(columns) { column in
+                    cell(label, column)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .padding(.vertical, 7)
+        }
+    }
+
+    @ViewBuilder
+    private func cell(_ label: String, _ column: Column) -> some View {
+        switch column {
+        case .gap:
+            Color.clear.frame(height: 1).accessibilityHidden(true)
+        case .service(let service):
+            if let place = MonthRolesRows.place(label, in: service) {
+                Group {
+                    if place.people.isEmpty {
+                        Text("Falta")
+                            .font(.bsBody(14, .semibold))
+                            .foregroundStyle(BS.warning)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 1)
+                            .overlay(Capsule().strokeBorder(BS.warning.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [3, 2.5])))
+                    } else {
+                        FlowLayout(spacing: 6, lineSpacing: 2) {
+                            ForEach(Array(place.people.enumerated()), id: \.offset) { index, person in
+                                who(person, strong: place.kind == .lead || place.kind == .band, more: index < place.people.count - 1)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
+                .opacity(service.date < today ? 0.6 : 1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(place.spoken)
+            } else {
+                Text("—")
+                    .font(.bsBody(14))
+                    .foregroundStyle(BS.inkDim.opacity(0.6))
+                    .accessibilityHidden(true)
             }
         }
     }
 
-    private func cell(_ place: MonthRolesPlace) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(place.label)
-                .font(.bsBody(12))
-                .foregroundStyle(BS.inkDim)
+    /// A name: your own in the green of «tú» with the person beside it, one who marked the day with the crossed calendar.
+    private func who(_ person: MonthRolesPerson, strong: Bool, more: Bool) -> some View {
+        HStack(spacing: 3) {
+            if person.mine {
+                Image(systemName: MonthRolesRows.mineSymbol).font(.system(size: 10, weight: .semibold))
+            }
+            Text(more && !person.away ? "\(person.name)," : person.name)
+                .font(.bsBody(15, strong ? .semibold : .regular))
                 .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            if place.people.isEmpty {
-                name("Falta").foregroundStyle(BS.warning)
-            }
-            ForEach(Array(place.people.enumerated()), id: \.offset) { _, person in
-                HStack(spacing: 3) {
-                    name(person.name).foregroundStyle(person.mine ? BS.positive : BS.ink)
-                    if person.away {
-                        Image(systemName: Self.awaySymbol).font(.system(size: 11)).foregroundStyle(BS.availabilityInk)
-                    }
-                }
-            }
-        }
-    }
-
-    /// A fifth of a phone is narrow: a long name shrinks before it is cut in the middle of a word.
-    private func name(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15, .semibold))
-            .lineLimit(max(1, text.split(separator: " ").count))
-            .minimumScaleFactor(0.6)
-    }
-}
-
-/// Who sings: Líderes in the brand's fill, BGVs and Coro in their washes, one's own name in the green of «tú».
-private struct MonthRolesPill: View {
-    let person: MonthRolesPerson
-    let kind: MonthRolesPlace.Kind
-
-    private var fill: Color {
-        if person.mine { return BS.positive.opacity(0.10) }
-        return switch kind {
-        case .lead: BS.brand
-        case .coro: BS.info.opacity(0.18)
-        case .bgv, .band: BS.accent.opacity(0.18)
-        }
-    }
-
-    private var ink: Color {
-        if person.mine { return BS.positive }
-        return kind == .lead ? BS.onBrand : BS.ink
-    }
-
-    private var edge: (color: Color, width: CGFloat) {
-        if person.away { return (BS.availability, 2) }
-        if person.mine { return (BS.positive.opacity(0.5), 1) }
-        return (kind == .lead ? BS.brandEdge : .clear, 1)
-    }
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(person.name).font(.bsBody(15, .semibold))
             if person.away {
-                Image(systemName: MonthRolesCard.awaySymbol).font(.system(size: 12))
+                Image(systemName: MonthRolesRows.awaySymbol)
+                    .font(.system(size: 11))
+                    .foregroundStyle(BS.availabilityInk)
             }
         }
-        .foregroundStyle(ink)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(fill))
-        .overlay(Capsule().strokeBorder(edge.color, lineWidth: edge.width))
+        .foregroundStyle(person.mine ? BS.positive : strong ? BS.ink : BS.inkMuted)
     }
 }
