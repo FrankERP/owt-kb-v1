@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 extension View {
     /// J1's card surface with a rail in the audience's colours.
     func jovenesRail(_ keys: [String], muted: Bool = false) -> some View {
-        modifier(JovenesCardSurface(rail: keys.map { JovenesTone.color($0) }, muted: muted))
+        modifier(JovenesCardSurface(glow: keys.first.flatMap { JovenesTone.glow($0) }, muted: muted))
     }
 }
 

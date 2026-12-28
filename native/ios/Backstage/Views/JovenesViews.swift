@@ -19,11 +19,11 @@ enum JovenesTone {
     }
 
     private static let groups: [String: Color] = [
-        "otro-nivel": role(dark: (106, 168, 255), light: (29, 95, 191)),
-        "invencibles": role(dark: (177, 140, 255), light: (109, 63, 209)),
-        "emprendedores": role(dark: (45, 212, 191), light: (8, 105, 96)),
-        "adrenalin": role(dark: (255, 138, 76), light: (168, 62, 10)),
-        "guerreras": role(dark: (244, 114, 182), light: (185, 28, 105)),
+        "otro-nivel": role(dark: (126, 180, 244), light: (29, 103, 177)),
+        "invencibles": role(dark: (163, 123, 255), light: (95, 24, 210)),
+        "emprendedores": role(dark: (20, 220, 200), light: (0, 98, 94)),
+        "adrenalin": role(dark: (254, 148, 75), light: (176, 60, 0)),
+        "guerreras": role(dark: (242, 88, 158), light: (180, 32, 110)),
     ]
 
     /// The whole ministry in the accent, a known group in its hue, anything else neutral.
@@ -35,19 +35,24 @@ enum JovenesTone {
     /// The meeting's leading colour: its first audience's.
     static func lead(_ meeting: JovenesMeeting) -> Color { color(meeting.audience.first?.key ?? "none") }
 
-    /// The same hues as solid blocks (a date leaf's head), with `BS.onDay` on them: deep in dark, bright in light, like a
+    /// The same hues as blocks (a date leaf's head), with `BS.onDay` on them: one lively value in both themes, like a
     /// service day's.
     private static let fills: [String: Color] = [
-        "ministry": role(dark: (86, 124, 14), light: (112, 148, 24)),
-        "otro-nivel": role(dark: (49, 106, 208), light: (59, 128, 252)),
-        "invencibles": role(dark: (123, 86, 209), light: (149, 104, 253)),
-        "emprendedores": role(dark: (14, 123, 110), light: (17, 150, 133)),
-        "adrenalin": role(dark: (176, 83, 28), light: (213, 100, 33)),
-        "guerreras": role(dark: (187, 62, 125), light: (226, 75, 151)),
+        "ministry": BS.dayFillJovenes,
+        "otro-nivel": role(dark: (126, 180, 244), light: (126, 180, 244)),
+        "invencibles": role(dark: (163, 123, 255), light: (163, 123, 255)),
+        "emprendedores": role(dark: (20, 220, 200), light: (20, 220, 200)),
+        "adrenalin": role(dark: (254, 148, 75), light: (254, 148, 75)),
+        "guerreras": role(dark: (242, 88, 158), light: (242, 88, 158)),
     ]
-    private static let plainFill = role(dark: (107, 110, 117), light: (130, 133, 142))
+    private static let plainFill = role(dark: (140, 148, 162), light: (176, 183, 194))
 
     static func fill(_ key: String) -> Color { fills[key] ?? plainFill }
+
+    /// The light that block throws on its card: weaker for the brighter hues, so the small words keep their contrast.
+    static func glow(_ key: String) -> Color? {
+        fills[key].map { $0.opacity(["ministry": 0.24, "emprendedores": 0.26][key] ?? 0.29) }
+    }
 
     /// The head of the meeting's date leaf: its first audience's block.
     static func leadFill(_ meeting: JovenesMeeting) -> Color { fill(meeting.audience.first?.key ?? "none") }
@@ -85,24 +90,17 @@ struct JovenesDateLeaf: View {
     }
 }
 
-/// `.brand-surface` with the meeting's rail: one segment per audience, top to bottom (the web's `AudienceRail`).
+/// `.brand-surface` lit by the meeting's first audience from the corner its date leaf is in, as a service's card is by
+/// its day. The rail of one segment per audience is gone: each audience is named by its own chip, with its dot.
 struct JovenesCardSurface: ViewModifier {
-    let rail: [Color]
+    let glow: Color?
     var muted = false
 
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .top) { if let glow { DayLight(color: glow, strength: muted ? 0.4 : 1) } }
             .background(BS.card)
-            .overlay(alignment: .leading) {
-                VStack(spacing: 0) {
-                    ForEach(Array(rail.enumerated()), id: \.offset) { _, color in
-                        Rectangle().fill(color)
-                    }
-                }
-                .frame(width: 0)
-                .opacity(muted ? 0.5 : 1)
-            }
             .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
@@ -115,7 +113,7 @@ struct JovenesCardSurface: ViewModifier {
 
 extension View {
     fileprivate func jovenesCard(_ meeting: JovenesMeeting, muted: Bool = false) -> some View {
-        modifier(JovenesCardSurface(rail: meeting.audience.map { JovenesTone.color($0.key) }, muted: muted))
+        modifier(JovenesCardSurface(glow: meeting.audience.first.flatMap { JovenesTone.glow($0.key) }, muted: muted))
     }
 }
 
@@ -454,10 +452,6 @@ private struct MeetingFullCard: View {
                     .padding(.vertical, 16)
                     .padding(.leading, 20)
                     .padding(.trailing, 16)
-                    .background(alignment: .top) {
-                        LinearGradient(colors: [BS.ink.opacity(0.06), .clear], startPoint: .top, endPoint: .bottom)
-                            .frame(height: 144)
-                    }
                     .contentShape(Rectangle())
             }
             .buttonStyle(CardPressStyle())

@@ -266,7 +266,8 @@ struct MonthRolesCard: View {
         .padding(.trailing, 12)
         .padding(.vertical, 12)
         .frame(maxHeight: fills ? .infinity : nil, alignment: .top)
-        .cardSurface(tone: tone)
+        // A whole month of them at once: less light on each.
+        .cardSurface(tone: tone, light: 0.62)
         .contentShape(Rectangle())
     }
 
@@ -400,7 +401,7 @@ struct MonthRolesCard: View {
 }
 
 /// Who sings, as names and not as buttons: nothing here is pressed, so nothing is cyan. Who leads is told by weight and
-/// ink (the row's own label says «Líderes»); a capsule is drawn only around a STATE: one's own name in the green of
+/// by the lilac of the voices (the row's own label says «Líderes»); a capsule is drawn only around a STATE: one's own name in the green of
 /// «tú», someone who marked the day in the orange of «no puedo» with its sign.
 private struct MonthRolesPill: View {
     let person: MonthRolesPerson
@@ -410,7 +411,7 @@ private struct MonthRolesPill: View {
 
     private var ink: Color {
         if person.mine { return BS.positive }
-        return kind == .lead ? BS.ink : BS.inkMuted
+        return kind == .lead ? BS.voces : BS.inkMuted
     }
 
     private var edge: (color: Color, width: CGFloat) {

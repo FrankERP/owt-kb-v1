@@ -388,10 +388,10 @@ struct ChipRow<Content: View>: View {
 
 // MARK: The band (the next service, and a service's page)
 
-/// The service's day as one solid block in its colour: the number, the weekday and the month, the day's name, the hour.
+/// The service's day as one block in its colour: the number, the weekday and the month, the day's name, the hour.
 /// On Inicio it is the top of the card; on the service's own page (`bleeds`) the colour runs up to the edge of the
-/// screen, under the status bar and the island, and the glass way back floats on it. The chips come under it, on the
-/// page's own colour. One element for VoiceOver, with the words the leaf and the head used to say.
+/// screen, under the status bar and the island, and the glass way back floats on it. The block is lit from the number's
+/// side and its light falls on what comes under it, where the chips are. One element for VoiceOver, with the words the leaf and the head used to say.
 struct ServiceBand: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let service: AppService
@@ -409,13 +409,11 @@ struct ServiceBand: View {
                 .padding(.top, bleeds ? 6 : 14)
                 .padding(.bottom, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background {
-                    // Past the top on its own page (the colour also covers the pull of a scroll), and past the sides
-                    // of an iPad's column where the page lets it; where it does not, its foot is rounded like a card's.
-                    UnevenRoundedRectangle(bottomLeadingRadius: bleeds ? BS.panelRadius : 0, bottomTrailingRadius: bleeds ? BS.panelRadius : 0, style: .continuous)
-                        .fill(tone.fill)
-                        .padding(.top, bleeds ? -700 : 0)
-                        .padding(.horizontal, bleeds ? -700 : 0)
+                .background { paint }
+                // Behind the chips and what follows them, which are drawn after it.
+                .background(alignment: .bottom) {
+                    DayLight(color: tone.glow, strength: bleeds ? 0.9 : 1, lead: bleeds ? Self.past : 0)
+                        .offset(y: DayLight.reach)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spoken)
@@ -427,6 +425,31 @@ struct ServiceBand: View {
                 chips(words, look)
             }
         }
+    }
+
+    /// How far the colour goes beyond the block on the service's own page.
+    private static let past: CGFloat = 700
+
+    private var paint: some View {
+        ZStack(alignment: .top) {
+            HStack(spacing: 0) {
+                if bleeds { tone.fill.frame(width: Self.past) }
+                LinearGradient(stops: [.init(color: tone.fill, location: 0.25), .init(color: tone.far, location: 1)], startPoint: .leading, endPoint: .trailing)
+                if bleeds { tone.far.frame(width: Self.past) }
+            }
+            if bleeds {
+                // Shaded under the status bar and the glass, at its full colour by the time the words begin.
+                VStack(spacing: 0) {
+                    tone.shade.frame(height: Self.past - 66)
+                    LinearGradient(colors: [tone.shade, tone.shade.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 78)
+                }
+            }
+        }
+        // Past the top on its own page (the colour also covers the pull of a scroll), and past the sides of an iPad's
+        // column where the page lets it; where it does not, its foot is rounded like a card's.
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: bleeds ? BS.panelRadius : 0, bottomTrailingRadius: bleeds ? BS.panelRadius : 0, style: .continuous))
+        .padding(.top, bleeds ? -Self.past : 0)
+        .padding(.horizontal, bleeds ? -Self.past : 0)
     }
 
     private var spoken: String {
@@ -551,7 +574,8 @@ struct ServiceFullCard: View {
         if page {
             content
         } else {
-            content.cardSurface(tone: ServiceTone(service.kind))
+            // No light from the corner: here it comes from the foot of the band.
+            content.cardSurface()
         }
     }
 
@@ -762,7 +786,7 @@ struct SetlistSection: View {
 
 /// A song on the setlist: its cover with its place, the title, the author and tempo, who leads it
 /// on a worship night, and the key as the rose block it is everywhere else (it used to be ink inside a day card,
-/// ADR-0071: with the day's colour gone from the rail there is no second colour here to fight it).
+/// ADR-0071: a block of its own shape is not taken for the day's).
 struct SongRowView: View {
     @Environment(\.openSong) private var openSong
     @Environment(\.songZoom) private var zoom
@@ -804,7 +828,7 @@ struct SongRowView: View {
                     }
                     if let bpm = song.bpm {
                         HStack(spacing: 3) {
-                            Image(systemName: "metronome").font(.system(size: 11))
+                            Image(systemName: "metronome").font(.system(size: 11)).foregroundStyle(BS.tempo)
                             Text("\(bpm)").monospacedDigit()
                         }
                         .foregroundStyle(BS.inkDim)
@@ -852,6 +876,15 @@ private struct TeamSectionView: View {
     private var isOpen: Bool { choice ?? startsOpen }
 
     /// The section's people grouped by seat, in the order the seats first appear.
+    /// The section's own colour, on its sign and nowhere else.
+    private var tone: Color {
+        switch section.id {
+        case "voces": BS.voces
+        case "cabina", "foh": BS.cabina
+        default: BS.banda
+        }
+    }
+
     private var groups: [(seat: String, people: [AppPerson])] {
         var order: [String] = []
         var bySeat: [String: [AppPerson]] = [:]
@@ -870,9 +903,9 @@ private struct TeamSectionView: View {
             } label: {
                 HStack(spacing: 12) {
                     LineIcon(name: SeatGlyph.section(section.id), size: 16)
-                        .foregroundStyle(BS.inkMuted)
+                        .foregroundStyle(tone)
                         .frame(width: 36, height: 36)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.07)))
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tone.opacity(0.13)))
                     HStack(spacing: 0) {
                         Text(section.label)
                             .font(.bsBody(17, .semibold))

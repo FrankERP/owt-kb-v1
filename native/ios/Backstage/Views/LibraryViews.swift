@@ -672,7 +672,7 @@ struct LibraryRow: View {
                 Text("\(bpm)")
                     .font(.bsLabel(12))
                     .monospacedDigit()
-                    .foregroundStyle(BS.inkDim)
+                    .foregroundStyle(BS.tempo)
             }
             if let key = song.key {
                 KeyPill(key: key)
@@ -1147,11 +1147,13 @@ struct FactPill: View {
     let text: String
     /// Something it started is running (the tempo's click).
     var on = false
+    /// The fact's own colour, on its sign and its wash (the tempo's lime).
+    var tint: Color?
 
     var body: some View {
         HStack(spacing: 5) {
             if let symbol {
-                Image(systemName: symbol).font(.system(size: 12))
+                Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(on ? BS.accent : tint ?? BS.inkMuted)
             }
             Text(text)
                 .font(.bsLabel(13))
@@ -1160,7 +1162,8 @@ struct FactPill: View {
         .foregroundStyle(on ? BS.accent : BS.inkMuted)
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.6) : BS.ink.opacity(0.16), lineWidth: 1))
+        .background(Capsule().fill((tint ?? .clear).opacity(0.12)))
+        .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.6) : tint?.opacity(0.40) ?? BS.ink.opacity(0.16), lineWidth: 1))
     }
 }
 
