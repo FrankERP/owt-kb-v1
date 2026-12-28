@@ -355,14 +355,14 @@ struct StageLight: View {
 /// A page's own colour with the light of what it is about fixed at its top, under the status bar and the island. It
 /// does not scroll: what scrolls passes over it. On a wide screen it fades before the column's sides.
 struct PageBackdrop: View {
+    static let lightHeight: CGFloat = 380
     var light: Color?
-    var height: CGFloat = 380
 
     var body: some View {
         BS.base
             .overlay(alignment: .top) {
                 if let light {
-                    StageLight(color: light, softSides: true).frame(height: height)
+                    StageLight(color: light, softSides: true).frame(height: Self.lightHeight)
                 }
             }
             .animation(Motion.fade, value: light)
@@ -371,9 +371,37 @@ struct PageBackdrop: View {
 }
 
 extension EnvironmentValues {
-    /// The light of the tab's page, which its floating top bar repeats behind itself so that what scrolls under the bar
+    /// The light of the page, which its floating top bar repeats behind itself so that what scrolls under the bar
     /// fades into the very same colours.
     @Entry var pageLight: Color? = nil
+}
+
+/// Behind a page's floating buttons: the page's own backdrop again (its colour and, where it has one, the very same
+/// light, both fixed to the top of the screen), fading out at its foot. Nothing shows at rest, no seam; what scrolls
+/// under the buttons and the status bar fades into it instead of crossing the clock.
+struct LightVeil: View {
+    @Environment(\.pageLight) private var pageLight
+    /// How far past the bar's foot the fade runs.
+    var overhang: CGFloat = 18
+
+    var body: some View {
+        BS.base
+            .overlay(alignment: .top) {
+                if let pageLight {
+                    StageLight(color: pageLight, softSides: true).frame(height: PageBackdrop.lightHeight)
+                }
+            }
+            .clipped()
+            .mask(
+                LinearGradient(
+                    stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.66), .init(color: .black.opacity(0.8), location: 0.84), .init(color: .clear, location: 1)],
+                    startPoint: .top, endPoint: .bottom
+                )
+            )
+            .padding(.bottom, -overhang)
+            .ignoresSafeArea(edges: .top)
+            .allowsHitTesting(false)
+    }
 }
 
 // MARK: Consola (what a finger does lives at the foot, in glass)

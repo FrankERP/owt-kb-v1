@@ -630,9 +630,10 @@ struct JovenesTab: View {
                     retry: { Task { await controller.retry() } }
                 )
             }
-            .background(PageBackdrop(light: JovenesTone.fill("ministry")))
+            // Softer than a day's: yellow over the dark page turns olive when it is strong.
+            .background(PageBackdrop(light: JovenesTone.fill("ministry").opacity(0.6)))
             .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
-            .environment(\.pageLight, JovenesTone.fill("ministry"))
+            .environment(\.pageLight, JovenesTone.fill("ministry").opacity(0.6))
             .refreshable {
                 await controller.reload()
             }

@@ -390,8 +390,8 @@ struct ChipRow<Content: View>: View {
 
 /// The head of a service: the day's number large, the weekday and the month, the day's name, the hour, all in the page's
 /// own ink, under the light of the day's colour. On Inicio the light falls on the card (`cardSurface(tone:)`); on the
-/// service's own page (`bleeds`) it comes from the top edge of the screen, under the status bar and the island, and the
-/// glass way back floats in it. The chips come under it. One element for VoiceOver.
+/// service's own page (`bleeds`) it is the page's own (`PageBackdrop`), from the top edge of the screen, under the status
+/// bar and the island, and the glass way back floats in it. The chips come under it. One element for VoiceOver.
 struct ServiceBand: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let service: AppService
@@ -409,14 +409,6 @@ struct ServiceBand: View {
                 .padding(.top, bleeds ? 6 : 16)
                 .padding(.bottom, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(alignment: .top) {
-                    if bleeds {
-                        // From above the top of the screen: past the glass way back, the status bar and a pull of the page.
-                        StageLight(color: tone.fill, softSides: true)
-                            .frame(height: 520)
-                            .offset(y: -200)
-                    }
-                }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spoken)
                 .accessibilityAddTraits(.isHeader)
@@ -1178,15 +1170,17 @@ struct ServiceDetailView: View {
                 }
                 .padding(.bottom, 12)
             }
-            .scrollClipDisabled()
             // «Cambió el setlist», «Mensaje del pastor», «Cambió tu servicio»: the page goes to that part, back to the top
             // too when it was already open further down, and marks it once.
             .landsOnArrival(current.hasNotes ? [.head, .notes, .setlist] : [.head, .setlist], serviceId: service.id) { part in
                 reader.scrollTo(part, anchor: ArrivalPart.anchor)
             }
         }
-        .background(BS.base.ignoresSafeArea())
-        .closablePage(veiled: false)
+        // The day's light, fixed at the top of the screen: the page's head stands in it, and what scrolls up fades into it
+        // under the glass way back and the clock.
+        .background(PageBackdrop(light: ServiceTone(current.kind).fill))
+        .closablePage()
+        .environment(\.pageLight, ServiceTone(current.kind).fill)
         // MA1 D4: «abrió el servicio» (throttled per service).
         .recordsServiceOpen(service.id)
         // The bar on the tabs rehearses THIS service while its page is the one on screen.

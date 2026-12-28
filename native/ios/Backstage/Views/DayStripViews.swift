@@ -35,9 +35,17 @@ struct DayTile: View {
                 .monospacedDigit()
                 .foregroundStyle(BS.ink)
                 .padding(.top, 4)
-            foot(leaf.month)
-                .frame(minHeight: 18)
-                .padding(.bottom, 6)
+            HStack(spacing: 3) {
+                if draft {
+                    // «Sin publicar», the same sign its card has.
+                    Image(systemName: "eye.slash")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(BS.warning)
+                }
+                foot(leaf.month)
+            }
+            .frame(minHeight: 18)
+            .padding(.bottom, 6)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
@@ -48,14 +56,6 @@ struct DayTile: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(mark == .mine ? BS.positive.opacity(0.75) : BS.ink.opacity(0.12), lineWidth: mark == .mine ? 1.5 : 1)
         )
-        .overlay(alignment: .topTrailing) {
-            if draft {
-                Image(systemName: "eye.slash.fill")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(BS.onDay)
-                    .padding(3)
-            }
-        }
     }
 
     @ViewBuilder

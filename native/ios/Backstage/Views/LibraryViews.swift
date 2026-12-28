@@ -669,10 +669,14 @@ struct LibraryRow: View {
             }
             Spacer(minLength: 8)
             if let bpm = song.bpm {
-                Text("\(bpm)")
-                    .font(.bsLabel(12))
-                    .monospacedDigit()
-                    .foregroundStyle(BS.inkDim)
+                // The tempo with its sign, in the tempo's own lime: a bare number said nothing of what it counted.
+                HStack(spacing: 3) {
+                    Image(systemName: "metronome").font(.system(size: 10)).foregroundStyle(BS.tempo)
+                    Text("\(bpm)")
+                        .font(.bsLabel(12))
+                        .monospacedDigit()
+                        .foregroundStyle(BS.inkDim)
+                }
             }
             if let key = song.key {
                 KeyPill(key: key)

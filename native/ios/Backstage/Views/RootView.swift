@@ -701,7 +701,6 @@ struct TopBar: View {
     @Environment(\.ministrySwitch) private var ministrySwitch
     @Environment(\.noticesBell) private var noticesBell
     @Environment(\.pageTools) private var pageTools
-    @Environment(\.pageLight) private var pageLight
     let me: Me
     let profile: () -> Void
 
@@ -718,26 +717,8 @@ struct TopBar: View {
     }
 
     /// No slab and no hairline: the mark, the ministry and the two buttons float, and what scrolls beneath them fades
-    /// into the page's own backdrop before it reaches the status bar: the page's colour and, where the page has one, the
-    /// very same light (`PageBackdrop`), both fixed to the top of the screen, so no seam shows between the two.
-    private var veil: some View {
-        BS.base
-            .overlay(alignment: .top) {
-                if let pageLight {
-                    StageLight(color: pageLight, softSides: true).frame(height: 380)
-                }
-            }
-            .clipped()
-            .mask(
-                LinearGradient(
-                    stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.66), .init(color: .black.opacity(0.8), location: 0.84), .init(color: .clear, location: 1)],
-                    startPoint: .top, endPoint: .bottom
-                )
-            )
-            .padding(.bottom, -18)
-            .ignoresSafeArea(edges: .top)
-            .allowsHitTesting(false)
-    }
+    /// into the page's own backdrop before it reaches the status bar (`LightVeil`).
+    private var veil: some View { LightVeil() }
 
     private var bar: some View {
         VStack(spacing: 0) {
@@ -1200,18 +1181,9 @@ private struct ClosablePage: ViewModifier {
             }
     }
 
-    /// What scrolls under the corner fades into the page's own colour first: the arrow sits where a list has its
-    /// numbers, and covered them. The same colour as the page, so nothing shows until something passes behind.
-    private var veil: some View {
-        LinearGradient(
-            stops: [.init(color: BS.base, location: 0), .init(color: BS.base, location: 0.85), .init(color: BS.base.opacity(0), location: 1)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .padding(.bottom, -12)
-        .ignoresSafeArea(edges: .top)
-        .allowsHitTesting(false)
-    }
+    /// What scrolls under the corner fades into the page's own backdrop first: the arrow sits where a list has its
+    /// numbers, and covered them. The same colours as the page, so nothing shows until something passes behind.
+    private var veil: some View { LightVeil(overhang: 12) }
 }
 
 /// The keyboard's commands about the page on screen, on every page that draws its own way back: the one on top answers
