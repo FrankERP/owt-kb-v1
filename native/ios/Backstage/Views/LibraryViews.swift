@@ -636,6 +636,7 @@ struct SearchLine: View {
 
 /// A song in the list: its cover, its title, who it is by, its tempo and its key in rose.
 struct LibraryRow: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let song: LibrarySong
 
     var body: some View {
@@ -645,7 +646,7 @@ struct LibraryRow: View {
                 Text(song.title)
                     .font(.bsBody(17, .semibold))
                     .foregroundStyle(BS.ink)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 if let byline = song.byline {
                     Text(byline)
                         .font(.bsBody(14))

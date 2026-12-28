@@ -117,7 +117,8 @@ extension View {
     @ViewBuilder
     func tightLines() -> some View {
         if #available(iOS 26.0, *) {
-            lineHeight(.multiple(factor: 0.95))
+            // What it takes from between the lines it takes from under the last one too: given back.
+            lineHeight(.multiple(factor: 0.95)).padding(.bottom, 9)
         } else {
             self
         }

@@ -616,6 +616,9 @@ struct SongRowView: View {
     @Environment(\.openSong) private var openSong
     @Environment(\.songZoom) private var zoom
     @Environment(\.currentSongSlug) private var currentSlug
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// A song is looked for by its name: at the accessibility sizes it wraps, and what goes with it takes lines of its own.
+    private var large: Bool { typeSize.isAccessibilitySize }
     let number: Int
     let song: AppSong
     /// The set it is in, which its page keeps for «Sigue» and Atril; nil in a past day's.
@@ -648,9 +651,12 @@ struct SongRowView: View {
                 Text(song.title)
                     .font(.bsBody(17, .semibold))
                     .foregroundStyle(isCurrent ? BS.accent : BS.ink)
-                    .lineLimit(1)
+                    .lineLimit(large ? 3 : 1)
+                if large, let author = song.author {
+                    Text(author).font(.bsBody(14)).foregroundStyle(BS.inkMuted).lineLimit(2)
+                }
                 HStack(spacing: 8) {
-                    if let author = song.author {
+                    if !large, let author = song.author {
                         Text(author).lineLimit(1)
                     }
                     if let bpm = song.bpm {
