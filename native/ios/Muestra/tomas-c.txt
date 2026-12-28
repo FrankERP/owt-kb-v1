@@ -1,2 +1,0 @@
-# device look size stops name
-pad dark large inicio,cancion,calendario,roles ipad
