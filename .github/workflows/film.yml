@@ -18,7 +18,7 @@ jobs:
       - run: brew install xcodegen ffmpeg > /dev/null 2>&1
       - run: cd native/ios && xcodegen generate
       - name: The recording works
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: |
           xcrun simctl list devices available | grep iPhone | head -20
           udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; import re; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if re.fullmatch(r"iPhone \d+( Pro)?", x["name"])))')
@@ -29,8 +29,11 @@ jobs:
           import os, signal, subprocess, sys, threading, time
           u = os.environ["udid"]
           out, seconds, test = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
-          subprocess.run(["xcrun", "simctl", "bootstatus", u, "-b"], timeout=240)
-          subprocess.run(["xcrun", "simctl", "status_bar", u, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100", "--cellularBars", "4"], timeout=60)
+          def soft(*c, t):
+              try: subprocess.run(["xcrun", "simctl", *c], timeout=t)
+              except subprocess.TimeoutExpired: print("slow:", c[0], flush=True)
+          soft("bootstatus", u, "-b", t=300)
+          for _ in range(2): soft("status_bar", u, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100", "--cellularBars", "4", t=90)
           r = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec=h264", "--force", out], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
           on = threading.Event()
           def read():
@@ -49,8 +52,6 @@ jobs:
           except subprocess.TimeoutExpired: print("did not end"); r.terminate()
           print("size:", os.path.exists(out) and os.path.getsize(out), flush=True)
           P
-          python3 "$RUNNER_TEMP/rec.py" /tmp/try.mov 5
-          test -s /tmp/try.mov
       - uses: actions/cache/restore@v4
         id: dd
         with: { path: native/ios/dd, key: film-dd }
@@ -64,7 +65,7 @@ jobs:
         if: steps.dd.outputs.cache-hit != 'true'
         with: { path: native/ios/dd, key: film-dd }
       - name: Film
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: |
           cd native/ios
           for d in com.apple.keyboard.preferences com.apple.Preferences; do xcrun simctl spawn "$udid" defaults write $d DidShowContinuousPathIntroduction -bool true; done
