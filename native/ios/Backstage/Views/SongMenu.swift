@@ -275,7 +275,7 @@ struct SongMenu: View {
                 if on {
                     Rectangle()
                         .fill(BS.accent)
-                        .frame(height: 2)
+                        .frame(height: 3)
                         .padding(.horizontal, Self.inset)
                         .matchedGeometryEffect(id: "mark", in: marks)
                 }
@@ -363,7 +363,8 @@ struct SongPartHeading: ViewModifier {
     func body(content: Content) -> some View {
         let lit = part != nil && places?.lit == part
         content
-            .foregroundStyle(lit ? BS.accent : BS.inkMuted)
+            .foregroundStyle(lit ? BS.onBrand : BS.base)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(lit ? BS.brand : BS.ink))
             .animation(Motion.fade, value: lit)
             .accessibilityFocused($focused)
             .onChange(of: lit) { _, lit in if lit { focused = true } }

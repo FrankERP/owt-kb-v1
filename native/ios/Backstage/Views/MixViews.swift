@@ -117,6 +117,7 @@ struct SongPlayButton: View {
     @Environment(MixPlayer.self) private var player: MixPlayer?
     let detail: SongDetail
     let playKey: String?
+    var size: CGFloat = 44
     /// The finger's: the mix also stops at its end, for a call or from the lock screen, and none of those is a tap.
     @State private var taps = 0
 
@@ -128,7 +129,7 @@ struct SongPlayButton: View {
                 taps += 1
                 player?.toggle(track)
             } label: {
-                PlayGlyph(status: status ?? .paused)
+                PlayGlyph(status: status ?? .paused, size: size)
                     .contentShape(Circle())
             }
             .buttonStyle(CardPressStyle())

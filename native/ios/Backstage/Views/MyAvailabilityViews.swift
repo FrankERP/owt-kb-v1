@@ -12,34 +12,36 @@ import SwiftUI
 
 struct MyAvailabilityEntry: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var typeSize
     let open: () -> Void
 
     var body: some View {
         let line = Self.subtitle(model.myAvailability.summary)
+        let large = typeSize.isAccessibilitySize
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
+        // One line, as a row of the system's Settings: what it is, how it stands, and that it opens.
         Button(action: open) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Image(systemName: "calendar.badge.minus")
-                    .font(.system(size: 15))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(BS.availability)
-                    .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.availability.opacity(0.14)))
-                VStack(alignment: .leading, spacing: 2) {
+                layout {
                     Text(MyAvailabilityCopy.title)
                         .font(.bsBody(16, .semibold))
                         .foregroundStyle(BS.ink)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     Text(line.text)
-                        .font(.bsBody(13))
+                        .font(.bsBody(15))
                         .foregroundStyle(line.tone)
                 }
-                Spacer(minLength: 4)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(BS.inkDim)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.availability.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.availability.opacity(0.25), lineWidth: 1))
+            .padding(.vertical, 8)
+            .frame(minHeight: 48)
+            .background(RoundedRectangle(cornerRadius: BS.blockRadius, style: .continuous).fill(BS.card))
             .contentShape(Rectangle())
         }
         .buttonStyle(CardPressStyle())
@@ -753,9 +755,9 @@ private struct MyDayCell: View {
 
     static func toneColor(_ tone: String) -> Color {
         switch tone {
-        case "sun": BS.accent
-        case "sat": BS.warning
-        case "special": BS.info
+        case "sun": BS.daySunday
+        case "sat": BS.daySaturday
+        case "special": BS.daySpecial
         default: BS.inkMuted
         }
     }
@@ -777,9 +779,9 @@ struct MyAvailabilityLegend: View {
             }
             row("Sin guardar") { Circle().strokeBorder(BS.availability, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5])) }
             row("Hoy") { Circle().strokeBorder(BS.accent, lineWidth: 1.5) }
-            dot("Domingo", BS.accent)
-            dot("Sábado", BS.warning)
-            dot("Especial", BS.info)
+            dot("Domingo", BS.daySunday)
+            dot("Sábado", BS.daySaturday)
+            dot("Especial", BS.daySpecial)
             if showsJovenes { dot("Jóvenes", BS.inkMuted) }
         }
         .padding(.horizontal, 12)
@@ -1524,9 +1526,9 @@ struct MyAvailabilityListLens: View {
 enum MyDayCellColours {
     static func tone(_ tone: String) -> Color {
         switch tone {
-        case "sun": BS.accent
-        case "sat": BS.warning
-        case "special": BS.info
+        case "sun": BS.daySunday
+        case "sat": BS.daySaturday
+        case "special": BS.daySpecial
         default: BS.inkMuted
         }
     }

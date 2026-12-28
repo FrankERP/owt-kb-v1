@@ -104,9 +104,6 @@ struct AdminTab: View {
                 }
             }
             .background(BS.base.ignoresSafeArea())
-            .safeAreaInset(edge: .top, spacing: 0) {
-                TopBar(me: me, profile: profile)
-            }
             .refreshable {
                 let unpublished = Task { await loadDrafts() }
                 let checked = Task { await loadIntegrity() }
@@ -117,7 +114,7 @@ struct AdminTab: View {
                 history.restart(day: ApprovedHistory.currentDay())
                 if filter == .approved { await startHistory() }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .tabTop(me: me, profile: profile)
             .navigationDestination(for: String.self) { id in
                 AdminProposalDetail(proposalId: id)
             }
@@ -482,10 +479,9 @@ struct AdminOptionsFold<Content: View>: View {
     private var header: some View {
         HStack(spacing: 12) {
             Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 15))
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(BS.accent)
                 .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(AdminOptionsCopy.title)
                     .font(.bsBody(16, .semibold))
@@ -502,8 +498,7 @@ struct AdminOptionsFold<Content: View>: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.25), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: BS.blockRadius, style: .continuous).fill(BS.card))
         .contentShape(Rectangle())
     }
 }
@@ -525,16 +520,15 @@ struct AdminProposalList<Accessory: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("ADMIN")
-                    .font(.bsLabel(11))
-                    .tracking(11 * 0.22)
-                    .foregroundStyle(BS.sheetTitle)
-                Text("PROPUESTAS")
-                    .font(.bsDisplay(28))
-                    .tracking(0.56)
+                Text("Admin")
+                    .font(.bsBody(17, .semibold))
+                    .foregroundStyle(BS.inkMuted)
+                Text("Propuestas")
+                    .font(.bsDisplay(48, relativeTo: .largeTitle))
+                    .bigTitle()
                     .foregroundStyle(BS.ink)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .besidePageTools()
             .padding(.top, 8)
             accessory()
             switch proposals {

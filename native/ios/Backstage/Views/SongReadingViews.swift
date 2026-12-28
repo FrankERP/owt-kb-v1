@@ -63,7 +63,7 @@ struct SongTextSizeControl: View {
                 .font(.bsBody(size, .semibold))
                 .foregroundStyle(BS.ink)
                 .frame(minWidth: 44, minHeight: 44)
-                .overlay(Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
+                .background(Capsule().fill(BS.ink.opacity(0.08)))
                 .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
@@ -75,47 +75,56 @@ struct SongTextSizeControl: View {
 /// The head of a song's words: what they are, what a player reaches for every time (`tools`: «Atril»), and «Aa», which
 /// opens the rest: the letter's size, whether the chords show and what a few use now and then (`folded`: the
 /// autoscroll). None of it takes a row of its own over the first chord.
-struct SongReadingHeader<Tools: View, Folded: View>: View {
+struct SongReadingHeader<Lead: View, Tools: View, Folded: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     private let title: String
     private let symbol: String
     /// The song has a chart whose chords can be hidden.
     private let chords: Bool
     /// The page's menu right above already says the title.
     private let named: Bool
+    /// The key and its half steps, on the same line on a phone: the first chord starts a row higher.
+    private let lead: Lead
     private let tools: Tools
     private let folded: Folded
     @State private var open = false
     @AppStorage(SongChordsSwitch.storageKey) private var showChords = true
 
-    init(title: String, symbol: String, chords: Bool = false, named: Bool = false, @ViewBuilder tools: () -> Tools, @ViewBuilder folded: () -> Folded) {
+    init(title: String, symbol: String, chords: Bool = false, named: Bool = false, @ViewBuilder lead: () -> Lead, @ViewBuilder tools: () -> Tools, @ViewBuilder folded: () -> Folded) {
         self.title = title
         self.symbol = symbol
         self.chords = chords
         self.named = named
+        self.lead = lead()
         self.tools = tools()
         self.folded = folded()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                // `tools` keeps its one place in both: Atril hangs from its button, and moving it would close it.
-                if !named { SongSectionTitle(text: title, symbol: symbol) }
-                tools
-                if named { Spacer(minLength: 0) }
-                Button {
-                    withAnimation(Motion.move) { open.toggle() }
-                } label: {
-                    Text("Aa")
-                        .font(.bsBody(17, .semibold))
-                        .foregroundStyle(open ? BS.accent : BS.ink)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .overlay(Circle().strokeBorder(open ? BS.accent.opacity(0.45) : BS.ink.opacity(0.16), lineWidth: 1))
-                        .contentShape(Circle())
+            if !named { SongSectionTitle(text: title, symbol: symbol) }
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                lead
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                // `tools` keeps its one place: Atril hangs from its button, and moving it would close it.
+                HStack(spacing: 8) {
+                    tools
+                    Button {
+                        withAnimation(Motion.move) { open.toggle() }
+                    } label: {
+                        Text("Aa")
+                            .font(.bsBody(17, .semibold))
+                            .foregroundStyle(open ? BS.accent : BS.ink)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .background(Circle().fill(open ? BS.thumb : BS.ink.opacity(0.08)))
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(PressStyle())
+                    .accessibilityLabel(chords ? "Tamaño de letra y acordes" : "Tamaño de letra")
+                    .accessibilityValue(open ? "Abierto" : "Cerrado")
                 }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel(chords ? "Tamaño de letra y acordes" : "Tamaño de letra")
-                .accessibilityValue(open ? "Abierto" : "Cerrado")
             }
             if open {
                 VStack(spacing: 8) {
@@ -134,7 +143,7 @@ struct SongReadingHeader<Tools: View, Folded: View>: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.04)))
+                .background(RoundedRectangle(cornerRadius: BS.blockRadius, style: .continuous).fill(BS.ink.opacity(0.08)))
                 .transition(.opacity)
             }
         }
@@ -189,10 +198,10 @@ struct KeyStepper: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             half("minus", label: "Bajar medio tono") { step(-1) }
             Button { reset(home) } label: {
-                VStack(spacing: 2) {
+                VStack(spacing: -3) {
                     ZStack {
                         // The widest it gets, at any text size: the + stays under the finger.
                         KeyPill(key: "G#m", large: true, back: true).hidden()
@@ -223,10 +232,10 @@ struct KeyStepper: View {
     private func half(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(BS.ink)
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(BS.accent)
                 .frame(width: 44, height: 44)
-                .overlay(Circle().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
+                .background(Circle().fill(BS.ink.opacity(0.08)))
                 .contentShape(Circle())
         }
         .buttonStyle(PressStyle())

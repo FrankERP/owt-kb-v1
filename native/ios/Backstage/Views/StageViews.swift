@@ -34,9 +34,9 @@ struct StageButton: View {
                     .font(.bsBody(15, .semibold))
             }
             .foregroundStyle(BS.ink)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 15)
             .frame(minHeight: 44)
-            .overlay(Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
+            .background(Capsule().fill(BS.ink.opacity(0.08)))
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())

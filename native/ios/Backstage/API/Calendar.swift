@@ -77,18 +77,30 @@ enum CalendarEntry: Identifiable, Equatable, Sendable {
     }
 }
 
-/// A day's colour on the calendar (the web's `TONE_RAIL`): the three worship colours, and a neutral for each other
-/// ministry (another ministry's day is not a fourth kind of worship service). Green is «Te toca», never a tone.
+/// A day's colour on the calendar: the three worship days, Oasis Kids in water, and Jóvenes in the page's own ink. Green is
+/// «Te toca», never a tone.
 enum CalendarTone: CaseIterable, Sendable {
     case saturday, sunday, special, kids, jovenes
 
+    /// The fill of the day, under `BS.onPaint` (Jóvenes' is `BS.onPaintJovenes`).
+    var paint: Color {
+        switch self {
+        case .sunday: BS.paintSunday
+        case .saturday: BS.paintSaturday
+        case .special: BS.paintSpecial
+        case .kids: BS.paintKids
+        case .jovenes: BS.paintJovenes
+        }
+    }
+
+    /// The same as a mark on the page.
     var color: Color {
         switch self {
-        case .sunday: BS.accent
-        case .saturday: BS.warning
-        case .special: BS.info
-        case .kids: BS.inkDim
-        case .jovenes: BS.inkMuted
+        case .sunday: BS.daySunday
+        case .saturday: BS.daySaturday
+        case .special: BS.daySpecial
+        case .kids: BS.dayKids
+        case .jovenes: BS.ink
         }
     }
 

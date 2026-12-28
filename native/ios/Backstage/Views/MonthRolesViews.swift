@@ -15,11 +15,10 @@ struct MonthRolesEntry: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 12) {
-                Image(systemName: "person.3")
-                    .font(.system(size: 13))
+                Image(systemName: "person.3.fill")
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(BS.accent)
                     .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Roles del mes")
                         .font(.bsBody(16, .semibold))
@@ -35,8 +34,7 @@ struct MonthRolesEntry: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.card))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: BS.blockRadius, style: .continuous).fill(BS.card))
             .contentShape(Rectangle())
         }
         .buttonStyle(CardPressStyle())
@@ -79,10 +77,9 @@ struct MonthRolesScreen: View {
         .navigationDestination(item: $draft) { DraftServiceDetail(row: $0).readableColumn() }
         .navigationDestination(item: $published) { service in
             ServiceDetailView(service: service, today: CalendarController.cdmxToday(Date()))
-                .readableColumn()
                 // The Admin stack opens no songs of its own; a service's setlist does, as everywhere else.
                 .environment(\.openSong) { song = $0 }
-                .navigationDestination(item: $song) { SongView(seed: $0).readableColumn(AdaptiveLayout.wide) }
+                .navigationDestination(item: $song) { SongView(seed: $0) }
         }
     }
 
@@ -134,7 +131,7 @@ struct MonthRolesContent: View {
             header
             switch load {
             case .none:
-                AdaptiveCardStack(spacing: 10) {
+                AdaptiveCardStack(spacing: 12) {
                     ForEach(0..<4, id: \.self) { _ in SkeletonBlock(height: 190, radius: BS.panelRadius) }
                 }
             case .forbidden:
@@ -147,7 +144,7 @@ struct MonthRolesContent: View {
                 cards(answer)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 16)
         .padding(.bottom, 24)
     }
 
@@ -155,18 +152,21 @@ struct MonthRolesContent: View {
         HStack(alignment: .center, spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(CalendarMath.monthName(month))
-                    .font(.bsDisplay(38, relativeTo: .largeTitle))
+                    .font(.bsDisplay(50, relativeTo: .largeTitle))
                     .bigTitle()
                     .foregroundStyle(BS.ink)
                     .accessibilityLabel("\(CalendarMath.monthName(month)) \(month.prefix(4))")
                     .accessibilityAddTraits(.isHeader)
                 Text(countLine)
-                    .font(.bsBody(14))
+                    .font(.bsBody(16))
                     .foregroundStyle(BS.inkMuted)
             }
             Spacer(minLength: 4)
-            arrow("chevron.left", label: "Mes anterior", by: -1)
-            arrow("chevron.right", label: "Mes siguiente", by: 1)
+            HStack(spacing: 0) {
+                arrow("chevron.left", label: "Mes anterior", by: -1)
+                arrow("chevron.right", label: "Mes siguiente", by: 1)
+            }
+            .background(Capsule().fill(BS.ink.opacity(0.08)))
         }
         .padding(.horizontal, 4)
     }
@@ -180,9 +180,8 @@ struct MonthRolesContent: View {
         Button { move(by) } label: {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(BS.ink)
-                .frame(width: 44, height: 44)
-                .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1).padding(4))
+                .foregroundStyle(BS.accent)
+                .frame(width: 48, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -192,7 +191,7 @@ struct MonthRolesContent: View {
 
     private func cards(_ answer: MonthRolesResponse) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            AdaptiveCardStack(spacing: 10) {
+            AdaptiveCardStack(spacing: 12) {
                 ForEach(answer.services) { service in
                     Button { open(service) } label: {
                         MonthRolesCard(
@@ -208,7 +207,7 @@ struct MonthRolesContent: View {
                     .opacity(service.date < answer.today ? 0.6 : 1)
                 }
             }
-            if answer.mixed { legend("Sin publicar: solo lo ven los admins", "eye.slash", BS.warning) }
+            if answer.mixed { legend("Sin publicar: solo lo ven los admins", "eye.slash.fill", BS.inkMuted) }
             if answer.services.contains(where: \.someoneAway) {
                 legend("Marcó que no puede ese día", MonthRolesCard.awaySymbol, BS.availabilityInk)
             }
@@ -227,11 +226,10 @@ struct MonthRolesContent: View {
     }
 }
 
-/// One service: its day, who sings, and the band along the foot.
+/// One service: its day in its paint down the side, who sings, and the band. Nobody has a colour: a leader is large, the BGVs
+/// plain, the Coro light. The only blocks are the day and what is missing, so a month is read by going down it.
 struct MonthRolesCard: View {
     static let awaySymbol = "calendar.badge.minus"
-    /// The band's five fit across a phone; anything after them starts a second row.
-    private static let across = 5
 
     let service: MonthRolesService
     /// Unpublished in a month that also has published ones.
@@ -242,89 +240,64 @@ struct MonthRolesCard: View {
     let fills: Bool
     let opening: Bool
 
-    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 54
-
-    private var tone: ServiceTone { ServiceTone(service.kind) }
+    /// The band in three across: a name reads whole, which in five it did not.
+    private static let across = 3
+    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 56
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if stacked {
-                day
-                singers
-            } else {
-                HStack(alignment: .top, spacing: 12) {
-                    day
-                    singers
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+        layout {
+            DateSide(date: service.date, paint: ServiceTone(service.kind).paint, month: false, width: 66)
+                .overlay(alignment: stacked ? .trailing : .bottom) { mark.padding(14) }
+            VStack(alignment: .leading, spacing: 14) {
+                if let heading = service.heading {
+                    Text(heading)
+                        .font(.bsDisplay(22, relativeTo: .title3))
+                        .foregroundStyle(BS.ink)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                singers
+                players
             }
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
-            players
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         // Its own height always: a name shrinks for the width it has, never because the page was offered less height.
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.leading, 14)
-        .padding(.trailing, 12)
-        .padding(.vertical, 12)
         .frame(maxHeight: fills ? .infinity : nil, alignment: .top)
-        .cardSurface(tone: tone)
+        .cardSurface()
         .contentShape(Rectangle())
     }
 
-    private var day: some View {
-        let leaf = ServiceDay.leaf(service.date)
-        return VStack(spacing: 5) {
-            VStack(spacing: 0) {
-                Text(leaf.weekday.uppercased())
-                    .font(.bsLabel(11))
-                    .tracking(11 * 0.12)
-                    .foregroundStyle(tone.color)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 3)
-                    .background(tone.wash)
-                Text(leaf.day)
-                    .font(.bsDisplay(28))
-                    .monospacedDigit()
-                    .foregroundStyle(BS.ink)
-                    .padding(.vertical, 5)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            .frame(width: stacked ? 96 : 52)
-            .background(BS.base.opacity(0.6))
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
-            if opening {
-                ProgressView().controlSize(.mini)
-            } else if draft {
-                Image(systemName: "eye.slash")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(BS.warning)
-            }
+    /// Not published yet, or on its way to its page.
+    @ViewBuilder
+    private var mark: some View {
+        if opening {
+            ProgressView().controlSize(.small).tint(BS.onPaint)
+        } else if draft {
+            Image(systemName: "eye.slash.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(BS.onPaint)
         }
     }
 
     private var singers: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let heading = service.heading {
-                Text(heading)
-                    .font(.bsBody(14, .semibold))
-                    .foregroundStyle(tone.color)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        VStack(alignment: .leading, spacing: 7) {
             ForEach(service.singers) { place in
-                if stacked {
-                    label(place)
-                    pills(place)
-                } else {
-                    HStack(alignment: .top, spacing: 6) {
-                        // On the first row of pills, whose words sit 2 pt in.
-                        label(place).padding(.top, 3).frame(width: labelWidth, alignment: .leading)
-                        pills(place)
+                let layout = stacked
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 1)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                layout {
+                    label(place).frame(width: stacked ? nil : labelWidth, alignment: .leading)
+                    FlowLayout(spacing: 12, lineSpacing: 2) {
+                        if place.people.isEmpty { MissingSeat() }
+                        ForEach(Array(place.people.enumerated()), id: \.offset) { _, person in
+                            MonthRolesName(person: person, kind: place.kind)
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func label(_ place: MonthRolesPlace) -> some View {
@@ -335,31 +308,12 @@ struct MonthRolesCard: View {
             .minimumScaleFactor(0.7)
     }
 
-    private func pills(_ place: MonthRolesPlace) -> some View {
-        FlowLayout(spacing: 6, lineSpacing: 6) {
-            if place.people.isEmpty {
-                Text("Falta")
-                    .font(.bsBody(15, .semibold))
-                    .foregroundStyle(BS.warning)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 2)
-                    .overlay(Capsule().strokeBorder(BS.warning.opacity(0.5), lineWidth: 1))
-            }
-            ForEach(Array(place.people.enumerated()), id: \.offset) { _, person in
-                MonthRolesPill(person: person, kind: place.kind)
-            }
-        }
-    }
-
-    @ViewBuilder
     private var players: some View {
         let places = service.players
-        if stacked {
-            VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 10) {
+            if stacked {
                 ForEach(places) { cell($0) }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
+            } else {
                 ForEach(Array(stride(from: 0, to: places.count, by: Self.across)), id: \.self) { start in
                     HStack(alignment: .top, spacing: 8) {
                         ForEach(start..<(start + Self.across), id: \.self) { at in
@@ -376,70 +330,59 @@ struct MonthRolesCard: View {
 
     private func cell(_ place: MonthRolesPlace) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(place.label)
-                .font(.bsBody(12))
-                .foregroundStyle(BS.inkDim)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-            if place.people.isEmpty {
-                name("Falta").foregroundStyle(BS.warning)
-            }
+            label(place)
+            if place.people.isEmpty { MissingSeat() }
             ForEach(Array(place.people.enumerated()), id: \.offset) { _, person in
-                HStack(spacing: 3) {
-                    name(person.name).foregroundStyle(person.mine ? BS.positive : BS.ink)
-                    if person.away {
-                        Image(systemName: Self.awaySymbol).font(.system(size: 11)).foregroundStyle(BS.availabilityInk)
-                    }
-                }
+                MonthRolesName(person: person, kind: place.kind)
             }
         }
-    }
-
-    /// A fifth of a phone is narrow: a long name shrinks before it is cut in the middle of a word.
-    private func name(_ text: String) -> some View {
-        Text(text)
-            .font(.bsBody(15, .semibold))
-            .lineLimit(max(1, text.split(separator: " ").count))
-            .minimumScaleFactor(0.6)
     }
 }
 
-/// Who sings: Líderes in the brand's fill, BGVs and Coro in their washes, one's own name in the green of «tú».
-private struct MonthRolesPill: View {
+/// «Falta»: the one solid block inside a card, so an empty seat is found without reading.
+private struct MissingSeat: View {
+    var body: some View {
+        Text("Falta")
+            .font(.bsBody(15, .extrabold))
+            .foregroundStyle(BS.onPaint)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(BS.paintWarning))
+            .padding(.vertical, 1)
+    }
+}
+
+/// A name, by its place: its size and weight say the rank, green says it is you, and the orange sign that they marked that
+/// day as one they cannot serve.
+private struct MonthRolesName: View {
     let person: MonthRolesPerson
     let kind: MonthRolesPlace.Kind
 
-    private var fill: Color {
-        if person.mine { return BS.positive.opacity(0.10) }
-        return switch kind {
-        case .lead: BS.brand
-        case .coro: BS.info.opacity(0.18)
-        case .bgv, .band: BS.accent.opacity(0.18)
-        }
-    }
-
     private var ink: Color {
+        if person.away { return BS.availabilityInk }
         if person.mine { return BS.positive }
-        return kind == .lead ? BS.onBrand : BS.ink
+        return kind == .coro ? BS.inkMuted : BS.ink
     }
 
-    private var edge: (color: Color, width: CGFloat) {
-        if person.away { return (BS.availability, 2) }
-        if person.mine { return (BS.positive.opacity(0.5), 1) }
-        return (kind == .lead ? BS.brandEdge : .clear, 1)
+    private var font: Font {
+        switch kind {
+        case .lead: .bsBody(19, .extrabold)
+        case .bgv, .band: .bsBody(16, .semibold)
+        case .coro: .bsBody(16)
+        }
     }
 
     var body: some View {
+        let shown = person.mine ? "Tú · \(person.name)" : person.name
         HStack(spacing: 4) {
-            Text(person.name).font(.bsBody(15, .semibold))
+            Text(shown)
+                .font(font)
+                .lineLimit(kind == .band ? max(1, person.name.split(separator: " ").count) : 2)
+                .minimumScaleFactor(0.7)
             if person.away {
-                Image(systemName: MonthRolesCard.awaySymbol).font(.system(size: 12))
+                Image(systemName: MonthRolesCard.awaySymbol).font(.system(size: 14, weight: .semibold))
             }
         }
         .foregroundStyle(ink)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 2)
-        .background(Capsule().fill(fill))
-        .overlay(Capsule().strokeBorder(edge.color, lineWidth: edge.width))
     }
 }

@@ -40,6 +40,11 @@ extension View {
         modifier(ReadableColumn(maxWidth: maxWidth))
     }
 
+    /// Inside a page whose paint goes from side to side: its words keep a centred column on a wide screen, the page does not.
+    func pageWide(_ maxWidth: CGFloat = AdaptiveLayout.column) -> some View {
+        frame(maxWidth: maxWidth).frame(maxWidth: .infinity)
+    }
+
     /// On a regular width, a block that reads best at the column's width (a song's mixes) stays that
     /// wide, on the leading side, inside a wider screen.
     func columnWide() -> some View {

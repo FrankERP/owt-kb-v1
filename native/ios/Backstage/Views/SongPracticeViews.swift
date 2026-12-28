@@ -24,7 +24,7 @@ struct TempoPill: View {
                 Metronome.shared.stop(owner: id)
             }
         } label: {
-            FactPill(symbol: "metronome", text: "\(bpm) BPM", on: beat != nil)
+            FactPill(value: "\(bpm)", unit: timeSig.map { "BPM · \($0)" } ?? "BPM", symbol: "metronome", on: beat != nil)
                 .overlay {
                     if let beat, !reduceMotion { BeatRing(beat: beat) }
                 }
@@ -51,7 +51,7 @@ private struct BeatRing: View {
     var body: some View {
         TimelineView(.animation) { context in
             let gone = Practice.beatProgress(at: context.date.timeIntervalSince(beat.since), bpm: beat.bpm)
-            Capsule()
+            RoundedRectangle(cornerRadius: BS.blockRadius, style: .continuous)
                 .strokeBorder(BS.accent, lineWidth: 2)
                 .opacity(1 - gone)
                 .scaleEffect(1 + 0.12 * gone)

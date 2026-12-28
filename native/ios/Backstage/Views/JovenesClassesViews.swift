@@ -150,7 +150,7 @@ struct ClassCardView: View {
         let tone = JovenesTone.color(card.form.group)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
-                JovenesDateLeaf(date: card.date, color: tone)
+                JovenesDateLeaf(date: card.date, keys: [card.form.group])
                 VStack(alignment: .leading, spacing: 8) {
                     Text(card.heading.uppercased())
                         .font(.bsDisplay(22))
@@ -1193,7 +1193,7 @@ struct SwapSheet: View {
         let on = chosen?.token == c.token
         return Button { chosen = c } label: {
             HStack(spacing: 12) {
-                JovenesDateLeaf(date: c.date, color: JovenesTone.color(c.form.group), scale: 0.7)
+                JovenesDateLeaf(date: c.date, keys: [c.form.group], scale: 0.7)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(c.heading).font(.bsBody(16, .semibold)).foregroundStyle(BS.ink)
                     Text(c.responsable?.name ?? "Sin responsable").font(.bsBody(14)).foregroundStyle(BS.inkMuted)

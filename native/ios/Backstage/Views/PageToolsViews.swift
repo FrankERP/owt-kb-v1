@@ -1,9 +1,8 @@
 import SwiftUI
 
-// The top of the screen on an iPad and the Mac (2026-12-26). From iPadOS 18 the tabs are a bar of the system's at the top,
-// and the app's own `TopBar` under it made two. There the bar goes, and what it held (the ministry switch, the bell and
-// the profile) sits at the end of the page's own title, as the App Store's profile does, and scrolls with it. A phone, and
-// an iPad on iOS 17 (its tabs are at the bottom), keep `TopBar`; so does someone whose one screen has no tabs.
+// The top of the screen on an iPad and the Mac (2026-12-26). From iPadOS 18 the tabs are a bar of the system's at the top.
+// The ministry switch, the bell and the profile stand in the system's bar at both sides of them (`TabTop`). Only the
+// Biblioteca, whose two sides have a bar each, keeps them on a line of their own (`PageToolsRow`), and the Kids planner.
 
 /// What a page carries at the end of its title, and whose it is.
 struct PageTools {
@@ -12,34 +11,12 @@ struct PageTools {
 }
 
 extension EnvironmentValues {
-    /// Set by `MainTabs` only where the system's tabs are at the top; nil everywhere else, and then `TopBar` draws.
+    /// Set by `MainTabs` only where the system's tabs are at the top; nil everywhere else.
     @Entry var pageTools: PageTools? = nil
 }
 
-extension View {
-    /// On a tab's title: the tools at its other end, where there is no `TopBar` to hold them. Nothing otherwise.
-    func besidePageTools() -> some View { modifier(BesidePageTools()) }
-}
-
-private struct BesidePageTools: ViewModifier {
-    @Environment(\.pageTools) private var tools
-
-    func body(content: Content) -> some View {
-        if let tools {
-            HStack(alignment: .top, spacing: 12) {
-                content
-                Spacer(minLength: 0)
-                PageToolButtons(tools: tools)
-            }
-        } else {
-            content
-        }
-    }
-}
-
 /// The same tools on a line of their own, over the two sides of a screen whose list is too narrow for its title and them
-/// (the Biblioteca, the Calendario): as wide as Inicio, so the bell and the profile stay put from one tab to the next.
-/// Nothing where `TopBar` draws.
+/// (the Biblioteca). Nothing on a phone.
 struct PageToolsRow: View {
     @Environment(\.pageTools) private var tools
 

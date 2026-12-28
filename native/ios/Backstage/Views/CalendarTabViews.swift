@@ -38,25 +38,20 @@ struct CalendarTab: View {
         NavigationStack(path: $path) {
             Group {
                 if wide {
-                    VStack(spacing: 0) {
-                        // Over both sides, so it ends where every tab's does.
-                        PageToolsRow()
-                        HStack(spacing: 0) {
-                            list.frame(minWidth: 340, maxWidth: 440)
-                            Rectangle().fill(BS.ink.opacity(0.10)).frame(width: 1).ignoresSafeArea(edges: .bottom)
-                            CalendarBeside(
-                                controller: controller, pick: $pick, addPhoto: profile
-                            )
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        }
+                    HStack(spacing: 0) {
+                        list.frame(minWidth: 340, maxWidth: 440)
+                        // The page beside the list goes up to the edge of the screen too: its paint passes under the bar.
+                        CalendarBeside(
+                            controller: controller, pick: $pick, addPhoto: profile
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 } else {
                     list
                 }
             }
             .background(BS.base.ignoresSafeArea())
-            .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
-            .toolbar(.hidden, for: .navigationBar)
+            .tabTop(me: me, profile: profile)
             .navigationDestination(for: Route.self) { route in
                 RouteDestination(route: route, today: today, zoom: zoom)
             }
@@ -64,7 +59,6 @@ struct CalendarTab: View {
             // window opens too, and «Mi parte» saves as on that tab.
             .navigationDestination(item: $meeting) { target in
                 PlannedMeetingScreen(token: target.token, date: target.date, addPhoto: profile)
-                    .readableColumn()
             }
         }
         .onAppear { onScreen = true }
@@ -242,18 +236,18 @@ struct CalendarScreen: View {
             header
             if let myAvailability {
                 MyAvailabilityEntry(open: myAvailability)
-                    .padding(.top, 16)
+                    .padding(.top, 14)
             }
             let options = controller.ministries
             if !options.isEmpty {
                 ministryRow(options)
-                    .padding(.top, 18)
+                    .padding(.top, 10)
             }
             BrandSegments<CalendarTabLens>(
                 segments: [.init(value: .agenda, label: "Agenda"), .init(value: .month, label: "Mes")],
                 selection: $lens
             )
-            .padding(.top, 16)
+            .padding(.top, 4)
             content
         }
         .padding(.horizontal, 20)
@@ -298,17 +292,17 @@ struct CalendarScreen: View {
     // MARK: Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .center, spacing: 4) {
                 Button { picking = true } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(CalendarMath.monthName(anchor))
-                            .font(.bsDisplay(46, relativeTo: .largeTitle))
+                            .font(.bsDisplay(54, relativeTo: .largeTitle))
                             .bigTitle()
                             .foregroundStyle(BS.ink)
                         Image(systemName: "chevron.down")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(BS.inkMuted)
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(BS.accent)
                     }
                 }
                 .buttonStyle(PressStyle())
@@ -318,10 +312,13 @@ struct CalendarScreen: View {
                 if controller.switching != nil {
                     ProgressView().controlSize(.small).padding(.trailing, 4)
                 }
-                arrow("chevron.left", label: "Mes anterior", by: -1)
-                arrow("chevron.right", label: "Mes siguiente", by: 1)
+                HStack(spacing: 0) {
+                    arrow("chevron.left", label: "Mes anterior", by: -1)
+                    arrow("chevron.right", label: "Mes siguiente", by: 1)
+                }
+                .background(Capsule().fill(BS.ink.opacity(0.08)))
             }
-            .padding(.top, 20)
+            .padding(.top, 10)
             HStack(spacing: 10) {
                 countLine
                 Spacer(minLength: 8)
@@ -341,9 +338,8 @@ struct CalendarScreen: View {
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(BS.ink)
-                .frame(width: 44, height: 44)
-                .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1).padding(4))
+                .foregroundStyle(BS.accent)
+                .frame(width: 48, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -358,9 +354,9 @@ struct CalendarScreen: View {
             let line = CalendarMath.countLine(window.entries(filter), anchor: anchor, today: window.today)
             (Text("\(year) · \(line.services)").foregroundColor(BS.inkMuted)
                 + Text(line.mine.map { " · \($0)" } ?? "").foregroundColor(BS.positive))
-                .font(.bsBody(15))
+                .font(.bsBody(16))
         } else {
-            Text(year).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+            Text(year).font(.bsBody(16)).foregroundStyle(BS.inkMuted)
         }
     }
 
@@ -431,12 +427,12 @@ struct CalendarScreen: View {
                     Image(systemName: showPast ? "chevron.up" : "clock.arrow.circlepath")
                     Text(showPast ? "Ocultar los anteriores" : (past == 1 ? "Ver 1 anterior de este mes" : "Ver \(past) anteriores de este mes"))
                 }
-                .font(.bsBody(14, .semibold))
-                .foregroundStyle(BS.inkMuted)
+                .font(.bsBody(15, .semibold))
+                .foregroundStyle(BS.accent)
                 .frame(minHeight: 44)
             }
             .buttonStyle(PressStyle())
-            .padding(.top, 12)
+            .padding(.top, 8)
         }
         if months.isEmpty {
             QuietState(emptyLine(window), .icon("calendar"))
@@ -444,7 +440,7 @@ struct CalendarScreen: View {
         let shown = Set(beside(entries, today: window.today).map(\.id))
         ForEach(months) { month in
             SheetTitle(text: month.title, hairline: true, count: month.entries.count)
-                .padding(.top, 28)
+                .padding(.top, month.id == months.first?.id ? 14 : 32)
                 .padding(.bottom, 12)
             VStack(spacing: 12) {
                 ForEach(month.entries) { entry in
@@ -516,7 +512,7 @@ struct CalendarMonthGrid: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("\(CalendarMath.monthName(month)) \(month.prefix(4))")
-                .font(.bsDisplay(24))
+                .font(.bsDisplay(27))
                 .foregroundStyle(BS.ink)
                 .accessibilityAddTraits(.isHeader)
             let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
@@ -542,30 +538,33 @@ struct CalendarMonthGrid: View {
         return Button {
             if lit { pick(cell.date) }
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 3) {
+                // The day is painted as its card is: one block, or one per thing on it, side by side.
+                let tones = Array((mark?.tones ?? []).prefix(3))
                 Text("\(cell.day)")
-                    .font(.bsBody(15, lit ? .semibold : .regular))
+                    .font(lit ? .bsDisplay(22) : .bsBody(16))
                     .monospacedDigit()
-                    .foregroundStyle(lit ? BS.ink : BS.inkDim)
-                    .frame(width: 34, height: 34)
+                    .foregroundStyle(lit ? (tones.contains(.jovenes) && tones.count == 1 ? BS.onPaintJovenes : BS.onPaint) : BS.inkDim)
+                    .frame(maxWidth: .infinity, minHeight: 40)
                     .background {
-                        if mark?.mine == true {
-                            Circle().fill(BS.positive.opacity(0.16))
-                        } else if lit {
-                            Circle().fill(BS.ink.opacity(0.06))
+                        if lit {
+                            HStack(spacing: 0) {
+                                ForEach(Array(tones.enumerated()), id: \.offset) { _, tone in
+                                    // Black by day, it would not carry the dark number of the paint beside it.
+                                    Rectangle().fill(tone == .jovenes && tones.count > 1 ? BS.paintJovenesShared : tone.paint)
+                                }
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                     }
-                    .overlay { if isToday { Circle().strokeBorder(BS.accent, lineWidth: 1.5) } }
-                HStack(spacing: 3) {
-                    ForEach(Array((mark?.tones ?? []).prefix(3).enumerated()), id: \.offset) { _, tone in
-                        Circle().fill(tone.color).frame(width: 5, height: 5)
+                    .overlay {
+                        if isToday { RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(BS.accent, lineWidth: 2) }
                     }
-                    if mark?.mine == true { Circle().fill(BS.positive).frame(width: 5, height: 5) }
-                }
-                .frame(height: 5)
+                Capsule().fill(BS.positive).frame(width: 18, height: 4).opacity(mark?.mine == true ? 1 : 0)
             }
             .frame(maxWidth: .infinity, minHeight: 48)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BS.accent.opacity(cell.date == chosen ? 0.16 : 0)))
+            .padding(2)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.accent.opacity(cell.date == chosen ? 0.35 : 0)))
             .opacity(past && !isToday ? 0.5 : 1)
             .contentShape(Rectangle())
         }
@@ -593,16 +592,18 @@ struct CalendarLegend: View {
     var body: some View {
         let legend = CalendarMath.legend(entries)
         FlowLayout(spacing: 14) {
-            ForEach(legend.tones, id: \.self) { tone in item(tone.color, tone.label) }
-            if legend.mine { item(BS.positive, "Te toca") }
+            ForEach(legend.tones, id: \.self) { tone in
+                item(tone.label) { RoundedRectangle(cornerRadius: 4, style: .continuous).fill(tone.paint).frame(width: 14, height: 14) }
+            }
+            if legend.mine { item("Te toca") { Capsule().fill(BS.positive).frame(width: 14, height: 4) } }
         }
         .accessibilityElement(children: .combine)
     }
 
-    private func item(_ color: Color, _ label: String) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text(label).font(.bsBody(13)).foregroundStyle(BS.inkMuted)
+    private func item(_ label: String, @ViewBuilder mark: () -> some View) -> some View {
+        HStack(spacing: 7) {
+            mark()
+            Text(label).font(.bsBody(15)).foregroundStyle(BS.inkMuted)
         }
     }
 }

@@ -42,11 +42,10 @@ struct KidsTab: View {
                         )
                     }
                     .background(BS.base.ignoresSafeArea())
-                    .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
                     .refreshable {
                         await controller.reload()
                     }
-                    .toolbar(.hidden, for: .navigationBar)
+                    .tabTop(me: me, profile: profile)
                     .task {
                         controller.attach(.live(model))
                         await controller.loadIfNeeded()
@@ -111,7 +110,6 @@ struct KidsHomeScreen: View {
                 .foregroundStyle(BS.ink)
                 .accessibilityAddTraits(.isHeader)
                 .leavesUnderBar()
-                .besidePageTools()
                 .padding(.top, 28)
             if case .loaded(let body) = phase, let lede = Self.lede(body) {
                 lede.font(.bsBody(17)).fixedSize(horizontal: false, vertical: true).padding(.top, 8)
@@ -176,7 +174,7 @@ struct KidsMemberSundayCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            DateLeaf(date: sunday.date, tone: .sunday)
+            PaintedLeaf(date: sunday.date, paint: BS.paintKids)
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(KidsCopy.sunday(sunday.date))

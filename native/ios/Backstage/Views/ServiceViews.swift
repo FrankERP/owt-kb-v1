@@ -1,45 +1,49 @@
 import SwiftUI
 
-// A worship service as the web draws it (ADR-0088): one card with an edge — the date as a calendar
-// leaf, the day as its title, the clock, «En 4 días» and «Tú · EG» as chips, the day's colour on
-// the rail and the leaf's band — then the songs with their covers and the team as faces. The
-// pieces mirror the web's `DateTile`, `Face`/`FaceStack`, `SongCover`/`CoverRow`, `ServiceFacts`,
-// `SeatIcon`, `DayCard` and `DayCardDisclosure`, class for class where SwiftUI allows.
+// A worship service («Cartelera»): its day is a block of paint with the number on it. On its own page that is a poster under
+// the bar (`ServicePoster`); in a list, the leading side of a card (`DateSide`); anywhere smaller, a tile (`DateLeaf`). Under
+// it, the songs as squares and the team as circles, straight on the page: no box inside a box.
 
 // MARK: Pieces
 
-/// The date as a calendar leaf: the weekday on a band in the day's colour, the number in the
-/// display face, the month under it (`DateTile`).
+/// The date as a tile of its day's paint: the weekday, the number in the display face, the month (`DateTile`).
 struct DateLeaf: View {
     let date: String
     let tone: ServiceTone
+
+    var body: some View { PaintedLeaf(date: date, paint: tone.paint) }
+}
+
+struct PaintedLeaf: View {
+    let date: String
+    let paint: Color
+    var ink: Color = BS.onPaint
+    /// The groups it is for, along its foot.
+    var stripe: [Color] = []
+    var scale: CGFloat = 1
 
     var body: some View {
         let leaf = ServiceDay.leaf(date)
         VStack(spacing: 0) {
             Text(leaf.weekday.uppercased())
-                .font(.bsLabel(10))
-                .tracking(10 * 0.16)
-                .foregroundStyle(tone.color)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 3)
-                .background(tone.wash)
+                .font(.bsLabel(11 * scale))
+                .tracking(1)
+                .padding(.top, 8 * scale)
             Text(leaf.day)
-                .font(.bsDisplay(28))
+                .font(.bsDisplay(30 * scale))
                 .monospacedDigit()
-                .foregroundStyle(BS.ink)
-                .padding(.top, 6)
             Text(leaf.month.uppercased())
-                .font(.bsLabel(10))
-                .tracking(10 * 0.16)
-                .foregroundStyle(BS.inkDim)
-                .padding(.top, 2)
-                .padding(.bottom, 6)
+                .font(.bsLabel(11 * scale))
+                .tracking(1)
+                .padding(.bottom, stripe.isEmpty ? 8 * scale : 5 * scale)
+            if !stripe.isEmpty { GroupStripe(colors: stripe).frame(height: 6 * scale) }
         }
-        .frame(width: 58)
-        .background(BS.base.opacity(0.6))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .foregroundStyle(ink)
+        .frame(width: 58 * scale)
+        .background(paint)
+        .clipShape(RoundedRectangle(cornerRadius: BS.blockRadius * min(scale, 1.2), style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ServiceDay.longLabel(date))
     }
@@ -92,28 +96,27 @@ struct LineIcon: View {
     }
 }
 
-/// «En 4 días»: a quiet outlined chip (`COUNTDOWN_CHIP`). The last hour before it starts is in the accent, and «En
-/// curso» in the green of «tú» with its dot. Nothing moves: the words already say it.
+/// «En 4 días»: words, not a chip, because nothing happens when it is touched. The last hour before it starts is in the
+/// accent, and «En curso» in the green of «tú» with its dot. Nothing moves: the words already say it.
 struct CountdownChip: View {
+    @Environment(\.paintInk) private var paint
     let text: String
     var look: ServiceCountdown.Look = .quiet
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             if look == .running {
-                Circle().fill(BS.positive).frame(width: 6, height: 6)
+                Circle().fill(ink).frame(width: 7, height: 7)
             }
-            Text(text).font(.bsLabel(12))
+            Text(text).font(.bsBody(15, look == .quiet ? .regular : .extrabold))
         }
         .foregroundStyle(ink)
-        .padding(.horizontal, 10)
         .padding(.vertical, 3)
-        .background(Capsule().fill(look == .running ? BS.positive.opacity(0.15) : .clear))
-        .overlay(Capsule().strokeBorder(look == .quiet ? BS.ink.opacity(0.16) : ink.opacity(0.40), lineWidth: 1))
     }
 
     private var ink: Color {
-        switch look {
+        if let paint { return paint.words }
+        return switch look {
         case .quiet: BS.inkMuted
         case .soon: BS.accent
         case .running: BS.positive
@@ -145,34 +148,38 @@ struct CountdownReader<Content: View>: View {
     }
 }
 
-/// «Tú · EG» with the seat's glyph, in the app's one green (`MINE_CHIP`). A seat with no name
-/// says «Te toca».
+/// «Tú · EG» with the seat's glyph, in the app's one green (`MINE_CHIP`). A seat with no name says «Te toca». On paint it is
+/// a chip of the poster's own ink, where the green still reads.
 struct MineChip: View {
+    @Environment(\.paintInk) private var paint
     let seats: [String]
 
     var body: some View {
         HStack(spacing: 6) {
-            LineIcon(name: SeatGlyph.asset(for: seats.first ?? ""), size: 11)
+            LineIcon(name: SeatGlyph.asset(for: seats.first ?? ""), size: 13)
             Text(seats.isEmpty ? "Te toca" : "Tú · \(seats.joined(separator: ", "))")
-                .font(.bsLabel(12))
+                .font(.bsBody(14, .extrabold))
         }
-        .foregroundStyle(BS.positive)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(BS.positive.opacity(0.10)))
-        .overlay(Capsule().strokeBorder(BS.positive.opacity(0.35), lineWidth: 1))
+        .mineChip(paint)
     }
 }
 
-/// The clock line: the icon, then the hour in the body face.
+extension View {
+    /// The shape of «tú» on a card and on paint.
+    func mineChip(_ paint: PaintInk?) -> some View {
+        foregroundStyle(paint?.mine ?? BS.positive)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(paint?.words ?? BS.positive.opacity(0.14)))
+    }
+}
+
+/// The clock line: the hour in the body face.
 struct ClockLine: View {
     let time: String
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "clock")
-                .font(.system(size: 13))
-                .foregroundStyle(BS.inkDim)
             Text(time)
                 .font(.bsBody(15, .semibold))
                 .monospacedDigit()
@@ -257,31 +264,27 @@ struct CoverView: View {
     var number: Int?
 
     var body: some View {
-        let radius = size >= 52 ? 10.0 : (size >= 40 ? 8.0 : 6.0)
+        let radius = size >= 100 ? 14.0 : (size >= 52 ? 10.0 : (size >= 40 ? 8.0 : 6.0))
         ZStack(alignment: .topLeading) {
             RemoteImage(url) {
                 Image(systemName: "music.note")
                     .font(.system(size: size * 0.34))
                     .foregroundStyle(BS.inkDim)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(
-                        LinearGradient(colors: [BS.ink.opacity(0.10), BS.ink.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    )
+                    .background(BS.raised)
             }
             .frame(width: size, height: size)
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
             if let number {
                 Text("\(number)")
-                    .font(.bsLabel(10))
+                    .font(.custom("Urbanist-ExtraBold", fixedSize: 12))
                     .monospacedDigit()
-                    .foregroundStyle(BS.inkMuted)
-                    .frame(minWidth: 19, minHeight: 19)
-                    .background(Circle().fill(BS.base))
-                    .overlay(Circle().strokeBorder(BS.ink.opacity(0.14), lineWidth: 1))
-                    .offset(x: -6, y: -6)
+                    .foregroundStyle(BS.ink)
+                    .frame(minWidth: 21, minHeight: 21)
+                    .background(BS.base)
+                    .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: 8, style: .continuous))
             }
         }
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .accessibilityHidden(true)
     }
 }
@@ -311,9 +314,10 @@ struct ServiceFacts: View {
                 .foregroundStyle(BS.inkDim)
             } else {
                 HStack(spacing: 8) {
-                    HStack(spacing: 4) {
+                    // One strip, as sleeves side by side on a shelf.
+                    HStack(spacing: 2) {
                         ForEach(Array(service.songs.prefix(5).enumerated()), id: \.offset) { _, song in
-                            CoverView(url: song.cover, size: 28)
+                            CoverView(url: song.cover, size: 30)
                         }
                     }
                     Text(service.songs.count == 1 ? "1 canción" : "\(service.songs.count) canciones")
@@ -327,56 +331,37 @@ struct ServiceFacts: View {
 
 // MARK: The card's head
 
-/// The leaf, the day in the display face, the clock and the chips (`DayCard`'s framed header).
+/// What a card says of its service beside the date: the day in the display face, the clock, how soon, and «tú».
 struct ServiceHead: View {
     let service: AppService
     let today: String
-    var trailing: AnyView?
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            DateLeaf(date: service.date, tone: ServiceTone(service.kind))
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top) {
-                    Text(service.title.uppercased())
-                        .font(.bsDisplay(22))
-                        .tracking(0.44)
-                        .foregroundStyle(BS.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 2)
-                    Spacer(minLength: 8)
-                    if let trailing { trailing }
-                }
-                if let time = service.time {
-                    ClockLine(time: time)
-                }
-                // Only when the title doesn't already say it («Noche de alabanza» twice reads as a stutter).
-                if service.worshipNight, service.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) != "noche de alabanza" {
-                    HStack(spacing: 6) {
-                        Image(systemName: "sparkles").font(.system(size: 12))
-                        Text("Noche de alabanza").font(.bsBody(15))
+        VStack(alignment: .leading, spacing: 5) {
+            Text(service.title)
+                .font(.bsDisplay(27, relativeTo: .title2))
+                .foregroundStyle(BS.ink)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+            CountdownReader(
+                today: today, date: service.date, time: service.time,
+                other: ServiceDay.countdown(from: today, to: service.date)
+            ) { words, look in
+                VStack(alignment: .leading, spacing: 8) {
+                    if service.time != nil || words != nil {
+                        FlowLayout(spacing: 10, lineSpacing: 0) {
+                            if let time = service.time { ClockLine(time: time).padding(.vertical, 3) }
+                            if let words { CountdownChip(text: words, look: look) }
+                        }
                     }
-                    .foregroundStyle(BS.inkMuted)
-                }
-                CountdownReader(
-                    today: today, date: service.date, time: service.time,
-                    other: ServiceDay.countdown(from: today, to: service.date)
-                ) { words, look in
-                    chips(words, look)
+                    if service.worshipNight, !service.titleSaysWorshipNight {
+                        Text("Noche de alabanza").font(.bsBody(15)).foregroundStyle(BS.inkMuted)
+                    }
+                    if service.isMine { MineChip(seats: service.mySeats) }
                 }
             }
         }
         .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder
-    private func chips(_ countdown: String?, _ look: ServiceCountdown.Look) -> some View {
-        if countdown != nil || service.isMine {
-            ChipRow {
-                if let countdown { CountdownChip(text: countdown, look: look) }
-                if service.isMine { MineChip(seats: service.mySeats) }
-            }
-        }
     }
 }
 
@@ -394,39 +379,42 @@ struct ChipRow<Content: View>: View {
 
 // MARK: The folded card (a list row)
 
-/// A service in the list: an object with an edge — its date, who leads as faces, its songs as
-/// pictures (`DayCardDisclosure`, folded). Tapping it opens the service's page.
+/// A service in the list: its date down the side in its day's paint, who leads as faces, its songs as pictures
+/// (`DayCardDisclosure`, folded). Tapping it opens the service's page, whose poster is that same paint.
 struct ServiceFoldedCard: View {
     let service: AppService
     let today: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ServiceHead(service: service, today: today, trailing: AnyView(
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(BS.inkMuted)
-                    .frame(width: 34, height: 34)
-                    .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
-                    .offset(x: 4, y: -4)
-            ))
-            ServiceFacts(service: service)
-                .padding(.leading, 72)
+        DatedCard {
+            DateSide(date: service.date, paint: ServiceTone(service.kind).paint)
+        } content: {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 8) {
+                    ServiceHead(service: service, today: today).frame(maxWidth: .infinity, alignment: .leading)
+                    CardChevron()
+                }
+                ServiceFacts(service: service)
+            }
         }
-        .padding(.vertical, 16)
-        .padding(.leading, 20)
-        .padding(.trailing, 16)
-        .cardSurface(tone: ServiceTone(service.kind))
+    }
+}
+
+/// «It opens», as the system's lists say it.
+struct CardChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(BS.inkDim)
+            .padding(.top, 9)
+            .accessibilityHidden(true)
     }
 }
 
 // MARK: The full card (the next service, and a service's page)
 
-/// The service as a card: the head, then the setlist, the pastor's message, the team notes and
-/// the team by section (`DayCard`, framed).
+/// The service as a card: its poster, then everything else on it (`DayCard`, framed). Inicio's next one and a day's sheet.
 struct ServiceFullCard: View {
-    /// Optional so the snapshots draw the card without a model: a member's card.
-    @Environment(AppModel.self) private var model: AppModel?
     let service: AppService
     let today: String
     /// «Proponer setlist» (W1); off where no navigation stack can take the link (the Calendario's day sheet).
@@ -434,59 +422,59 @@ struct ServiceFullCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ServiceHead(service: service, today: today)
+            ServicePoster(service: service, today: today, size: .card)
                 .arrivalPart(.head)
-                .padding(.vertical, 16)
-                .padding(.leading, 20)
-                .padding(.trailing, 16)
-                .background(alignment: .top) {
-                    // Light on the head: a neutral wash that fades out before the body.
-                    LinearGradient(colors: [BS.ink.opacity(0.06), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 144)
-                }
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
-            VStack(alignment: .leading, spacing: 24) {
-                if service.hasNotes {
-                    VStack(alignment: .leading, spacing: 24) {
-                        if let message = service.pastorMessage {
-                            NoteBox(title: "Mensaje del pastor", text: message, symbol: "megaphone", pastor: true)
-                        }
-                        if let notes = service.teamNotes {
-                            NoteBox(title: "Notas para el equipo", text: notes, symbol: "text.bubble", pastor: false)
-                        }
-                    }
-                    .arrivalPart(.notes)
-                }
-                // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
-                if proposes { ProposeEntry(service: service) }
-                // Not in a sheet either: the player's bar would sound behind it, out of reach.
-                SetlistSection(songs: service.songs, rehearse: proposes ? service : nil)
-                    .arrivalPart(.setlist)
-                if !service.sections.isEmpty {
-                    let admin = model.map { ServiceAdminActions.shown($0) } ?? false
-                    VStack(alignment: .leading, spacing: 4) {
-                        SheetTitle(text: "Equipo")
-                            .padding(.bottom, 4)
-                        ForEach(Array(service.sections.enumerated()), id: \.element.id) { index, section in
-                            if index > 0 {
-                                Rectangle().fill(BS.ink.opacity(0.06)).frame(height: 1)
-                            }
-                            TeamSectionView(section: section, startsOpen: TeamOpening.startsOpen(section, admin: admin))
-                        }
-                    }
-                    // Another service under this spot (Inicio's next one) starts from its own sections.
-                    .id(service.id)
-                }
-            }
-            .padding(.vertical, 20)
-            .padding(.leading, 20)
-            .padding(.trailing, 16)
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ServiceTone(service.kind).paint)
+            ServiceBody(service: service, proposes: proposes)
+                .padding(20)
         }
-        .cardSurface(tone: ServiceTone(service.kind))
+        .cardSurface()
     }
 }
 
-/// The pastor's message and the team notes: an icon tile, a small-caps title, the text.
+/// What a service holds under its poster: the messages, the setlist and the team by section, straight on whatever is behind.
+struct ServiceBody: View {
+    /// Optional so the snapshots draw the card without a model: a member's card.
+    @Environment(AppModel.self) private var model: AppModel?
+    let service: AppService
+    var proposes = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 30) {
+            if service.hasNotes {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let message = service.pastorMessage {
+                        NoteBox(title: "Mensaje del pastor", text: message, symbol: "megaphone.fill", pastor: true)
+                    }
+                    if let notes = service.teamNotes {
+                        NoteBox(title: "Notas para el equipo", text: notes, symbol: "text.bubble.fill", pastor: false)
+                    }
+                }
+                .arrivalPart(.notes)
+            }
+            // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
+            if proposes { ProposeEntry(service: service) }
+            // Not in a sheet either: the player's bar would sound behind it, out of reach.
+            SetlistSection(songs: service.songs, rehearse: proposes ? service : nil)
+                .arrivalPart(.setlist)
+            if !service.sections.isEmpty {
+                let admin = model.map { ServiceAdminActions.shown($0) } ?? false
+                VStack(alignment: .leading, spacing: 6) {
+                    SheetTitle(text: "Equipo")
+                    ForEach(service.sections) { section in
+                        TeamSectionView(section: section, startsOpen: TeamOpening.startsOpen(section, admin: admin))
+                    }
+                }
+                // Another service under this spot (Inicio's next one) starts from its own sections.
+                .id(service.id)
+            }
+        }
+    }
+}
+
+/// The pastor's message and the team notes: whose words they are, then the words.
 struct NoteBox: View {
     let title: String
     let text: String
@@ -502,31 +490,23 @@ struct NoteBox: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 14))
-                .foregroundStyle(pastor ? BS.accent : BS.inkMuted)
-                .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(pastor ? BS.accent.opacity(0.14) : BS.ink.opacity(0.07)))
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title.uppercased())
-                    .font(.bsLabel(11))
-                    .tracking(1.1)
-                    .foregroundStyle(pastor ? BS.accent : BS.inkDim)
-                Text(text)
-                    .font(.bsBody(15))
-                    .foregroundStyle(BS.inkMuted)
-                    .lineLimit(expanded ? nil : 3)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: AdaptiveLayout.reading, alignment: .leading)
-                    .onTapGesture { withAnimation(Motion.move) { expanded.toggle() } }
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 7) {
+                Image(systemName: symbol).font(.system(size: 13)).accessibilityHidden(true)
+                Text(title).font(.bsBody(14, .semibold))
             }
+            .foregroundStyle(BS.inkMuted)
+            Text(text)
+                .font(.bsBody(17, pastor ? .semibold : .regular))
+                .foregroundStyle(BS.ink)
+                .lineLimit(expanded ? nil : 3)
+                .textSelection(.enabled)
+                .frame(maxWidth: AdaptiveLayout.reading, alignment: .leading)
+                .onTapGesture { withAnimation(Motion.move) { expanded.toggle() } }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(pastor ? BS.accent.opacity(0.05) : BS.ink.opacity(0.03)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(pastor ? BS.accent.opacity(0.25) : BS.ink.opacity(0.10), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: BS.blockRadius, style: .continuous).fill(BS.ink.opacity(0.08)))
     }
 }
 
@@ -569,17 +549,9 @@ struct SetlistSection: View {
 
     var body: some View {
         let set = live ? SetRun(songs) : nil
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 0) {
-                Text("SETLIST")
-                    .font(.bsLabel(12))
-                    .tracking(12 * 0.22)
-                    .foregroundStyle(BS.sheetTitle)
-                if !songs.isEmpty {
-                    Text(" · \(songs.count)")
-                        .font(.bsLabel(12))
-                        .foregroundStyle(BS.inkDim)
-                }
+                SheetTitle(text: "Setlist", count: songs.isEmpty ? nil : songs.count)
                 // The whole set on a stand, from its first song. Not where the set is only looked at (a preview, the
                 // Calendario's day).
                 if openSong != nil, let set, !set.songs.isEmpty {
@@ -593,46 +565,34 @@ struct SetlistSection: View {
                     .padding(.bottom, 6)
             }
             if songs.isEmpty {
-                HStack(spacing: 12) {
-                    Image(systemName: "music.note.list")
-                        .font(.system(size: 16))
-                        .foregroundStyle(BS.inkMuted)
-                        .frame(width: 40, height: 40)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.07)))
-                    Text("Setlist pendiente")
-                        .font(.bsBody(15))
-                        .foregroundStyle(BS.inkMuted)
+                HStack(spacing: 10) {
+                    Image(systemName: "music.note.list").font(.system(size: 16))
+                    Text("Setlist pendiente").font(.bsBody(16))
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                .foregroundStyle(BS.inkMuted)
+                .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(BS.ink.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    RoundedRectangle(cornerRadius: BS.blockRadius, style: .continuous)
+                        .strokeBorder(BS.ink.opacity(0.24), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
                 )
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(SongRun.runs(songs)) { run in
                         if run.songs.count > 1 {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "link").font(.system(size: 10))
-                                    Text("MEDLEY · \(run.songs.count) CANCIONES SEGUIDAS")
-                                        .font(.bsLabel(10))
-                                        .tracking(1.8)
-                                }
-                                .foregroundStyle(BS.inkDim)
-                                .padding(.leading, 6)
-                                .padding(.bottom, 2)
+                            // One bar down the side joins what is played without a stop, and their covers touch.
+                            VStack(alignment: .leading, spacing: 0) {
+                                Label("Medley · \(run.songs.count) canciones seguidas", systemImage: "link")
+                                    .font(.bsBody(14, .semibold))
+                                    .foregroundStyle(BS.inkMuted)
+                                    .padding(.bottom, 8)
                                 ForEach(run.songs, id: \.number) { entry in
-                                    row(entry, in: set)
+                                    row(entry, in: set, tight: true)
                                 }
                             }
-                            .padding(.horizontal, 8)
-                            .padding(.top, 8)
-                            .padding(.bottom, 4)
-                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.ink.opacity(0.03)))
-                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
+                            .padding(.leading, 14)
+                            .overlay(alignment: .leading) { Capsule().fill(BS.ink).frame(width: 3) }
+                            .padding(.vertical, 8)
                         } else if let entry = run.songs.first {
                             row(entry, in: set)
                         }
@@ -642,13 +602,13 @@ struct SetlistSection: View {
         }
     }
 
-    private func row(_ entry: (number: Int, song: AppSong), in set: SetRun?) -> some View {
-        SongRowView(number: entry.number, song: entry.song, set: set, spot: SetRun.spot(ofRow: entry.number - 1, in: songs))
+    private func row(_ entry: (number: Int, song: AppSong), in set: SetRun?, tight: Bool = false) -> some View {
+        SongRowView(number: entry.number, song: entry.song, set: set, spot: SetRun.spot(ofRow: entry.number - 1, in: songs), tight: tight)
     }
 }
 
 /// A song on the setlist: its cover with its place, the title, the author and tempo, who leads it
-/// on a worship night, and the key as an INK pill (inside a day card the key stays ink, ADR-0071).
+/// on a worship night, and the key it is played in, large enough to read from a stand.
 struct SongRowView: View {
     @Environment(\.openSong) private var openSong
     @Environment(\.songZoom) private var zoom
@@ -659,6 +619,8 @@ struct SongRowView: View {
     let set: SetRun?
     /// Its place there: a set may sing one song twice.
     let spot: Int
+    /// In a medley: its cover touches the next one's.
+    var tight = false
 
     /// The song whose page this set was opened from: marked, and not a way to itself.
     private var isCurrent: Bool { currentSlug != nil && song.slug == currentSlug }
@@ -678,7 +640,7 @@ struct SongRowView: View {
 
     private var row: some View {
         HStack(spacing: 14) {
-            CoverView(url: song.cover, size: 52, number: number)
+            CoverView(url: song.cover, size: 58, number: number)
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title)
                     .font(.bsBody(17, .semibold))
@@ -716,23 +678,18 @@ struct SongRowView: View {
             }
             Spacer(minLength: 4)
             if let key = song.key ?? song.songKey {
-                Text(Transpose.shown(key))
-                    .font(.bsLabel(14))
-                    .foregroundStyle(BS.ink)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .overlay(Capsule().strokeBorder(BS.ink.opacity(0.18), lineWidth: 1))
+                KeyPill(key: key)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, tight ? 0 : 6)
         .accessibilityElement(children: .combine)
     }
 }
 
 // MARK: Team
 
-/// A section (Voces, Banda, Cabina): an icon tile, «Voces · 8», then each seat as a group of
-/// faces with names (`TeamSections`). Folds on a tap.
+/// A section (Voces, Banda, Cabina): its glyph, «Voces 8», then each seat's faces with their names (`TeamSections`). Folds
+/// on a tap.
 private struct TeamSectionView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let section: AppSection
@@ -760,16 +717,15 @@ private struct TeamSectionView: View {
                 withAnimation(Motion.slide) { choice = !isOpen }
             } label: {
                 HStack(spacing: 12) {
-                    LineIcon(name: SeatGlyph.section(section.id), size: 16)
-                        .foregroundStyle(BS.inkMuted)
-                        .frame(width: 36, height: 36)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.07)))
-                    HStack(spacing: 0) {
+                    LineIcon(name: SeatGlyph.section(section.id), size: 19)
+                        .foregroundStyle(BS.ink)
+                        .frame(width: 24)
+                    HStack(spacing: 6) {
                         Text(section.label)
-                            .font(.bsBody(17, .semibold))
+                            .font(.bsBody(19, .extrabold))
                             .foregroundStyle(BS.ink)
-                        Text(" · \(FaceStack.unique(section.people).count)")
-                            .font(.bsBody(17))
+                        Text("\(FaceStack.unique(section.people).count)")
+                            .font(.bsBody(19))
                             .foregroundStyle(BS.inkDim)
                     }
                     Spacer()
@@ -778,11 +734,10 @@ private struct TeamSectionView: View {
                         FaceStack(people: section.people, max: 4, size: 24)
                     }
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(BS.inkDim)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(BS.accent)
                         .rotationEffect(.degrees(isOpen ? 180 : 0))
-                        .frame(width: 28, height: 28)
-                        .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                        .frame(width: 24, height: 28)
                 }
                 .padding(.vertical, 8)
                 .contentShape(Rectangle())
@@ -795,7 +750,7 @@ private struct TeamSectionView: View {
             .accessibilityHint(isOpen ? "Toca para cerrar" : "Toca para abrir")
 
             if isOpen {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 20) {
                     if section.id == "voces" {
                         ForEach(groups, id: \.seat) { group in
                             TeamBox(title: group.people.count > 1 ? "\(group.seat) · \(group.people.count)" : group.seat) {
@@ -808,14 +763,14 @@ private struct TeamSectionView: View {
                         }
                     }
                 }
-                .padding(.bottom, 8)
+                .padding(.bottom, 16)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
 }
 
-/// A rounded group inside a section, with an optional caption («Lead · 2»).
+/// A group inside a section, with an optional caption («Lead · 2»). The space around it is what groups it.
 private struct TeamBox<Content: View>: View {
     let title: String?
     @ViewBuilder let content: Content
@@ -824,16 +779,12 @@ private struct TeamBox<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             if let title {
                 Text(title)
-                    .font(.bsBody(14))
-                    .foregroundStyle(BS.inkMuted)
+                    .font(.bsBody(14, .semibold))
+                    .foregroundStyle(BS.inkDim)
             }
             content
         }
-        .padding(.horizontal, 12)
-        .padding(.top, title == nil ? 12 : 8)
-        .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.04)))
     }
 }
 
@@ -862,18 +813,18 @@ private struct PersonCell: View {
                 name: person.name,
                 photo: person.photo,
                 mine: person.mine,
-                size: 40,
+                size: 44,
                 badge: section == "voces" ? nil : SeatGlyph.asset(for: person.seat, section: section)
             )
             VStack(alignment: .leading, spacing: 1) {
                 Text(person.name)
-                    .font(.bsBody(15, .semibold))
+                    .font(.bsBody(16, .semibold))
                     .foregroundStyle(person.mine ? BS.positive : BS.ink)
                     .lineLimit(2)
                 let seat = showSeat && !person.seat.isEmpty ? person.seat : nil
                 if person.mine || seat != nil {
                     Text([person.mine ? "Tú" : nil, seat].compactMap { $0 }.joined(separator: " · "))
-                        .font(.bsBody(12))
+                        .font(.bsBody(14, person.mine ? .semibold : .regular))
                         .foregroundStyle(person.mine ? BS.positive : BS.inkDim)
                 }
             }
@@ -975,10 +926,9 @@ struct PendingProposalRow: View {
         Button(action: open) {
             HStack(spacing: 12) {
                 Image(systemName: "music.note.list")
-                    .font(.system(size: 15))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(BS.accent)
-                    .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
+                    .frame(width: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Propuesta de setlist por revisar")
                         .font(.bsBody(16, .semibold))
@@ -996,8 +946,7 @@ struct PendingProposalRow: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.30), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: BS.blockRadius, style: .continuous).fill(BS.card))
             .contentShape(Rectangle())
         }
         .buttonStyle(CardPressStyle())
@@ -1024,11 +973,10 @@ struct ServiceOptionsToggle: View {
                     .font(.system(size: 12, weight: .semibold))
                     .rotationEffect(.degrees(open ? 180 : 0))
             }
-            .foregroundStyle(BS.inkMuted)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.04)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+            .foregroundStyle(BS.ink)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .background(RoundedRectangle(cornerRadius: BS.blockRadius, style: .continuous).fill(BS.ink.opacity(0.08)))
             .contentShape(Rectangle())
         }
         .buttonStyle(CardPressStyle())
@@ -1038,6 +986,7 @@ struct ServiceOptionsToggle: View {
 
 struct ServiceDetailView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.pageBesideList) private var besideList
     let service: AppService
     let today: String
 
@@ -1051,14 +1000,25 @@ struct ServiceDetailView: View {
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                VStack(spacing: 14) {
-                    ServiceFullCard(service: current, today: today)
-                    ServiceAdminActions(service: current, today: today)
-                    // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
-                    ServiceSeenSection(roleId: current.id)
+                VStack(spacing: 0) {
+                    ServicePoster(service: current, today: today)
+                        .arrivalPart(.head)
+                        .padding(.horizontal, 20)
+                        .padding(.top, besideList ? 24 : 6)
+                        .padding(.bottom, 26)
+                        .pageWide()
+                        .poster { ServiceTone(current.kind).paint }
+                    VStack(spacing: 30) {
+                        ServiceBody(service: current)
+                        ServiceAdminActions(service: current, today: today)
+                        // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
+                        ServiceSeenSection(roleId: current.id)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 26)
+                    .padding(.bottom, 40)
+                    .pageWide()
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
             }
             // «Cambió el setlist», «Mensaje del pastor», «Cambió tu servicio»: the page goes to that part, back to the top
             // too when it was already open further down, and marks it once.

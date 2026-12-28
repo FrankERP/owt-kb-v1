@@ -6,17 +6,23 @@ import SwiftUI
 /// The bell left of the avatar, with the total unread as a small badge (none at 0, «9+» past 9).
 struct NoticesBellButton: View {
     let bell: NoticesBell
+    /// In the system's bar, which gives it its own shape.
+    var inBar = false
 
     var body: some View {
         Button(action: bell.open) {
-            Image(systemName: "bell")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(BS.ink)
-                .frame(width: 44, height: 44)
-                .overlay(alignment: .topTrailing) { count }
-                .contentShape(Rectangle())
+            if inBar {
+                // The system draws the drop of glass and its press.
+                Image(systemName: "bell").foregroundStyle(BS.ink).overlay(alignment: .topTrailing) { count.offset(x: 9, y: -9) }
+            } else {
+                Image(systemName: "bell")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(BS.ink)
+                    .frame(width: 44, height: 44)
+                    .overlay(alignment: .topTrailing) { count.offset(x: -1, y: 3) }
+                    .contentShape(Rectangle())
+            }
         }
-        .buttonStyle(PressStyle())
         .accessibilityLabel(NoticesCopy.bell)
         .accessibilityValue(NoticesCopy.bellValue(bell.unread))
     }
@@ -38,7 +44,6 @@ struct NoticesBellButton: View {
                     .transition(Motion.counted)
             }
         }
-        .offset(x: -1, y: 3)
         .animation(Motion.pop, value: badge)
     }
 }
