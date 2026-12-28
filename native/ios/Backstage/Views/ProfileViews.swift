@@ -1182,7 +1182,8 @@ struct FloatingField<Field: View>: View {
     @ScaledMetric(relativeTo: .body) private var top: CGFloat = 23
     private let bottom: CGFloat = 9
 
-    /// `text` is what is written now; `field` takes the prompt to show, `example` once the label is out of its way.
+    /// `text` is what is written now; `field` takes its prompt, which is empty: `example` is drawn here, because a prompt
+    /// comes at once and would be read through the label on its way up.
     init(
         _ label: String, hint: String? = nil, example: String? = nil, text: String,
         @ViewBuilder field: @escaping (Text) -> Field
@@ -1196,13 +1197,14 @@ struct FloatingField<Field: View>: View {
 
     private var floats: Bool { inside || !text.isEmpty }
     /// A space, not nothing: with no prompt the field shows its own name under the label.
-    private var prompt: Text { Text(verbatim: floats ? example ?? " " : " ").foregroundStyle(BS.inkDim) }
+    private let prompt = Text(verbatim: " ")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             // The box is always as tall as with the label up, so nothing below moves when it does.
             ZStack(alignment: .topLeading) {
                 name
+                if let example { sample(example) }
                 field(prompt)
                     .font(.bsBody(17))
                     .foregroundStyle(BS.ink)
@@ -1231,6 +1233,21 @@ struct FloatingField<Field: View>: View {
             .offset(y: floats ? 7 : (top + bottom) / 2)
             .allowsHitTesting(false)
             .animation(Motion.move, value: floats)
+    }
+
+    /// What it could say, once the label is out of its way; it leaves at once, before the label comes back.
+    private func sample(_ example: String) -> some View {
+        let shows = inside && text.isEmpty
+        return Text(example)
+            .font(.bsBody(17))
+            .foregroundStyle(BS.inkDim)
+            .lineLimit(1)
+            .padding(.top, top)
+            .padding(.bottom, bottom)
+            .opacity(shows ? 1 : 0)
+            .animation(shows ? Motion.afterMove : nil, value: shows)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     /// The whole box takes the cursor: the label is drawn above the line where the field itself is touched.

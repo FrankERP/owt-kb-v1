@@ -560,7 +560,7 @@ struct LibraryScreen: View {
         return LazyVStack(spacing: 0) {
             ForEach(songs) { song in
                 row(song, ruled: song.id != first)
-                    .transition(.opacity)
+                    .transition(Motion.row)
             }
         }
         .animation(Motion.move, value: songs.map(\.id))
