@@ -18,10 +18,11 @@ final class MuestraUITests: XCTestCase {
     }
 
     /// `ministry` in the argument domain: nothing a run before left behind decides which one opens.
-    private func start(_ ministry: String = "worship") {
+    private func start(_ ministry: String? = "worship") {
         app = XCUIApplication()
         app.launchEnvironment["MUESTRA"] = "1"
-        app.launchArguments = ["-AppleLanguages", "(es-MX)", "-AppleLocale", "es_MX", "-main.ministry.m0", ministry]
+        // nil: no ministry forced, so the menu can change it (launched straight into Jóvenes the run never ended).
+        app.launchArguments = ["-AppleLanguages", "(es-MX)", "-AppleLocale", "es_MX"] + (ministry.map { ["-main.ministry.m0", $0] } ?? [])
         app.launch()
         _ = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ministerio")).firstMatch.waitForExistence(timeout: 15)
         pause(4)
@@ -93,7 +94,9 @@ final class MuestraUITests: XCTestCase {
 
     func testJovenes() {
         guard wants("jovenes") else { return }
-        start("jovenes")
+        start(nil)
+        guard tap("Ministerio", kind: .button, scrolls: 0) else { return }
+        guard tap("Jóvenes", kind: .button, scrolls: 0) else { return }
         pause(2); keep("jovenes"); app.swipeUp(velocity: .slow); keep("jovenes-abajo")
     }
 }

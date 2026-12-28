@@ -410,8 +410,12 @@ struct ServiceBand: View {
                 .padding(.bottom, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background {
-                    // Past the top on its own page: the colour also covers the pull of a scroll.
-                    tone.fill.padding(.top, bleeds ? -1200 : 0)
+                    // Past the top on its own page (the colour also covers the pull of a scroll), and past the sides
+                    // of an iPad's column where the page lets it; where it does not, its foot is rounded like a card's.
+                    UnevenRoundedRectangle(bottomLeadingRadius: bleeds ? BS.panelRadius : 0, bottomTrailingRadius: bleeds ? BS.panelRadius : 0, style: .continuous)
+                        .fill(tone.fill)
+                        .padding(.top, bleeds ? -1200 : 0)
+                        .padding(.horizontal, bleeds ? -1200 : 0)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spoken)
@@ -1168,6 +1172,7 @@ struct ServiceDetailView: View {
                 }
                 .padding(.bottom, 12)
             }
+            .scrollClipDisabled()
             // «Cambió el setlist», «Mensaje del pastor», «Cambió tu servicio»: the page goes to that part, back to the top
             // too when it was already open further down, and marks it once.
             .landsOnArrival(current.hasNotes ? [.head, .notes, .setlist] : [.head, .setlist], serviceId: service.id) { part in
