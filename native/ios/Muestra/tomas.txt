@@ -1,2 +1,2 @@
 # device look size stops name
-pad dark large inicio,roles ipad
+pad dark large inicio ipad
