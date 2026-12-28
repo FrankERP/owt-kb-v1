@@ -364,7 +364,7 @@ private struct StorePadTabBar: View {
 // MARK: Invented data
 
 /// Made-up people, songs, words and chords for the store's images. No name here is anyone's on the team.
-private enum StoreFixture {
+enum StoreFixture {
     static let today = "2027-01-07"
 
     static let me = Me(id: "store-me", name: "Mateo", alias: "Mateo", photoUrl: nil, role: "member", ministries: ["worship"])
