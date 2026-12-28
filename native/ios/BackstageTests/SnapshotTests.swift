@@ -598,6 +598,40 @@ final class SnapshotTests: XCTestCase {
                 AccountDeletionContent(state: AccountDeletionState(), ask: {}) { EmptyView() }.padding(20),
                 scheme: scheme, to: "\(dir)/55-eliminar-cuenta-\(suffix).png"
             )
+            // The ten transitions (2026-12-28), each one standing still. The fields that carry their label: empty (the
+            // label where the words go), filled (small, above them), and with the biggest text.
+            let fields = VStack(alignment: .leading, spacing: 18) {
+                FloatingField("Alias", hint: "Cómo te ve el equipo.", example: "Tu alias", text: "") { prompt in
+                    TextField("Tu alias", text: .constant(""), prompt: prompt)
+                }
+                FloatingField("Correo", example: "tu@correo.com", text: "persona@ejemplo.com") { prompt in
+                    TextField("tu@correo.com", text: .constant("persona@ejemplo.com"), prompt: prompt)
+                }
+                FloatingField("Confirmar contraseña", text: "") { prompt in
+                    SecureField("Repetir contraseña", text: .constant(""), prompt: prompt)
+                }
+                SearchLine(query: .constant(""))
+                HStack(spacing: 12) {
+                    LibraryFiltersPill(count: 0) {}
+                    LibraryFiltersPill(count: 2) {}
+                }
+            }
+            try render(fields.padding(20), scheme: scheme, to: "\(dir)/90-campos-\(suffix).png")
+            try render(
+                fields.padding(20).dynamicTypeSize(TextSize.cap),
+                scheme: scheme, to: "\(dir)/90b-campos-texto-enorme-\(suffix).png"
+            )
+            // The light around the next service, caught halfway.
+            try render(
+                ServiceFullCard(service: services[1], today: "2026-11-25").overlay { LitEdge(turn: -0.4) }.padding(16),
+                scheme: scheme, to: "\(dir)/91-tarjeta-con-luz-\(suffix).png"
+            )
+            // Inicio with the entrances on, as the app has them: every card is there and whole at the half second.
+            try render(
+                HomeScreen(me: me, banner: nil, services: .loaded(today: "2026-11-25", services: services), onlyMine: .constant(false), open: { _ in }, retry: {})
+                    .environment(\.entrancesPlay, true),
+                scheme: scheme, to: "\(dir)/92-inicio-llegando-\(suffix).png"
+            )
             // iPad (a regular width): Inicio's two sides, and the Biblioteca's list beside the chosen song, as
             // `LibraryView`'s split view lays them out. No bar of the app's own: the system's tabs are the one at the top.
             try render(

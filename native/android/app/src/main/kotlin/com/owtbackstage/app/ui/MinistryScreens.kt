@@ -154,7 +154,7 @@ private fun Modifier.reachInBar(): Modifier = layout { measurable, constraints -
 
 @Composable
 private fun PageTitle(text: String) {
-    Text(text, style = bsDisplay(52), color = BS.ink, modifier = Modifier.padding(top = 28.dp).semantics { heading() })
+    Text(text, style = bsDisplay(52), color = BS.ink, modifier = Modifier.padding(top = 28.dp).leavesUnderBar().semantics { heading() })
 }
 
 @Composable
@@ -281,22 +281,25 @@ fun JovenesHomeScreen(
 @Composable
 private fun JovenesHomeLoaded(body: JovenesBody, handlers: JovenesHandlers) {
     val home = body.home
+    val arrival = rememberArrival()
     SheetTitle("Próxima reunión", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true)
     val next = home.next?.let(body::meeting)
     if (next != null) {
-        MeetingFullCard(next, body, handlers)
+        Box(Modifier.arrives(arrival, 0).litOnce("meeting ${next.token}")) { MeetingFullCard(next, body, handlers) }
     } else {
         QuietState(if (home.previous != null) JovenesCopy.NONE_COMING else JovenesCopy.NONE_YET, LineIcons.calendar)
     }
     val turns = home.turns.mapNotNull(body::meeting)
     if (turns.isNotEmpty()) {
         SheetTitle("Te toca", Modifier.padding(top = 36.dp, bottom = 12.dp), hairline = true, count = home.turnsTotal)
-        TurnsCard(turns, body.today, handlers.open)
+        Box(Modifier.arrives(arrival, 1)) { TurnsCard(turns, body.today, handlers.open) }
     }
     val upcoming = home.upcoming.mapNotNull(body::meeting)
     if (upcoming.isNotEmpty()) {
         SheetTitle("Lo que sigue", Modifier.padding(top = 36.dp, bottom = 12.dp), hairline = true)
-        AdaptiveCards(upcoming) { m -> JovenesMeetingCard(m, body.today) { handlers.open(m.token) } }
+        AdaptiveCards(upcoming) { m ->
+            Box(Modifier.arrives(arrival, 2 + upcoming.indexOf(m))) { JovenesMeetingCard(m, body.today) { handlers.open(m.token) } }
+        }
     }
     if (home.next != null) {
         QuietChip(
@@ -308,7 +311,7 @@ private fun JovenesHomeLoaded(body: JovenesBody, handlers: JovenesHandlers) {
     }
     home.previous?.let(body::meeting)?.let { previous ->
         SheetTitle("Reunión anterior", Modifier.padding(top = 36.dp, bottom = 12.dp), hairline = true)
-        JovenesMeetingCard(previous, body.today, held = true) { handlers.open(previous.token) }
+        Box(Modifier.arrives(arrival, 2 + upcoming.size)) { JovenesMeetingCard(previous, body.today, held = true) { handlers.open(previous.token) } }
     }
 }
 

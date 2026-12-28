@@ -9,7 +9,7 @@ import CueDialogStatus from "./ui/CueDialogStatus";
 import EmailPrefToggles, { EMAIL_PREF_ROWS, resolveEmailPrefs } from "./ui/EmailPrefToggles";
 import Skeleton from "./ui/Skeleton";
 import { useToast } from "./ui/Toast";
-import { HAIRLINE_INPUT_CLASS, HAIRLINE_LABEL_CLASS } from "./ui/hairlineField";
+import HairlineField from "./ui/HairlineField";
 import { SHEET_TITLE } from "@/app/utils/homeHero";
 import { roleLabel } from "@/app/utils/roleLabel";
 
@@ -37,11 +37,6 @@ export interface MemberProfile {
   notifPrefs?: Record<string, unknown>;
 }
 
-// The hairline field (`ui/hairlineField.ts`): never under 16 px on a phone —
-// WebKit auto-zooms a smaller focused control and never zooms back, which
-// pushed the tab bar off screen on the simulator (F3).
-const inputCls = HAIRLINE_INPUT_CLASS;
-const labelCls = HAIRLINE_LABEL_CLASS;
 
 function Avatar({
   name, photoUrl, size = "md", onClick, uploading,
@@ -320,40 +315,31 @@ export default function ProfilePanel({ initialMember }: { initialMember: MemberP
         {panelStatus && <CueDialogStatus tone={panelStatus.tone}>{panelStatus.message}</CueDialogStatus>}
 
         <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void handleSaveProfile(); }}>
-          <div className="space-y-1">
-            <label htmlFor={fid("alias")} className={labelCls}>Alias</label>
-            <input
-              id={fid("alias")}
-              className={inputCls}
-              value={alias}
-              onChange={(e) => setAlias(e.target.value)}
-              placeholder="Nombre corto o apodo (opcional)"
-            />
-          </div>
-          <div className="space-y-1">
-            <label htmlFor={fid("email")} className={labelCls}>Email</label>
-            <input
-              id={fid("email")}
-              className={inputCls}
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="correo@ejemplo.com"
-            />
-          </div>
+          <HairlineField
+            id={fid("alias")}
+            label="Alias"
+            value={alias}
+            onChange={(e) => setAlias(e.target.value)}
+            placeholder="Nombre corto o apodo (opcional)"
+          />
+          <HairlineField
+            id={fid("email")}
+            label="Email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="correo@ejemplo.com"
+          />
           {emailChanged && member.hasPassword && (
-            <div className="space-y-1">
-              <label htmlFor={fid("email-pw")} className={labelCls}>Tu contraseña actual</label>
-              <input
-                id={fid("email-pw")}
-                className={inputCls}
-                type="password"
-                autoComplete="current-password"
-                value={emailPw}
-                onChange={(e) => setEmailPw(e.target.value)}
-                placeholder="Para cambiar el correo con el que entras"
-              />
-            </div>
+            <HairlineField
+              id={fid("email-pw")}
+              label="Tu contraseña actual"
+              type="password"
+              autoComplete="current-password"
+              value={emailPw}
+              onChange={(e) => setEmailPw(e.target.value)}
+              placeholder="Para cambiar el correo con el que entras"
+            />
           )}
           {needsReauth && (
             <Button type="button" variant="ghost" size="sm" onClick={() => void signIn("google", { callbackUrl: "/me" })}>
@@ -422,19 +408,34 @@ export default function ProfilePanel({ initialMember }: { initialMember: MemberP
           </p>
           {pwError && <CueDialogStatus tone="error">{pwError}</CueDialogStatus>}
           {member.hasPassword && (
-            <div className="space-y-1">
-              <label htmlFor={fid("current-pw")} className={labelCls}>Contraseña actual</label>
-              <input id={fid("current-pw")} autoComplete="current-password" className={inputCls} type="password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} placeholder="••••••••" />
-            </div>
+            <HairlineField
+              id={fid("current-pw")}
+              label="Contraseña actual"
+              autoComplete="current-password"
+              type="password"
+              value={currentPw}
+              onChange={(e) => setCurrentPw(e.target.value)}
+              placeholder="••••••••"
+            />
           )}
-          <div className="space-y-1">
-            <label htmlFor={fid("new-pw")} className={labelCls}>Nueva contraseña</label>
-            <input id={fid("new-pw")} autoComplete="new-password" className={inputCls} type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="Mín. 8 caracteres" />
-          </div>
-          <div className="space-y-1">
-            <label htmlFor={fid("confirm-pw")} className={labelCls}>Confirmar contraseña</label>
-            <input id={fid("confirm-pw")} autoComplete="new-password" className={inputCls} type="password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} placeholder="Repetir contraseña" />
-          </div>
+          <HairlineField
+            id={fid("new-pw")}
+            label="Nueva contraseña"
+            autoComplete="new-password"
+            type="password"
+            value={newPw}
+            onChange={(e) => setNewPw(e.target.value)}
+            placeholder="Mín. 8 caracteres"
+          />
+          <HairlineField
+            id={fid("confirm-pw")}
+            label="Confirmar contraseña"
+            autoComplete="new-password"
+            type="password"
+            value={confirmPw}
+            onChange={(e) => setConfirmPw(e.target.value)}
+            placeholder="Repetir contraseña"
+          />
           <div className="flex justify-end gap-2 pt-1">
             <Button variant="ghost" size="lg" onClick={closePw} disabled={savingPw}>
               Cancelar

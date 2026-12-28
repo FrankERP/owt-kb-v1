@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -597,7 +596,7 @@ private fun PlanFold(title: String, subtitle: String?, startOpen: Boolean, conte
                 SheetTitle(title)
                 subtitle?.let { Text(it, style = bsBody(13), color = BS.inkDim) }
             }
-            LineIcon(LineIcons.chevronDown, 13.dp, BS.inkDim, Modifier.rotate(if (open) 180f else 0f))
+            LineIcon(LineIcons.chevronDown, 13.dp, BS.inkDim, Modifier.turned(open))
         }
         if (open) content()
     }

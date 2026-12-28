@@ -13,7 +13,7 @@ import Select from "@/app/components/ui/Select";
 import Switch from "@/app/components/ui/Switch";
 import { useToast } from "@/app/components/ui/Toast";
 import { HAIRLINE_INPUT_CLASS, HAIRLINE_LABEL_CLASS } from "@/app/components/ui/hairlineField";
-import { BookIcon, CalendarOffIcon, ChevronDownIcon, NoteIcon, PlusIcon } from "@/app/components/ui/icons";
+import { BookIcon, CalendarOffIcon, ChevronDownIcon, DisclosureChevron, NoteIcon, PlusIcon } from "@/app/components/ui/icons";
 import type { MinistryEventView } from "@/app/utils/ministryEventReads";
 import type { JovenesPerson } from "@/app/utils/jovenesPeople";
 import { dayTitle } from "@/app/utils/agenda";
@@ -443,7 +443,7 @@ export default function GroupClasses({
           {split.past.length > 0 && (
             <div>
               <Button variant="ghost" size="sm" aria-expanded={showPast} onClick={() => setShowPast((v) => !v)} className="-ml-3">
-                <ChevronDownIcon size={13} className={showPast ? "rotate-180" : ""} />
+                <DisclosureChevron size={13} open={showPast} />
                 Anteriores ({split.past.length})
               </Button>
               <Collapse open={showPast} className="pt-2">

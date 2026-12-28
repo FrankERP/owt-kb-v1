@@ -255,6 +255,7 @@ export default function LibraryIndex(props: LibraryIndexProps) {
             aria-label="Buscar canciones por título, artista o tonalidad"
             className="w-full min-w-0 bg-transparent py-3.5 font-body text-[16px] text-ink placeholder:text-ink-dim focus:outline-none sm:text-[17px]"
           />
+          <span aria-hidden className="brand-sweep absolute inset-x-0 -bottom-px h-px bg-accent" />
           {/* The key that lands here (`shortcuts.ts`), where there is a keyboard. It gives its place to what is typed. */}
           {!filters.q && <Keycap aria-hidden="true" className="pointer-events-none hidden shrink-0 text-ink-dim [@media(pointer:fine)]:inline-block">/</Keycap>}
         </label>

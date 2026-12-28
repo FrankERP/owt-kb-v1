@@ -11,7 +11,7 @@
 //
 // The enter transition is per-variant: `sheet` enters on `SPRINGS.sheet`
 // (matching `CueDialog`'s sheet — bottom sheets and the audio transport should
-// spring into place, not ease), every other variant enters on the tokenised
+// spring into place, not ease), `pop` on `SPRINGS.pop` (a count that has just come), every other variant enters on the tokenised
 // `ENTER` ease. Exit always stays on `EXIT` regardless of variant — a spring on
 // the way out would overshoot past the edge it's leaving toward.
 //
@@ -58,8 +58,8 @@ type Props = Omit<
 const ENTER = { duration: MS.base / 1000, ease: EASE_OUT };
 const EXIT = { duration: EXIT_MS / 1000, ease: EASE_IN };
 
-/** The sheet variant enters on SPRINGS.sheet; every other variant enters on ENTER. */
-const enterFor = (variant: VariantName) => (variant === "sheet" ? SPRINGS.sheet : ENTER);
+/** `sheet` and `pop` enter on their own springs; every other variant enters on ENTER. */
+const enterFor = (variant: VariantName) => (variant === "sheet" ? SPRINGS.sheet : variant === "pop" ? SPRINGS.pop : ENTER);
 
 export default function Presence({
   show,

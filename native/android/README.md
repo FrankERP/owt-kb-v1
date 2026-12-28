@@ -139,6 +139,13 @@ The web, the iPhone and Android answer the same way (the web's side is in [`docs
 | A small reveal, a toast (up 8 dp), a row that makes room | 200 ms, 120 to leave | something came, went or moved over |
 | What is chosen among several (`settling`) | its colours cross in 320 ms | the choice went from one to the other |
 | A panel, a sheet, a fold | 320 ms | another part of the same screen |
+| The cards of Inicio and of Jóvenes (`arrives`) | up 8 dp one after another, 200 ms each and 40 between them, six at most; the first time only | you arrived |
+| The rows a search or a filter leaves (`makesRoom`) | slide to their new place in 200 ms, the new ones appear; past 40 rows, at once | these are the ones that stayed |
+| The count on the bell and on «Filtros» | pops with the app's one spring, only when it was not there | something arrived |
+| The line under a field (`SweepLine`) | the accent crosses it from the left in 320 ms, and fades in 120 | you are writing here |
+| The arrow of something that opens (`turned`) | half a turn in 200 ms | it answered the touch |
+| A tab's big title (`leavesUnderBar`) | shrinks to 0.9 and fades with the finger as it goes under the bar, whose line comes out then | the page went under |
+| The light around one card (`litOnce`) | one pass, 900 ms, 480 after it is there, once per card while the app stays open | this is what comes next |
 | Going back by the gesture | the page shrinks to 0.9 with the finger over the one it uncovers, and fades once let go | this is where it leads |
 | A song held to be moved | grows to 1.02 with a shadow, leans 2° at most, settles in 200 ms with no bounce | it is in your hand |
 | A light tick (`Haptic.Pick`) | one per value, or per row passed | one value among several |
@@ -148,12 +155,20 @@ The web, the iPhone and Android answer the same way (the web's side is in [`docs
 | The light over a grey block | one pass every 1.6 s, one clock for all | loading |
 
 All enter with the curve (0.22, 1, 0.36, 1). With the phone's animations off a press dims to 0.8, whatever would move is
-simply there and the light stands still. Navigating, scrolling and reading again never vibrate. `ui/Motion.kt`,
+simply there, the lights stand still or never come, and a title only scrolls. Navigating, scrolling and reading again never vibrate. `ui/Motion.kt`,
 `ui/Haptics.kt` and `ui/Press.kt` are the only places that write any of it, and `GrammarTest` (in `core`, so it runs
 without the Android SDK) reads the screens' sources to keep it so.
 
 One way for each, so a new screen reuses it:
 
+- **What moves only draws.** `arrives`, `makesRoom`, `leavesUnderBar`, `turned` and the two lights read their value in the
+  layer or in the drawing, so a frame lays nothing out again. Their arithmetic is `core/Moves.kt`, tested there.
+- **Nothing waits invisible.** Whatever starts clear asks `areAnimatorsEnabled()` in its first composition and starts whole
+  with it off. A wait before a movement is the animation's own `delayMillis`, never a `delay`: Compose's test clock runs an
+  animation to its end before a screenshot, and does not wait for a `delay`.
+- **The light has two cards**, Inicio's next service and Jóvenes' next meeting (`GrammarTest`); another is an ADR first.
+- **The top bar's line** hides only where the page says where it is scrolled to (`PageScrolls`, a tab's own page in one
+  column); under any other page it stays. The bar's height and words never change.
 - **The press** is the theme's `LocalIndication`: a `clickable` has it with nothing to write. It moves what comes after it
   in the chain, so `clickable` goes before `clip`, `background` and `border`, `brandFill` and `chosen` too.
 - **Something that cannot be pressed now** has `Modifier.enabledLook`: all of it at half, never a number of its own. In a row

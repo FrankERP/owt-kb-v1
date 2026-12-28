@@ -9,6 +9,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -33,6 +34,9 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.saveable.Saver
@@ -46,6 +50,7 @@ import com.owtbackstage.core.JovenesMeeting
 import com.owtbackstage.core.MemberNotice
 import com.owtbackstage.core.MinistryCopy
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -91,6 +96,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -608,6 +614,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var onlyMine by rememberSaveable { mutableStateOf(false) }
     var appToast by remember { mutableStateOf<AppToast?>(null) }
     val footBars = remember { FootBars() }
+    val pageScrolls = remember { PageScrolls() }
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     val postToast: (AppToast) -> Unit = remember { { said -> mainHandler.post { appToast = said } } }
     val calendarState by actions.calendar.state.collectAsState()
@@ -997,6 +1004,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         LocalOpenStage provides stageOpener,
         LocalSongReading provides songReading,
         LocalFootBars provides footBars,
+        LocalPageScrolls provides pageScrolls,
     ) {
     // Under Atril the app is still there and out of reach: TalkBack reads only the stand.
     BoxWithConstraints(Modifier.fillMaxSize().then(if (stage != null) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -1085,6 +1093,11 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             Column(Modifier.weight(1f).fillMaxHeight().then(if (songAlone) Modifier.statusBarsPadding() else Modifier)) {
                 if (!showingAvailability) {
                     if (!songAlone) {
+                        // A tab's own page, one column of it, tells the bar where it is; under any other the line stays.
+                        val top = Page(tab, false, null).key
+                        val told = current.key == top && !librarySplit && !calendarSplit &&
+                            tab != MainTab.Admin && !(tab == MainTab.Kids && kidsRoot && actions.planners)
+                        val edge = with(LocalDensity.current) { 8.dp.roundToPx() }
                         TopBar(
                             me,
                             back = if (current.key != Page(tab, false, null).key) ({ back() }) else null,
@@ -1102,6 +1115,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                             bell = if (noticesStore != null) ({ NoticesBell(notices.totalUnread) { showingNotices = true } }) else null,
                             // iOS «Editar mes»: its back goes to Admin, and says so.
                             backLabel = if (current.admin == "month") "Volver a Admin" else "Volver",
+                            under = { !told || pageScrolls.under(top, edge) },
                         )
                     }
                     (state.connection as? Connection.Offline)?.let { OfflineStrip(it.shownSince, now, actions::reconnect) }
@@ -1419,7 +1433,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                             }
                             page.tab == MainTab.Jovenes -> {
                                 val store = actions.jovenes
-                                Refreshable({ done -> actions.perform({ store?.reload() }) { done() } }) {
+                                Refreshable(page.key, { done -> actions.perform({ store?.reload() }) { done() } }) {
                                     ReadingColumn(max = 1000.dp) {
                                         val body = jovenesState.body
                                         if (page.meetingList && body != null) {
@@ -1461,7 +1475,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                             }
                             page.tab == MainTab.Kids -> {
                                 val store = actions.kids
-                                Refreshable({ done -> actions.perform({ store?.reload() }) { done() } }) {
+                                Refreshable(page.key, { done -> actions.perform({ store?.reload() }) { done() } }) {
                                     ReadingColumn(max = 1000.dp) {
                                         KidsScreen(
                                             kidsState,
@@ -1494,7 +1508,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     row = { null },
                                     nothing = { Box(Modifier.fillMaxSize()) },
                                     list = {
-                                        Refreshable({ done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
+                                        Refreshable(page.key, { done -> actions.perform({ actions.calendar.reload() }) { done() } }) {
                                             ReadingColumn(max = 1100.dp) {
                                                 CalendarScreen(
                                                     calendarState, actions, open = openCalendarService, availabilityEntry = entry,
@@ -1551,7 +1565,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 alone = songAlone,
                                 nothing = { LibraryEmptyDetail(Modifier.fillMaxSize()) },
                                 list = {
-                                    Refreshable({ done -> actions.perform({ actions.library.loadCatalogue(force = true) }) { done() } }, libraryScroll) {
+                                    Refreshable(page.key, { done -> actions.perform({ actions.library.loadCatalogue(force = true) }) { done() } }, libraryScroll) {
                                         ReadingColumn {
                                             LibraryScreen(
                                                 catalogue, libraryQuery, { libraryQuery = it }, libraryFilters,
@@ -1573,7 +1587,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     }
                                 }
                             }
-                            else -> Refreshable({ done -> actions.perform({ actions.refresh() }) { done() } }) {
+                            else -> Refreshable(page.key, { done -> actions.perform({ actions.refresh() }) { done() } }) {
                                 ReadingColumn(max = if (two) 1200.dp else 1000.dp) {
                                     CompositionLocalProvider(LocalOpenSong provides if (worship) songOpener else null) {
                                     HomeScreen(
@@ -2075,11 +2089,17 @@ private fun TwoColumns(two: Boolean, first: @Composable () -> Unit, second: @Com
     }
 }
 
-/** Pull to refresh: [start] begins the reload and calls its `done` when it has landed. */
+/** Pull to refresh: [start] begins the reload and calls its `done` when it has landed. [page]: its key, for the bar over it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Refreshable(start: (done: () -> Unit) -> Unit, scroll: ScrollState = rememberScrollState(), content: @Composable () -> Unit) {
+private fun Refreshable(page: String, start: (done: () -> Unit) -> Unit, scroll: ScrollState = rememberScrollState(), content: @Composable () -> Unit) {
     var refreshing by remember { mutableStateOf(false) }
+    val here = remember(scroll) { PageScroll(scroll) }
+    val scrolls = LocalPageScrolls.current
+    DisposableEffect(scrolls, page, here) {
+        scrolls?.stands(page, here)
+        onDispose { scrolls?.gone(page, here) }
+    }
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
@@ -2088,7 +2108,9 @@ private fun Refreshable(start: (done: () -> Unit) -> Unit, scroll: ScrollState =
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding()) { content() }
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).onPlaced { here.content = it }.navigationBarsPadding()) {
+            CompositionLocalProvider(LocalPageScroll provides here) { content() }
+        }
     }
 }
 
@@ -2102,7 +2124,13 @@ fun TopBar(
     title: (@Composable () -> Unit)? = null,
     /** What TalkBack says for the arrow: «Volver», or where it goes («Volver a Admin» from «Editar mes», as on iOS). */
     backLabel: String = "Volver",
+    /** Whether the page has gone under the bar, which is when its line shows; asked on every scroll, so it only reads. */
+    under: () -> Boolean = { true },
 ) {
+    val asked by rememberUpdatedState(under)
+    val lined by remember { derivedStateOf { asked() } }
+    val line = animateFloatAsState(if (lined) 0.08f else 0f, Motion.enter(), label = "bar line")
+    val ink = BS.ink
     Column(Modifier.background(BS.base).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2140,7 +2168,7 @@ fun TopBar(
                 if (title != null) title() else Text("BACKSTAGE", style = bsLabel(15, 0.2f), color = BS.ink, modifier = Modifier.semantics { heading() })
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
+        Box(Modifier.fillMaxWidth().height(1.dp).drawBehind { drawRect(ink.copy(alpha = line.value)) })
     }
 }
 
@@ -2216,11 +2244,12 @@ private fun Loaded(
         QuietState("Todavía no hay servicios publicados para los próximos tres meses.", LineIcons.calendar)
         return
     }
+    val arrival = rememberArrival()
     TwoColumns(two, first = {
         SheetTitle("Próximo servicio", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true)
         val opened = LocalServiceOpened.current
         LaunchedEffect(next.id) { opened(next.id) }
-        ServiceFullCard(next, today)
+        Box(Modifier.arrives(arrival, 0).litOnce("service ${next.id}")) { ServiceFullCard(next, today) }
         LocalServiceAdmin.current?.let { host ->
             host.proposals?.let { store -> NextServicePendingProposal(store, next.id, host.openProposal) }
             Box(Modifier.padding(top = 10.dp)) { NextServiceAdminFold(next, host.tools) }
@@ -2241,7 +2270,9 @@ private fun Loaded(
         }
         ServiceMonth.group(rest).forEach { month ->
             SheetTitle(month.title, Modifier.padding(top = 20.dp, bottom = 10.dp), count = month.services.size)
-            AdaptiveCards(month.services) { service -> ServiceFoldedCard(service, today) { open(service) } }
+            AdaptiveCards(month.services) { service ->
+                Box(Modifier.arrives(arrival, 1 + rest.indexOf(service))) { ServiceFoldedCard(service, today) { open(service) } }
+            }
         }
     })
 }
@@ -2264,6 +2295,7 @@ private fun Greeting(greeting: HomeGreeting, hideLead: Boolean, showSub: Boolean
                     withStyle(SpanStyle(color = BS.positive)) { append(greeting.day) }
                 },
                 style = bsDisplay(52).copy(lineHeight = 50.sp),
+                modifier = Modifier.leavesUnderBar(),
             )
         }
         val sub = greeting.sub

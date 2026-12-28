@@ -1,5 +1,9 @@
 package com.owtbackstage.app.ui
 
+import android.animation.ValueAnimator
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,16 +33,26 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,8 +69,11 @@ import com.owtbackstage.core.Catalogue
 import com.owtbackstage.core.Library
 import com.owtbackstage.core.LibraryFilters
 import com.owtbackstage.core.LibrarySong
+import com.owtbackstage.core.Moves
 import com.owtbackstage.core.SongSeed
 import com.owtbackstage.core.Transpose
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 // The Biblioteca, as the iPhone draws it (LibraryViews.swift): the title and how many songs, the search and
 // «Filtros», then «Recién agregadas» on a shelf and every song by letter. Filters apply first, then the search.
@@ -79,7 +96,7 @@ fun LibraryScreen(
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
         banner?.let { Banner(it, Modifier.padding(top = 16.dp)) }
         Row(Modifier.fillMaxWidth().padding(top = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Biblioteca", style = bsDisplay(52), color = BS.ink, modifier = Modifier.weight(1f).semantics { heading() })
+            Text("Biblioteca", style = bsDisplay(52), color = BS.ink, modifier = Modifier.weight(1f).leavesUnderBar().semantics { heading() })
             add?.let { LibraryAddButton(it) }
         }
         when (catalogue) {
@@ -121,17 +138,18 @@ private fun Loaded(
     }
     val songs = filters.apply(all, withoutLyricsIds = withoutLyrics.orEmpty())
     val typed = query.trim()
+    val changes = remember { Changes() }
+    SideEffect { changes.drawn = true }
     when {
-        !filters.isEmpty && typed.isEmpty() -> {
-            SheetTitle("Filtradas", Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = songs.size)
-            if (songs.isEmpty()) QuietState("Ninguna canción tiene esos filtros.", QuietIcon.NoMatch)
-            Rows(songs.sortedWith(Library.byTitle), open)
-        }
-        typed.isNotEmpty() -> {
-            val found = Library.search(songs, query)
-            SheetTitle("Resultados", Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = found.size)
-            if (found.isEmpty()) QuietState("Ninguna canción coincide con «$typed».", QuietIcon.NoMatch)
-            Rows(found, open)
+        // One list for both, so a song already found stays the same row, and moves, when a word joins the filters.
+        !filters.isEmpty || typed.isNotEmpty() -> {
+            val searching = typed.isNotEmpty()
+            val found = if (searching) Library.search(songs, query) else songs.sortedWith(Library.byTitle)
+            SheetTitle(if (searching) "Resultados" else "Filtradas", Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = found.size)
+            if (found.isEmpty()) {
+                QuietState(if (searching) "Ninguna canción coincide con «$typed»." else "Ninguna canción tiene esos filtros.", QuietIcon.NoMatch)
+            }
+            Rows(found, open, changes)
         }
         else -> {
             val recent = Library.recent(songs)
@@ -153,13 +171,73 @@ private fun Loaded(
     }
 }
 
+/** The rows of one letter ([changes] null), or of a list that the search and the filters change: there they make room for each other. */
 @Composable
-private fun Rows(songs: List<LibrarySong>, open: (SongSeed) -> Unit) {
+private fun Rows(songs: List<LibrarySong>, open: (SongSeed) -> Unit, changes: Changes? = null) {
+    val slides = changes != null && Moves.slides(songs.size)
     Column {
         songs.forEachIndexed { index, song ->
-            if (index > 0) Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.06f)))
-            LibraryRow(song) { open(SongSeed.of(song)) }
+            key(song.id) {
+                Column(if (changes != null) Modifier.makesRoom(changes, slides) else Modifier) {
+                    if (index > 0) Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.06f)))
+                    LibraryRow(song) { open(SongSeed.of(song)) }
+                }
+            }
         }
+    }
+}
+
+/** Whether the page has been drawn already: what it opens with does not come in. No state, it only answers the rows made later. */
+private class Changes {
+    var drawn = false
+}
+
+/**
+ * A row of a list that a filter changes: the ones that stay slide from where they were to their new place, the ones that
+ * join it appear, and the ones that leave are gone at once. The layout says its place, once per change; the slide only
+ * draws. A letter typed halfway goes on from where the row is. With [slides] false (a long list) or the phone's animations
+ * off, the list is simply the new one.
+ */
+@Composable
+private fun Modifier.makesRoom(changes: Changes, slides: Boolean): Modifier {
+    val row = remember { SlidingRow(joins = changes.drawn) }
+    SideEffect {
+        row.joins = false
+        // Too long to slide now, maybe not after the next letter: it starts again from wherever it is then, whole.
+        if (!slides) row.rest()
+    }
+    if (!slides || !ValueAnimator.areAnimatorsEnabled()) return this
+    val scope = rememberCoroutineScope()
+    val shown = remember { Animatable(if (row.joins) 0f else 1f) }
+    LaunchedEffect(shown) { if (shown.value < 1f) shown.animateTo(1f, Motion.enter()) }
+    return this
+        // Told before what is inside it is placed, so the row is never seen in its new place first.
+        .onPlaced { at ->
+            val top = at.positionInParent().y
+            val was = row.top
+            row.top = top
+            if (was == null || was == top) return@onPlaced
+            // Read apart from the layout, or every frame of the slide would place the list again.
+            Snapshot.withoutReadObservation { row.away += was - top }
+            row.going?.cancel()
+            row.going = scope.launch { animate(row.away, 0f, animationSpec = Motion.enter()) { value, _ -> row.away = value } }
+        }
+        .graphicsLayer {
+            translationY = row.away
+            alpha = shown.value
+        }
+}
+
+/** Where a row is, and how far from there it is drawn while it slides. [joins]: it was not in the list a moment ago. */
+private class SlidingRow(var joins: Boolean) {
+    var top: Float? = null
+    var away by mutableFloatStateOf(0f)
+    var going: Job? = null
+
+    fun rest() {
+        going?.cancel()
+        top = null
+        away = 0f
     }
 }
 
@@ -254,11 +332,11 @@ fun SearchLine(query: String, setQuery: (String) -> Unit, modifier: Modifier = M
                 ) { LineIcon(LineIcons.clear, 18.dp, BS.inkDim) }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(if (focused) BS.accent else BS.ink.copy(alpha = 0.16f)))
+        SweepLine(focused)
     }
 }
 
-/** «Filtros», with how many are on. */
+/** «Filtros», with how many are on; the count pops when the first one is. */
 @Composable
 private fun FiltersPill(count: Int, onClick: () -> Unit) {
     val on = count > 0
@@ -275,9 +353,12 @@ private fun FiltersPill(count: Int, onClick: () -> Unit) {
     ) {
         LineIcon(LineIcons.filters, 14.dp, if (on) BS.accent else BS.ink)
         Text("Filtros", style = bsBody(15, BodyWeight.Semibold), color = if (on) BS.accent else BS.ink)
-        if (on) {
+        // What it said stays drawn while it leaves.
+        var last by remember { mutableIntStateOf(count) }
+        if (on) last = count
+        AnimatedVisibility(on, enter = Motion.PopIn, exit = Motion.PopOut) {
             Text(
-                "$count",
+                "$last",
                 style = bsBody(12, BodyWeight.Semibold),
                 color = BS.onBrand,
                 modifier = Modifier.brandFill(CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),

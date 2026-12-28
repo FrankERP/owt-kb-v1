@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -172,7 +171,7 @@ fun ServiceOptionsToggle(open: Boolean, toggle: () -> Unit) {
     ) {
         LineIcon(AdminIcons.moreCircle, 18.dp, BS.inkMuted)
         Text("Opciones del servicio", style = bsBody(15, BodyWeight.Semibold), color = BS.inkMuted, modifier = Modifier.weight(1f))
-        LineIcon(LineIcons.chevronDown, 12.dp, BS.inkMuted, Modifier.rotate(if (open) 180f else 0f))
+        LineIcon(LineIcons.chevronDown, 12.dp, BS.inkMuted, Modifier.turned(open))
     }
 }
 

@@ -39,7 +39,7 @@ import DateTile from "./jovenes/DateTile";
 import { CountdownChip } from "./service/ServiceCountdown";
 import ServiceFacts from "./service/ServiceFacts";
 import SeatIcon from "./service/SeatIcon";
-import { ChevronDownIcon, ClockIcon } from "./ui/icons";
+import { ClockIcon, DisclosureChevron } from "./ui/icons";
 
 export default function DayCardDisclosure(props: DayCardProps) {
   const [open, setOpen] = useState(false);
@@ -138,7 +138,7 @@ export default function DayCardDisclosure(props: DayCardProps) {
               {props.day}
             </span>
             <span aria-hidden className="-mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-ink/[0.12] text-ink-muted">
-              <ChevronDownIcon size={16} className={`transition-transform duration-base ease-out-brand ${open ? "rotate-180" : ""}`} />
+              <DisclosureChevron size={16} open={open} />
             </span>
           </span>
           {/* Same-day sets differ only by the clock, so the folded card carries it. */}

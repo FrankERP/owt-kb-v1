@@ -619,7 +619,7 @@ fun CalendarBlock(state: ProfileState, handlers: ProfileHandlers) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text("¿Cómo funciona?", style = bsBody(14, BodyWeight.Semibold), color = BS.accent)
-        LineIcon(if (howOpen) LineIcons.chevronUp else LineIcons.chevronDown, 14.dp, BS.accent)
+        LineIcon(LineIcons.chevronDown, 14.dp, BS.accent, Modifier.turned(howOpen))
     }
     if (howOpen) {
         ProfileLine(

@@ -39,6 +39,8 @@ export const VARIANTS = {
   scale: { initial: { opacity: 0, scale: 0.96 }, animate: { opacity: 1, scale: 1 }, exit: { opacity: 0, scale: 0.98 } },
   /** y in percent of own height is expressed by the consumer via `style`; here y is px. */
   sheet: { initial: { opacity: 0, y: 24 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: 24 } },
+  /** A count that has just come (Presence enters it on `SPRINGS.pop`): the avisos dot, a segment's badge. */
+  pop: { initial: { opacity: 0, scale: 0.6 }, animate: { opacity: 1, scale: 1 }, exit: { opacity: 0, scale: 0.8 } },
   /** A banner dropping in from above — the impersonation banner's entrance. */
   drop: { initial: { opacity: 0, y: -8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -8 } },
 } as const satisfies Record<string, Variant>;

@@ -229,7 +229,7 @@ fun DangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
 
 /** A text action in the accent («Deshacer lo marcado», «Abrir el servicio»). */
 @Composable
-fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, color: Color = BS.accent, enabled: Boolean = true) {
+fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, color: Color = BS.accent, enabled: Boolean = true, iconModifier: Modifier = Modifier) {
     Row(
         modifier
             .enabledLook(enabled)
@@ -240,7 +240,7 @@ fun TextAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (icon != null) LineIcon(icon, 15.dp, color)
+        if (icon != null) LineIcon(icon, 15.dp, color, iconModifier)
         Text(text, style = bsBody(15, BodyWeight.Semibold), color = color)
     }
 }

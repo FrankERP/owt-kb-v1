@@ -360,7 +360,7 @@ struct RulesListsScreen: View {
                     HStack {
                         SheetTitle(text: "No aparecen aquí", count: others.count)
                         Spacer()
-                        Image(systemName: hiddenOpen ? "chevron.up" : "chevron.down").foregroundStyle(BS.inkDim)
+                        Image(systemName: "chevron.down").foregroundStyle(BS.inkDim).rotationEffect(.degrees(hiddenOpen ? 180 : 0))
                     }
                 }
                 .buttonStyle(PressStyle())

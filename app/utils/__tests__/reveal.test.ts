@@ -29,7 +29,7 @@ describe("app/(client)/template.tsx", () => {
     expect(existsSync(path.join(REPO_ROOT, rel))).toBe(true);
   });
 
-  it("renders children through a fragment — no wrapper, no transform, no motion import", () => {
+  it("renders children through a fragment — no wrapper, no transform, no motion import; only `RevealOnScroll` after them", () => {
     const src = read(rel);
     expect(src).not.toMatch(/from\s+["']motion/);
     // Scoped to CODE, not prose: the file's own comment is free to discuss
@@ -41,10 +41,11 @@ describe("app/(client)/template.tsx", () => {
       .split("\n")
       .filter((line) => !line.trim().startsWith("//"))
       .join("\n");
-    expect(code).not.toMatch(/<[a-zA-Z]/);
+    // `RevealOnScroll` draws nothing and closes on itself, so it cannot be around the page.
+    expect(code.match(/<\/?[a-zA-Z][^>]*>/g)).toEqual(["<RevealOnScroll />"]);
     expect(code).not.toMatch(/className=/);
     expect(code).not.toMatch(/style=/);
-    expect(src).toMatch(/return\s+<>\{children\}<\/>/);
+    expect(src).toMatch(/return \(\s*<>\s*\{children\}\s*<RevealOnScroll \/>\s*<\/>\s*\);/);
   });
 });
 

@@ -870,8 +870,8 @@ private struct AliasSheet: View {
 
     var body: some View {
         ProfileEditScaffold(title: "Alias", saving: saving, canSave: !saving, save: { Task { await save() } }) {
-            ProfileField(label: "Alias", hint: "Cómo te ve el equipo. Vacío usa tu nombre.") {
-                TextField("Tu alias", text: $alias)
+            FloatingField("Alias", hint: "Cómo te ve el equipo. Vacío usa tu nombre.", example: "Tu alias", text: alias) { prompt in
+                TextField("Tu alias", text: $alias, prompt: prompt)
                     .textContentType(.nickname)
                     .focused($focused)
                     .submitLabel(.done)
@@ -919,8 +919,8 @@ private struct EmailSheet: View {
             if needsReauth {
                 ReauthCard(reason: ProfileCopy.reauthEmail, renewed: { needsReauth = false }, line: $line)
             }
-            ProfileField(label: "Correo", hint: "Con este correo entras y te llegan los avisos.") {
-                TextField("tu@correo.com", text: $email)
+            FloatingField("Correo", hint: "Con este correo entras y te llegan los avisos.", example: "tu@correo.com", text: email) { prompt in
+                TextField("tu@correo.com", text: $email, prompt: prompt)
                     .textContentType(.emailAddress)
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
@@ -988,17 +988,17 @@ private struct PasswordSheet: View {
                 .foregroundStyle(BS.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
             if hasPassword {
-                ProfileField(label: "Contraseña actual", hint: nil) {
-                    SecureField("Contraseña actual", text: $current)
+                FloatingField("Contraseña actual", text: current) { prompt in
+                    SecureField("Contraseña actual", text: $current, prompt: prompt)
                         .textContentType(.password)
                 }
             }
-            ProfileField(label: "Nueva contraseña", hint: "Mín. 8 caracteres") {
-                SecureField("Nueva contraseña", text: $next)
+            FloatingField("Nueva contraseña", hint: "Mín. 8 caracteres", text: next) { prompt in
+                SecureField("Nueva contraseña", text: $next, prompt: prompt)
                     .textContentType(.newPassword)
             }
-            ProfileField(label: "Confirmar contraseña", hint: nil) {
-                SecureField("Repetir contraseña", text: $confirm)
+            FloatingField("Confirmar contraseña", text: confirm) { prompt in
+                SecureField("Repetir contraseña", text: $confirm, prompt: prompt)
                     .textContentType(.newPassword)
             }
             if let line { ProfileLine(text: line.text, tone: line.good ? BS.positive : BS.warning) }
@@ -1166,6 +1166,97 @@ struct ProfileEditScaffold<Content: View>: View {
         }
         .interactiveDismissDisabled(saving)
         .presentationDetents([.large])
+    }
+}
+
+/// A field whose label stands where the words go and moves up, small, when the cursor comes or there is something
+/// written. Only where every field is words: beside dates, menus and chips, which cannot do it, a form keeps `ProfileField`.
+struct FloatingField<Field: View>: View {
+    private let label: String
+    private let hint: String?
+    private let example: String?
+    private let text: String
+    private let field: (Text) -> Field
+    @FocusState private var inside: Bool
+    /// Over the words, for the small label: it grows with them.
+    @ScaledMetric(relativeTo: .body) private var top: CGFloat = 23
+    private let bottom: CGFloat = 9
+
+    /// `text` is what is written now; `field` takes its prompt, which is empty: `example` is drawn here, because a prompt
+    /// comes at once and would be read through the label on its way up.
+    init(
+        _ label: String, hint: String? = nil, example: String? = nil, text: String,
+        @ViewBuilder field: @escaping (Text) -> Field
+    ) {
+        self.label = label
+        self.hint = hint
+        self.example = example
+        self.text = text
+        self.field = field
+    }
+
+    private var floats: Bool { inside || !text.isEmpty }
+    /// A space, not nothing: with no prompt the field shows its own name under the label.
+    private let prompt = Text(verbatim: " ")
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // The box is always as tall as with the label up, so nothing below moves when it does.
+            ZStack(alignment: .topLeading) {
+                name
+                if let example { sample(example) }
+                field(prompt)
+                    .font(.bsBody(17))
+                    .foregroundStyle(BS.ink)
+                    .focused($inside)
+                    .padding(.top, top)
+                    .padding(.bottom, bottom)
+            }
+            .padding(.horizontal, 12)
+            .background { box }
+            if let hint {
+                Text(hint)
+                    .font(.bsBody(13))
+                    .foregroundStyle(BS.inkDim)
+            }
+        }
+    }
+
+    /// Before the field, so VoiceOver reads it first, as ever.
+    private var name: some View {
+        Text(label)
+            .font(.bsBody(17))
+            .foregroundStyle(floats ? BS.sheetTitle : BS.inkDim)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .scaleEffect(floats ? 0.72 : 1, anchor: .topLeading)
+            .offset(y: floats ? 7 : (top + bottom) / 2)
+            .allowsHitTesting(false)
+            .animation(Motion.move, value: floats)
+    }
+
+    /// What it could say, once the label is out of its way; it leaves at once, before the label comes back.
+    private func sample(_ example: String) -> some View {
+        let shows = inside && text.isEmpty
+        return Text(example)
+            .font(.bsBody(17))
+            .foregroundStyle(BS.inkDim)
+            .lineLimit(1)
+            .padding(.top, top)
+            .padding(.bottom, bottom)
+            .opacity(shows ? 1 : 0)
+            .animation(shows ? Motion.afterMove : nil, value: shows)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// The whole box takes the cursor: the label is drawn above the line where the field itself is touched.
+    private var box: some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(BS.card)
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
+            .onTapGesture { inside = true }
+            .accessibilityHidden(true)
     }
 }
 
