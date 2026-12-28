@@ -81,6 +81,13 @@ The web, the iPhone and Android answer the same way (the web's side is in [`docs
 | A pointer over it (iPad, Mac) | the system's highlight on the iPad, a light wash on the Mac, in the shape of what it is over; it comes with the press (`Views/Press.swift`), so a new button style does nothing | it can be pressed |
 | A colour, a swap of words | 200 ms (120 for a focus) | the same thing, in another state |
 | A row that makes room, a small reveal | 200 ms | something came, went or moved over |
+| A filter or a search in the Biblioteca | the songs that stay slide to their place, the others fade; 200 ms | the same list, shorter |
+| A page's cards arriving (Inicio, Jóvenes) | rise 8 with a fade, 200 ms, 40 apart up to the seventh, once per card since the app opened | you arrived |
+| The light around the next service or meeting | one pass, 900 ms, 480 after it is there, once each since the app opened | this is the one that comes next |
+| A count on the bell or «Filtros» | springs in from 0.6 (`Motion.pop`), goes with a fade | something came |
+| The line under a search | drawn from the left, 320 ms; goes with a fade, 120 | you are writing here |
+| A field's label (`FloatingField`) | moves up and small, 200 ms, in a box that never changes height | the same label, out of the way |
+| A tab's big title | shrinks to 0.9 and fades as it goes under the bar, tied to the finger | the page went on |
 | A toast | rises 8 with a fade, 200 ms; goes with a fade, 120 | it happened, or it did not |
 | A song held to be moved | the system's own lift, as wide as its row | it is in your hand |
 | A panel, a fold, a segment's highlight | 320 ms | another part of the same screen |
@@ -90,9 +97,14 @@ The web, the iPhone and Android answer the same way (the web's side is in [`docs
 | Warning (`.warn`) | one | refused, failed, or about to delete |
 | The light over a grey block | one pass every 1.6 s, one clock for all | loading |
 
-All with the curve (0.22, 1, 0.36, 1). Under Reduce Motion a press dims a little, whatever would move is simply there, and
+All with the curve (0.22, 1, 0.36, 1), but the count's spring. Under Reduce Motion a press dims a little, whatever would move is simply there, and
 the light stands still. Navigating, scrolling and reading again never vibrate. `Views/Motion.swift`, `Views/Haptics.swift`
 and `Views/Press.swift` are the only places that write any of it, and `MotionTests` reads the sources to keep it so.
+
+What a screen does by itself (`Views/Entrances.swift`: `arrives`, `litOnce`, `leavesUnderBar`) plays only under
+`entrancesPlay`, which `MainTabs` alone turns on. Everywhere else, the snapshots above all, a screen is drawn arrived: the
+default is «already there», so nothing can stay hidden. The light has two sites and no third (`MotionTests`). `FloatingField`
+is for a form where every field is words; one with dates, menus or chips keeps `ProfileField`.
 
 One way for each, so a new screen reuses it:
 

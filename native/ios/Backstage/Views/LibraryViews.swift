@@ -412,6 +412,7 @@ struct LibraryScreen: View {
                     .bigTitle()
                     .foregroundStyle(BS.ink)
                     .accessibilityAddTraits(.isHeader)
+                    .leavesUnderBar()
                 Spacer()
                 if let newSong {
                     Button(action: newSong) {
@@ -485,64 +486,100 @@ struct LibraryScreen: View {
         .padding(.top, 20)
         // Filters first, then the search (the web's order).
         let songs = filters.apply(all, withoutLyricsIds: withoutLyrics ?? [])
-        let searching = !query.trimmingCharacters(in: .whitespaces).isEmpty
-        if !filters.isEmpty, !searching {
-            SheetTitle(text: "Filtradas", hairline: true, count: songs.count)
+        VStack(alignment: .leading, spacing: 0) {
+            switch listing {
+            case .filtered:
+                matches("Filtradas", songs.sorted(by: Library.byTitle), none: "Ninguna canción tiene esos filtros.")
+            case .found:
+                matches(
+                    "Resultados", Library.search(songs, query),
+                    none: "Ninguna canción coincide con «\(query.trimmingCharacters(in: .whitespaces))»."
+                )
+            case .letters:
+                byLetter(songs)
+            }
+        }
+        // From one way of listing to another only a fade: a row does not travel from its letter to the results.
+        .animation(Motion.fade, value: listing)
+    }
+
+    /// What the page is listing; each one is a view of its own.
+    private enum Listing: Equatable { case letters, filtered, found }
+
+    private var listing: Listing {
+        if !query.trimmingCharacters(in: .whitespaces).isEmpty { return .found }
+        return filters.isEmpty ? .letters : .filtered
+    }
+
+    private func matches(_ title: String, _ songs: [LibrarySong], none: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SheetTitle(text: title, hairline: true, count: songs.count)
                 .padding(.top, 28)
                 .padding(.bottom, 6)
             if songs.isEmpty {
-                QuietState("Ninguna canción tiene esos filtros.", .noMatch)
+                QuietState(none, .noMatch)
             }
-            rows(songs.sorted(by: Library.byTitle))
-        } else if searching {
-            let found = Library.search(songs, query)
-            SheetTitle(text: "Resultados", hairline: true, count: found.count)
+            rows(songs)
+        }
+        // The last row leaves and the sentence comes together.
+        .animation(Motion.move, value: songs.isEmpty)
+    }
+
+    @ViewBuilder
+    private func byLetter(_ songs: [LibrarySong]) -> some View {
+        let recent = Library.recent(songs)
+        if !recent.isEmpty {
+            SheetTitle(text: "Recién agregadas", hairline: true)
+                .padding(.top, 28)
+                .padding(.bottom, 12)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(recent) { song in
+                        let origin = "shelf-\(song.slug)"
+                        Button { open(SongSeed(song, origin: origin)) } label: { ShelfTile(song: song) }
+                            .buttonStyle(CardPressStyle())
+                            .zoomSource(id: origin, in: zoom)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .padding(.horizontal, -20)
+        }
+        ForEach(Library.byLetter(songs)) { group in
+            SheetTitle(text: group.letter, hairline: true, count: group.songs.count)
                 .padding(.top, 28)
                 .padding(.bottom, 6)
-            if found.isEmpty {
-                QuietState("Ninguna canción coincide con «\(query.trimmingCharacters(in: .whitespaces))».", .noMatch)
-            }
-            rows(found)
-        } else {
-            let recent = Library.recent(songs)
-            if !recent.isEmpty {
-                SheetTitle(text: "Recién agregadas", hairline: true)
-                    .padding(.top, 28)
-                    .padding(.bottom, 12)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 14) {
-                        ForEach(recent) { song in
-                            let origin = "shelf-\(song.slug)"
-                            Button { open(SongSeed(song, origin: origin)) } label: { ShelfTile(song: song) }
-                                .buttonStyle(CardPressStyle())
-                                .zoomSource(id: origin, in: zoom)
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                }
-                .padding(.horizontal, -20)
-            }
-            ForEach(Library.byLetter(songs)) { group in
-                SheetTitle(text: group.letter, hairline: true, count: group.songs.count)
-                    .padding(.top, 28)
-                    .padding(.bottom, 6)
-                rows(group.songs)
-            }
+            rows(group.songs)
         }
     }
 
+    /// The songs that stay slide to their new place, the others fade: whoever filters or searches does not lose the one
+    /// they were looking at. Lazy, so only what is on screen moves.
     private func rows(_ songs: [LibrarySong]) -> some View {
-        LazyVStack(spacing: 0) {
-            ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
-                if index > 0 {
-                    Rectangle().fill(BS.ink.opacity(0.06)).frame(height: 1).padding(.leading, 62)
-                }
-                let origin = "row-\(song.slug)"
-                Button { open(SongSeed(song, origin: origin)) } label: { LibraryRow(song: song) }
-                    .buttonStyle(CardPressStyle())
-                    .zoomSource(id: origin, in: zoom)
+        let first = songs.first?.id
+        return LazyVStack(spacing: 0) {
+            ForEach(songs) { song in
+                row(song, ruled: song.id != first)
+                    .transition(.opacity)
             }
         }
+        .animation(Motion.move, value: songs.map(\.id))
+    }
+
+    /// The hairline over a row is the row's own and only hides on the first, so it does not blink when another is first.
+    private func row(_ song: LibrarySong, ruled: Bool) -> some View {
+        let origin = "row-\(song.slug)"
+        return Button { open(SongSeed(song, origin: origin)) } label: { LibraryRow(song: song) }
+            .buttonStyle(CardPressStyle())
+            .zoomSource(id: origin, in: zoom)
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(BS.ink.opacity(0.06))
+                    .frame(height: 1)
+                    .padding(.leading, 62)
+                    .opacity(ruled ? 1 : 0)
+                    .allowsHitTesting(false)
+            }
     }
 }
 
@@ -587,11 +624,27 @@ struct SearchLine: View {
                 }
             }
             Rectangle()
-                .fill(focused ? BS.accent : BS.ink.opacity(0.16))
+                .fill(BS.ink.opacity(0.16))
                 .frame(height: 1)
+                .overlay { SweptLine(on: focused) }
         }
         .animation(Motion.fadeFast, value: focused)
         .onChange(of: focusRequest) { _, _ in focused = true }
+    }
+}
+
+/// The line under a field, drawn from left to right as it takes the cursor: «you are writing here». It goes with a fade,
+/// never backwards, and is back at its start once nobody sees it. Under Reduce Motion it is there whole.
+private struct SweptLine: View {
+    let on: Bool
+
+    var body: some View {
+        Rectangle()
+            .fill(BS.accent)
+            .scaleEffect(x: on ? 1 : 0, anchor: .leading)
+            .animation(on ? Motion.slide : Motion.unseen, value: on)
+            .opacity(on ? 1 : 0)
+            .animation(on ? Motion.fadeFast : Motion.leaving(Motion.fast), value: on)
     }
 }
 

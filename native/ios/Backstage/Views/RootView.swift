@@ -300,6 +300,8 @@ struct MainTabs: View {
         .environment(\.ministrySwitch, ministrySwitch)
         // The bell counts every unread aviso the doors return, whatever ministry shows (N-N1 D8).
         .environment(\.noticesBell, NoticesBell(unread: model.notices.totalUnread) { showingNotices = true })
+        // Only here, in the app itself: a screen drawn anywhere else is drawn arrived.
+        .environment(\.entrancesPlay, true)
         // «Sin conexión» over every tab while the screens show what was last read (Frank 2026-12-13).
         .safeAreaInset(edge: .top, spacing: 0) {
             if case .offline(let since) = model.connection {
@@ -911,8 +913,10 @@ struct HomeScreen: View {
                                 Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
                             }
                         }
+                        .litOnce(key: next.id)
                         // Never wider than a page.
                         .columnWide()
+                        .arrives(0, key: next.id)
                     if adminActions, let openProposal {
                         // A lead's proposal for this service that waits on the admin (Frank, 2026-12-16).
                         NextServicePendingProposal(service: next, open: openProposal)
@@ -956,12 +960,14 @@ struct HomeScreen: View {
                         // One under another on a phone; a grid of phone-width cards on a wide screen.
                         AdaptiveCardStack {
                             ForEach(month.services) { service in
+                                let index = rest.firstIndex { $0.id == service.id } ?? 0
                                 Button { open(service) } label: {
                                     ServiceFoldedCard(service: service, today: today)
                                 }
                                 .buttonStyle(CardPressStyle())
                                 .serviceMenu(service, today: today, open: { open(service) }, addToCalendar: addToCalendar)
                                 .zoomSource(id: service.id, in: zoom)
+                                .arrives(index + 1, key: service.id)
                             }
                         }
                     }
@@ -986,6 +992,7 @@ struct HomeScreen: View {
                     .lineLimit(3)
                     .minimumScaleFactor(0.6)
                     .fixedSize(horizontal: false, vertical: true)
+                    .leavesUnderBar()
             }
             if showSub, let sub = greeting.sub, !sub.isEmpty {
                 Text(sub)

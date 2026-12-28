@@ -1037,12 +1037,12 @@ struct PersonPasswordSheet: View {
                 .font(.bsBody(14))
                 .foregroundStyle(BS.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
-            ProfileField(label: "Nueva contraseña", hint: "Mínimo 8 caracteres") {
-                SecureField("Nueva contraseña", text: $password)
+            FloatingField("Nueva contraseña", hint: "Mínimo 8 caracteres", text: password) { prompt in
+                SecureField("Nueva contraseña", text: $password, prompt: prompt)
                     .textContentType(.newPassword)
             }
-            ProfileField(label: "Confirmar contraseña", hint: nil) {
-                SecureField("Repetir contraseña", text: $confirm)
+            FloatingField("Confirmar contraseña", text: confirm) { prompt in
+                SecureField("Repetir contraseña", text: $confirm, prompt: prompt)
                     .textContentType(.newPassword)
             }
             if let line { ProfileLine(text: line.text, tone: line.good ? BS.positive : BS.warning) }

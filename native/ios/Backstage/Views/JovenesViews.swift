@@ -736,6 +736,7 @@ struct JovenesHomeScreen: View {
                 .bigTitle()
                 .foregroundStyle(BS.ink)
                 .accessibilityAddTraits(.isHeader)
+                .leavesUnderBar()
                 .besidePageTools()
                 .padding(.top, 28)
             if case .loaded(let answer) = phase, answer.home.next != nil {
@@ -793,6 +794,8 @@ struct JovenesHomeScreen: View {
                 openPart: { open(next.token, nil, $0) },
                 addPhoto: addPhoto
             )
+            .litOnce(key: next.token)
+            .arrives(0, key: next.token)
         } else {
             QuietState(home.previous != nil ? "No hay próximas reuniones publicadas." : "Aún no hay reuniones publicadas.", .icon("calendar"))
         }
@@ -807,9 +810,11 @@ struct JovenesHomeScreen: View {
             VStack(spacing: 12) {
                 ForEach(upcoming) { m in
                     let origin = "upcoming-\(m.token)"
+                    let index = upcoming.firstIndex { $0.token == m.token } ?? 0
                     Button { open(m.token, origin, nil) } label: { MeetingFoldedCard(meeting: m, today: body.today) }
                         .buttonStyle(CardPressStyle())
                         .zoomSource(id: origin, in: zoom)
+                        .arrives(index + 1, key: m.token)
                 }
             }
         }
