@@ -277,10 +277,10 @@ struct MonthRolesCard: View {
                 Text(leaf.weekday.uppercased())
                     .font(.bsLabel(11))
                     .tracking(11 * 0.12)
-                    .foregroundStyle(tone.color)
+                    .foregroundStyle(BS.onFill)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 3)
-                    .background(tone.wash)
+                    .background(tone.fill)
                 Text(leaf.day)
                     .font(.bsDisplay(28))
                     .monospacedDigit()
@@ -412,21 +412,21 @@ private struct MonthRolesPill: View {
     private var fill: Color {
         if person.mine { return BS.positive.opacity(0.10) }
         return switch kind {
-        case .lead: BS.brand
-        case .coro: BS.info.opacity(0.18)
-        case .bgv, .band: BS.accent.opacity(0.18)
+        case .lead: BS.voces
+        case .coro: .clear
+        case .bgv, .band: BS.voces.opacity(0.22)
         }
     }
 
     private var ink: Color {
         if person.mine { return BS.positive }
-        return kind == .lead ? BS.onBrand : BS.ink
+        return kind == .lead ? BS.onVoces : BS.ink
     }
 
     private var edge: (color: Color, width: CGFloat) {
         if person.away { return (BS.availability, 2) }
         if person.mine { return (BS.positive.opacity(0.5), 1) }
-        return (kind == .lead ? BS.brandEdge : .clear, 1)
+        return (kind == .coro ? BS.voces.opacity(0.6) : .clear, 1)
     }
 
     var body: some View {

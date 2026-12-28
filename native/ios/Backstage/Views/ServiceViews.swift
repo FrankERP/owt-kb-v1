@@ -20,10 +20,10 @@ struct DateLeaf: View {
             Text(leaf.weekday.uppercased())
                 .font(.bsLabel(10))
                 .tracking(10 * 0.16)
-                .foregroundStyle(tone.color)
+                .foregroundStyle(BS.onFill)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 3)
-                .background(tone.wash)
+                .background(tone.fill)
             Text(leaf.day)
                 .font(.bsDisplay(28))
                 .monospacedDigit()
@@ -441,8 +441,7 @@ struct ServiceFullCard: View {
                 .padding(.trailing, 16)
                 .background(alignment: .top) {
                     // Light on the head: a neutral wash that fades out before the body.
-                    LinearGradient(colors: [BS.ink.opacity(0.06), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 144)
+                    Color.clear.frame(height: 1)
                 }
             Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
             VStack(alignment: .leading, spacing: 24) {
@@ -690,7 +689,7 @@ struct SongRowView: View {
                     }
                     if let bpm = song.bpm {
                         HStack(spacing: 3) {
-                            Image(systemName: "metronome").font(.system(size: 11))
+                            Image(systemName: "metronome").font(.system(size: 11)).foregroundStyle(BS.tempo)
                             Text("\(bpm)").monospacedDigit()
                         }
                         .foregroundStyle(BS.inkDim)
@@ -718,10 +717,11 @@ struct SongRowView: View {
             if let key = song.key ?? song.songKey {
                 Text(Transpose.shown(key))
                     .font(.bsLabel(14))
-                    .foregroundStyle(BS.ink)
+                    .foregroundStyle(BS.key)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .overlay(Capsule().strokeBorder(BS.ink.opacity(0.18), lineWidth: 1))
+                    .background(Capsule().fill(BS.key.opacity(0.12)))
+                    .overlay(Capsule().strokeBorder(BS.key.opacity(0.40), lineWidth: 1))
             }
         }
         .padding(.vertical, 6)

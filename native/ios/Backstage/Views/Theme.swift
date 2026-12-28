@@ -28,23 +28,23 @@ enum BS {
         })
     }
 
-    static let base = role(dark: (1, 11, 23), light: (245, 247, 250))
+    static let base = role(dark: (9, 11, 15), light: (245, 246, 248))
     /// `--surface-card`: the raised-alt navy in dark, white in light.
-    static let card = role(dark: (10, 25, 41), light: (255, 255, 255))
-    static let raised = role(dark: (13, 34, 52), light: (255, 255, 255))
-    static let ink = role(dark: (215, 231, 246), light: (10, 25, 41))
-    static let inkMuted = role(dark: (200, 216, 235), light: (31, 50, 71))
-    static let inkDim = role(dark: (127, 148, 168), light: (74, 92, 114))
-    static let accent = role(dark: (0, 191, 255), light: (0, 53, 114))
-    static let warning = role(dark: (245, 158, 11), light: (120, 53, 15))
-    static let info = role(dark: (167, 139, 250), light: (76, 29, 149))
-    static let positive = role(dark: (55, 245, 138), light: (15, 107, 52))
+    static let card = role(dark: (20, 24, 31), light: (255, 255, 255))
+    static let raised = role(dark: (30, 35, 44), light: (255, 255, 255))
+    static let ink = role(dark: (236, 240, 245), light: (17, 21, 28))
+    static let inkMuted = role(dark: (204, 211, 221), light: (45, 54, 68))
+    static let inkDim = role(dark: (154, 163, 177), light: (82, 92, 108))
+    static let accent = role(dark: (0, 191, 255), light: (0, 60, 112))
+    static let warning = role(dark: (248, 176, 10), light: (116, 54, 0))
+    static let info = role(dark: (150, 160, 255), light: (62, 58, 168))
+    static let positive = role(dark: (55, 245, 138), light: (10, 98, 60))
     /// `--negative-fg`: what a tap takes away («Quitar de Coro»), never a state.
-    static let negative = role(dark: (248, 113, 113), light: (161, 27, 27))
-    static let key = role(dark: (227, 155, 198), light: (163, 63, 117))
+    static let negative = role(dark: (255, 104, 126), light: (172, 10, 66))
+    static let key = role(dark: (241, 158, 196), light: (170, 52, 116))
     /// A chord over its word, and nothing else: in light the accent is a navy an eye takes for the words' own ink. At
     /// least 5.1:1 on the page and on a card. The same value on the web and Android.
-    static let chord = role(dark: (0, 191, 255), light: (0, 110, 170))
+    static let chord = role(dark: (110, 203, 255), light: (0, 110, 170))
     /// The web's `--availability-fg`: the one meaning «no puedo» (M-D1 D8). Never Saturday's `warning`.
     /// For fills, dots, borders and icons; WORDS in this colour take `availabilityInk`.
     static let availability = role(dark: (249, 115, 22), light: (234, 88, 12))
@@ -55,10 +55,22 @@ enum BS {
     static let availabilityInkOnFill = role(dark: (249, 115, 22), light: (154, 52, 18))
 
     /// `SHEET_TITLE`'s ink: ink-muted at 50 % in dark, 70 % in light.
-    static let sheetTitle = Color(uiColor: UIColor { traits in
-        let light = traits.userInterfaceStyle == .light
-        return rgb(light ? (31, 50, 71) : (200, 216, 235)).withAlphaComponent(light ? 0.7 : 0.5)
-    })
+    static let sheetTitle = tint(dark: (204, 211, 221), 0.66, light: (45, 54, 68), 0.76)
+
+    // «Cada quien su luz»: the day and the ministry have hues of their own; the fill is one value in both themes.
+    static let daySat = role(dark: (255, 136, 104), light: (182, 58, 8))
+    static let daySun = role(dark: (88, 140, 255), light: (29, 85, 227))
+    static let daySpecial = role(dark: (238, 150, 255), light: (151, 41, 177))
+    static let jovenes = role(dark: (255, 214, 56), light: (116, 92, 0))
+    static let kids = role(dark: (73, 209, 188), light: (6, 107, 121))
+    static let tempo = role(dark: (199, 222, 120), light: (82, 100, 8))
+    static let voces = role(dark: (190, 176, 255), light: (104, 72, 195))
+    static let onVoces = role(dark: (20, 14, 44), light: (255, 255, 255))
+    static let daySatFill = role(dark: (255, 136, 104), light: (255, 136, 104))
+    static let daySunFill = role(dark: (88, 140, 255), light: (88, 140, 255))
+    static let daySpecialFill = role(dark: (238, 150, 255), light: (238, 150, 255))
+    static let jovenesFill = role(dark: (255, 214, 56), light: (255, 214, 56))
+    static let onFill = onBrand
 
     /// The brand's cyan as a FILL (a primary button, a chosen value, a switch that is on), the same in both themes: in light
     /// `accent` is a navy made for words, and filled with it nothing looked like Backstage. Its words are `onBrand` (9.5:1).
@@ -119,9 +131,17 @@ enum ServiceTone {
 
     var color: Color {
         switch self {
-        case .sunday: BS.accent
-        case .saturday: BS.warning
-        case .special: BS.info
+        case .sunday: BS.daySun
+        case .saturday: BS.daySat
+        case .special: BS.daySpecial
+        }
+    }
+
+    var fill: Color {
+        switch self {
+        case .sunday: BS.daySunFill
+        case .saturday: BS.daySatFill
+        case .special: BS.daySpecialFill
         }
     }
 
@@ -241,6 +261,20 @@ struct BrandSegments<Value: Hashable>: View {
     }
 }
 
+/// The day's light on a card's top corner.
+struct CornerLight: View {
+    let color: Color
+    var body: some View {
+        GeometryReader { box in
+            RadialGradient(colors: [color.opacity(0.30), color.opacity(0)], center: .topLeading, startRadius: 0, endRadius: min(box.size.width, 460) * 0.8)
+                .frame(height: min(box.size.height, 260), alignment: .top)
+                .clipped()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// `.brand-surface`: the opaque card with a hairline edge, a soft shadow and the panel radius,
 /// with the day's 3 pt rail on its leading edge when a tone is given.
 struct CardSurface: ViewModifier {
@@ -249,6 +283,7 @@ struct CardSurface: ViewModifier {
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
+            .background { if let tone { CornerLight(color: tone.fill) } }
             .background(BS.card)
             .overlay(alignment: .leading) {
                 if let tone {
