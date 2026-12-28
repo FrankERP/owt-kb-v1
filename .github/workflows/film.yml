@@ -17,15 +17,34 @@ jobs:
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)"
       - run: brew install xcodegen ffmpeg > /dev/null 2>&1
       - run: cd native/ios && xcodegen generate
-      - name: Build
+      - name: The recording works
+        timeout-minutes: 6
         run: |
-          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          xcrun simctl list devices available | grep iPhone | head -20
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; import re; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if re.fullmatch(r"iPhone \d+( Pro)?", x["name"])))')
           echo "udid=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid" || true
+          export udid
+          python3 - <<'P'
+          import os, signal, subprocess, time
+          u = os.environ["udid"]
+          subprocess.run(["xcrun", "simctl", "bootstatus", u, "-b"], timeout=240)
+          r = subprocess.Popen(["xcrun", "simctl", "io", u, "recordVideo", "--codec=h264", "--force", "/tmp/try.mov"])
+          time.sleep(6); r.send_signal(signal.SIGINT); r.wait(40)
+          P
+          ls -la /tmp/try.mov
+      - uses: actions/cache/restore@v4
+        id: dd
+        with: { path: native/ios/dd, key: film-dd }
+      - name: Build
+        run: |
           cd native/ios
           set +e
           xcodebuild build-for-testing -project Backstage.xcodeproj -scheme Backstage -destination "id=$udid" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO > b.log 2>&1; r=$?
           grep -E "error:|\*\* " b.log; exit $r
+      - uses: actions/cache/save@v4
+        if: steps.dd.outputs.cache-hit != 'true'
+        with: { path: native/ios/dd, key: film-dd }
       - name: Film
         timeout-minutes: 12
         run: |
