@@ -422,6 +422,7 @@ extension MainTabs {
             JovenesTab(me: me, controller: jovenes, opensAvailability: showing) { showingProfile = true }
                 .miniPlayer()
                 .toastLine()
+                .inHiddenTabs()
         } else if set.first == .kids {
             KidsTab(me: me, controller: kids, opensAvailability: showing) { showingProfile = true }
                 .miniPlayer()
@@ -463,8 +464,8 @@ extension MainTabs {
         }
     }
 
-    /// A tab's screens. On a regular width Kids and Admin keep a centred column (`readableColumn`). The others take the whole
-    /// width, because their paint goes to both edges, and centre their own words (`pageWide`).
+    /// A tab's screens. On a regular width each takes it whole, so its bar and its paint go from edge to edge, and centres its
+    /// own words (`pageWide`); Kids keeps a centred column (`readableColumn`).
     @ViewBuilder
     fileprivate func tabContent(_ destination: MainTab, in set: [MainTab], showing: Bool) -> some View {
         let owner = MainDestinations.availabilityTab(in: set)
@@ -486,8 +487,15 @@ extension MainTabs {
             LibraryView(me: me) { showingProfile = true }
         case .admin:
             AdminTab(me: me) { showingProfile = true }
-                .readableColumn()
         }
+    }
+}
+
+extension View {
+    /// For the one ministry with a single screen: inside a tab view whose bar never shows. The clock takes its ink from the
+    /// page's bar only through the system's tabs, and that screen opens on a bone poster where a white clock is lost.
+    fileprivate func inHiddenTabs() -> some View {
+        TabView { toolbar(.hidden, for: .tabBar) }
     }
 }
 
@@ -1155,12 +1163,14 @@ struct HomePoster: View {
                         if let hello = greeting.hello {
                             Text(hello).font(.bsBody(18, .semibold))
                         }
-                        Text("\(greeting.lead.trimmingCharacters(in: .whitespaces))\n\(day)")
-                            .font(.bsDisplay(sizeClass == .regular ? 68 : 54, relativeTo: .largeTitle))
-                            .lineSpacing(-8)
-                            .lineLimit(3)
-                            .minimumScaleFactor(0.6)
-                            .fixedSize(horizontal: false, vertical: true)
+                        // The face's own lines stand far apart: two of them, closer.
+                        VStack(alignment: .leading, spacing: sizeClass == .regular ? -16 : -13) {
+                            Text(greeting.lead.trimmingCharacters(in: .whitespaces))
+                            Text(day)
+                        }
+                        .font(.bsDisplay(sizeClass == .regular ? 72 : 58, relativeTo: .largeTitle))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 8) {

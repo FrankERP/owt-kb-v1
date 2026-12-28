@@ -242,12 +242,14 @@ struct MonthRolesCard: View {
 
     /// The band in three across: a name reads whole, which in five it did not.
     private static let across = 3
+    private static let side: CGFloat = 66
+    private var paint: Color { ServiceTone(service.kind).paint }
     @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 56
 
     var body: some View {
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
         layout {
-            DateSide(date: service.date, paint: ServiceTone(service.kind).paint, month: false, width: 66)
+            DateSide(date: service.date, paint: stacked ? paint : .clear, month: false, width: Self.side)
                 .overlay(alignment: stacked ? .trailing : .bottom) { mark.padding(14) }
             VStack(alignment: .leading, spacing: 14) {
                 if let heading = service.heading {
@@ -265,6 +267,8 @@ struct MonthRolesCard: View {
         // Its own height always: a name shrinks for the width it has, never because the page was offered less height.
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxHeight: fills ? .infinity : nil, alignment: .top)
+        // Behind the whole card: in a grid it is as tall as the one beside it.
+        .background(alignment: .leading) { if !stacked { Rectangle().fill(paint).frame(width: Self.side) } }
         .cardSurface()
         .contentShape(Rectangle())
     }

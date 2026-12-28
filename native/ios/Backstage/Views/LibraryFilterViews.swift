@@ -15,7 +15,7 @@ struct LibraryFiltersPill: View {
                 Image(systemName: "line.3.horizontal.decrease")
                     .font(.system(size: 13, weight: .semibold))
                 Text("Filtros")
-                    .font(.bsBody(14, .semibold))
+                    .font(.bsBody(15, .semibold))
                 if count > 0 {
                     Text("\(count)")
                         .font(.bsBody(12, .semibold))
@@ -30,9 +30,8 @@ struct LibraryFiltersPill: View {
             }
             .foregroundStyle(count > 0 ? BS.accent : BS.ink)
             .padding(.horizontal, 12)
-            .frame(minHeight: 36)
-            .background(Capsule().fill(count > 0 ? BS.accent.opacity(0.12) : BS.ink.opacity(0.06)))
-            .overlay(Capsule().strokeBorder(count > 0 ? BS.accent.opacity(0.4) : BS.ink.opacity(0.12), lineWidth: 1))
+            .frame(minHeight: 46)
+            .background(Capsule().fill(BS.ink.opacity(0.08)))
             // The whole pill, which makes room for the count as it pops.
             .animation(Motion.pop, value: count)
             .frame(minHeight: 44)

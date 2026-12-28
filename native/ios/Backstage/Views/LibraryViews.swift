@@ -278,20 +278,13 @@ struct LibraryView: View {
     }
 
     /// An iPad: the list on the left, the chosen song on the right with its own stack (a song it links opens
-    /// on top of it there), and the page's tools over both.
-    private var splitView: some View {
-        VStack(spacing: 0) {
-            // A song alone has the whole screen.
-            if !songAlone { PageToolsRow() }
-            twoSides
-        }
-        .background(BS.base.ignoresSafeArea())
-    }
+    /// on top of it there). Each side has its own bar under the system's tabs, and the song's paint goes up past them.
+    private var splitView: some View { twoSides.background(BS.base.ignoresSafeArea()) }
 
     private var twoSides: some View {
         NavigationSplitView(columnVisibility: $columns) {
             list
-                .toolbar(.hidden, for: .navigationBar)
+                .tabTop(me: me, profile: profile)
                 .toolbar(removing: .sidebarToggle)
                 .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 460)
         } detail: {
@@ -600,7 +593,7 @@ struct SearchLine: View {
     let focusRequest: Int
     @FocusState private var focused: Bool
 
-    init(query: Binding<String>, prompt: String = "Buscar por título, artista o tono", focusRequest: Int = 0) {
+    init(query: Binding<String>, prompt: String = "Título, artista o tono", focusRequest: Int = 0) {
         _query = query
         self.prompt = prompt
         self.focusRequest = focusRequest
@@ -679,6 +672,28 @@ struct LibraryRow: View {
     }
 }
 
+/// A key's letters in the display face. It has no ♭ nor ♯, and the system's stand wide apart and as tall as a letter: here
+/// they are smaller and close to it, as in a score.
+struct KeyName: View {
+    let text: String
+    @ScaledMetric private var size: CGFloat
+
+    init(text: String, size: CGFloat) {
+        self.text = text
+        _size = ScaledMetric(wrappedValue: size, relativeTo: .title2)
+    }
+
+    var body: some View {
+        text.reduce(Text("")) { name, letter in
+            let sign = letter == "♭" || letter == "♯"
+            return name + Text(String(letter))
+                .font(sign ? .system(size: size * 0.66, weight: .medium) : .custom("AdventPro-SemiBold", fixedSize: size))
+                .baselineOffset(sign ? size * 0.16 : 0)
+        }
+        .lineLimit(1)
+    }
+}
+
 /// The musical key, the one thing rose means (ADR-0071): a letter large enough to read from a stand, with no pill around it.
 struct KeyPill: View {
     let key: String
@@ -695,9 +710,7 @@ struct KeyPill: View {
                     .font(.system(size: 12, weight: .bold))
                     .accessibilityHidden(true)
             }
-            Text(typed ? Transpose.typed(key) : Transpose.shown(key))
-                .font(.bsDisplay(large ? 32 : 25, relativeTo: .title2))
-                .lineLimit(1)
+            KeyName(text: typed ? Transpose.typed(key) : Transpose.shown(key), size: large ? 32 : 26)
         }
         .foregroundStyle(BS.key)
         .frame(minWidth: large ? 44 : 30, alignment: large ? .center : .trailing)
@@ -717,7 +730,7 @@ struct HeadKeyPill: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(Transpose.shown(key)).font(.bsDisplay(34, relativeTo: .title))
+            KeyName(text: Transpose.shown(key), size: 34)
             if let original {
                 Text("orig. \(Transpose.shown(original))").font(.bsBody(14, .semibold))
             }
@@ -742,8 +755,8 @@ private struct ShelfTile: View {
             CoverView(url: song.coverLarge ?? song.cover, size: Self.side)
                 .overlay(alignment: .bottomLeading) {
                     if let key = song.key {
-                        Text(Transpose.shown(key))
-                            .font(.custom("AdventPro-SemiBold", fixedSize: 23))
+                        KeyName(text: Transpose.shown(key), size: 23)
+                            .dynamicTypeSize(.large)
                             .foregroundStyle(BS.onPaint)
                             .padding(.horizontal, 10)
                             .frame(minWidth: 38, minHeight: 36)
@@ -1070,6 +1083,7 @@ struct SongPage: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .pageWide(AdaptiveLayout.wide)
         }
     }
@@ -1100,7 +1114,7 @@ private struct SongPoster: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(alignment: .center, spacing: compact ? 16 : 24))
         layout {
-            CoverView(url: cover, size: compact ? 116 : 148)
+            CoverView(url: cover, size: compact ? 116 : 148, melts: paint?.flat ?? false)
             VStack(alignment: .leading, spacing: 5) {
                 Text(title)
                     .font(.bsDisplay(compact ? 34 : 44, relativeTo: .largeTitle))

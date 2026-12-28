@@ -18,7 +18,7 @@ struct PaintedLeaf: View {
     let date: String
     let paint: Color
     var ink: Color = BS.onPaint
-    /// The groups it is for, along its foot.
+    /// The groups it is for, along its side.
     var stripe: [Color] = []
     var scale: CGFloat = 1
 
@@ -35,14 +35,14 @@ struct PaintedLeaf: View {
             Text(leaf.month.uppercased())
                 .font(.bsLabel(11 * scale))
                 .tracking(1)
-                .padding(.bottom, stripe.isEmpty ? 8 * scale : 5 * scale)
-            if !stripe.isEmpty { GroupStripe(colors: stripe).frame(height: 6 * scale) }
+                .padding(.bottom, 8 * scale)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
         .foregroundStyle(ink)
         .frame(width: 58 * scale)
         .background(paint)
+        .overlay(alignment: .trailing) { if !stripe.isEmpty { GroupStripe(colors: stripe, down: true).frame(width: 6 * scale) } }
         .clipShape(RoundedRectangle(cornerRadius: BS.blockRadius * min(scale, 1.2), style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ServiceDay.longLabel(date))
@@ -262,6 +262,8 @@ struct CoverView: View {
     let url: String?
     var size: CGFloat = 52
     var number: Int?
+    /// On its own colour (a song's poster): no corners, or they would draw a square that is not there.
+    var melts = false
 
     var body: some View {
         let radius = size >= 100 ? 14.0 : (size >= 52 ? 10.0 : (size >= 40 ? 8.0 : 6.0))
@@ -284,7 +286,7 @@ struct CoverView: View {
                     .clipShape(UnevenRoundedRectangle(bottomTrailingRadius: 8, style: .continuous))
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: melts ? 0 : radius, style: .continuous))
         .accessibilityHidden(true)
     }
 }

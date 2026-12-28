@@ -41,12 +41,30 @@ extension View {
 }
 
 private struct PosterBar: ViewModifier {
+    @Environment(\.colorScheme) private var own
+    @Environment(\.pageTools) private var pageTools
     @State private var scheme: ColorScheme?
 
     func body(content: Content) -> some View {
         content
-            .toolbarColorScheme(scheme, for: .navigationBar)
+            // Always said, never nil: a bar that is told nothing keeps the last ink it was given.
+            .toolbarColorScheme(scheme ?? own, for: .navigationBar)
+            // On an iPad the tabs are up there too, over the same paint.
+            .toolbarColorScheme(pageTools == nil ? own : scheme ?? own, for: .tabBar)
+            .softTopEdge()
             .environment(\.posterScheme, $scheme)
+    }
+}
+
+extension View {
+    /// What passes under the floating bar fades into it, with no line where the bar would end.
+    @ViewBuilder
+    fileprivate func softTopEdge() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            self
+        }
     }
 }
 
@@ -68,7 +86,6 @@ private struct PosterPaint<Paint: View>: ViewModifier {
             }
             .onChange(of: scheme) { _, now in tell(underBar ? now : nil) }
             .onAppear { tell(underBar ? scheme : nil) }
-            .onDisappear { tell(nil) }
     }
 
     /// Beside a list (an iPad's Calendario) the bar is over both sides: it keeps the page's own.
@@ -204,7 +221,7 @@ struct DateSide: View {
     let date: String
     let paint: Color
     var ink: Color = BS.onPaint
-    /// The groups it is for, drawn as a stripe on its outer edge.
+    /// The groups it is for, drawn as a stripe.
     var stripe: [Color] = []
     var month = true
     var width: CGFloat = 72
@@ -237,7 +254,12 @@ struct DateSide: View {
         .frame(width: lying ? nil : width)
         .frame(maxWidth: lying ? .infinity : nil, maxHeight: lying ? nil : .infinity, alignment: lying ? .leading : .top)
         .background(paint)
-        .overlay(alignment: .bottom) { if !stripe.isEmpty { GroupStripe(colors: stripe).frame(height: 8) } }
+        // Along the inner edge, where the card's round corners do not eat a group.
+        .overlay(alignment: lying ? .bottom : .trailing) {
+            if !stripe.isEmpty {
+                GroupStripe(colors: stripe, down: !lying).frame(width: lying ? nil : 7, height: lying ? 7 : nil)
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ServiceDay.longLabel(date))
     }
@@ -267,9 +289,11 @@ struct DatedCard<Side: View, Content: View>: View {
 /// The groups a meeting is for, side by side, in the order they always have.
 struct GroupStripe: View {
     let colors: [Color]
+    var down = false
 
     var body: some View {
-        HStack(spacing: 0) {
+        let layout = down ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        layout {
             ForEach(Array(colors.enumerated()), id: \.offset) { _, color in Rectangle().fill(color) }
         }
         .accessibilityHidden(true)
@@ -284,6 +308,8 @@ struct CoverPaint: Equatable {
     let color: Color
     /// The words over it are the dark ink.
     let light: Bool
+    /// The cover is one colour all along its edge: on this paint its square cannot be seen.
+    let flat: Bool
 
     var ink: Color { light ? BS.onPaint : Color(red: 246 / 255, green: 243 / 255, blue: 236 / 255) }
     /// What the bar over it is drawn for.
@@ -329,6 +355,8 @@ struct CoverPaint: Equatable {
         }
         // The middle value of each channel: a corner of another colour does not muddy the rest.
         var mixed = (0..<3).map { channel in edge.map { $0[channel] }.sorted()[edge.count / 2] }
+        let spread = (0..<3).map { channel in edge.map { abs($0[channel] - mixed[channel]) }.max() ?? 255 }.max() ?? 255
+        flat = spread < 14
         // Neither ink reads on a middle grey: it goes a step towards whichever side it is already on.
         let dark = [20.0, 18, 14], bone = [246.0, 243, 236]
         let light = Self.contrast(mixed, dark) >= Self.contrast(mixed, bone)

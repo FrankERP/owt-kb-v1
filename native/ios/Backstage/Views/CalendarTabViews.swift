@@ -28,7 +28,7 @@ struct CalendarTab: View {
     /// The way it is drawn, which waits for unsaved work before it follows the width (`followsWidth`).
     @State private var drawnWide: Bool?
     @State private var onScreen = false
-    @State private var lens: CalendarTabLens = .agenda
+    @State private var lens: CalendarTabLens = UIDevice.current.userInterfaceIdiom == .pad ? .month : .agenda // TEMP
     @Namespace private var zoom
 
     private var wide: Bool { drawnWide ?? (sizeClass == .regular) }

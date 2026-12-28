@@ -94,12 +94,6 @@ struct JovenesCardSurface: ViewModifier {
     }
 }
 
-extension View {
-    fileprivate func jovenesCard(_ meeting: JovenesMeeting, muted: Bool = false) -> some View {
-        modifier(JovenesCardSurface(rail: meeting.audience.map { JovenesTone.color($0.key) }, muted: muted))
-    }
-}
-
 /// A few words about a meeting, with their dot when they are a group's; «tú» is a filled chip, as on a service.
 struct JovenesChip: View {
     @Environment(\.paintInk) private var paint
@@ -214,11 +208,14 @@ private struct MeetingPoster: View {
     let meeting: JovenesMeeting
     let today: String
     var large = false
+    /// What this one is, over its name.
+    var over: String?
 
     var body: some View {
         let paint = JovenesTone.paint(meeting)
         PosterLayout(number: ServiceDay.leaf(meeting.date).day, size: large ? 168 : 128) {
             VStack(alignment: .leading, spacing: 5) {
+                if let over { Text(over).font(.bsBody(18, .semibold)) }
                 Text(meeting.heading)
                     .font(.bsDisplay(large ? 46 : 36, relativeTo: .largeTitle))
                     .lineSpacing(-4)
@@ -250,6 +247,26 @@ private struct MeetingPoster: View {
         .accessibilityLabel(meeting.spoken)
         .accessibilityAddTraits(.isHeader)
     }
+}
+
+/// The top of a page in the paint of who the meeting is for, the groups' stripe along its foot.
+private struct PaintedFor: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    let meeting: JovenesMeeting
+
+    func body(content: Content) -> some View {
+        let paint = JovenesTone.paint(meeting)
+        VStack(spacing: 24) {
+            content
+            if !paint.stripe.isEmpty { GroupStripe(colors: paint.stripe).frame(height: 14) }
+        }
+        .padding(.bottom, paint.stripe.isEmpty ? 24 : 0)
+        .poster(scheme: paint.turns && scheme == .light ? .dark : .light) { paint.fill }
+    }
+}
+
+extension View {
+    fileprivate func paintedFor(_ meeting: JovenesMeeting) -> some View { modifier(PaintedFor(meeting: meeting)) }
 }
 
 extension JovenesMeeting {
@@ -444,36 +461,6 @@ private struct StepView: View {
 
 // MARK: Cards
 
-/// The next meeting, open and lit: the head, then the team, the program and the notes.
-private struct MeetingFullCard: View {
-    let meeting: JovenesMeeting
-    let today: String
-    let open: () -> Void
-    let openPart: (String) -> Void
-    let addPhoto: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button(action: open) {
-                let paint = JovenesTone.paint(meeting)
-                VStack(spacing: 0) {
-                    MeetingPoster(meeting: meeting, today: today)
-                        .padding(20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if !paint.stripe.isEmpty { GroupStripe(colors: paint.stripe).frame(height: 12) }
-                }
-                .background(paint.fill)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(CardPressStyle())
-            .accessibilityHint("Abre la reunión")
-            MeetingBodyView(meeting: meeting, openPart: openPart, addPhoto: addPhoto, teamTitle: "Equipo")
-                .padding(20)
-        }
-        .jovenesCard(meeting)
-    }
-}
-
 /// A meeting in a list: the head, then who as faces, how many parts, whether it has a note.
 struct MeetingFoldedCard: View {
     let meeting: JovenesMeeting
@@ -492,7 +479,7 @@ struct MeetingFoldedCard: View {
                 }
                 let faces = meeting.seats.filter { $0.name != nil }
                 if !faces.isEmpty || !meeting.program.isEmpty || meeting.notes != nil {
-                    HStack(spacing: 12) {
+                    FlowLayout(spacing: 12, lineSpacing: 6) {
                         if !faces.isEmpty {
                             HStack(spacing: -8) {
                                 ForEach(faces.prefix(5), id: \.key) { seat in
@@ -501,15 +488,15 @@ struct MeetingFoldedCard: View {
                             }
                         }
                         if !meeting.program.isEmpty {
-                            Text(JovenesCopy.programCount(meeting.program.count)).font(.bsBody(14)).foregroundStyle(BS.inkDim)
+                            Text(JovenesCopy.programCount(meeting.program.count)).font(.bsBody(14)).foregroundStyle(BS.inkDim).padding(.vertical, 6)
                         }
                         if meeting.notes != nil {
-                            Label("Nota", systemImage: "text.alignleft").font(.bsBody(14)).foregroundStyle(BS.inkDim)
+                            Label("Nota", systemImage: "text.alignleft").font(.bsBody(14)).foregroundStyle(BS.inkDim).padding(.vertical, 6)
                         }
                     }
                 }
-                }
             }
+        }
         .opacity(held ? 0.75 : 1)
     }
 }
@@ -612,14 +599,10 @@ struct JovenesTab: View {
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                // The five groups' flag over the top edge: under the bar's glass, it says whose ministry this is.
-                GroupStripe(colors: JovenesTone.flag)
-                    .frame(height: 10)
-                    .poster { GroupStripe(colors: JovenesTone.flag) }
                 if me.invitesPush(on: .jovenes) {
                     PushInviteRow()
                         .padding(.horizontal, 20)
-                        .padding(.top, 12)
+                        .padding(.vertical, 12)
                         .pageWide()
                 }
                 JovenesHomeScreen(
@@ -633,7 +616,6 @@ struct JovenesTab: View {
                     addPhoto: profile,
                     retry: { Task { await controller.retry() } }
                 )
-                .pageWide()
             }
             .background(BS.base.ignoresSafeArea())
             .refreshable {
@@ -734,29 +716,60 @@ struct JovenesHomeScreen: View {
     let addPhoto: () -> Void
     let retry: () -> Void
 
+    /// The next meeting, once read: the page opens with it.
+    private var next: (meeting: JovenesMeeting, today: String)? {
+        guard case .loaded(let answer) = phase, let token = answer.home.next, let meeting = answer.meeting(token) else { return nil }
+        return (meeting, answer.today)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if reloadFailed {
-                HStack(spacing: 10) {
-                    Image(systemName: "wifi.exclamationmark")
-                    Text("No pudimos actualizar las reuniones.").font(.bsBody(14))
+            // As Inicio does: what is coming is the top of the page, in its paint, and it opens the meeting.
+            if let next {
+                let origin = "next-\(next.meeting.token)"
+                Button { open(next.meeting.token, origin, nil) } label: {
+                    MeetingPoster(meeting: next.meeting, today: next.today, large: true, over: "Próxima reunión")
+                        .padding(.horizontal, 20)
+                        .padding(.top, 10)
+                        .pageWide()
+                        .contentShape(Rectangle())
                 }
-                .foregroundStyle(BS.warning)
+                .buttonStyle(.plain)
+                .paintedFor(next.meeting)
+                .zoomSource(id: origin, in: zoom)
+                .accessibilityHint("Abre la reunión")
+            }
+            page
+                .padding(.horizontal, 20)
+                .pageWide()
+        }
+        .padding(.bottom, 48)
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if reloadFailed {
+                Label { Text("No pudimos actualizar las reuniones.").font(.bsBody(15, .semibold)) } icon: {
+                    Image(systemName: "wifi.exclamationmark")
+                }
+                .foregroundStyle(BS.onPaint)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .leading) { Rectangle().fill(BS.warning).frame(width: 2) }
+                .background(RoundedRectangle(cornerRadius: BS.blockRadius, style: .continuous).fill(BS.paintWarning))
                 .padding(.top, 16)
             }
-            Text("Jóvenes")
-                .font(.bsDisplay(52, relativeTo: .largeTitle))
-                .bigTitle()
-                .foregroundStyle(BS.ink)
-                .accessibilityAddTraits(.isHeader)
-                .leavesUnderBar()
-                .padding(.top, 18)
+            if next == nil {
+                Text("Jóvenes")
+                    .font(.bsDisplay(52, relativeTo: .largeTitle))
+                    .bigTitle()
+                    .foregroundStyle(BS.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .leavesUnderBar()
+                    .padding(.top, 12)
+            }
             if case .loaded(let answer) = phase, answer.home.next != nil {
-                lede(answer.lede).padding(.top, 8)
+                lede(answer.lede).padding(.top, 20)
             }
             HStack(spacing: 8) {
                 Button(action: availability) { Label("Disponibilidad", systemImage: "calendar.badge.minus") }
@@ -766,7 +779,7 @@ struct JovenesHomeScreen: View {
                         .buttonStyle(JovenesQuietStyle())
                 }
             }
-            .padding(.top, 18)
+            .padding(.top, 14)
             switch phase {
             case .loading:
                 ServicesSkeleton(title: "Próxima reunión", whole: false).accessibilityLabel("Cargando reuniones")
@@ -780,8 +793,6 @@ struct JovenesHomeScreen: View {
                 loaded(answer)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 48)
     }
 
     private func lede(_ lede: JovenesLede) -> some View {
@@ -792,26 +803,20 @@ struct JovenesHomeScreen: View {
         return text.font(.bsBody(17)).fixedSize(horizontal: false, vertical: true)
     }
 
-    private func title(_ text: String, count: Int? = nil, first: Bool = false) -> some View {
+    private func title(_ text: String, count: Int? = nil) -> some View {
         SheetTitle(text: text, hairline: true, count: count)
-            .padding(.top, first ? 28 : 40)
+            .padding(.top, 40)
             .padding(.bottom, 12)
     }
 
     @ViewBuilder
     private func loaded(_ body: JovenesBody) -> some View {
         let home = body.home
-        title("Próxima reunión", first: true)
-        if let token = home.next, let next = body.meeting(token) {
-            MeetingFullCard(
-                meeting: next,
-                today: body.today,
-                open: { open(next.token, nil, nil) },
-                openPart: { open(next.token, nil, $0) },
-                addPhoto: addPhoto
-            )
-            .litOnce(key: next.token)
-            .arrives(0, key: next.token, on: "jovenes")
+        if let next {
+            // Its poster is the top of the page: what it holds goes straight on it.
+            MeetingBodyView(meeting: next.meeting, openPart: { open(next.meeting.token, nil, $0) }, addPhoto: addPhoto, teamTitle: "Equipo")
+                .padding(.top, 30)
+                .arrives(0, key: next.meeting.token, on: "jovenes")
         } else {
             QuietState(home.previous != nil ? "No hay próximas reuniones publicadas." : "Aún no hay reuniones publicadas.", .icon("calendar"))
         }
@@ -1062,7 +1067,6 @@ struct JovenesCalendarScreen: View {
 
 struct JovenesMeetingScreen: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.pageBesideList) private var besideList
     @Environment(\.dismiss) private var dismiss
     /// Beside the Calendario on an iPad it sits on no stack.
@@ -1178,16 +1182,11 @@ struct JovenesMeetingScreen: View {
     }
 
     private func header(_ meeting: JovenesMeeting, today: String) -> some View {
-        let paint = JovenesTone.paint(meeting)
-        return MeetingPoster(meeting: meeting, today: today, large: true)
+        MeetingPoster(meeting: meeting, today: today, large: true)
             .padding(.horizontal, 20)
             .padding(.top, besideList ? 24 : 6)
-            .padding(.bottom, paint.stripe.isEmpty ? 26 : 40)
             .pageWide()
-            .overlay(alignment: .bottom) {
-                if !paint.stripe.isEmpty { GroupStripe(colors: paint.stripe).frame(height: 14) }
-            }
-            .poster(scheme: paint.turns && colorScheme == .light ? .dark : .light) { paint.fill }
+            .paintedFor(meeting)
     }
 
     /// A part as stored, with its button (D7).

@@ -102,6 +102,7 @@ struct AdminTab: View {
                         }
                     }
                 }
+                .pageWide()
             }
             .background(BS.base.ignoresSafeArea())
             .refreshable {
@@ -116,49 +117,51 @@ struct AdminTab: View {
             }
             .tabTop(me: me, profile: profile)
             .navigationDestination(for: String.self) { id in
-                AdminProposalDetail(proposalId: id)
+                AdminProposalDetail(proposalId: id).readableColumn()
             }
             .navigationDestination(isPresented: $showDrafts) {
-                DraftServicesScreen(drafts: drafts, reload: loadDrafts)
+                DraftServicesScreen(drafts: drafts, reload: loadDrafts).readableColumn()
             }
             .navigationDestination(isPresented: $showRoles) {
                 MonthRolesScreen(month: MonthRolesController.start(drafts: draftList, today: CalendarController.cdmxToday(Date())))
+                    .readableColumn(AdaptiveLayout.wide)
             }
             .navigationDestination(isPresented: $showGenerate) {
                 GenerateMonthScreen(storedDates: storedDates, photos: photos) {
                     showGenerate = false
                     showDrafts = true
                 }
+                .readableColumn()
             }
             .navigationDestination(isPresented: $showEditMonth) {
                 if let controller = editMonth {
-                    EditMonthScreen(controller: controller, photos: photos)
+                    EditMonthScreen(controller: controller, photos: photos).readableColumn()
                 }
             }
             .navigationDestination(isPresented: $showIntegrity) {
-                ServiceIntegrityScreen(load: integrity, reload: loadIntegrity)
+                ServiceIntegrityScreen(load: integrity, reload: loadIntegrity).readableColumn()
             }
             .navigationDestination(isPresented: $showActivity) {
-                ActivityScreen()
+                ActivityScreen().readableColumn()
             }
             .navigationDestination(isPresented: $showYearSummary) {
-                YearSummaryScreen()
+                YearSummaryScreen().readableColumn()
             }
             .navigationDestination(isPresented: $showPeople) {
-                PeopleScreen()
+                PeopleScreen().readableColumn()
             }
             .navigationDestination(isPresented: $showRules) {
-                RulesScreenHost()
+                RulesScreenHost().readableColumn()
             }
             .navigationDestination(isPresented: $showAvailability) {
-                AvailabilityScreenHost()
+                AvailabilityScreenHost().readableColumn()
             }
             // A tapped notice that opens on Admin (N-P1 D7 «Tap»); on appear too, the tab being new; and when its
             // ministry comes forward for it.
             .task(id: model.pushTargetTick) { openPushTarget() }
             .onChange(of: ministryShowing) { _, now in if now { openPushTarget() } }
             .navigationDestination(item: $archived) { open in
-                ArchivedProposalDetail(proposal: open.proposal)
+                ArchivedProposalDetail(proposal: open.proposal).readableColumn()
             }
             .task(id: filter) {
                 if filter == .approved { await startHistory() }
