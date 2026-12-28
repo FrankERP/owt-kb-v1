@@ -65,8 +65,8 @@ enum Motion {
 
     /// What may only show once something else is out of its place: a field's example, after its label.
     @MainActor static var afterMove: Animation? { unless(reduced, fadeFast.delay(base)) }
-    /// A song of the list: one that goes is gone in `fast`, before the ones that stay are over it.
-    static let row: AnyTransition = .asymmetric(insertion: .opacity, removal: .opacity.animation(leaving(fast)))
+    /// A song of the list: one that goes is gone at once (as on Android), or the ones that stay would pass over it.
+    static let row: AnyTransition = .asymmetric(insertion: .opacity, removal: .opacity.animation(leaving(0.01)))
 
     /// A count on a button: in with `pop`, out with no bounce.
     @MainActor static var counted: AnyTransition {

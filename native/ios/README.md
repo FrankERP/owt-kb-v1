@@ -81,7 +81,7 @@ The web, the iPhone and Android answer the same way (the web's side is in [`docs
 | A pointer over it (iPad, Mac) | the system's highlight on the iPad, a light wash on the Mac, in the shape of what it is over; it comes with the press (`Views/Press.swift`), so a new button style does nothing | it can be pressed |
 | A colour, a swap of words | 200 ms (120 for a focus) | the same thing, in another state |
 | A row that makes room, a small reveal | 200 ms | something came, went or moved over |
-| A filter or a search in the Biblioteca | the songs that stay slide to their place, the others fade; 200 ms | the same list, shorter |
+| A filter or a search in the Biblioteca | the songs that stay slide to their place, 200 ms, the ones that go are gone at once, the new ones fade in | the same list, shorter |
 | A page's cards arriving (Inicio, Jóvenes) | rise 8 with a fade, 200 ms, 40 apart up to the seventh, once per card since the app opened | you arrived |
 | The light around the next service or meeting | one pass, 900 ms, 480 after it is there, once each since the app opened | this is the one that comes next |
 | A count on the bell or «Filtros» | springs in from 0.6 (`Motion.pop`), goes with a fade | something came |

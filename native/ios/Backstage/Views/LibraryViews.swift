@@ -553,8 +553,8 @@ struct LibraryScreen: View {
         }
     }
 
-    /// The songs that stay slide to their new place, the others fade: whoever filters or searches does not lose the one
-    /// they were looking at. Lazy, so only what is on screen moves.
+    /// The songs that stay slide to their new place and the others are gone at once: whoever filters or searches does not
+    /// lose the one they were looking at. Lazy, so only what is on screen moves.
     private func rows(_ songs: [LibrarySong]) -> some View {
         let first = songs.first?.id
         return LazyVStack(spacing: 0) {
