@@ -54,7 +54,7 @@ struct CoverTone: Equatable {
         // The middle value of each channel: a corner of another colour does not muddy the rest.
         let hue = (0..<3).map { channel in edge.map { $0[channel] }.sorted()[edge.count / 2] }
         // The page's own inks (`BS.ink`): the light goes down or up until they read on it.
-        let dark = Self.until(hue, reads: [236, 240, 245], at: 6, towards: 0)
+        let dark = Self.until(Self.warmed(hue), reads: [236, 240, 245], at: 5.6, towards: 0)
         let light = Self.until(hue.map { $0 + (255 - $0) * 0.45 }, reads: [17, 21, 28], at: 11, towards: 255)
         glow = Color(uiColor: UIColor { $0.userInterfaceStyle == .light ? Self.color(light) : Self.color(dark) })
         // A fill as dark as the page would not be seen on it.
@@ -63,6 +63,18 @@ struct CoverTone: Equatable {
         let filled = Self.until(seen, reads: onNight ? Self.night : Self.day, at: 5, towards: onNight ? 255 : 0)
         fill = Color(uiColor: Self.color(filled))
         onFill = Color(uiColor: Self.color(onNight ? Self.night : Self.day))
+    }
+
+    /// A yellow taken down turns olive: it goes towards amber first, and fuller, as a light that is lowered does.
+    private static func warmed(_ c: [Double]) -> [Double] {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color(c).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        guard s > 0.2 else { return c }
+        if h > 0.07, h < 0.19 { h = 0.07 + (h - 0.07) * 0.35 }
+        let out = UIColor(hue: h, saturation: min(1, s * 1.2), brightness: b, alpha: 1)
+        var r: CGFloat = 0, g: CGFloat = 0, bl: CGFloat = 0
+        out.getRed(&r, green: &g, blue: &bl, alpha: &a)
+        return [Double(r) * 255, Double(g) * 255, Double(bl) * 255]
     }
 
     private static func color(_ c: [Double]) -> UIColor { UIColor(red: c[0] / 255, green: c[1] / 255, blue: c[2] / 255, alpha: 1) }

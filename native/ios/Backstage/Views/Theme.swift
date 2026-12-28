@@ -375,6 +375,33 @@ struct CardSurface: ViewModifier {
     }
 }
 
+/// The bar that floats, on the system's soft edge. Once the page has moved, a veil of its own colour comes behind the bar:
+/// the mark and the hour are read on it and not on a cover that passes. At rest there is none, so the light reaches the island.
+@available(iOS 26.0, *)
+private struct FloatingTop<Bar: View>: ViewModifier {
+    let bar: Bar
+    @State private var moved = false
+
+    func body(content: Content) -> some View {
+        content
+            .safeAreaBar(edge: .top, spacing: 0) {
+                bar.background(alignment: .bottom) {
+                    LinearGradient(
+                        stops: [.init(color: BS.base.opacity(0.94), location: 0), .init(color: BS.base.opacity(0.80), location: 0.62), .init(color: BS.base.opacity(0), location: 1)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                    .padding(.bottom, -18)
+                    .ignoresSafeArea(edges: .top)
+                    .opacity(moved ? 1 : 0)
+                    .animation(Motion.fade, value: moved)
+                    .allowsHitTesting(false)
+                }
+            }
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 90 } action: { _, now in moved = now }
+    }
+}
+
 extension View {
     func cardSurface(tone: ServiceTone? = nil, light: Color? = nil) -> some View { modifier(CardSurface(tone: tone, light: light)) }
 
@@ -404,8 +431,7 @@ extension View {
     @ViewBuilder
     func floatingTop<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
         if #available(iOS 26.0, *) {
-            safeAreaBar(edge: .top, spacing: 0, content: bar)
-                .scrollEdgeEffectStyle(.soft, for: .top)
+            modifier(FloatingTop(bar: bar()))
         } else {
             safeAreaInset(edge: .top, spacing: 0) {
                 bar().background {

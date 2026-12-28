@@ -926,7 +926,6 @@ private struct SongScreen: View {
             if !Task.isCancelled, read != tone { withAnimation(Motion.fade) { tone = read } }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { autoscroll.roomHeight = $0 }
-        .fadesUnderBars()
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if autoscroll.mode != .off {
                 AutoscrollBar(autoscroll: autoscroll)
@@ -1351,13 +1350,14 @@ private struct LyricEyebrow: View {
 
     var body: some View {
         if let tone {
-            // On the page a part wears the colour it has on the track, so an eye that jumps lands on it.
+            // On the page a part wears the colour it has on the track, the chorus whole, so an eye that jumps lands on it.
+            let whole = PartInitials.isChorus(text)
             Text(text)
                 .font(.bsBody(15 * CGFloat(scale), .extrabold))
-                .modifier(SongPartHeading(part: part, ink: tone.onFill, litInk: tone.onFill))
+                .modifier(SongPartHeading(part: part, ink: whole ? tone.onFill : BS.ink, litInk: whole ? tone.onFill : BS.accent))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tone.fill))
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tone.fill.opacity(whole ? 1 : 0.28)))
                 .padding(.bottom, 6)
                 .accessibilityAddTraits(.isHeader)
         } else {

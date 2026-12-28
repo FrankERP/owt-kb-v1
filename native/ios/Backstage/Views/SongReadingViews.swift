@@ -236,7 +236,7 @@ struct KeyStepper: View {
                     .font(.system(size: 11, weight: .bold))
                     .accessibilityHidden(true)
             }
-            Text(Transpose.shown(key)).font(.bsDisplay(24, relativeTo: .title3))
+            KeyText(key: key, size: 24)
         }
         .foregroundStyle(BS.key)
         .lineLimit(1)

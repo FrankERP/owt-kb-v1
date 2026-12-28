@@ -146,7 +146,7 @@ struct StageHead: View {
                 .font(.bsBody(17, .semibold))
                 .foregroundStyle(BS.inkMuted)
             title(greeting)
-                .font(.bsDisplay(54, relativeTo: .largeTitle))
+                .font(.bsDisplay(52, relativeTo: .largeTitle))
                 .lineSpacing(-6)
                 .lineLimit(3)
                 .minimumScaleFactor(0.6)

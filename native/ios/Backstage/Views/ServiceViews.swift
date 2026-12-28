@@ -727,14 +727,33 @@ struct SongRowView: View {
     }
 }
 
+/// A key's name in the display face. The face has no ♭ or ♯: the system's own go close to the letter, a little smaller.
+struct KeyText: View {
+    let key: String
+    @ScaledMetric private var size: CGFloat
+
+    init(key: String, size: CGFloat) {
+        self.key = key
+        _size = ScaledMetric(wrappedValue: size, relativeTo: .title2)
+    }
+
+    var body: some View {
+        Transpose.shown(key).reduce(Text("")) { text, letter in
+            if letter == "♭" || letter == "♯" {
+                return text + Text(String(letter)).font(.system(size: size * 0.74, weight: .medium)).baselineOffset(size * 0.10)
+            }
+            return text + Text(String(letter)).font(.custom("AdventPro-SemiBold", fixedSize: size))
+        }
+    }
+}
+
 /// A key where it is read from across a room: the letter alone, in rose, big. The colour is its name.
 struct KeyLetter: View {
     let key: String
     var size: CGFloat = 26
 
     var body: some View {
-        Text(Transpose.shown(key))
-            .font(.bsDisplay(size, relativeTo: .title2))
+        KeyText(key: key, size: size)
             .foregroundStyle(BS.key)
             .lineLimit(1)
             .fixedSize()
@@ -1216,7 +1235,7 @@ struct SetMap: View {
                     let middle = (from.x + to.x) / 2
                     path.addCurve(to: to, control1: CGPoint(x: middle, y: from.y), control2: CGPoint(x: middle, y: to.y))
                     let tied = songs[index].medley != nil && songs[index].medley == songs[index - 1].medley
-                    context.stroke(path, with: .color(BS.tempo.opacity(tied ? 1 : 0.6)), style: StrokeStyle(lineWidth: tied ? 4 : 2, lineCap: .round, dash: tied ? [] : [2, 6]))
+                    context.stroke(path, with: .color(BS.tempo.opacity(tied ? 1 : 0.85)), style: StrokeStyle(lineWidth: tied ? 4 : 2.5, lineCap: .round, dash: tied ? [] : [0.5, 6.5]))
                 }
             }
             ForEach(Array(songs.enumerated()), id: \.offset) { index, song in
@@ -1232,8 +1251,7 @@ struct SetMap: View {
                         .position(x: at.x, y: at.y - cover / 2 - 10)
                 }
                 if let key = song.key ?? song.songKey {
-                    Text(Transpose.shown(key))
-                        .font(.bsDisplay(22))
+                    KeyText(key: key, size: 22)
                         .foregroundStyle(BS.key)
                         .position(x: at.x, y: Self.rise + 96)
                 }

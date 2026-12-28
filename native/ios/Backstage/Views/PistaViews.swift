@@ -315,6 +315,8 @@ private struct PistaHost: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // The bars at the foot are glass: the page fades before it passes under them, or its words mix with theirs.
+            .overlay { if held != nil { Color.clear.fadesUnderBars().allowsHitTesting(false) } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !rides, let held {
                     PistaTrack(pista: held)
