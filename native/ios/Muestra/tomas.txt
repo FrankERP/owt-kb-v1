@@ -1,2 +1,5 @@
 # device look size stops name
-phone dark large inicio,servicio,cancion,biblioteca,calendario,roles,jovenes oscuro
+phone dark large inicio,servicio oscuro
+phone dark large cancion,biblioteca oscuro
+phone dark large roles,calendario oscuro
+phone dark large jovenes oscuro

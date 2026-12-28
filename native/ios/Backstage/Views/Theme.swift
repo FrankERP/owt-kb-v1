@@ -38,7 +38,7 @@ enum BS {
     static let accent = role(dark: (0, 191, 255), light: (0, 60, 112))
     static let warning = role(dark: (248, 176, 10), light: (116, 54, 0))
     static let info = role(dark: (150, 160, 255), light: (62, 58, 168))
-    static let positive = role(dark: (55, 245, 138), light: (10, 98, 60))
+    static let positive = role(dark: (55, 245, 138), light: (8, 86, 52))
     /// `--negative-fg`: what a tap takes away («Quitar de Coro»), never a state.
     static let negative = role(dark: (255, 104, 126), light: (172, 10, 66))
     static let key = role(dark: (241, 158, 196), light: (170, 52, 116))
@@ -64,7 +64,7 @@ enum BS {
     static let jovenes = role(dark: (255, 214, 56), light: (116, 92, 0))
     static let kids = role(dark: (73, 209, 188), light: (6, 107, 121))
     static let tempo = role(dark: (199, 222, 120), light: (82, 100, 8))
-    static let voces = role(dark: (190, 176, 255), light: (104, 72, 195))
+    static let voces = role(dark: (190, 176, 255), light: (88, 56, 176))
     static let onVoces = role(dark: (20, 14, 44), light: (255, 255, 255))
     static let daySatFill = role(dark: (255, 136, 104), light: (255, 136, 104))
     static let daySunFill = role(dark: (88, 140, 255), light: (88, 140, 255))

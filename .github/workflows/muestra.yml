@@ -12,15 +12,25 @@ jobs:
   fotos:
     runs-on: xcode-27
     timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        parte: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)"
-      - run: brew install xcodegen > /dev/null 2>&1; cd native/ios && xcodegen generate
+      - id: hay
+        run: n=$(grep -v '^#' native/ios/Muestra/tomas.txt | awk "NR % 4 == ${{ matrix.parte }} % 4" | wc -l | tr -d ' '); echo "n=$n" >> "$GITHUB_OUTPUT"
+      - if: steps.hay.outputs.n != '0'
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)"
+      - if: steps.hay.outputs.n != '0'
+        run: brew install xcodegen > /dev/null 2>&1; cd native/ios && xcodegen generate
       - uses: actions/cache@v4
         with:
           path: native/ios/spm
           key: muestra-spm-firebase-13.3.0
       - name: Build
+        if: steps.hay.outputs.n != '0'
         run: |
           xcrun simctl list devices available | grep -E "iOS|iPhone|iPad" | head -40
           pick() { xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; w=sys.argv[1:]; a=[(k,x) for k in sorted(d, reverse=True) if "iOS" in k for x in d[k]]; print(next(x["udid"] for n in w for k,x in a if x["name"]==n or x["name"].startswith(n+"-")))' "$@"; }
@@ -30,12 +40,15 @@ jobs:
           time xcodebuild build-for-testing -project Backstage.xcodeproj -scheme Muestra -destination "generic/platform=iOS Simulator" -derivedDataPath dd -clonedSourcePackagesDirPath spm CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 > b.log 2>&1; r=$?
           grep -E "error:|\*\* " b.log | sort -u | head -60; exit $r
       - name: Fotos
+        if: steps.hay.outputs.n != '0'
         timeout-minutes: 70
         run: |
           cd native/ios; cat Muestra/tomas.txt
+          grep -v '^#' Muestra/tomas.txt | awk "NR % 4 == ${{ matrix.parte }} % 4" > parte.txt; cp parte.txt Muestra/tomas.txt; [ -s parte.txt ] || exit 0
           nohup python3 Muestra/servidor.py > servidor.log 2>&1 &
-          for u in $PHONE $PAD; do xcrun simctl boot $u || true; done
-          for u in $PHONE $PAD; do xcrun simctl bootstatus $u -b > /dev/null; xcrun simctl status_bar $u override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true; done
+          USA=""; grep -q "^phone" Muestra/tomas.txt && USA="$USA $PHONE"; grep -q "^pad" Muestra/tomas.txt && USA="$USA $PAD"
+          for u in $USA; do xcrun simctl boot $u || true; done
+          for u in $USA; do xcrun simctl bootstatus $u -b > /dev/null; xcrun simctl status_bar $u override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true; done
           XT=$(ls dd/Build/Products/*.xctestrun | head -1)
           tanda() { # device udid, look, size, stops, name. One test at a time, each with a limit and two more tries: a launch that never ends no longer takes the rest with it.
             xcrun simctl ui $1 appearance $2; xcrun simctl ui $1 content_size $3

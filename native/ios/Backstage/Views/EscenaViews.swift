@@ -152,18 +152,20 @@ struct EscenaLight: View {
 
     var body: some View {
         let dark = scheme == .dark
+        // A yellow or an orchid is far brighter than a blue: in dark each gets what keeps the names on it over 4.5:1.
+        let power = color == BS.jovenesFill ? 0.55 : color == BS.kidsFill ? 0.75 : color == BS.daySpecialFill ? 0.80 : 1
         let shape = EscenaFloor(curve: curve)
         ZStack {
             shape.fill(LinearGradient(
                 stops: [
-                    .init(color: color.opacity(dark ? 0.52 : 0.62), location: 0),
-                    .init(color: color.opacity(dark ? 0.24 : 0.34), location: 0.45),
-                    .init(color: color.opacity(dark ? 0.10 : 0.16), location: 1),
+                    .init(color: color.opacity(dark ? 0.46 * power : 0.50), location: 0),
+                    .init(color: color.opacity(dark ? 0.22 * power : 0.28), location: 0.45),
+                    .init(color: color.opacity(dark ? 0.08 * power : 0.12), location: 1),
                 ],
                 startPoint: .top, endPoint: .bottom
             ))
             shape.fill(EllipticalGradient(
-                colors: [color.opacity(dark ? 0.34 : 0.30), color.opacity(0)],
+                colors: [color.opacity(dark ? 0.16 * power : 0.18), color.opacity(0)],
                 center: UnitPoint(x: 0.5, y: 0.90), startRadiusFraction: 0, endRadiusFraction: 0.42
             ))
             EscenaEdge(curve: curve)
