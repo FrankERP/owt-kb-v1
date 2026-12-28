@@ -17,36 +17,39 @@ import { availableSections, navAccess } from "./navSections";
 const NOTIF_KEY = "owt_notif_count";
 const NOTIF_TTL = 60 * 1000;
 
-function useNotifCount(authed: boolean): number {
-  const [count, setCount] = useState(0);
+/** `rose`: there are more than the last count this tab saw, so the badge has news to tell. */
+function useNotifCount(authed: boolean): { count: number; rose: boolean } {
+  const [seen, setSeen] = useState({ count: 0, rose: false });
   useEffect(() => {
-    if (!authed) { setCount(0); return; }
+    if (!authed) { setSeen({ count: 0, rose: false }); return; }
     let cancelled = false;
+    let before = 0;
     try {
       const raw = sessionStorage.getItem(NOTIF_KEY);
       if (raw) {
         const { c, t } = JSON.parse(raw);
-        if (Date.now() - t < NOTIF_TTL) { setCount(c); return; }
+        if (Date.now() - t < NOTIF_TTL) { setSeen({ count: c, rose: false }); return; }
+        before = c;
       }
     } catch { /* ignore */ }
     fetch("/api/notifications/count")
       .then(r => (r.ok ? r.json() : { count: 0 }))
       .then(({ count: c }) => {
         if (cancelled) return;
-        setCount(c ?? 0);
+        setSeen({ count: c ?? 0, rose: (c ?? 0) > before });
         try { sessionStorage.setItem(NOTIF_KEY, JSON.stringify({ c: c ?? 0, t: Date.now() })); } catch { /* ignore */ }
       })
       .catch(() => {});
     return () => { cancelled = true; };
   }, [authed]);
-  return count;
+  return seen;
 }
 
 export default function NavMenu() {
   const { data: session, status } = useSession();
   const user = session?.user ?? null;
   const computer = useMediaQuery(COMPUTER);
-  const notifCount = useNotifCount(!!user);
+  const { count: notifCount, rose } = useNotifCount(!!user);
   // The avatar can fail to load (a session made before the photo moved, a photo removed since):
   // remember which src failed and show initials for it, so a broken image never sits in the navbar.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -72,6 +75,11 @@ export default function NavMenu() {
   const avatar = user.image && user.image !== failedSrc ? user.image : null;
   const onAvatarError = () => setFailedSrc(user.image ?? null);
   const firstName = user.name?.split(" ")[0];
+  const badge = (
+    <span aria-hidden className="w-3.5 h-3.5 rounded-full bg-negative-strong border-2 border-surface-base flex items-center justify-center">
+      <span className="font-label text-[10px] text-white leading-none">{notifCount > 9 ? "9+" : notifCount}</span>
+    </span>
+  );
 
   return (
     <Menu
@@ -104,11 +112,13 @@ export default function NavMenu() {
               <span className="font-label text-xs text-on-fill">{initials}</span>
             </div>
           )}
-          <Presence show={notifCount > 0} appear variant="scale" className="absolute -top-0.5 -right-0.5">
-            <span aria-hidden className="w-3.5 h-3.5 rounded-full bg-negative-strong border-2 border-surface-base flex items-center justify-center">
-              <span className="font-label text-[10px] text-white leading-none">{notifCount > 9 ? "9+" : notifCount}</span>
-            </span>
-          </Presence>
+          {/* The bar is mounted again on every page. A count that was already there is simply there:
+              it pops only when more came, or every navigation would announce the same three avisos. */}
+          {rose ? (
+            <Presence show={notifCount > 0} appear variant="pop" className="absolute -top-0.5 -right-0.5">{badge}</Presence>
+          ) : (
+            notifCount > 0 && <span className="absolute -top-0.5 -right-0.5">{badge}</span>
+          )}
         </button>
       }
     >

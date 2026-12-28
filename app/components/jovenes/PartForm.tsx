@@ -19,7 +19,7 @@ import { useRouter } from "next/navigation";
 import Button from "@/app/components/ui/Button";
 import Collapse from "@/app/components/ui/Collapse";
 import SegmentedControl from "@/app/components/ui/SegmentedControl";
-import { ChevronDownIcon } from "@/app/components/ui/icons";
+import { DisclosureChevron } from "@/app/components/ui/icons";
 import { useToast } from "@/app/components/ui/Toast";
 import { HAIRLINE_INPUT_CLASS, HAIRLINE_LABEL_CLASS } from "@/app/components/ui/hairlineField";
 import { MUSIC_WORDS, PART_ASK, PART_FORM_WORDS, PART_LIMITS, partSpec, type PartId, type PartMusic } from "@/app/utils/ministryParts";
@@ -173,7 +173,7 @@ export default function PartForm({
           onClick={() => setOpen((o) => !o)}
           className="!h-9 !w-9 after:absolute after:inset-0 after:content-[''] press-none"
         >
-          <ChevronDownIcon size={16} className={`transition-transform duration-base ease-out-brand ${open ? "rotate-180" : ""}`} />
+          <DisclosureChevron size={16} open={open} />
         </Button>
       </div>
       <Collapse open={open} id={bodyId}>

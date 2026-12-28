@@ -19,7 +19,8 @@
 import { useId, useState } from "react";
 import Collapse from "@/app/components/ui/Collapse";
 import Button from "@/app/components/ui/Button";
-import { ChevronDownIcon, NoteIcon } from "@/app/components/ui/icons";
+import LitFollow from "@/app/components/ui/LitFollow";
+import { DisclosureChevron, NoteIcon } from "@/app/components/ui/icons";
 import type { MinistryEventView } from "@/app/utils/ministryEventReads";
 import type { JovenesDayEntry } from "@/app/components/CalendarView";
 import { audienceTone } from "@/app/utils/jovenesGroupStyle";
@@ -102,7 +103,7 @@ export default function JovenesMeetingCard({
                 onClick={() => setToggled(!open)}
                 className="-mr-1 -mt-1 !h-9 !w-9 after:absolute after:inset-0 after:content-[''] press-none"
               >
-                <ChevronDownIcon size={16} className={`transition-transform duration-base ease-out-brand ${open ? "rotate-180" : ""}`} />
+                <DisclosureChevron size={16} open={open} />
               </Button>
             )}
           </div>
@@ -164,6 +165,7 @@ export default function JovenesMeetingCard({
   return featured ? (
     <div className="brand-lit-card" data-lit="">
       {card}
+      <LitFollow />
     </div>
   ) : (
     card

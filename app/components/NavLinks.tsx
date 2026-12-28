@@ -21,7 +21,7 @@ function NavLink({ href, label, active }: { href: string; label: string; active:
       ref={ref}
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`relative px-3 py-2.5 font-body text-base transition-colors duration-fast ease-out-brand ${active ? "font-semibold text-accent" : "font-normal text-ink-muted hover:text-accent"}`}
+      className={`relative px-3 py-2.5 font-body text-base transition-colors duration-fast ease-out-brand ${active ? "font-semibold text-accent" : "font-normal text-ink-muted brand-hover-line hover:text-accent"}`}
     >
       {label}
       {active && <SlidingIndicator id="nav-links" variant="underline" />}

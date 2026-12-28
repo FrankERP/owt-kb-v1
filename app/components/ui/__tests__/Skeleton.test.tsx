@@ -43,8 +43,8 @@ describe("Skeleton", () => {
     expect(outer.className).not.toContain("border-b");
     expect(inner.className).toContain("h-20");
     expect(inner.className).toContain("lg:h-16");
-    expect(inner.className).toContain("border-b");
-    expect(inner.className).toContain("border-surface-accent-20");
+    // No line under it: a page opens at its top, where the real bar shows none (`data-top`, `brand.css`).
+    expect(inner.className).not.toContain("border-b");
     expect(skeletons).toHaveLength(3);
   });
 });

@@ -787,6 +787,21 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
   transform: translateX(-50%);
 }
 
+/* At the top of a page the bar and the page are one sheet: its ground, its line and its
+   shadow come out when the page goes under it (`data-top`, `NavbarUnderPage`), and on a
+   phone the mark steps back with it. Without that attribute the bar is whole, so words
+   never run behind a clear one. The height never changes. */
+.brand-navbar::before { transition: opacity var(--motion-base) var(--ease-out); }
+.brand-navbar[data-top]::before { opacity: 0; }
+
+.brand-navbar .brand-lockup-mark {
+  transform-origin: left center;
+  transition: transform var(--motion-base) var(--ease-out);
+}
+@media (max-width: 1023.98px) {
+  .brand-navbar:not([data-top]) .brand-lockup-mark { transform: scale(0.84); }
+}
+
 .brand-facet-panel {
   position: relative;
   isolation: isolate;
@@ -1308,6 +1323,69 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
   animation-delay: calc(var(--reveal-i, 0) * 40ms);
 }
 
+/* Below the fold a block waits for the reader (`RevealOnScroll` sets `data-below` and takes
+   it away), and so does every entrance inside it, or the card's rail and faces would have
+   finished before the card came in. In print nothing waits. */
+@media screen {
+  [data-reveal][data-below] { animation: none; opacity: 0; }
+  [data-reveal][data-below] *,
+  [data-reveal][data-below] *::before,
+  [data-reveal][data-below] *::after { animation: none !important; }
+}
+
+/* ---- Hairline field and the drawn rule (`ui/HairlineField`, `ui/SearchLine`) ------------
+   The rule under a field is drawn from the left as it takes the cursor: «you are writing
+   here». It goes with a fade, faster than it came, and is back at its start once nobody
+   sees it, never sweeping backwards. The spelling is `input ~ .brand-sweep`. */
+.brand-sweep {
+  pointer-events: none;
+  opacity: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: opacity var(--motion-fast) var(--ease-in), transform 0s linear var(--motion-fast);
+}
+input:focus ~ .brand-sweep {
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-slow) var(--ease-out);
+}
+
+/* The label is up, its final place, unless the field is empty and has no cursor. `:autofill`
+   counts as something written: a browser fills a saved password in without `value` changing. */
+.brand-field-label {
+  transform-origin: left top;
+  transition: transform var(--motion-base) var(--ease-out);
+}
+.brand-field > input::placeholder {
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+.brand-field > input:focus::placeholder { opacity: 1; }
+.brand-field > input:placeholder-shown:not(:focus):not(:-webkit-autofill) ~ .brand-field-label {
+  transform: translateY(1.4rem) scale(1.3077);
+}
+
+/* A computer's menu links: the same rule, faint, under the one the mouse is on. The page you
+   are on has its own (`SlidingIndicator`), and a finger has the press. */
+@media (hover: hover) {
+  .brand-hover-line::after {
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    content: "";
+    background: currentColor;
+    opacity: 0;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: opacity var(--motion-fast) var(--ease-in), transform 0s linear var(--motion-fast);
+  }
+  .brand-hover-line:hover::after {
+    opacity: 0.4;
+    transform: none;
+    transition: opacity var(--motion-fast) var(--ease-out), transform var(--motion-base) var(--ease-out);
+  }
+}
+
 /* The section rail draws top-to-bottom — the beam's one appearance on ordinary pages. */
 @keyframes brand-rail-draw {
   from { transform: scaleY(0); }
@@ -1414,6 +1492,25 @@ html[data-motion="off"] .brand-stage-hero::before {
   background: conic-gradient(from 0deg, transparent 0 78%, var(--lit-beam) 92%, transparent 100%);
   opacity: 0;
   animation: brand-lit-pass 900ms var(--ease-in-out) 480ms 1 both;
+}
+/* With a mouse, once the pass is over, the light goes along the edge under the cursor
+   (`LitFollow`, ADR-0110). A round spot under the card, moved by its transform; the 1 px gap
+   is again all that shows of it. */
+.brand-lit-card[data-lit] > .brand-lit-follow {
+  position: absolute;
+  z-index: 0;
+  top: -140px;
+  left: -140px;
+  width: 280px;
+  height: 280px;
+  pointer-events: none;
+  background: radial-gradient(closest-side, var(--lit-beam), transparent);
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-in);
+}
+.brand-lit-card[data-lit] > .brand-lit-follow[data-on] {
+  opacity: 1;
+  transition: opacity var(--motion-base) var(--ease-out);
 }
 @keyframes brand-lit-pass {
   0%   { opacity: 0; transform: rotate(-1turn); }

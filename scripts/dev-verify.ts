@@ -60,6 +60,8 @@ async function newContext(origin: string, args: ParsedArgs, bypass: string | nul
     baseURL: origin,
     viewport: args.viewport,
     colorScheme: args.theme,
+    // A picture of the whole page has no reader scrolling it: what waits below the fold (`RevealOnScroll`) must be there.
+    reducedMotion: args.fullPage ? "reduce" : undefined,
     // `--touch`: a phone-shaped context, so a gesture bug (a tap that lands on
     // the menu item that just rendered under the finger) reproduces here instead
     // of only on Frank's phone.

@@ -9,6 +9,7 @@
 // reads `useTransposeOptional()` and only falls back to the label the page
 // passed when there is no provider (or the song carries no key at all).
 
+import { DisclosureChevron } from "@/app/components/ui/icons";
 import NumberRoll from "../ui/NumberRoll";
 import { useTransposeOptional } from "./TransposeProvider";
 import { formatKey } from "@/app/utils/formatKey";
@@ -44,21 +45,8 @@ export default function KeyDial({
     >
       <NumberRoll value={formatKey(soundingKey)} />
       {originalKey && <span className="font-body text-[13px] font-normal text-ink-dim">orig. {formatKey(originalKey)}</span>}
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-        // The chevron stays ink: only the KEY wears the second brand colour (ADR-0071).
-        className={`text-ink-dim transition-transform duration-fast ease-out-brand ${open ? "rotate-180" : ""}`}
-      >
-        <path d="m6 9 6 6 6-6" />
-      </svg>
+      {/* The chevron stays ink: only the KEY wears the second brand colour (ADR-0071). */}
+      <DisclosureChevron size={16} strokeWidth={2.2} open={open} className="text-ink-dim" />
     </button>
   );
 }

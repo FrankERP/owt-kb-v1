@@ -4,6 +4,7 @@
 // the armed count: `disclosure`, not `pill` — it opens a dialog, so it must not
 // carry `aria-pressed` (see `Button`'s note on the variant).
 import Button from "./Button";
+import NumberRoll from "./NumberRoll";
 
 export default function FiltersPill({
   count,
@@ -34,7 +35,10 @@ export default function FiltersPill({
         <circle cx="9" cy="12" r="2" />
         <circle cx="18" cy="18" r="2" />
       </svg>
-      Filtros{count > 0 ? ` · ${count}` : ""}
+      {/* One text node per word a reader hears; the number rolls over in its place when it changes. */}
+      <span>
+        Filtros{count > 0 && <> · <NumberRoll value={count} /></>}
+      </span>
     </Button>
   );
 }
