@@ -6,7 +6,7 @@ import SwiftUI
 // más», 2026-12-27): voices, band and what is missing are read together, for a screen and a half of height. A tap opens the
 // service. The web (`ServicesRolesSheet.tsx`) and Android (`MonthRolesScreen.kt`) draw the same cards.
 //
-// In 2.0 the whole month stands over them on one screen (`MonthBoard`): a column per day, a line per place, an amber square
+// In 2.0 the whole month stands over them on one screen (`RolesBoard`): a column per day, a line per place, an amber square
 // where nobody is. The cards keep the names. The days are the track, each with how many places it still needs.
 
 // MARK: The ways in
@@ -197,7 +197,7 @@ struct MonthRolesContent: View {
                     .accessibilityElement(children: .combine)
                 }
                 if !typeSize.isAccessibilitySize {
-                    MonthBoard(answer: answer, wide: wide, person: person) { id in if let jump { jump(id) } }
+                    RolesBoard(answer: answer, wide: wide, person: person) { id in if let jump { jump(id) } }
                         .padding(.top, 4)
                     MonthPeople(answer: answer, person: $person)
                         .padding(.bottom, 10)
@@ -496,7 +496,7 @@ private struct BoardLine: Identifiable {
 /// The whole month: a column per service under its day, a line per place, two letters per person (the name where there is
 /// room for it). What nobody has is a solid amber square, so a hole is seen before a single name is read. A tap on a column
 /// goes to that day's card.
-struct MonthBoard: View {
+struct RolesBoard: View {
     let answer: MonthRolesResponse
     let wide: Bool
     let person: String?
