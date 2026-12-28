@@ -13,6 +13,9 @@
 
 import { useEffect } from "react";
 
+/** How much of a block shows before it comes in, so its entrance is seen and not only its edge. */
+const SHOWING_PX = 56;
+
 /** A block that comes in with others waits its turn, but never long: the reader is scrolling. */
 export const REVEAL_BATCH_CAP = 4;
 
@@ -25,26 +28,29 @@ export default function RevealOnScroll() {
     const held = new Set<HTMLElement>();
     const release = (el: HTMLElement) => {
       held.delete(el);
-      io.unobserve(el);
+      for (const io of lines) io.unobserve(el);
       // Taking the hold away starts the block's own entrance (`[data-reveal]`), and that of whatever is inside it.
       el.removeAttribute("data-below");
     };
     // The tab bar covers the foot of a phone, and a page already leaves that much room under its last
-    // block (`[data-route-main]`), so every block can still get past the line. The room above is
-    // endless: a block jumped over (a link to a part of the page, the way back) counts as seen.
+    // block (`[data-route-main]`). Two lines, because no block may be left waiting: one a little above
+    // the bar, which anything taller than that crosses, and the bar itself, which a short last block
+    // clears whole. The room above is endless: a block jumped over (a link to a part of the page, the
+    // way back) counts as seen.
     const foot = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bottom-nav-h")) || 0;
-    const io = new IntersectionObserver(
-      (entries) => {
-        let turn = 0;
-        for (const e of entries) {
-          if (!e.isIntersecting) continue;
-          const el = e.target as HTMLElement;
-          el.style.setProperty("--reveal-i", String(Math.min(turn++, REVEAL_BATCH_CAP)));
-          release(el);
-        }
-      },
-      { rootMargin: `100000px 0px -${foot}px 0px` },
-    );
+    const seen = (entries: IntersectionObserverEntry[]) => {
+      let turn = 0;
+      for (const e of entries) {
+        const el = e.target as HTMLElement;
+        if (!e.isIntersecting || !held.has(el)) continue;
+        el.style.setProperty("--reveal-i", String(Math.min(turn++, REVEAL_BATCH_CAP)));
+        release(el);
+      }
+    };
+    const lines = [
+      new IntersectionObserver(seen, { rootMargin: `100000px 0px -${foot + SHOWING_PX}px 0px` }),
+      new IntersectionObserver(seen, { rootMargin: `100000px 0px -${foot}px 0px`, threshold: 0.98 }),
+    ];
 
     const hold = (root: Element) => {
       const blocks = root.querySelectorAll<HTMLElement>("[data-reveal]");
@@ -53,7 +59,7 @@ export default function RevealOnScroll() {
         if (held.has(el) || el.getBoundingClientRect().top < line) continue;
         held.add(el);
         el.setAttribute("data-below", "");
-        io.observe(el);
+        for (const io of lines) io.observe(el);
       }
     };
     hold(main);
@@ -69,7 +75,7 @@ export default function RevealOnScroll() {
       window.removeEventListener("resize", letGo);
       arrivals.disconnect();
       letGo();
-      io.disconnect();
+      for (const io of lines) io.disconnect();
     };
   }, []);
   return null;

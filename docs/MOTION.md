@@ -1827,8 +1827,9 @@ just happened, or was already there; the same table holds for the three platform
 
 - **`RevealOnScroll` hides content, so it must fail towards «visible».** It holds nothing without
   IntersectionObserver, under reduced motion or in print; never a block that is on screen or above it; and it
-  lets everything go when the width changes. The line a block must cross is the top of the phone's tab bar
-  (`--bottom-nav-h`): a page leaves that much room under its last block, so the last one always gets there.
+  lets everything go when the width changes. A block comes in once 56 px of it show over the
+  phone's tab bar (`--bottom-nav-h`), or all of it if it is shorter: a page leaves the bar's room under its last
+  block, so the last one always gets there.
   What is INSIDE a held block waits with it (`[data-below] *`), or a card's rail and faces would finish before
   the card came in. `dev-verify --full-page` asks for reduced motion, since nobody scrolls that picture.
 - **The bar is whole unless it knows it is at the top** (`data-at`, set before the first paint): before

@@ -9,13 +9,14 @@ import RevealOnScroll, { REVEAL_BATCH_CAP } from "../RevealOnScroll";
 
 type Seen = { target: Element; isIntersecting: boolean };
 let see: (entries: Seen[]) => void = () => {};
-let margin = "";
+let lines: { rootMargin: string; threshold?: number }[] = [];
 let reduced = false;
 
 beforeEach(() => {
   reduced = false;
+  lines = [];
   vi.stubGlobal("IntersectionObserver", class {
-    constructor(cb: (e: Seen[]) => void, o: { rootMargin: string }) { see = cb; margin = o.rootMargin; }
+    constructor(cb: (e: Seen[]) => void, o: { rootMargin: string }) { see = cb; lines.push(o); }
     observe() {} unobserve() {} disconnect() {}
   });
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: reduced && q.includes("reduce"), media: q }));
@@ -56,10 +57,11 @@ describe("RevealOnScroll", () => {
     expect(below(container)).toEqual(["2000"]);
   });
 
-  it("starts a block past the tab bar, and counts whatever is above as seen", () => {
+  it("starts a block once some of it shows over the tab bar, or all of it if it is short, and counts whatever is above as seen", () => {
     document.documentElement.style.setProperty("--bottom-nav-h", "72px");
     render(<Page ys={[2000]} />);
-    expect(margin).toBe("100000px 0px -72px 0px");
+    // The second line is what a short last block crosses at the very end of a page.
+    expect(lines).toEqual([{ rootMargin: "100000px 0px -128px 0px" }, { rootMargin: "100000px 0px -72px 0px", threshold: 0.98 }]);
   });
 
   it("holds nothing under reduced motion, nor without an observer", () => {
