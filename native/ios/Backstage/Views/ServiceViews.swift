@@ -414,8 +414,8 @@ struct ServiceBand: View {
                     // of an iPad's column where the page lets it; where it does not, its foot is rounded like a card's.
                     UnevenRoundedRectangle(bottomLeadingRadius: bleeds ? BS.panelRadius : 0, bottomTrailingRadius: bleeds ? BS.panelRadius : 0, style: .continuous)
                         .fill(tone.fill)
-                        .padding(.top, bleeds ? -1200 : 0)
-                        .padding(.horizontal, bleeds ? -1200 : 0)
+                        .padding(.top, bleeds ? -700 : 0)
+                        .padding(.horizontal, bleeds ? -700 : 0)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spoken)

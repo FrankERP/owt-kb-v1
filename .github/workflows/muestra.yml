@@ -43,14 +43,15 @@ jobs:
               N=${T%%:*}; K=${T#*:}; W=0
               for k in ${K//,/ }; do case ",$4," in *",$k,"*) W=1;; esac; done
               [ $W = 1 ] || continue
-              for try in 1 2 3; do
+              for try in 1 2; do
                 TEST_RUNNER_SHOT_DIR="$PWD/fotos/$5" TEST_RUNNER_STOPS="$4" xcodebuild test-without-building -xctestrun "$XT" -destination "id=$1" -only-testing:MuestraUITests/MuestraUITests/$N > t-$5-$N.log 2>&1 & P=$!
                 ( sleep 240; kill -9 $P 2>/dev/null || true ) & G=$!
                 wait $P || true; kill $G 2>/dev/null || true
                 if grep -q "Test Case.*$N.*passed" t-$5-$N.log; then echo "== $5 $N passed (intento $try)"; break; fi
                 echo "== $5 $N intento $try no pasó"; grep -E "error:|no encontr" t-$5-$N.log | sort -u | head -6 || true
                 tail -n 3 t-$5-$N.log | cut -c1-220 | sed "s/^/== diag /" || true
-                xcrun simctl terminate $1 com.owtBackstage.app > /dev/null 2>&1 || true
+                # Nothing here may wait on a simulator that stopped answering.
+                for app in com.owtBackstage.app com.owtBackstage.app.muestra.xctrunner; do xcrun simctl terminate $1 $app > /dev/null 2>&1 & done; sleep 10
               done
             done; }
           # The iPhone and the iPad each on their own, side by side.
