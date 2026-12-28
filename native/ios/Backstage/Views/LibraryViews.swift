@@ -540,7 +540,7 @@ struct LibraryScreen: View {
     private func byLetter(_ songs: [LibrarySong]) -> some View {
         if let weekend {
             HStack(spacing: 12) {
-                SheetTitle(text: "Se canta el fin de semana")
+                SheetTitle(text: "Se canta")
                 Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
                 Text(weekend.title)
                     .font(.bsBody(14))

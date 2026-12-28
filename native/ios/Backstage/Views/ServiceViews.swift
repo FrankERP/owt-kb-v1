@@ -1287,6 +1287,23 @@ struct ServiceBand: View {
     }
 }
 
+/// Whether a page has scrolled past the block at its top. Before iOS 18 nothing says so, and the bar stays clear.
+private struct PastBand: ViewModifier {
+    @Binding var past: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 190
+            } action: { _, now in
+                withAnimation(Motion.fade) { past = now }
+            }
+        } else {
+            content
+        }
+    }
+}
+
 struct ServiceDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -1294,6 +1311,8 @@ struct ServiceDetailView: View {
     let today: String
     /// The other day of the same weekend, once the person crossed over to it.
     @State private var crossed: String?
+    /// The day's block has gone up past the bar: what scrolls under the bar's glass fades into the page first.
+    @State private var pastBand = false
 
     private var list: [AppService] {
         if case .loaded(_, let list) = model.services { return list }
@@ -1349,9 +1368,10 @@ struct ServiceDetailView: View {
             .landsOnArrival(shown.hasNotes ? [.head, .notes, .setlist] : [.head, .setlist], serviceId: shown.id) { part in
                 reader.scrollTo(part, anchor: ArrivalPart.anchor)
             }
+            .modifier(PastBand(past: $pastBand))
         }
         .background(BS.base.ignoresSafeArea())
-        .closablePage(veiled: false)
+        .closablePage(veiled: pastBand)
         .haptic(.pick, trigger: crossed)
         // MA1 D4: «abrió el servicio» (throttled per service).
         .recordsServiceOpen(shown.id)
