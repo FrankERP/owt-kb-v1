@@ -816,3 +816,23 @@ extension View {
     /// bar does not already carry it.
     func miniPlayer() -> some View { modifier(MiniPlayerInset()) }
 }
+
+/// A page that is read whole (a service, a song): on a phone the tab bar goes and its own console takes that place. The mix's
+/// bar rode on the tab bar, so here it is a card again, and its pause stays within reach.
+private struct StageOwnsTheScreen: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.miniPlayerInTabBar) private var inTabBar
+    @Environment(\.pageBesideList) private var besideList
+
+    func body(content: Content) -> some View {
+        let whole = sizeClass != .regular && !besideList
+        content
+            .modifier(MiniPlayerInset())
+            .environment(\.miniPlayerInTabBar, !(whole && inTabBar))
+            .toolbar(whole ? .hidden : .automatic, for: .tabBar)
+    }
+}
+
+extension View {
+    func stageOwnsTheScreen() -> some View { modifier(StageOwnsTheScreen()) }
+}

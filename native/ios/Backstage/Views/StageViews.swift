@@ -15,6 +15,8 @@ import UIKit
 /// «Atril»: this song, and the rest of its set behind it, on the whole screen. One pill everywhere it stands.
 struct StageButton: View {
     let place: SetPlace
+    /// Inside a console, whose glass is its surface already.
+    var bare = false
     /// What else has to stop first: the page's autoscroll.
     var opening: () -> Void = {}
     @State private var open = false
@@ -36,7 +38,7 @@ struct StageButton: View {
             .foregroundStyle(BS.ink)
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .overlay(Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
+            .overlay { if !bare { Capsule().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1) } }
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())

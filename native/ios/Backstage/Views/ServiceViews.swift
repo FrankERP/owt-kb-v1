@@ -20,10 +20,10 @@ struct DateLeaf: View {
             Text(leaf.weekday.uppercased())
                 .font(.bsLabel(10))
                 .tracking(10 * 0.16)
-                .foregroundStyle(tone.color)
+                .foregroundStyle(BS.onFill)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 3)
-                .background(tone.wash)
+                .background(tone.fill)
             Text(leaf.day)
                 .font(.bsDisplay(28))
                 .monospacedDigit()
@@ -293,34 +293,49 @@ struct ServiceFacts: View {
 
     var body: some View {
         let leads = FaceStack.unique(service.leads)
-        VStack(alignment: .leading, spacing: 8) {
-            if !leads.isEmpty {
-                HStack(spacing: 8) {
-                    FaceStack(people: leads, max: 3, size: 24)
-                    Text("Lead \(joinNames(leads.map(\.name)))")
-                        .font(.bsBody(14))
-                        .foregroundStyle(BS.inkMuted)
-                        .lineLimit(2)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                songs
+                Spacer(minLength: 4)
+                lead(leads)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                lead(leads)
+                songs
+            }
+        }
+    }
+
+    /// «Lead Elisa y Irene»: the seat in the lilac of the voices, as on the stage.
+    @ViewBuilder
+    private func lead(_ leads: [AppPerson]) -> some View {
+        if !leads.isEmpty {
+            (Text("Lead ").foregroundColor(BS.voces) + Text(joinNames(leads.map(\.name))).foregroundColor(BS.ink))
+                .font(.bsBody(14, .semibold))
+                .lineLimit(2)
+        }
+    }
+
+    @ViewBuilder
+    private var songs: some View {
+        if service.songs.isEmpty {
+            HStack(spacing: 6) {
+                Image(systemName: "music.note").font(.system(size: 11))
+                Text("Setlist pendiente").font(.bsBody(14))
+            }
+            .foregroundStyle(BS.inkDim)
+            .fixedSize()
+        } else {
+            HStack(spacing: 5) {
+                ForEach(Array(service.songs.prefix(5).enumerated()), id: \.offset) { _, song in
+                    CoverView(url: song.cover, size: 30)
+                }
+                if service.songs.count > 5 {
+                    Text("+\(service.songs.count - 5)").font(.bsLabel(12)).foregroundStyle(BS.inkMuted)
                 }
             }
-            if service.songs.isEmpty {
-                HStack(spacing: 6) {
-                    Image(systemName: "music.note").font(.system(size: 11))
-                    Text("Setlist pendiente").font(.bsBody(14))
-                }
-                .foregroundStyle(BS.inkDim)
-            } else {
-                HStack(spacing: 8) {
-                    HStack(spacing: 4) {
-                        ForEach(Array(service.songs.prefix(5).enumerated()), id: \.offset) { _, song in
-                            CoverView(url: song.cover, size: 28)
-                        }
-                    }
-                    Text(service.songs.count == 1 ? "1 canción" : "\(service.songs.count) canciones")
-                        .font(.bsBody(14))
-                        .foregroundStyle(BS.inkMuted)
-                }
-            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(service.songs.count == 1 ? "1 canción" : "\(service.songs.count) canciones")
         }
     }
 }
@@ -331,21 +346,20 @@ struct ServiceFacts: View {
 struct ServiceHead: View {
     let service: AppService
     let today: String
-    var trailing: AnyView?
+    /// On the service's own stage.
+    var large = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             DateLeaf(date: service.date, tone: ServiceTone(service.kind))
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: large ? 5 : 6) {
                 HStack(alignment: .top) {
-                    Text(service.title.uppercased())
-                        .font(.bsDisplay(22))
-                        .tracking(0.44)
+                    Text(service.title)
+                        .font(.bsDisplay(large ? 38 : 25, relativeTo: large ? .largeTitle : .title2))
+                        .lineSpacing(-3)
                         .foregroundStyle(BS.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 2)
                     Spacer(minLength: 8)
-                    if let trailing { trailing }
                 }
                 if let time = service.time {
                     ClockLine(time: time)
@@ -400,89 +414,137 @@ struct ServiceFoldedCard: View {
     let service: AppService
     let today: String
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ServiceHead(service: service, today: today, trailing: AnyView(
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(BS.inkMuted)
-                    .frame(width: 34, height: 34)
-                    .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1))
-                    .offset(x: 4, y: -4)
-            ))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 8) {
+                ServiceHead(service: service, today: today)
+                Spacer(minLength: 0)
+                if !typeSize.isAccessibilitySize {
+                    EscenaMini(escena: Escena(service), color: ServiceTone(service.kind).fill)
+                }
+            }
             ServiceFacts(service: service)
-                .padding(.leading, 72)
         }
-        .padding(.vertical, 16)
-        .padding(.leading, 20)
-        .padding(.trailing, 16)
+        .padding(16)
         .cardSurface(tone: ServiceTone(service.kind))
     }
 }
 
 // MARK: The full card (the next service, and a service's page)
 
-/// The service as a card: the head, then the setlist, the pastor's message, the team notes and
-/// the team by section (`DayCard`, framed).
-struct ServiceFullCard: View {
-    /// Optional so the snapshots draw the card without a model: a member's card.
-    @Environment(AppModel.self) private var model: AppModel?
+/// The day and everyone in their place. What goes under the light, wherever a service is shown whole.
+struct ServiceStage: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let service: AppService
     let today: String
+    var scale: CGFloat = 1
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            ServiceHead(service: service, today: today, large: true)
+                .arrivalPart(.head)
+            let escena = Escena(service)
+            // At the biggest text the team is a list, further down (`ServiceBody`).
+            if !typeSize.isAccessibilitySize, !escena.everyone.isEmpty {
+                EscenaView(escena: escena, key: service.id, scale: scale)
+            }
+        }
+        .padding(.bottom, 34)
+    }
+}
+
+/// Who works it from the room, right under the stage's edge.
+private struct BoothLine: View {
+    let booth: [EscenaPlace]
+
+    var body: some View {
+        if !booth.isEmpty {
+            FlowLayout(spacing: 18, lineSpacing: 10) {
+                ForEach(booth) { person in
+                    HStack(spacing: 8) {
+                        FaceView(name: person.name ?? "?", photo: person.photo, mine: person.mine, size: 30, badge: person.glyph)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(person.mine ? "Tú" : person.name ?? "Falta")
+                                .font(.bsBody(14, .semibold))
+                                .foregroundStyle(person.mine ? BS.positive : BS.ink)
+                            Text(person.seat).font(.bsLabel(11)).foregroundStyle(BS.inkMuted)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(person.spoken)
+                }
+            }
+        }
+    }
+}
+
+/// What is under a stage: the booth, the notes, and the setlist. With accessibility sizes the team too, as a list.
+struct ServiceBody: View {
+    /// Optional so the snapshots draw the card without a model: a member's card.
+    @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let service: AppService
     /// «Proponer setlist» (W1); off where no navigation stack can take the link (the Calendario's day sheet).
+    var proposes = true
+    /// «Ensayar» and «Atril» beside the songs; off on the service's page, whose console has them.
+    var tools = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            if !typeSize.isAccessibilitySize { BoothLine(booth: Escena(service).booth) }
+            if service.hasNotes {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let message = service.pastorMessage {
+                        NoteBox(title: "Mensaje del pastor", text: message, symbol: "megaphone", pastor: true)
+                    }
+                    if let notes = service.teamNotes {
+                        NoteBox(title: "Notas para el equipo", text: notes, symbol: "text.bubble", pastor: false)
+                    }
+                }
+                .arrivalPart(.notes)
+            }
+            // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
+            if proposes { ProposeEntry(service: service) }
+            // Not in a sheet either: the player's bar would sound behind it, out of reach.
+            SetlistSection(songs: service.songs, rehearse: proposes && tools ? service : nil, tools: tools)
+                .arrivalPart(.setlist)
+            if typeSize.isAccessibilitySize, !service.sections.isEmpty {
+                let admin = model.map { ServiceAdminActions.shown($0) } ?? false
+                VStack(alignment: .leading, spacing: 4) {
+                    SheetTitle(text: "Equipo")
+                        .padding(.bottom, 4)
+                    ForEach(Array(service.sections.enumerated()), id: \.element.id) { index, section in
+                        if index > 0 {
+                            Rectangle().fill(BS.ink.opacity(0.06)).frame(height: 1)
+                        }
+                        TeamSectionView(section: section, startsOpen: TeamOpening.startsOpen(section, admin: admin))
+                    }
+                }
+                // Another service under this spot (Inicio's next one) starts from its own sections.
+                .id(service.id)
+            }
+        }
+    }
+}
+
+/// The service as a card, stage included: a long press on one, the Calendario's day, an aviso.
+struct ServiceFullCard: View {
+    let service: AppService
+    let today: String
     var proposes = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ServiceHead(service: service, today: today)
-                .arrivalPart(.head)
-                .padding(.vertical, 16)
-                .padding(.leading, 20)
-                .padding(.trailing, 16)
-                .background(alignment: .top) {
-                    // Light on the head: a neutral wash that fades out before the body.
-                    LinearGradient(colors: [BS.ink.opacity(0.06), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 144)
-                }
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
-            VStack(alignment: .leading, spacing: 24) {
-                if service.hasNotes {
-                    VStack(alignment: .leading, spacing: 24) {
-                        if let message = service.pastorMessage {
-                            NoteBox(title: "Mensaje del pastor", text: message, symbol: "megaphone", pastor: true)
-                        }
-                        if let notes = service.teamNotes {
-                            NoteBox(title: "Notas para el equipo", text: notes, symbol: "text.bubble", pastor: false)
-                        }
-                    }
-                    .arrivalPart(.notes)
-                }
-                // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
-                if proposes { ProposeEntry(service: service) }
-                // Not in a sheet either: the player's bar would sound behind it, out of reach.
-                SetlistSection(songs: service.songs, rehearse: proposes ? service : nil)
-                    .arrivalPart(.setlist)
-                if !service.sections.isEmpty {
-                    let admin = model.map { ServiceAdminActions.shown($0) } ?? false
-                    VStack(alignment: .leading, spacing: 4) {
-                        SheetTitle(text: "Equipo")
-                            .padding(.bottom, 4)
-                        ForEach(Array(service.sections.enumerated()), id: \.element.id) { index, section in
-                            if index > 0 {
-                                Rectangle().fill(BS.ink.opacity(0.06)).frame(height: 1)
-                            }
-                            TeamSectionView(section: section, startsOpen: TeamOpening.startsOpen(section, admin: admin))
-                        }
-                    }
-                    // Another service under this spot (Inicio's next one) starts from its own sections.
-                    .id(service.id)
-                }
-            }
-            .padding(.vertical, 20)
-            .padding(.leading, 20)
-            .padding(.trailing, 16)
+            ServiceStage(service: service, today: today, scale: 0.86)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .escenario(ServiceTone(service.kind).fill, rise: 0)
+            ServiceBody(service: service, proposes: proposes)
+                .padding(16)
         }
-        .cardSurface(tone: ServiceTone(service.kind))
+        .cardSurface()
     }
 }
 
@@ -560,8 +622,11 @@ struct SetlistSection: View {
     let live: Bool
     /// The service whose set can be rehearsed from here («Ensayar el setlist»); nil draws no button.
     let rehearse: AppService?
+    /// «Atril» beside the title; off where the page's console has it.
+    let tools: Bool
 
-    init(songs: [AppSong], live: Bool = true, rehearse: AppService? = nil) {
+    init(songs: [AppSong], live: Bool = true, rehearse: AppService? = nil, tools: Bool = true) {
+        self.tools = tools
         self.songs = songs
         self.live = live
         self.rehearse = rehearse
@@ -582,7 +647,7 @@ struct SetlistSection: View {
                 }
                 // The whole set on a stand, from its first song. Not where the set is only looked at (a preview, the
                 // Calendario's day).
-                if openSong != nil, let set, !set.songs.isEmpty {
+                if tools, openSong != nil, let set, !set.songs.isEmpty {
                     Spacer(minLength: 8)
                     StageButton(place: SetPlace(run: set, index: 0))
                 }
@@ -678,7 +743,7 @@ struct SongRowView: View {
 
     private var row: some View {
         HStack(spacing: 14) {
-            CoverView(url: song.cover, size: 52, number: number)
+            CoverView(url: song.cover, size: 54, number: number)
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title)
                     .font(.bsBody(17, .semibold))
@@ -690,7 +755,7 @@ struct SongRowView: View {
                     }
                     if let bpm = song.bpm {
                         HStack(spacing: 3) {
-                            Image(systemName: "metronome").font(.system(size: 11))
+                            Image(systemName: "metronome").font(.system(size: 11)).foregroundStyle(BS.tempo)
                             Text("\(bpm)").monospacedDigit()
                         }
                         .foregroundStyle(BS.inkDim)
@@ -716,12 +781,7 @@ struct SongRowView: View {
             }
             Spacer(minLength: 4)
             if let key = song.key ?? song.songKey {
-                Text(Transpose.shown(key))
-                    .font(.bsLabel(14))
-                    .foregroundStyle(BS.ink)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .overlay(Capsule().strokeBorder(BS.ink.opacity(0.18), lineWidth: 1))
+                KeyMark(key: key)
             }
         }
         .padding(.vertical, 6)
@@ -1036,8 +1096,26 @@ struct ServiceOptionsToggle: View {
     }
 }
 
+/// «Ensayar el setlist» and «Atril», floating over a service's page.
+private struct ServiceConsole: View {
+    @Environment(\.openSong) private var openSong
+    let service: AppService
+
+    var body: some View {
+        HStack(spacing: 6) {
+            RehearseButton(service: service)
+            if openSong != nil, let set = Optional(SetRun(service.songs)), !set.songs.isEmpty {
+                StageButton(place: SetPlace(run: set, index: 0), bare: true)
+            }
+        }
+        .padding(6)
+        .floatingGlass(in: Capsule(), pressable: false)
+    }
+}
+
 struct ServiceDetailView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let service: AppService
     let today: String
 
@@ -1051,14 +1129,23 @@ struct ServiceDetailView: View {
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                VStack(spacing: 14) {
-                    ServiceFullCard(service: current, today: today)
-                    ServiceAdminActions(service: current, today: today)
-                    // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
-                    ServiceSeenSection(roleId: current.id)
+                let wide = sizeClass == .regular
+                VStack(alignment: .leading, spacing: 0) {
+                    ServiceStage(service: current, today: today)
+                        .padding(.horizontal, wide ? 24 : 0)
+                        .padding(.top, wide ? 24 : 10)
+                        .escenario(ServiceTone(current.kind).fill, key: current.id, margin: 20, sheet: wide)
+                    ServiceBody(service: current, tools: false)
+                        .padding(.top, 20)
+                    VStack(spacing: 14) {
+                        ServiceAdminActions(service: current, today: today)
+                        // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
+                        ServiceSeenSection(roleId: current.id)
+                    }
+                    .padding(.top, 32)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 24)
             }
             // «Cambió el setlist», «Mensaje del pastor», «Cambió tu servicio»: the page goes to that part, back to the top
             // too when it was already open further down, and marks it once.
@@ -1068,6 +1155,11 @@ struct ServiceDetailView: View {
         }
         .background(BS.base.ignoresSafeArea())
         .closablePage()
+        // What is touched here is under the thumb: the whole set, to hear it or to read it.
+        .console {
+            if !current.songs.isEmpty { ServiceConsole(service: current) }
+        }
+        .stageOwnsTheScreen()
         // MA1 D4: «abrió el servicio» (throttled per service).
         .recordsServiceOpen(service.id)
     }

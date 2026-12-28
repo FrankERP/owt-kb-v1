@@ -22,6 +22,8 @@ final class SongPlaces {
     private(set) var stuck = false
     /// A heading the menu just went to: lit for a moment, since the page moved under the eye.
     private(set) var lit: Int?
+    /// The way the last key change was heard: the chords step in from there.
+    var rising = true
 
     /// The page's scroll, found from the page itself: a song with no words has nothing for `Autoscroll` to hold.
     @ObservationIgnored let handle = ScrollHandle()
@@ -181,51 +183,17 @@ struct SongMenu: View {
         .accessibilityLabel("Partes de la canción")
     }
 
-    @ViewBuilder
+    /// The sections only: which part of the words is being read, and the way to another, are in the console.
     private func tab(_ index: Int, _ name: String, on: Bool) -> some View {
-        if index == 0, !outline.parts.isEmpty {
-            let part = min(places?.part ?? 0, outline.parts.count - 1)
-            let label = partsLabel(name, part: part, on: on)
-            // From another section the first tap comes back to the words; there, it opens the list. One control and not a
-            // second row, which would take a line of the words on a phone.
-            if on {
-                Menu {
-                    ForEach(Array(outline.parts.enumerated()), id: \.offset) { index, item in
-                        Toggle(isOn: Binding(get: { index == part }, set: { _ in jump(to: index) })) {
-                            Text(item.name)
-                            if !item.first.isEmpty { Text(item.first) }
-                        }
-                    }
-                } label: {
-                    label
-                }
-                .menuOrder(.fixed)
-                .menuStyle(.button)
-                .buttonStyle(PressStyle())
-                .accessibilityLabel("\(name), \(outline.parts[part].name)")
-                .accessibilityHint("Abre las partes de la letra")
-                .accessibilityAddTraits(.isSelected)
-            } else {
-                Button { go(to: index) } label: { label }
-                    .buttonStyle(PressStyle())
-                    .accessibilityLabel("\(name), \(outline.parts[part].name)")
-            }
-        } else {
-            Button { go(to: index) } label: { framed(title(name, on: on), on: on) }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel(name)
-                .accessibilityAddTraits(on ? .isSelected : [])
-        }
+        Button { go(to: index) } label: { framed(title(name, on: on), on: on) }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel(name)
+            .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func go(to index: Int) {
         tapped += 1
         places?.go(toSection: index, still: reduceMotion)
-    }
-
-    private func jump(to index: Int) {
-        tapped += 1
-        places?.go(toPart: index, still: reduceMotion)
     }
 
     /// As wide as in semibold whether it is or not: the section changes while the page moves, and the tabs after it stay still.
@@ -238,33 +206,6 @@ struct SongMenu: View {
         }
         .lineLimit(1)
         .fixedSize()
-    }
-
-    /// A heading is free text: a long one must not push «Letra» or the arrow off a small phone. The list says it whole.
-    private static func short(_ name: String) -> String { name.count > 18 ? name.prefix(17) + "…" : name }
-
-    /// «Letra | Coro (2)».
-    private func partsLabel(_ name: String, part: Int, on: Bool) -> some View {
-        framed(
-            HStack(spacing: 9) {
-                title(name, on: on)
-                Rectangle().fill(BS.ink.opacity(0.20)).frame(width: 1, height: 16)
-                // Every name in the same place: as wide as the longest.
-                ZStack(alignment: .leading) {
-                    ForEach(Array(Set(outline.parts.map { Self.short($0.name) })).sorted(), id: \.self) { Text($0).hidden() }
-                    Text(Self.short(outline.parts[part].name))
-                }
-                .font(.bsBody(15, .semibold))
-                .foregroundStyle(on ? BS.ink : BS.inkMuted)
-                .lineLimit(1)
-                .fixedSize()
-                .animation(nil, value: part)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(on ? BS.accent : BS.inkMuted)
-            },
-            on: on
-        )
     }
 
     private func framed(_ label: some View, on: Bool) -> some View {
@@ -362,13 +303,165 @@ struct SongPartHeading: ViewModifier {
 
     func body(content: Content) -> some View {
         let lit = part != nil && places?.lit == part
+        // Cyan is «where you are»: the part being read keeps it.
+        let here = part != nil && places?.part == part
         content
-            .foregroundStyle(lit ? BS.accent : BS.inkMuted)
-            .animation(Motion.fade, value: lit)
+            .foregroundStyle(lit || here ? BS.accent : BS.inkMuted)
+            .animation(Motion.fade, value: here)
             .accessibilityFocused($focused)
             .onChange(of: lit) { _, lit in if lit { focused = true } }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(SongPlaces.space)).minY } action: { top in
                 if let part { places?.partStands(part, at: top) }
             }
+    }
+}
+
+// MARK: The light on the words
+
+/// The part being read is in the light and the rest of the song waits in the half-dark: whoever looks up from the
+/// instrument finds the place without reading. Nothing drops under 4.5:1, and with «Aumentar contraste» nothing dims.
+private struct PartLight: ViewModifier {
+    @Environment(\.songPlaces) private var places
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    let part: Int?
+    let gap: CGFloat
+
+    func body(content: Content) -> some View {
+        if let places, let part {
+            let here = places.part == part
+            content
+                .opacity(here || scheme == .light || contrast == .increased ? 1 : 0.62)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    // Line by line, each reaching the next: one light down the whole part.
+                    LinearGradient(colors: [BS.accent.opacity(0.13), BS.accent.opacity(0)], startPoint: .leading, endPoint: UnitPoint(x: 0.8, y: 0.5))
+                        .padding(.leading, -20)
+                        .padding(.vertical, -gap / 2)
+                        .opacity(here ? 1 : 0)
+                }
+                .animation(Motion.fade, value: here)
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// A line of the words, and the part of the song it belongs to. Nothing where the page keeps no places (Atril).
+    func partLight(_ part: Int?, gap: CGFloat) -> some View { modifier(PartLight(part: part, gap: gap)) }
+}
+
+// MARK: The console
+
+/// Everything a song's page is touched for while it is played, in one glass bar under the thumb: where you are and the way
+/// to another part, the key with its two half steps, and the mix. The words above it have no buttons among them.
+struct SongConsole: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let detail: SongDetail
+    let seed: SongSeed
+    let outline: SongOutline
+    let places: SongPlaces
+    let keys: SongKeyMemory
+    @AppStorage(SongChordsSwitch.storageKey) private var showChords = true
+    @State private var tapped = 0
+
+    private var shown: ChartChoice {
+        ChartOpening.shown(charts: detail.charts, songKey: detail.song.key, playKey: seed.playKey, picked: keys.choice(slug: seed.slug, playKey: seed.playKey))
+    }
+
+    private func pick(_ semitones: Int) {
+        let now = shown
+        places.rising = Transpose.rises(from: now.semitones, to: semitones)
+        keys.remember(ChartChoice(chart: now.chart, written: now.written, semitones: semitones), slug: seed.slug, playKey: seed.playKey)
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            parts
+                .frame(maxWidth: .infinity, alignment: .leading)
+            key
+            SongPlayButton(detail: detail, playKey: seed.playKey)
+                .padding(.leading, 4)
+        }
+        .padding(.leading, 6)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5)
+        .frame(minHeight: 64)
+        .floatingGlass(in: Capsule(), pressable: false)
+        // One height, like the system's own bars; past this the words are on the page itself.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .haptic(.pick, trigger: tapped)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Controles de la canción")
+    }
+
+    @ViewBuilder
+    private var parts: some View {
+        if !outline.parts.isEmpty {
+            let part = min(places.part, outline.parts.count - 1)
+            let section = outline.sections.first ?? "Letra"
+            Menu {
+                ForEach(Array(outline.parts.enumerated()), id: \.offset) { index, item in
+                    Toggle(isOn: Binding(get: { index == part }, set: { _ in jump(to: index) })) {
+                        Text(item.name)
+                        if !item.first.isEmpty { Text(item.first) }
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(outline.parts[part].name)
+                            .font(.bsBody(17, .semibold))
+                            .foregroundStyle(BS.ink)
+                            .contentTransition(.opacity)
+                        Text("\(part + 1) de \(outline.parts.count)")
+                            .font(.bsBody(12))
+                            .foregroundStyle(BS.inkMuted)
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(BS.accent)
+                }
+                .padding(.leading, 14)
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
+                .animation(Motion.fade, value: part)
+            }
+            .menuOrder(.fixed)
+            .menuStyle(.button)
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("\(section), \(outline.parts[part].name)")
+            .accessibilityHint("Abre las partes de la letra")
+        }
+    }
+
+    private func jump(to index: Int) {
+        tapped += 1
+        places.go(toPart: index, still: reduceMotion)
+    }
+
+    /// The key that sounds. A stepper where the chart can move; else only the key.
+    @ViewBuilder
+    private var key: some View {
+        let now = detail.charts.isEmpty ? nil : shown
+        if let now, showChords, detail.charts[now.chart].chordPro, let written = now.written, Transpose.rootIndex(written) != nil {
+            KeyStepper(
+                written: written,
+                semitones: now.semitones,
+                playKey: seed.playKey,
+                bare: true,
+                step: { pick(now.semitones + $0) },
+                reset: { pick($0) }
+            )
+        } else if let key = ChartOpening.head(detail, playKey: seed.playKey, picked: keys.choice(slug: seed.slug, playKey: seed.playKey)).key {
+            Text(Transpose.shown(key))
+                .font(.bsLabel(24, relativeTo: .title2))
+                .foregroundStyle(BS.key)
+                .padding(.horizontal, 14)
+                .accessibilityLabel("Tono \(Transpose.spoken(key))")
+        }
     }
 }

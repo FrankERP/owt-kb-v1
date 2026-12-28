@@ -104,7 +104,7 @@ struct AdminTab: View {
                 }
             }
             .background(BS.base.ignoresSafeArea())
-            .safeAreaInset(edge: .top, spacing: 0) {
+            .floatingTop {
                 TopBar(me: me, profile: profile)
             }
             .refreshable {

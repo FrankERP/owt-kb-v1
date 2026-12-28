@@ -13,6 +13,7 @@ struct NoticesBellButton: View {
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(BS.ink)
                 .frame(width: 44, height: 44)
+                .floatingGlass(in: Circle())
                 .overlay(alignment: .topTrailing) { count }
                 .contentShape(Rectangle())
         }

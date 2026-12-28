@@ -7,6 +7,8 @@ import SwiftUI
 enum SongTextSize {
     static let storageKey = "song.textScale"
     static let steps: [Double] = [0.9, 1, 1.15, 1.3, 1.5, 1.75]
+    /// Until the person chooses: read with the phone on a stand and the hands on an instrument.
+    static let standard = 1.15
 
     /// The step a stored number stands for: the nearest, so one written by another build never leaves the ladder.
     /// `ladder` is Atril's own where it is Atril that asks (`StageTextSize`).
@@ -40,7 +42,7 @@ struct SongTextSizeControl: View {
     private let ladder: [Double]
     private let standard: Double
 
-    init(ladder: [Double] = SongTextSize.steps, standard: Double = 1, key: String = SongTextSize.storageKey) {
+    init(ladder: [Double] = SongTextSize.steps, standard: Double = SongTextSize.standard, key: String = SongTextSize.storageKey) {
         self.ladder = ladder
         self.standard = standard
         _stored = AppStorage(key)
@@ -175,6 +177,8 @@ struct KeyStepper: View {
     let semitones: Int
     /// The service's key; nil from the Biblioteca.
     let playKey: String?
+    /// In the console: its glass is the surface, so the two half steps have no ring of their own.
+    var bare = false
     let step: (Int) -> Void
     /// How far to move the chart to be back.
     let reset: (Int) -> Void
@@ -189,20 +193,31 @@ struct KeyStepper: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: bare ? 0 : 4) {
             half("minus", label: "Bajar medio tono") { step(-1) }
             Button { reset(home) } label: {
                 VStack(spacing: 2) {
                     ZStack {
                         // The widest it gets, at any text size: the + stays under the finger.
-                        KeyPill(key: "G#m", large: true, back: true).hidden()
-                        KeyPill(key: sounding, large: true, back: moved)
+                        if bare {
+                            Text("G#m").font(.bsLabel(24, relativeTo: .title2)).hidden()
+                            Text(Transpose.shown(sounding)).font(.bsLabel(24, relativeTo: .title2)).foregroundStyle(BS.key)
+                        } else {
+                            KeyPill(key: "G#m", large: true, back: true).hidden()
+                            KeyPill(key: sounding, large: true, back: moved)
+                        }
                     }
-                    Text(capo.map { $0.fret == 0 ? "sin capo" : "capo \($0.fret) · \(Transpose.shown($0.shape))" } ?? " ")
-                        .font(.bsBody(12))
-                        .foregroundStyle(BS.inkMuted)
-                        .lineLimit(1)
+                    HStack(spacing: 3) {
+                        // Moved: a tap on the key takes it back.
+                        if bare, moved { Image(systemName: "arrow.counterclockwise").font(.system(size: 9, weight: .bold)) }
+                        Text(capo.map { $0.fret == 0 ? "sin capo" : "capo \($0.fret) · \(Transpose.shown($0.shape))" } ?? " ")
+                            .font(.bsBody(12))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(BS.inkMuted)
+                    .minimumScaleFactor(0.8)
                 }
+                .frame(width: bare ? 68 : nil)
                 .frame(minHeight: 52)
                 .contentShape(Rectangle())
             }
@@ -226,7 +241,7 @@ struct KeyStepper: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(BS.ink)
                 .frame(width: 44, height: 44)
-                .overlay(Circle().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1))
+                .overlay { if !bare { Circle().strokeBorder(BS.ink.opacity(0.16), lineWidth: 1) } }
                 .contentShape(Circle())
         }
         .buttonStyle(PressStyle())
@@ -320,6 +335,15 @@ enum SongPartIndex {
     }
 
     static func count(_ lines: some Sequence<ChartLine>) -> Int { lines.reduce(0) { $0 + (isPart($1) ? 1 : 0) } }
+
+    /// The part each line belongs to; nil before the first heading.
+    static func all(_ lines: [ChartLine], before: Int) -> [Int?] {
+        var now = before - 1
+        return lines.map { line in
+            if isPart(line) { now += 1 }
+            return now >= 0 ? now : nil
+        }
+    }
 
     /// Nil for a line that opens none. `before`: the parts in an earlier column.
     static func at(_ index: Int, in lines: [ChartLine], before: Int) -> Int? {

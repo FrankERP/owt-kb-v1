@@ -86,7 +86,7 @@ struct KidsPlannerScreen: View {
         .scrollDismissesKeyboard(.interactively)
         .refreshable { if !sundaysDirty { await controller.show(month: controller.month) } }
         .toolbar(.hidden, for: .navigationBar)
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .floatingTop {
             if root { TopBar(me: me, profile: profile) } else { backBar }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {

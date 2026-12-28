@@ -55,7 +55,7 @@ struct CalendarTab: View {
                 }
             }
             .background(BS.base.ignoresSafeArea())
-            .safeAreaInset(edge: .top, spacing: 0) { TopBar(me: me, profile: profile) }
+            .floatingTop { TopBar(me: me, profile: profile) }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 RouteDestination(route: route, today: today, zoom: zoom)
@@ -249,11 +249,6 @@ struct CalendarScreen: View {
                 ministryRow(options)
                     .padding(.top, 18)
             }
-            BrandSegments<CalendarTabLens>(
-                segments: [.init(value: .agenda, label: "Agenda"), .init(value: .month, label: "Mes")],
-                selection: $lens
-            )
-            .padding(.top, 16)
             content
         }
         .padding(.horizontal, 20)
@@ -343,7 +338,7 @@ struct CalendarScreen: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(BS.ink)
                 .frame(width: 44, height: 44)
-                .overlay(Circle().strokeBorder(BS.ink.opacity(0.12), lineWidth: 1).padding(4))
+                .floatingGlass(in: Circle())
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -391,10 +386,7 @@ struct CalendarScreen: View {
                     note("No se pudo actualizar. Lo que ves puede no estar al día.")
                 }
                 let entries = window.entries(filter)
-                switch lens {
-                case .agenda: agenda(entries, window: window)
-                case .month: months(entries, window: window)
-                }
+                agenda(entries, window: window)
                 if window.kidsFailed, filter == .all || filter == .kids {
                     note("No pudimos leer los domingos de Kids en este momento.")
                 }
@@ -441,11 +433,19 @@ struct CalendarScreen: View {
         if months.isEmpty {
             QuietState(emptyLine(window), .icon("calendar"))
         }
-        let shown = Set(beside(entries, today: window.today).map(\.id))
+        let chosen = beside(entries, today: window.today)
+        let shown = Set(chosen.map(\.id))
+        let marks = CalendarMath.dayMarks(entries)
+        // The month and its list are one thing: the days with something lit, then what each one is.
         ForEach(months) { month in
-            SheetTitle(text: month.title, hairline: true, count: month.entries.count)
-                .padding(.top, 28)
-                .padding(.bottom, 12)
+            CalendarMonthGrid(month: month.id, marks: marks, today: window.today, chosen: chosen.first?.date) {
+                if wide { pick = .day($0) } else { day = CalendarDay(date: $0) }
+            }
+            .padding(.top, 26)
+            .padding(.bottom, 14)
+            if month.id == months.first?.id {
+                CalendarLegend(entries: entries).padding(.bottom, 18)
+            }
             VStack(spacing: 12) {
                 ForEach(month.entries) { entry in
                     row(entry, today: window.today)
@@ -472,27 +472,6 @@ struct CalendarScreen: View {
         }
     }
 
-    // MARK: Mes
-
-    @ViewBuilder
-    private func months(_ entries: [CalendarEntry], window: CalendarWindow) -> some View {
-        if entries.isEmpty {
-            QuietState(emptyLine(window), .icon("calendar"))
-        } else {
-            let marks = CalendarMath.dayMarks(entries)
-            let chosen = beside(entries, today: window.today).first?.date
-            VStack(alignment: .leading, spacing: 28) {
-                ForEach(CalendarMath.months(from: window.month), id: \.self) { month in
-                    CalendarMonthGrid(month: month, marks: marks, today: window.today, chosen: chosen) {
-                        if wide { pick = .day($0) } else { day = CalendarDay(date: $0) }
-                    }
-                }
-                CalendarLegend(entries: entries)
-            }
-            .padding(.top, 24)
-        }
-    }
-
     /// A line inside a screen that does show something.
     private func note(_ text: String) -> some View {
         Text(text)
@@ -516,11 +495,11 @@ struct CalendarMonthGrid: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("\(CalendarMath.monthName(month)) \(month.prefix(4))")
-                .font(.bsDisplay(24))
+                .font(.bsDisplay(26))
                 .foregroundStyle(BS.ink)
                 .accessibilityAddTraits(.isHeader)
             let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
-            LazyVGrid(columns: columns, spacing: 6) {
+            LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(Array(["L", "M", "M", "J", "V", "S", "D"].enumerated()), id: \.offset) { _, d in
                     Text(d).font(.bsLabel(11)).foregroundStyle(BS.inkDim).frame(maxWidth: .infinity).accessibilityHidden(true)
                 }
@@ -528,7 +507,7 @@ struct CalendarMonthGrid: View {
                     if let cell {
                         cellView(cell, mark: marks[cell.date])
                     } else {
-                        Color.clear.frame(height: 48)
+                        Color.clear.frame(height: 50)
                     }
                 }
             }
@@ -542,27 +521,29 @@ struct CalendarMonthGrid: View {
         return Button {
             if lit { pick(cell.date) }
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 2) {
+                // A day with something on it is a light of its colour; one of one's own has the green ring.
                 Text("\(cell.day)")
-                    .font(.bsBody(15, lit ? .semibold : .regular))
+                    .font(.bsBody(16, lit ? .extrabold : .regular))
                     .monospacedDigit()
-                    .foregroundStyle(lit ? BS.ink : BS.inkDim)
-                    .frame(width: 34, height: 34)
-                    .background {
+                    .foregroundStyle(lit ? BS.onFill : BS.inkDim)
+                    .frame(width: 36, height: 36)
+                    .background { if let first = mark?.tones.first { Circle().fill(first.fill) } }
+                    .padding(3)
+                    .overlay {
                         if mark?.mine == true {
-                            Circle().fill(BS.positive.opacity(0.16))
-                        } else if lit {
-                            Circle().fill(BS.ink.opacity(0.06))
+                            Circle().strokeBorder(BS.positive, lineWidth: 2)
+                        } else if isToday {
+                            Circle().strokeBorder(BS.accent, lineWidth: 1.5)
                         }
                     }
-                    .overlay { if isToday { Circle().strokeBorder(BS.accent, lineWidth: 1.5) } }
+                // What else that day has, beside what lights it.
                 HStack(spacing: 3) {
-                    ForEach(Array((mark?.tones ?? []).prefix(3).enumerated()), id: \.offset) { _, tone in
-                        Circle().fill(tone.color).frame(width: 5, height: 5)
+                    ForEach(Array((mark?.tones ?? []).dropFirst().prefix(3).enumerated()), id: \.offset) { _, tone in
+                        RoundedRectangle(cornerRadius: 1.5).fill(tone.color).frame(width: 6, height: 6)
                     }
-                    if mark?.mine == true { Circle().fill(BS.positive).frame(width: 5, height: 5) }
                 }
-                .frame(height: 5)
+                .frame(height: 6)
             }
             .frame(maxWidth: .infinity, minHeight: 48)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BS.accent.opacity(cell.date == chosen ? 0.16 : 0)))
@@ -601,7 +582,7 @@ struct CalendarLegend: View {
 
     private func item(_ color: Color, _ label: String) -> some View {
         HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 6, height: 6)
+            Circle().fill(color).frame(width: 9, height: 9)
             Text(label).font(.bsBody(13)).foregroundStyle(BS.inkMuted)
         }
     }
