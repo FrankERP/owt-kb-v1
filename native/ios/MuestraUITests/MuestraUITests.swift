@@ -106,4 +106,37 @@ final class MuestraUITests: XCTestCase {
         guard tap("Jóvenes", kind: .button, scrolls: 0) else { return }
         pause(2); keep("jovenes"); app.swipeUp(velocity: .slow); keep("jovenes-abajo")
     }
+
+    func testKids() {
+        guard wants("kids") else { return }
+        start(nil)
+        guard tap("Ministerio", kind: .button, scrolls: 0) else { return }
+        guard tap("Kids", kind: .button, scrolls: 0) else { return }
+        pause(2); keep("kids"); tree("arbol-kids")
+    }
+
+    func testEnsayo() {
+        guard wants("ensayo") else { return }
+        start()
+        guard tap("sábado 9 de enero", kind: .button) else { return }
+        if tap("Ensayar el setlist", kind: .button) { pause(2); keep("ensayo"); tree("arbol-ensayo") }
+    }
+
+    func testAtril() {
+        guard wants("atril") else { return }
+        start()
+        guard tap("sábado 9 de enero", kind: .button) else { return }
+        guard tap("Alto y claro") else { return }
+        pause(1.5); keep("cancion-del-set")
+        if tap("Atril", kind: .button) { pause(2); keep("atril"); tree("arbol-atril") }
+    }
+
+    func testAdmin() {
+        guard wants("admin") else { return }
+        start()
+        guard tap("Admin", kind: .button) else { return }
+        pause(1.5); keep("admin"); tree("arbol-admin")
+        app.swipeUp(velocity: .slow); keep("admin-abajo")
+        app.swipeUp(velocity: .slow); keep("admin-abajo-2")
+    }
 }
