@@ -57,9 +57,12 @@ final class MuestraUITests: XCTestCase {
 
     func testInicioYServicio() {
         guard wants("inicio") || wants("servicio") else { return }
+        // The weekend's two days take turns on the big card: the one it opens on, the other, and back.
         start(); tree("arbol-inicio"); keep("inicio")
+        if tap("Sábado 2 de enero", kind: .button, scrolls: 0) { keep("inicio-sabado"); tap("Domingo 3 de enero", kind: .button, scrolls: 0) }
         app.swipeUp(velocity: .slow); keep("inicio-abajo")
-        if tap("domingo 3 de enero", kind: .button) { keep("servicio"); app.swipeUp(velocity: .slow); keep("servicio-abajo") }
+        guard wants("servicio") else { return }
+        if tap("sábado 9 de enero", kind: .button) { keep("servicio"); app.swipeUp(velocity: .slow); keep("servicio-abajo") }
     }
 
     func testCancion() {
