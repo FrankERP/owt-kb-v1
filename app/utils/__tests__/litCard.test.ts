@@ -120,7 +120,7 @@ describe("app/** — data-lit has exactly two sites (ADR-0086, ADR-0088)", () =>
     expect(sites.sort()).toEqual(["app/components/DayCard.tsx", "app/components/jovenes/MeetingCard.tsx"]);
   });
 
-  it("the worship card lights only where its host asks (`lit`), and ONE host does: Inicio's next service", () => {
+  it("the worship card lights only where its host asks (`lit`), and only Inicio's next service does (alone, or behind the weekend's two tabs)", () => {
     // `DayCard` draws every service; an unconditional `data-lit` would light `/me`'s hero and
     // every card a future list renders. The wrapper lives in `Lit`, on only when `lit` is set.
     const src = read("app/components/DayCard.tsx");
@@ -129,7 +129,7 @@ describe("app/** — data-lit has exactly two sites (ADR-0086, ADR-0088)", () =>
     expect(src).toMatch(/<Lit on=\{lit\}>/);
     expect(src).toMatch(/lit = false/);
     const hosts = tsxFiles("app").filter((rel) => /<DayCard\b(?:[^>]|=>)*?\blit\b/.test(read(rel)));
-    expect(hosts).toEqual(["app/(client)/page.tsx"]);
+    expect(hosts.sort()).toEqual(["app/(client)/page.tsx", "app/components/HomeWeekend.tsx"]);
   });
 
   it("the light that follows the mouse lives inside those two wrappers and nowhere else (ADR-0110)", () => {

@@ -122,10 +122,10 @@ describe("DayStrip", () => {
     expect(sat.className).toContain("text-ink");
     const satDots = dotsOf(sat)!.children;
     expect(satDots).toHaveLength(1);
-    expect(satDots[0].className).toContain("bg-warning-fg");
+    expect(satDots[0].className).toContain("bg-day-sat");
     // Sunday + a special on the 20th: two dots, in `activeDays` order, no corner mark.
     const both = dotsOf(cell("20 de septiembre"))!.children;
-    expect(Array.from(both).map((d) => d.className)).toEqual([expect.stringContaining("bg-accent"), expect.stringContaining("bg-info-fg")]);
+    expect(Array.from(both).map((d) => d.className)).toEqual([expect.stringContaining("bg-day-sun"), expect.stringContaining("bg-day-special")]);
     expect(dotsOf(cell("16 de septiembre"))).toBeNull();
   });
 
@@ -200,7 +200,7 @@ describe("DayStrip", () => {
     expect(todayMine.className).toContain("ring-ink/70");
     const dots = dotsOf(todayMine)!.children;
     expect(dots).toHaveLength(2);
-    expect(dots[0].className).toContain("bg-accent");
+    expect(dots[0].className).toContain("bg-day-sun");
     expect(dots[1].className).toContain("bg-positive-fg");
     expect((todayMine as HTMLButtonElement).disabled).toBe(false);
   });

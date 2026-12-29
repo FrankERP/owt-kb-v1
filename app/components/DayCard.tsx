@@ -40,9 +40,8 @@ import { songPageHref } from "@/app/utils/songOpening";
 // page is a Server Component and reads it as a string, which an export from this
 // "use client" file would not be there.
 import { SHEET_TITLE } from "@/app/utils/homeHero";
-import { MINE_CHIP, SERVICE_TONE } from "@/app/utils/serviceToneStyle";
+import { MINE_CHIP, SERVICE_BLOCK } from "@/app/utils/serviceToneStyle";
 import { songCoverUrl } from "@/app/utils/songCover";
-import DateTile from "./jovenes/DateTile";
 import CopyLinkButton from "./service/CopyLinkButton";
 import SongCover from "./service/SongCover";
 import SeatIcon from "./service/SeatIcon";
@@ -211,7 +210,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
   if (!paintsDayCard({ setlist, leads, instruments, fohTeam, bgvs, chorus })) return null;
 
   const tone = serviceTone({ day, roleId });
-  const toneStyle = SERVICE_TONE[tone];
+  const blockStyle = SERVICE_BLOCK[tone];
   // The service card with a head of its own (ADR-0088): the date as a calendar leaf, the
   // day as the card's title, the clock, «Tú · EG». A sheet whose host already names the
   // service (the calendar's day sheet, an open «Después» card) draws the body alone.
@@ -451,6 +450,41 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
     </div>
   );
 
+  // The day's block: the head of the framed card, and (rounded, alone) of the service in a
+  // host that already frames it, like the calendar's day sheet.
+  const blockHead = (round: string, clock = true) => (
+              <header className={`relative flex items-center gap-4 px-5 py-4 text-on-day md:gap-5 md:px-6 md:py-5 ${blockStyle.block} ${round}`}>
+                <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/[0.14] via-transparent to-black/[0.10]" />
+                {date && (
+                  <span aria-hidden className="relative font-display text-[56px] font-semibold leading-[0.85] tabular-nums md:text-[72px]">
+                    {Number(date.slice(8, 10))}
+                  </span>
+                )}
+                {/* The number and the month are drawn for the eye; a screen reader gets the date whole. */}
+                {date && (
+                  <time dateTime={date.slice(0, 10)} className="sr-only">
+                    {new Date(date.slice(0, 10) + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "long" })}
+                  </time>
+                )}
+                <div className="relative min-w-0 flex-1">
+                  {date && (
+                    <p aria-hidden className="font-label text-[12px] uppercase tracking-[0.22em] md:text-[13px]">
+                      {new Date(date.slice(0, 10) + "T12:00:00").toLocaleDateString("es-MX", { month: "short" }).replace(".", "")}
+                    </p>
+                  )}
+                  <h3 className="break-words font-display text-[26px] font-semibold uppercase leading-none tracking-[0.02em] md:text-[36px]">
+                    {day}
+                  </h3>
+                </div>
+                {clock && (time || startTime) && (
+                  <p className="relative flex shrink-0 items-center gap-1.5 font-body text-[17px] leading-snug">
+                    <ClockIcon size={15} className="shrink-0" />
+                    <span className="font-semibold tabular-nums">{time || startTime}</span>
+                  </p>
+                )}
+              </header>
+  );
+
   return (
     <>
       {sheet ? (
@@ -465,51 +499,54 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
               aria-label={`${day}${shortDate ? `, ${shortDate}` : ""}`}
               className="brand-surface relative overflow-hidden rounded-[var(--brand-radius-panel)]"
             >
+              {/* THE BLOCK («Bloque con luz», 2.0): the service opens with a solid block of its
+                  day's colour, the date's number large on it, in dark words (`on-day`, 5:1 or
+                  more on the three fills, the same in both themes). It replaces the rail and
+                  the date leaf: the day is said once, by the whole head, and by its words
+                  («SÁBADO»), never by colour alone. A touch more light on the number's side. */}
+              {blockHead("")}
+              {/* THE LIGHT: the block throws its colour on what is under it and it dies out in
+                  the card. Decorative; every word over it was measured on the lit ground. */}
               <span
                 aria-hidden
-                className={`absolute inset-y-0 left-0 z-[1] w-[3px] origin-top animate-rail-draw [animation-delay:calc(var(--reveal-i,0)*40ms+120ms)] ${TONE_RAIL[tone]}`}
+                className="pointer-events-none absolute inset-x-0 h-56"
+                style={{ background: `radial-gradient(120% 100% at 0% 0%, ${blockStyle.glow}, transparent 70%)` }}
               />
-              {/* Light on the head: a NEUTRAL wash that fades out before the body, so the
-                  head reads as the card's lit top. Never the day's hue — an amber wash
-                  behind a Saturday read as a warning (ADR-0059); the day is the rail and
-                  the leaf's band. */}
-              <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-ink/[0.06] to-transparent" />
-              <header className="relative space-y-4 py-4 pl-5 pr-4 md:space-y-5 md:py-5 md:pl-6 md:pr-5">
-                <div className="flex gap-3.5 md:gap-5">
-                  {date && <DateTile date={date.slice(0, 10)} tone={toneStyle} size="lg" />}
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <h3 className="break-words pt-0.5 font-display text-[22px] font-semibold uppercase leading-none tracking-[0.02em] text-ink md:text-[32px]">
-                      {day}
-                    </h3>
-                    {(time || startTime) && (
-                      <p className="flex items-center gap-1.5 font-body text-[15px] leading-snug text-ink-muted">
-                        <ClockIcon size={14} className="shrink-0 text-ink-dim" />
-                        <span className="font-semibold tabular-nums text-ink">{time || startTime}</span>
-                      </p>
-                    )}
-                    {((isNext && days !== null) || myServiceSeats.length > 0) && (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {isNext && days !== null && (
-                          <CountdownChip date={date!} time={time || startTime} />
-                        )}
-                        {myServiceSeats.length > 0 && (
-                          <span className={MINE_CHIP}>
-                            <SeatIcon seat={myServiceSeats[0]} section={seatSectionOf({ instruments, fohTeam }, myServiceSeats[0])} size={11} />
-                            Tú · {myServiceSeats.join(", ")}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
+              {(((isNext && days !== null) || myServiceSeats.length > 0) || showPendingProposal || heroActions) && (
+                <div className="relative space-y-4 px-5 pt-4 md:px-6 md:pt-5">
+                  {((isNext && days !== null) || myServiceSeats.length > 0) && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isNext && days !== null && (
+                        <CountdownChip date={date!} time={time || startTime} />
+                      )}
+                      {myServiceSeats.length > 0 && (
+                        <span className={MINE_CHIP}>
+                          <SeatIcon seat={myServiceSeats[0]} section={seatSectionOf({ instruments, fohTeam }, myServiceSeats[0])} size={11} />
+                          Tú · {myServiceSeats.join(", ")}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {showPendingProposal && pendingProposal && <PendingProposalLink proposal={pendingProposal} />}
+                  {heroActions}
                 </div>
-                {showPendingProposal && pendingProposal && <PendingProposalLink proposal={pendingProposal} />}
-                {heroActions}
-              </header>
-              <div className="relative border-t border-ink/[0.08] py-5 pl-5 pr-4 md:py-6 md:pl-6 md:pr-5">{sheetBody}</div>
+              )}
+              <div className="relative px-5 py-5 md:px-6 md:py-6">{sheetBody}</div>
             </article>
           </Lit>
         ) : (
           <div className="relative">
+            {hero && (
+              <>
+                {/* The host's own line already says the clock («11:00 · En 2 días»). */}
+                <div className="mb-5">{blockHead("rounded-2xl", false)}</div>
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute inset-x-0 top-16 -z-10 h-56"
+                  style={{ background: `radial-gradient(60% 100% at 50% 0%, ${blockStyle.glow}, transparent 70%)` }}
+                />
+              </>
+            )}
             {heroActions}
             <div className={hero ? (heroActions ? "mt-6" : "") : heroActions ? "mt-5 pb-1" : "mt-1 pb-1"}>{sheetBody}</div>
           </div>
@@ -826,7 +863,7 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
               {song.author && <span className="truncate">{song.author}</span>}
               {song.bpm && (
                 <span className="inline-flex shrink-0 items-center gap-1 tabular-nums text-ink-dim">
-                  <MetronomeIcon size={12} />
+                  <MetronomeIcon size={12} className="text-tempo-fg" />
                   {song.bpm}
                 </span>
               )}
@@ -836,7 +873,7 @@ function SongRow({ song, n, onOpen, onQuickActions, dense = false, sheet = false
           )}
           {leadNames && <span className="block truncate font-body text-sm text-ink-muted">Dirige: {leadNames}</span>}
         </div>
-        <span className="shrink-0 rounded-full border border-ink/[0.18] px-2.5 py-1 font-label text-sm font-semibold text-ink">{formatKey(song.play_key || song.key)}</span>
+        <span className="min-w-[2.25rem] shrink-0 rounded-[10px] bg-key-fill px-2.5 py-1 text-center font-label text-sm font-semibold text-on-day">{formatKey(song.play_key || song.key)}</span>
       </button>
     );
   }

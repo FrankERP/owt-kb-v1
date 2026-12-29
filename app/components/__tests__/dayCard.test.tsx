@@ -189,23 +189,26 @@ describe("DayCard", () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(new Date(2026, 8, 11, 9, 0, 0));
       const { container } = mount({ hero: true, isNext: true });
-      // One object with an edge and the day's rail, drawn once.
+      // One object with an edge. Its head is the day's solid block («Bloque con luz»): no rail.
       const card = container.querySelector("article.brand-surface")!;
       expect(card).toBeTruthy();
-      expect(card.querySelector(".w-\\[3px\\]")!.className).toContain("animate-rail-draw");
+      expect(card.querySelector(".w-\\[3px\\]")).toBeNull();
       const head = card.querySelector("header")!;
+      expect(head.className).toContain("bg-day-sun-fill");
+      expect(head.className).toContain("text-on-day");
       expect(within(head).getByRole("heading", { level: 3 }).textContent).toBe("Domingo");
       // The leaf says the date to a screen reader too — the title says only the day.
       const leaf = head.querySelector("time")!;
       expect(leaf.getAttribute("datetime")).toBe("2026-09-13");
       expect(leaf.getAttribute("aria-hidden")).toBeNull();
-      // The weekend's standing hour, the countdown as a chip, then the one Ensayar.
+      // The weekend's standing hour on the block; under it the countdown as a chip, then the one Ensayar.
       expect(within(head).getByText("11:00")).toBeTruthy();
-      expect(head.textContent).toContain("En 2 días");
-      expect(within(head).getAllByRole("button", { name: /Ensayar/ })).toHaveLength(1);
+      expect(head.textContent).not.toContain("En 2 días");
+      expect(card.textContent).toContain("En 2 días");
+      expect(within(card as HTMLElement).getAllByRole("button", { name: /Ensayar/ })).toHaveLength(1);
       cleanup();
       // Without `isNext` (`/me`, whose header already counts down) the card carries no countdown.
-      expect(mount({ hero: true }).container.querySelector("header")!.textContent).not.toMatch(/En \d+ días/);
+      expect(mount({ hero: true }).container.querySelector("article")!.textContent).not.toMatch(/En \d+ días/);
       cleanup();
       // A special carries its own clock; an untimed one has none.
       expect(mount({ hero: true, day: "Campamento", roleId: "r1", time: "18:45" }).container.querySelector("header")!.textContent).toContain("18:45");
@@ -213,13 +216,13 @@ describe("DayCard", () => {
       expect(mount({ hero: true, day: "Campamento", roleId: "r1" }).container.querySelector("header")!.textContent).not.toMatch(/\d\d:\d\d/);
     });
 
-    it("says «Tú · Lead» in the card's head, in the positive tone, only for a service the viewer serves", () => {
+    it("says «Tú · Lead» under the card's block, in the positive tone, only for a service the viewer serves", () => {
       mount({ hero: true, leads: ["Ani"] });
-      const chip = within(document.querySelector("header")!).getByText("Tú · Lead");
+      const chip = within(document.querySelector("article")!).getByText("Tú · Lead");
       expect(chip.className).toContain("text-positive-fg");
       cleanup();
       mount({ hero: true, leads: ["Beto"] });
-      expect(within(document.querySelector("header")!).queryByText(/^Tú ·/)).toBeNull();
+      expect(within(document.querySelector("article")!).queryByText(/^Tú ·/)).toBeNull();
     });
 
     it("lights the border once only where the host asks for it (`lit`), and only on a framed card", () => {
@@ -232,11 +235,14 @@ describe("DayCard", () => {
       expect(mount({ hero: true, identity: false, lit: true }).container.querySelector("[data-lit]")).toBeNull();
     });
 
-    it("draws the body alone — no frame, no head — where the host already names the service (`identity={false}`)", () => {
+    it("draws no frame where the host already names the service (`identity={false}`): the day's block, without the clock, and the body", () => {
       const { container } = mount({ hero: true, identity: false });
-      expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
       expect(container.querySelector(".brand-surface")).toBeNull();
-      expect(container.querySelector("time")).toBeNull();
+      const block = container.querySelector("header")!;
+      expect(block.className).toContain("bg-day-sun-fill");
+      expect(within(block).getByRole("heading", { level: 3 }).textContent).toBe("Domingo");
+      // The host's line says the clock; the block does not say it again.
+      expect(block.textContent).not.toMatch(/\d\d:\d\d/);
       // The calendar's day sheet still gets the one Ensayar.
       expect(screen.getAllByRole("button", { name: /Ensayar/ })).toHaveLength(1);
     });
@@ -324,12 +330,12 @@ describe("DayCard", () => {
       expect(within(panel).getAllByRole("button").map((b) => within(b).getByText(/^Canción \d:$/).textContent?.trim())).toEqual(["Canción 2:", "Canción 3:"]);
     });
 
-    it("says the pastor's word with its megaphone tile and no rail of its own — the left rail is the day's", () => {
+    it("says the pastor's word with its megaphone tile and no rail of its own — the day is the block, and nothing has a rail", () => {
       const { container } = mount({ hero: true, pastorMessage: "Hoy hablamos de la gracia." });
       const note = screen.getByText("Mensaje del pastor").closest("section")!;
       expect(note.querySelector("svg")).toBeTruthy();
       expect(note.querySelector(".w-\\[3px\\]")).toBeNull();
-      expect(container.querySelectorAll("article .w-\\[3px\\]")).toHaveLength(1);
+      expect(container.querySelectorAll("article .w-\\[3px\\]")).toHaveLength(0);
     });
 
     it("sets a sheet row as picture with its number · 17 px title · artist and tempo under it · key pill", () => {
@@ -356,8 +362,9 @@ describe("DayCard", () => {
       expect(within(row).getByText("132")).toBeTruthy();
       // The key stays INK inside a day card (ADR-0071), as a hairline pill.
       const key = within(row).getByText("G");
-      expect(key.className).toContain("rounded-full");
-      expect(key.className).toContain("text-ink");
+      // The key is the rose block it is everywhere, with the dark ink of a fill.
+      expect(key.className).toContain("bg-key-fill");
+      expect(key.className).toContain("text-on-day");
       // A song with no cover gets the neutral tile, never a broken picture.
       expect(screen.getByRole("button", { name: /Canción s2/ }).querySelector("img")).toBeNull();
     });

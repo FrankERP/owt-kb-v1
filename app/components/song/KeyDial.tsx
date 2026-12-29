@@ -41,12 +41,12 @@ export default function KeyDial({
       aria-controls={controls}
       aria-label={`Tonalidad ${formatKey(soundingKey)}${originalKey ? ` (original ${formatKey(originalKey)})` : ""}. Transponer`}
       data-open={open}
-      className="inline-flex min-h-[48px] select-none items-center justify-center gap-2 rounded-full border border-ink/[0.28] pl-[18px] pr-4 font-display text-2xl font-semibold text-key-fg transition-[transform,box-shadow] duration-fast ease-out-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base data-[open=true]:shadow-[0_0_0_2px_rgb(var(--accent-rgb)/0.35)]"
+      className="inline-flex min-h-[48px] select-none items-center justify-center gap-2 rounded-2xl bg-key-fill pl-[18px] pr-4 font-display text-2xl font-semibold text-on-day transition-[transform,box-shadow] duration-fast ease-out-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base data-[open=true]:shadow-[0_0_0_2px_rgb(var(--accent-rgb)/0.35)]"
     >
       <NumberRoll value={formatKey(soundingKey)} />
-      {originalKey && <span className="font-body text-[13px] font-normal text-ink-dim">orig. {formatKey(originalKey)}</span>}
-      {/* The chevron stays ink: only the KEY wears the second brand colour (ADR-0071). */}
-      <DisclosureChevron size={16} strokeWidth={2.2} open={open} className="text-ink-dim" />
+      {originalKey && <span className="font-body text-[13px] font-normal text-on-day">orig. {formatKey(originalKey)}</span>}
+      {/* «Bloque con luz»: the key is a rose BLOCK with dark words on it, here and on every row. */}
+      <DisclosureChevron size={16} strokeWidth={2.2} open={open} className="text-on-day" />
     </button>
   );
 }

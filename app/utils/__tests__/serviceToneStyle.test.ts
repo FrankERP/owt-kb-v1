@@ -11,7 +11,7 @@ describe("SERVICE_TONE", () => {
   });
 
   it("gives a worship day the hue its rail already has — the tile and the rail never disagree", () => {
-    for (const [tone, token] of [["sun", "accent"], ["sat", "warning-fg"], ["special", "info-fg"]] as const) {
+    for (const [tone, token] of [["sun", "day-sun"], ["sat", "day-sat"], ["special", "day-special"]] as const) {
       expect(TONE_RAIL[tone]).toContain(`bg-${token}`);
       expect(SERVICE_TONE[tone].ink).toBe(`text-${token}`);
       expect(SERVICE_TONE[tone].wash).toContain(`bg-${token}/`);

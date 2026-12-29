@@ -138,7 +138,7 @@ describe("TempoPill", () => {
     expect(pill.className).toContain("min-h-[48px]");
     expect(pill.className).not.toContain("min-h-[44px]");
     expect(pill.className).toContain("rounded-full");
-    expect(pill.className).toContain("border-ink/[0.18]");
+    expect(pill.className).toContain("border-tempo-fg/40");
     expect(pill.className).toContain("font-body");
     expect(pill.className).not.toContain("brand-search-console");
     expect(pill.className).not.toContain("uppercase");

@@ -201,9 +201,9 @@ export const SERVICE_LABEL: Record<ServiceType, string> = {
  * tables are gone on purpose; the rest of the card is neutral.
  */
 export const CARD_RAIL: Record<ServiceType, string> = {
-  sunday_role: "bg-accent",
-  saturday_role: "bg-warning-fg",
-  special_role: "bg-info-fg",
+  sunday_role: "bg-day-sun",
+  saturday_role: "bg-day-sat",
+  special_role: "bg-day-special",
 };
 
 export const SECTION_LABEL: Record<string, string> = {

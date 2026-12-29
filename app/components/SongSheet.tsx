@@ -436,7 +436,7 @@ export default function SongSheet() {
                             </span>
 
                             {/* Key played — the second brand colour (ADR-0071). */}
-                            <span className="shrink-0 rounded-full border border-ink/[0.18] px-2.5 py-1 font-label text-sm font-semibold text-key-fg">
+                            <span className="min-w-[2.25rem] shrink-0 rounded-[10px] bg-key-fill px-2.5 py-1 text-center font-label text-sm font-semibold text-on-day">
                               {formatKey(entry.play_key || sheet!.key) || "—"}
                             </span>
 

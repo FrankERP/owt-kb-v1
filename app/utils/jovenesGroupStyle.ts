@@ -25,13 +25,13 @@ export type AudienceTone = {
   edge: string;
 };
 
-/** All of Jóvenes: the app's own accent, the colour of «the whole thing». */
+/** All of Jóvenes: yellow, with that one job (cyan is what can be pressed). */
 export const MINISTRY_TONE: AudienceTone = {
-  chip: "border-accent/30 bg-accent/10 text-accent",
-  solid: "bg-accent",
-  ink: "text-accent",
-  wash: "bg-accent/[0.14]",
-  edge: "border-accent",
+  chip: "border-ministry-jovenes/35 bg-ministry-jovenes/[0.14] text-ministry-jovenes",
+  solid: "bg-ministry-jovenes",
+  ink: "text-ministry-jovenes",
+  wash: "bg-ministry-jovenes/[0.16]",
+  edge: "border-ministry-jovenes",
 };
 
 /** A group id the registry does not know (a retired group still stored on a meeting): neutral. */

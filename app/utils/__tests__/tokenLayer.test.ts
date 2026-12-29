@@ -56,6 +56,11 @@ const BASE_ROLES = [
   "chord-fg",
   // The cyan as a fill in both themes, its ink and its edge («Una sola Backstage»).
   "brand", "on-brand", "brand-edge",
+  // «Bloque con luz» (2.0): the day, the ministry, the tempo, the team sections, and the solid
+  // fills with their one dark ink.
+  "day-sat", "day-sun", "day-special", "day-sat-fill", "day-sun-fill", "day-special-fill", "on-day",
+  "ministry-kids", "ministry-jovenes", "ministry-jovenes-fill", "tempo-fg",
+  "team-voces", "team-banda", "team-cabina", "key-fill",
   // B3 additions — see brand.css for why each exists.
   "warning-surface-deep", "info-surface-deep",
   "surface-overlay", "surface-overlay-deep", "surface-overlay-deepest",

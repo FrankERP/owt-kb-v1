@@ -163,7 +163,7 @@ describe("ServiceReadinessCard — the compact card", () => {
     const rail = root.querySelector("[data-card-rail]") as HTMLElement;
 
     expect(rail.className).toContain("w-[3px]");
-    expect(rail.className).toContain("bg-accent");
+    expect(rail.className).toContain("bg-day-sun");
     // The root is the neutral card surface: no day-coloured border or header ground.
     expect(root.className).toContain("bg-surface-card");
     expect(root.className).toContain("border-ink/[0.08]");

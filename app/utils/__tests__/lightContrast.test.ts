@@ -182,8 +182,10 @@ describe("light theme — WCAG AA contrast", () => {
           expect(ratio, `chord-fg on ${ground} is ${ratio.toFixed(2)}:1 in ${theme}`).toBeGreaterThanOrEqual(4.5);
         }
       }
-      // The reason it exists: in light the accent is a shade from the words' own ink.
-      expect(contrast(chord, roles.get("ink")!), theme).toBeGreaterThan(1.5);
+      // The reason it exists: in light the accent is a shade from the words' own ink. In dark the
+      // chords are a pale sky since «Bloque con luz» (cyan is only what can be pressed), told from
+      // the words by hue and by their own line, so the gap is asked of light alone.
+      if (theme === "light") expect(contrast(chord, roles.get("ink")!), theme).toBeGreaterThan(1.5);
     }
   });
 

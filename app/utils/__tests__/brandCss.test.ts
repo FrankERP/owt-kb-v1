@@ -260,11 +260,12 @@ describe("brand.css — (b) theme parity, dormant until .light carries custom pr
     // 106 when `--chord-fg-rgb` (2026-12-26) gave a chart's chords a colour of their own.
     // 109 when `--brand-rgb`, `--on-brand-rgb` and `--brand-edge-rgb` (2026-12-26) made the cyan the fill of
     // both themes: in light every accent-filled control was navy.
+    // 127 with «Bloque con luz» (2.0): the day, ministry, tempo, team and fill roles, and the three day glows.
     const root = customProperties(css.slice(css.indexOf(":root {"), css.indexOf("\n}", css.indexOf(":root {"))));
     const light = customProperties(lightBlock(css) ?? "");
     const rootColour = [...root].filter((p) => isColourProperty(p, css));
     expect(light.size).toBe(rootColour.length);
-    expect(light.size).toBe(109);
+    expect(light.size).toBe(127);
   });
 
   it("FIRES on a synthetic .light block with a missing counterpart (the fire-proof)", () => {
