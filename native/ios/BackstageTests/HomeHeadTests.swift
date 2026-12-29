@@ -95,9 +95,10 @@ final class HomeHeadTests: XCTestCase {
         XCTAssertEqual(head.shown(HomePick(today: today, id: "sat"), today: today)?.id, "sat")
         XCTAssertEqual(head.shown(HomePick(today: today, id: "sat"), today: "2026-12-30")?.id, "sun", "not kept from one day to the next")
         XCTAssertEqual(head.shown(HomePick(today: today, id: "sat-9"), today: today)?.id, "sun", "a service that is not one of the two")
-        // The weekend passed with the app open: the old choice says nothing of the next one.
+        // The weekend passed with the app open: the old choice says nothing of the next one, which
+        // opens on its Sunday, the person's day.
         let later = HomeHead.make(Array(weekend().dropFirst(2)))
-        XCTAssertEqual(later.shown(HomePick(today: today, id: "sat"), today: today)?.id, "sat-9")
+        XCTAssertEqual(later.shown(HomePick(today: today, id: "sat"), today: today)?.id, "sun-10")
     }
 
     func testOnlyTheDayItOpensOnIsSeenAtOnce() {
