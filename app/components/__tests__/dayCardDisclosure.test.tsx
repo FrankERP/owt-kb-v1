@@ -123,9 +123,11 @@ describe("DayCardDisclosure", () => {
     expect(trigger.getAttribute("aria-label")).toMatch(/^Sábado, 19 sep/i);
     expect(trigger.getAttribute("aria-label")).toContain("en 11 días");
     expect(trigger.textContent).toMatch(/en 11 días/i);
-    // ADR-0088: a card with an edge and the day's rail, the title in the display face, uppercase.
+    // ADR-0088: a card with an edge, the title in the display face, uppercase. «Bloque con luz»
+    // (2.0): no rail; the leaf's head is the day's solid colour, under dark words.
     expect(container.querySelector("article.brand-surface")).toBeTruthy();
-    expect(container.querySelector(".w-\\[3px\\]")!.className).toContain("animate-rail-draw");
+    expect(container.querySelector(".w-\\[3px\\]")).toBeNull();
+    expect(leaf.firstElementChild!.className).toContain("bg-day-sat-fill");
     const title = within(trigger).getByText("Sábado", { selector: "span" });
     expect(title.className).toContain("font-display");
     expect(title.className).toContain("uppercase");

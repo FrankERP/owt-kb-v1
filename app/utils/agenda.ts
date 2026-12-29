@@ -17,8 +17,9 @@ export function findDuplicates(names: string[]): Set<string> {
   return new Set([...counts].filter(([, c]) => c > 1).map(([k]) => k));
 }
 
-/** A service's tone as a 2–3 px rail: the agenda's rows and `DayCard`'s left edge.
- *  The day's ONE colour device — nothing else on either surface takes the tone. */
+/** A service's tone as a solid mark: the calendar's dots, the month grid's edge, the admin
+ *  card's rail. The member's cards gave the rail up with «Bloque con luz» (2.0): there the day is
+ *  the date leaf's solid head and a light in the corner (`SERVICE_TONE`'s `band` and `glow`). */
 export const TONE_RAIL: Record<Tone, string> = {
   sun: "bg-day-sun",
   sat: "bg-day-sat",

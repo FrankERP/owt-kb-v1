@@ -39,7 +39,7 @@ export default function BottomNavBar({
         ref={barRef}
         data-screen-foot=""
         aria-label="Navegación principal"
-        className="fixed bottom-0 inset-x-0 z-50 lg:hidden bg-surface-base/90 backdrop-blur-sm border-t border-accent/15"
+        className="fixed bottom-0 inset-x-0 z-50 lg:hidden brand-glass border-t border-ink/[0.10]"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         {/* `min-h-16`, not `h-16`. The measured height published as

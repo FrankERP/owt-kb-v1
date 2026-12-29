@@ -85,7 +85,7 @@ export default function HomeWeekend({ days, opens, today, viewer }: { days: Week
 
   return (
     <div>
-      <div role="tablist" aria-label="Servicio del fin de semana" className="flex overflow-hidden rounded-t-[14px] bg-ink/[0.04] md:w-fit">
+      <div role="tablist" aria-label="Servicio del fin de semana" className="mx-[2px] flex overflow-hidden rounded-t-[14px] bg-ink/[0.04] md:w-fit">
         {days.map((day, i) => {
           const on = day.id === shown.id;
           return (
@@ -119,6 +119,9 @@ export default function HomeWeekend({ days, opens, today, viewer }: { days: Week
           );
         })}
       </div>
+      {/* ONE piece of colour: the chosen tab and the block under it share the fill, so the card
+          gives up its top hairline, the lit ring its top pixel, and the block its sheen; the tabs
+          are inset by those two side pixels to sit flush on the block. */}
       {/* A touch on anything of the day showing is having seen it; a touch on the tabs is not,
           so they stay outside this box. */}
       <div
@@ -127,7 +130,7 @@ export default function HomeWeekend({ days, opens, today, viewer }: { days: Week
         aria-labelledby={`home-tab-${shown.id}`}
         onPointerDownCapture={() => markSeen(shown.id)}
         onKeyDownCapture={() => markSeen(shown.id)}
-        className="[&_article]:rounded-t-none"
+        className="[&_[data-block-sheen]]:hidden [&_.brand-lit-card]:!rounded-t-none [&_.brand-lit-card]:!pt-0 [&_article]:rounded-t-none [&_article]:border-t-0"
       >
         <DayCard key={shown.id} {...shown.props} {...viewer} pendingProposal={shown.pendingProposal} layout="wide" hero lit seen={counts} />
       </div>

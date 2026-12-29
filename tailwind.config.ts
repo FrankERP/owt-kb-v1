@@ -197,7 +197,8 @@ const config: Config = {
 				// Opaque cards and the page glow (2026-10-20, the «premium» audit),
 				// composed for the same reason — see brand.css.
 				"surface-card": "var(--surface-card)",
-				"atmosphere-glow": "var(--atmosphere-glow)",
+				"glass-ground": "var(--glass-ground)",
+				"glass-solid": "var(--glass-solid)",
 			},
 			fontFamily: {
 				display: ["var(--font-display)", "sans-serif"],

@@ -461,7 +461,7 @@ export default function CueDialog({
                 : { scale: 0.98, opacity: 0, transition: { duration: EXIT_MS / 1000, ease: EASE_IN } }
             }
             className={`relative z-10 flex w-full flex-col overflow-hidden focus:outline-none ${
-              mode === "page" ? "" : `brand-facet-panel brand-surface border-accent/25 shadow-2xl ${sizeClass}`
+              mode === "page" ? "" : `brand-facet-panel brand-surface border-ink/[0.14] shadow-2xl ${sizeClass}`
             } ${
               mode === "page"
                 ? "h-[100dvh] bg-surface-base pt-[env(safe-area-inset-top)] text-ink"
@@ -490,11 +490,11 @@ export default function CueDialog({
             >
               {mode === "sheet" && (
                 <div data-cue-handle="" className="flex justify-center pb-1 pt-3 sm:hidden">
-                  <span className="h-1.5 w-12 rounded-full bg-accent/25" />
+                  <span className="h-1.5 w-12 rounded-full bg-ink/25" />
                 </div>
               )}
               {title && (
-                <div className="flex items-start justify-between gap-4 border-b border-accent/10 bg-surface-lift/[0.03] px-5 py-5 sm:px-6">
+                <div className="flex items-start justify-between gap-4 border-b border-ink/[0.08] bg-surface-lift/[0.03] px-5 py-5 sm:px-6">
                   <h2 id={titleId} className="min-w-0 font-display text-2xl leading-tight text-ink">
                     {title}
                   </h2>

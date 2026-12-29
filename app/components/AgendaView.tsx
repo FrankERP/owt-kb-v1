@@ -9,8 +9,9 @@
 // calendar leaf in the day's colour, the day as the card's title, the clock with its icon, and
 // who leads and whether the songs are in as faces and pictures (`ServiceFacts`) — not the
 // sentence that spelled every seat on every row. «Tú · EG» is the app's one green chip with the
-// seat's glyph; the countdown is a quiet chip beside it. The tone rail — 3 px, the day's one
-// colour (ADR-0067) — stays on the left edge. An Oasis Kids Sunday and a Jóvenes meeting keep
+// seat's glyph; the countdown is a quiet chip beside it. The day's colour is the SOLID head of
+// the date leaf and a light in the card's corner («Bloque con luz», 2.0; until then a 3 px
+// rail on the left edge, ADR-0067). An Oasis Kids Sunday and a Jóvenes meeting keep
 // their one-line summary: another ministry's day, described in its own words.
 // Later months are section titles (`SHEET_TITLE`) with a hairline and their count.
 //
@@ -25,14 +26,15 @@
 // marks count, by construction: both read `findDuplicates` from that module.
 //
 // F1 — a row where the signed-in member is seated carries «Tú · Lead, Keys» and a
-// positive glow on its tone rail, the same «you» signal `DayCard` gives a seat
+// nothing else (the rail that glowed green went with «Bloque con luz»), the same «you» signal `DayCard` gives a seat
 // (`mySeats`/`myNameFromSession`, `app/utils/agenda.ts`) — the agenda had dropped it
 // when it replaced the stacked `DayCard`s the old «Lista» mode rendered.
 import type { KeyboardEvent } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { ClockIcon, WarningIcon, CalendarIcon } from "./ui/icons";
-import { agendaRows, conflictLabel, mySeats, myNameFromSession, rowAfter, seatSectionOf, serviceClock, TONE_RAIL } from "../utils/agenda";
+import { agendaRows, conflictLabel, mySeats, myNameFromSession, rowAfter, seatSectionOf, serviceClock } from "../utils/agenda";
+import CardLight from "./CardLight";
 import { MINE_CHIP, SERVICE_TONE } from "../utils/serviceToneStyle";
 import DateTile from "./jovenes/DateTile";
 import { CountdownChip } from "./service/ServiceCountdown";
@@ -153,18 +155,13 @@ export default function AgendaView({
               // name, the long date, the countdown (upcoming rows only), the
               // summary, the conflict count, then the «you» signal.
               aria-label={`${row.entry.day}, ${long}${countdown ? `, ${countdown}` : ""}, ${row.summary}${setlistPending ? ", setlist pendiente" : ""}${row.conflicts ? `, ${conflictLabel(row.conflicts)}` : ""}${seats.length ? `, ${upcoming ? "te toca" : "te tocó"}: ${seats.join(", ")}` : ""}`}
-              className={`brand-surface group relative mb-3 flex w-full gap-3.5 overflow-hidden rounded-[var(--brand-radius-panel)] py-4 pl-5 pr-4 text-left transition-[border-color,transform] duration-fast ease-out-brand hover:border-ink/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 aria-[current=true]:border-accent/60 ${
+              className={`brand-surface group relative mb-3 flex w-full gap-3.5 overflow-hidden rounded-[var(--brand-radius-panel)] p-4 text-left transition-[border-color,transform] duration-fast ease-out-brand hover:border-ink/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 aria-[current=true]:border-accent/60 ${
                 upcoming ? "" : "opacity-70"
               }`}
             >
-              <span
-                aria-hidden
-                className={`absolute inset-y-0 left-0 w-[3px] ${TONE_RAIL[row.tone]}${
-                  seats.length ? " shadow-[0_0_10px_rgb(var(--positive-fg-rgb)/0.6)]" : ""
-                }`}
-              />
-              <DateTile decorative date={row.date} tone={SERVICE_TONE[row.tone]} />
-              <span className="block min-w-0 flex-1 space-y-2">
+              <CardLight glow={SERVICE_TONE[row.tone].glow} />
+              <DateTile decorative className="relative" date={row.date} tone={SERVICE_TONE[row.tone]} />
+              <span className="relative block min-w-0 flex-1 space-y-2">
                 {/* A special names itself here; «Domingo»/«Sábado» is the day word. */}
                 <span className="block break-words pt-0.5 font-display text-[22px] font-semibold uppercase leading-none tracking-[0.02em] text-ink transition-colors group-hover:text-accent md:text-2xl">
                   {row.entry.day}

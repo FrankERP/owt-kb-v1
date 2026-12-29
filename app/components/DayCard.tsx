@@ -132,8 +132,8 @@ export interface DayCardProps {
   pendingProposal?: HomePendingProposal | null;
 }
 
-/* The day's identity is ONE device: the 3 px rail down the card's left edge, in the
-   agenda's own tone vocabulary (`TONE_RAIL`). Until 2026-10-20 each day also tinted
+/* The day's identity is ONE device: since «Bloque con luz» (2.0) the solid block the service
+   opens with (`SERVICE_BLOCK`); the `card` layout still draws the 3 px rail (`TONE_RAIL`). Until 2026-10-20 each day also tinted
    the border, the shadow, the header ground, the date, every section label, the
    song keys, the medley spine and the instrument chips — Saturday in the `warning`
    family, so the most-seen card in the app read as an alert, and one card carried
@@ -453,8 +453,8 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
   // The day's block: the head of the framed card, and (rounded, alone) of the service in a
   // host that already frames it, like the calendar's day sheet.
   const blockHead = (round: string, clock = true) => (
-              <header className={`relative flex items-center gap-4 px-5 py-4 text-on-day md:gap-5 md:px-6 md:py-5 ${blockStyle.block} ${round}`}>
-                <span aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/[0.14] via-transparent to-black/[0.10]" />
+              <header className={`relative flex items-center gap-4 overflow-hidden px-5 py-4 text-on-day md:gap-5 md:px-6 md:py-5 ${blockStyle.block} ${round}`}>
+                <span aria-hidden data-block-sheen="" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-white/[0.14] via-transparent to-black/[0.10]" />
                 {date && (
                   <span aria-hidden className="relative font-display text-[56px] font-semibold leading-[0.85] tabular-nums md:text-[72px]">
                     {Number(date.slice(8, 10))}

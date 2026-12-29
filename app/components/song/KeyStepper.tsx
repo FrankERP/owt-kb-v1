@@ -47,9 +47,10 @@ export default function KeyStepper({
         }
         className="flex min-h-[44px] min-w-[5.5rem] select-none flex-col items-center justify-center rounded-xl px-2 text-key-fg transition-transform duration-fast ease-out-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
-        <span className="relative font-display text-xl font-semibold leading-none">
+        {/* The key as a block of its own rose, dark words on it («Bloque con luz»). */}
+        <span className="relative rounded-lg bg-key-fill px-3 py-1.5 font-display text-xl font-semibold leading-none text-on-day">
           {/* Out of the flow, so the key does not step aside to make room for it. */}
-          {moved && <UndoIcon size={13} className="absolute right-full top-1/2 mr-1 -translate-y-1/2" />}
+          {moved && <UndoIcon size={13} className="absolute right-full top-1/2 mr-1.5 -translate-y-1/2 text-key-fg" />}
           <NumberRoll value={formatKey(soundingKey)} />
         </span>
         <span className="mt-1 whitespace-nowrap font-body text-xs leading-none text-ink-muted">{capoText}</span>

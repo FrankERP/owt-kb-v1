@@ -171,13 +171,13 @@ describe("light theme — WCAG AA contrast", () => {
   });
 
   it("a chart's chords clear 4.5:1 on every ground a chart sits on, in both themes", () => {
-    // The page (and Atril), the sheet's card, and the accent wash `ChordChart` lays over either.
+    // The page (and Atril), the sheet's card, and the neutral ink wash `ChordChart` lays over either (cyan until «Bloque con luz»).
     const mix = (top: number[], under: number[], a: number) => top.map((c, i) => c * a + under[i] * (1 - a));
-    const wash = Number(readFileSync(path.join(REPO_ROOT, "app/components/ChordChart.tsx"), "utf8").match(/data-chart=""\s+className="[^"]*bg-accent\/(\d+)/)![1]) / 100;
+    const wash = Number(readFileSync(path.join(REPO_ROOT, "app/components/ChordChart.tsx"), "utf8").match(/data-chart=""\s+className="[^"]*bg-ink\/\[(0\.\d+)\]/)![1]);
     for (const [theme, roles, card] of [["light", LIGHT, "surface-raised"], ["dark", darkRoles(), "surface-raised-alt"]] as const) {
       const chord = roles.get("chord-fg")!;
       for (const ground of ["surface-base", card]) {
-        for (const under of [roles.get(ground)!, mix(roles.get("accent")!, roles.get(ground)!, wash)]) {
+        for (const under of [roles.get(ground)!, mix(roles.get("ink")!, roles.get(ground)!, wash)]) {
           const ratio = contrast(chord, under);
           expect(ratio, `chord-fg on ${ground} is ${ratio.toFixed(2)}:1 in ${theme}`).toBeGreaterThanOrEqual(4.5);
         }

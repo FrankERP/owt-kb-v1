@@ -117,7 +117,9 @@ const COMPOSED = [
   // Opaque cards and the page glow (2026-10-20, the «premium» audit). Each
   // resolves to a different role or alpha per theme — see brand.css.
   "surface-card",    // `.brand-surface`'s solid ground
-  "atmosphere-glow", // `.brand-atmosphere`'s one radial
+  // The glass of the two bars («Bloque con luz», 2.0), which took the page glow's place.
+  "glass-ground",    // `.brand-glass`: the translucent ground under the blur
+  "glass-solid",     // the same bars without `backdrop-filter`, or with less transparency asked
 ] as const;
 
 const UTILITY_PREFIXES = [
@@ -368,7 +370,8 @@ describe("brand.css rule bodies — B2's invariant, which later slices must not 
     // shadows moved from `--accent-rgb` to the new `--key-fg-rgb`, which the regex
     // above counts too — the second brand colour is pinned like the first, so a
     // repaint of the dial back to the accent, or a fifth key occurrence, moves it.)
-    expect(all.length).toBe(37);
+    // 37 → 36 («Bloque con luz», 2.0: the top bar's hairline is ink, not the accent; the bar is glass.)
+    expect(all.length).toBe(36);
     // One of the four alpha-free occurrences is `.brand-key-dial`'s `color`.
     expect(all.filter((o) => o.alpha === "none").length).toBe(4);
   });

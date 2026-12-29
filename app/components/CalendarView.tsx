@@ -71,7 +71,7 @@ import { paintsDayCard } from "../utils/paintsDayCard";
 import { SHEET_TITLE } from "../utils/homeHero";
 import AgendaView from "./AgendaView";
 import CalendarMonth from "./CalendarMonth";
-import DayDots, { DAY_CELL_BASE, DAY_CELL_EMPTY, DAY_CELL_LIT, DAY_CELL_LIT_PAST, DAY_CELL_SELECTED, DAY_CELL_TODAY, DAY_CELL_TODAY_ON_FILL } from "./DayDots";
+import DayDots, { DOT_SHAPE, MINE_MARK, DAY_CELL_BASE, DAY_CELL_EMPTY, DAY_CELL_LIT, DAY_CELL_LIT_PAST, DAY_CELL_SELECTED, DAY_CELL_TODAY, DAY_CELL_TODAY_ON_FILL } from "./DayDots";
 import DayStrip from "./DayStrip";
 import ScheduleHeader from "./ScheduleHeader";
 import CueDialog from "./ui/CueDialog";
@@ -175,15 +175,15 @@ interface Props {
 /** Monday-first rotation of the strip's own weekday labels — one vocabulary. */
 const DAY_HEADERS = [...DOW_SHORT.slice(1), DOW_SHORT[0]];
 
-/** The legend's dots, in the order the week runs (ADR-0067: a dot, not a swatch),
+/** The legend's dots, in the order the week runs (ADR-0067: a dot, not a swatch; each in its own shape, as `DayDots` draws it),
  *  plus the green one for the days the reader serves. */
 const LEGEND: ReadonlyArray<readonly [string, string]> = [
-  [TONE_RAIL.sat, "Sábado"],
-  [TONE_RAIL.sun, "Domingo"],
-  [TONE_RAIL.special, "Especial"],
-  [TONE_RAIL.kids, "Oasis Kids"],
-  [TONE_RAIL.jovenes, "Jóvenes"],
-  ["bg-positive-fg", "Te toca"],
+  [`h-1.5 w-1.5 ${DOT_SHAPE.sat} ${TONE_RAIL.sat}`, "Sábado"],
+  [`h-1.5 w-1.5 ${DOT_SHAPE.sun} ${TONE_RAIL.sun}`, "Domingo"],
+  [`h-1.5 w-1.5 ${DOT_SHAPE.special} ${TONE_RAIL.special}`, "Especial"],
+  [`h-1.5 w-1.5 ${DOT_SHAPE.kids} ${TONE_RAIL.kids}`, "Oasis Kids"],
+  [`h-1.5 w-1.5 ${DOT_SHAPE.jovenes} ${TONE_RAIL.jovenes}`, "Jóvenes"],
+  [`${MINE_MARK} bg-positive-fg`, "Te toca"],
 ];
 
 /** The width where the list and the service fit side by side (Tailwind's `lg`, spelled for `matchMedia`). */
@@ -446,7 +446,7 @@ export default function CalendarView({ activeDays: allDays, viewMonth, openDay =
                   <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2">
                     {LEGEND.filter(([, label]) => (label !== "Te toca" || myName) && (label !== "Oasis Kids" || hasKids) && (label !== "Jóvenes" || hasJovenes)).map(([dot, label]) => (
                       <span key={label} className="flex items-center gap-2">
-                        <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+                        <span aria-hidden className={dot} />
                         <span className="font-body text-[13px] text-ink-muted">{label}</span>
                       </span>
                     ))}

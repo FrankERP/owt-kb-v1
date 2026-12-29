@@ -1,4 +1,5 @@
-// A meeting's date as a calendar leaf: the weekday on a band in the audience's colour, the day
+// A meeting's date as a calendar leaf: the weekday on a SOLID head in the audience's colour
+// («Bloque con luz», 2.0: the head is the leaf's one block of colour, so no card needs a rail), the day
 // number in the display face, the month under it (ADR-0086). It is what lets eight meetings read
 // as eight DAYS at a glance instead of eight lines of text, and it is the same object on `/jovenes`
 // and in Planear Jóvenes. The full date is there for a screen reader; the three parts are drawn.
@@ -51,7 +52,7 @@ export default function DateTile({
       } ${className}`}
     >
       {!decorative && <span className="sr-only">{dayTitle(date)}</span>}
-      <span aria-hidden="true" className={`font-label uppercase tracking-[0.16em] ${s.band} ${empty ? "text-ink-dim" : `${tone.wash} ${tone.ink}`}`}>
+      <span aria-hidden="true" className={`font-label uppercase tracking-[0.16em] ${s.band} ${empty ? "text-ink-dim" : `font-semibold ${tone.band ?? `${tone.solid} text-surface-base`}`}`}>
         {DOW_SHORT[d.getUTCDay()]}
       </span>
       <span aria-hidden="true" className={`font-display font-semibold leading-none tabular-nums ${s.day} ${empty ? "text-ink-dim" : "text-ink"}`}>

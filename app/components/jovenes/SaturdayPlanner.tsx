@@ -29,7 +29,8 @@ import {
   type SeatPick,
 } from "@/app/utils/jovenesPlannerModel";
 import { CalendarIcon, CopyIcon, NoteIcon, PlusIcon } from "@/app/components/ui/icons";
-import AudienceRail from "./AudienceRail";
+import CardLight from "../CardLight";
+import { audienceTone } from "@/app/utils/jovenesGroupStyle";
 import DateTile from "./DateTile";
 import MeetingMeta from "./MeetingMeta";
 import MeetingState from "./MeetingState";
@@ -254,7 +255,7 @@ export default function SaturdayPlanner({
           ) : (
             row.events.map((e) => (
               <li key={e._id} className="brand-surface relative overflow-hidden rounded-[var(--brand-radius-panel)]">
-                <AudienceRail audience={e.audience} muted={!e.published} />
+                <CardLight glow={audienceTone(e.audience).glow} low={!e.published} />
                 {/* On a phone the card is three bands under one another, each behind a hairline:
                     the leaf with the title, the seats one per line, the actions as two equal
                     buttons (2026-11-17: two seats a row broke a long name mid-word, and the

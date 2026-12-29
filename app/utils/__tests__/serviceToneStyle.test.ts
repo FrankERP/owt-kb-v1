@@ -6,7 +6,7 @@ describe("SERVICE_TONE", () => {
   it("has a tone for every day the rail knows, each with the parts a card reads", () => {
     expect(Object.keys(SERVICE_TONE).sort()).toEqual(Object.keys(TONE_RAIL).sort());
     for (const tone of Object.values(SERVICE_TONE)) {
-      expect(Object.keys(tone).sort()).toEqual(["chip", "edge", "ink", "solid", "wash"]);
+      expect(Object.keys(tone).sort()).toEqual(["band", "chip", "edge", "glow", "ink", "solid", "wash"]);
     }
   });
 

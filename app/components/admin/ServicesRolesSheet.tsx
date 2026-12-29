@@ -3,20 +3,21 @@
 // «Roles del mes» on the web. Frank, 2026-12-26: «quiero ver los integrantes de voces de cada servicio y poder
 // ver al menos un mes completo de forma sencilla»; and on 2026-12-27, with a picture of cards beside the first
 // version (a table of voices, the band behind a switch): «algo así pero más pulido, me gusta más». So: one card
-// per service, the day on its left, who sings as pills by seat, the band along the foot, and «Falta» in the
-// warning colour where nobody is. One under another on a phone, as many across as fit on a wide screen.
+// per service, the day on its left, who sings as names by seat (the leaders in the voices' lilac, «Bloque con luz»), the band along
+// the foot, and «Falta» in the warning colour where nobody is. One under another on a phone, as many across as fit on a wide screen.
 // The apps draw the same cards (`MonthRolesViews.swift`, `MonthRolesScreen.kt`).
 //
 // It only reads. A card is a button because it leads to that service's card on the board behind.
 
 import { CalendarOffIcon } from "@/app/components/ui/icons";
-import { CARD_RAIL, CARD_STYLE } from "./serviceCardModel";
+import CardLight from "@/app/components/CardLight";
+import { CARD_STYLE } from "./serviceCardModel";
 import type { OverviewColumn, OverviewPerson, ServicesOverviewModel } from "./servicesOverviewModel";
 
 const VOICES = [
-  { id: "lead", label: "Líderes", pill: "border-brand-edge bg-brand text-on-brand" },
-  { id: "bgv", label: "BGVs", pill: "border-transparent bg-accent/[0.18] text-ink" },
-  { id: "coro", label: "Coro", pill: "border-transparent bg-info-fg/[0.18] text-ink" },
+  { id: "lead", label: "Líderes", name: "font-semibold text-team-voces" },
+  { id: "bgv", label: "BGVs", name: "text-ink" },
+  { id: "coro", label: "Coro", name: "text-ink" },
 ] as const;
 
 /** The band every service is read against, in the order it is said: whoever is missing shows. */
@@ -28,10 +29,17 @@ const BAND = [
   { id: "instrumento:Keys", label: "Keys" },
 ] as const;
 
+/** The light the day throws in the card's corner; `low`, because a month of cards is dense. */
+const GLOW: Record<OverviewColumn["type"], string> = {
+  sunday_role: "var(--day-sun-glow)",
+  saturday_role: "var(--day-sat-glow)",
+  special_role: "var(--day-special-glow)",
+};
+
 const LEAF: Record<OverviewColumn["type"], string> = {
-  sunday_role: "bg-accent/[0.14] text-accent",
-  saturday_role: "bg-warning-fg/[0.14] text-warning-fg",
-  special_role: "bg-info-fg/[0.16] text-info-fg",
+  sunday_role: "bg-day-sun-fill text-on-day",
+  saturday_role: "bg-day-sat-fill text-on-day",
+  special_role: "bg-day-special-fill text-on-day",
 };
 
 /**
@@ -126,13 +134,13 @@ function ServiceCard({
       type="button"
       data-roles-service={column.id}
       onClick={() => onOpen(column.id)}
-      className="brand-surface relative flex h-full w-full flex-col overflow-hidden rounded-[var(--brand-radius-panel)] py-3 pl-4 pr-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+      className="brand-surface relative flex h-full w-full flex-col overflow-hidden rounded-[var(--brand-radius-panel)] p-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
     >
-      <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${CARD_RAIL[column.type]}`} />
-      <span className="flex w-full items-start gap-3">
+      <CardLight glow={GLOW[column.type]} low />
+      <span className="relative flex w-full items-start gap-3">
         <span className="flex w-[3.25rem] shrink-0 flex-col items-center">
           <span className="w-full overflow-hidden rounded-xl border border-ink/[0.12] bg-surface-base/60 text-center">
-            <span className={`block py-0.5 font-label text-[11px] uppercase tracking-widest ${LEAF[column.type]}`}>
+            <span className={`block py-0.5 font-label text-[11px] font-semibold uppercase tracking-widest ${LEAF[column.type]}`}>
               {date.toLocaleDateString("es-MX", { weekday: "short" }).replace(".", "")}
             </span>
             <span className="block py-1.5 font-display text-[1.75rem] leading-none text-ink">{date.getDate()}</span>
@@ -144,18 +152,20 @@ function ServiceCard({
           )}
         </span>
         <span className="min-w-0 flex-1 space-y-1.5">
-          {title && <span className={`block font-body text-sm font-semibold ${column.type === "special_role" ? "text-info-fg" : "text-ink"} ${CARD_STYLE.longText}`}>{title}</span>}
+          {title && <span className={`block font-body text-sm font-semibold ${column.type === "special_role" ? "text-day-special" : "text-ink"} ${CARD_STYLE.longText}`}>{title}</span>}
           {VOICES.map((voice) => {
             const people = model.people(column.id, voice.id);
             if (people === null) return null;
             return (
-              <span key={voice.id} className="flex items-start gap-2">
-                <span className="w-14 shrink-0 pt-1 font-body text-sm text-ink-dim">{voice.label}</span>
-                <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+              // The row WRAPS: at a large text size the names go under their label, whole, instead of
+              // breaking a letter a line in what the label leaves.
+              <span key={voice.id} className="flex flex-wrap items-start gap-x-2">
+                <span className="w-14 shrink-0 font-body text-sm text-ink-dim">{voice.label}</span>
+                <span className="flex min-w-[min(100%,7rem)] flex-1 flex-wrap gap-x-3 gap-y-0.5">
                   {people.length === 0 ? (
-                    <span className="rounded-full border border-warning-fg/50 px-2.5 py-0.5 font-body text-sm font-semibold text-warning-strong">Falta</span>
+                    <span className="font-body text-sm font-semibold text-warning-fg">Falta</span>
                   ) : (
-                    people.map((p, i) => <Pill key={`${p.name}-${i}`} person={p} tone={voice.pill} />)
+                    people.map((p, i) => <Voice key={`${p.name}-${i}`} person={p} tone={voice.name} />)
                   )}
                 </span>
               </span>
@@ -163,12 +173,12 @@ function ServiceCard({
           })}
         </span>
       </span>
-      <span className="mt-3 grid w-full grid-cols-5 gap-x-1.5 gap-y-2 border-t border-ink/[0.08] pt-2">
+      <span className="relative mt-3 grid w-full grid-cols-5 gap-x-1.5 gap-y-2 border-t border-ink/[0.08] pt-2">
         {seats.map((seat) => (
           <span key={seat.id} data-roles-seat={seat.label} className={`min-w-0 font-body [container-type:inline-size] ${CARD_STYLE.longText}`}>
             <span className="block text-xs text-ink-dim" style={fitted(seat.label, 0.75)}>{seat.label}</span>
             {seat.people.length === 0 ? (
-              <span className="block text-sm font-semibold text-warning-strong">Falta</span>
+              <span className="block text-sm font-semibold text-warning-fg">Falta</span>
             ) : (
               seat.people.map((p, i) => (
                 <span key={`${p.name}-${i}`} data-roles-mine={p.mine ? "" : undefined} className={`block text-sm font-semibold ${p.mine ? "text-positive-fg" : "text-ink"}`} style={fitted(p.name, 0.875, p.away ? 2 : 0)}>
@@ -184,15 +194,12 @@ function ServiceCard({
   );
 }
 
-function Pill({ person, tone }: { person: OverviewPerson; tone: string }) {
-  const own = person.mine ? "border-positive-fg/50 bg-positive-fg/10 text-positive-fg" : tone;
+/** A singer, as a name: the leaders in the voices' lilac, the rest in ink, «tú» in the one green. */
+function Voice({ person, tone }: { person: OverviewPerson; tone: string }) {
   return (
-    <span
-      data-roles-mine={person.mine ? "" : undefined}
-      className={`rounded-full border px-2.5 py-0.5 font-body text-sm font-semibold ${CARD_STYLE.longText} ${own} ${person.away ? "ring-2 ring-availability-fg" : ""}`}
-    >
+    <span data-roles-mine={person.mine ? "" : undefined} className={`font-body text-sm ${CARD_STYLE.longText} ${person.mine ? "font-semibold text-positive-fg" : tone}`}>
       {person.name}
-      <Marks person={person} />
+      <Marks person={person} sign="text-availability-fg" />
     </span>
   );
 }

@@ -430,7 +430,7 @@
   --surface-accent-solid:  rgb(var(--accent-rgb) / 0.20);   /* light: accent-deep @100% - 36 sites */
   --surface-accent-30:     rgb(var(--accent-rgb) / 0.20);   /* light: accent-deep @30%  - 28 sites */
   --surface-accent-hover:  rgb(var(--accent-rgb) / 0.30);   /* light: accent-deep @80%  - 24 sites */
-  --edge-accent-subtle:    rgb(var(--accent-rgb) / 0.10);   /* light: accent-deep @15%  - 20 sites */
+  --edge-accent-subtle:    rgb(var(--ink-rgb) / 0.10);      /* a NEUTRAL hairline since «Bloque con luz» (2.0): a line is not a thing to press - 20 sites */
   --surface-accent-20:     rgb(var(--accent-rgb) / 0.15);   /* light: accent-deep @20%  - 13 sites */
   --surface-accent-faint:  rgb(var(--accent-rgb) / 0.10);   /* light: accent-deep @20%  -  8 sites */
   --surface-accent-wash:   rgb(var(--accent-rgb) / 0.05);   /* light: accent-deep @10%  -  7 sites */
@@ -523,11 +523,12 @@
      (13 34 52) mono-600 text measured 4.3:1, under the 4.5 floor that the
      2026-08-12 raise was tuned for; on raised-alt (10 25 41) it is 4.7. In light
      it is white (--surface-raised), on a near-white page.
-     --atmosphere-glow: `.brand-atmosphere`'s one radial. Cyan carries light at
-     16% over near-black; the same alpha of light's navy is a grey haze, so light
-     takes 5%. */
+     --glass-ground / --glass-solid: the two bars («Bloque con luz», 2.0). Ground is
+     the card's colour at 72 % under the blur; solid is the bar without it. They took
+     the place of --atmosphere-glow, the page's cyan radial, which is gone. */
   --surface-card:                   rgb(var(--surface-raised-alt-rgb));
-  --atmosphere-glow:                rgb(var(--accent-rgb) / 0.16);
+  --glass-ground:                   rgb(var(--surface-raised-alt-rgb) / 0.72);
+  --glass-solid:                    rgb(var(--surface-base-rgb) / 0.96);
 }
 
 /* Light branch. `:root` above hardcodes `color-scheme: dark`, which is masked in the
@@ -690,7 +691,7 @@
   --surface-accent-solid: rgb(var(--accent-rgb));               /* light: accent-deep @100% */
   --surface-accent-30: rgb(var(--accent-rgb) / 0.3);            /* light: accent-deep @30% */
   --surface-accent-hover: rgb(var(--accent-rgb) / 0.8);         /* light: accent-deep @80% */
-  --edge-accent-subtle: rgb(var(--accent-rgb) / 0.15);          /* light: accent-deep @15% */
+  --edge-accent-subtle: rgb(var(--ink-rgb) / 0.12);             /* neutral, as in dark */
   --surface-accent-20: rgb(var(--accent-rgb) / 0.2);            /* light: accent-deep @20% */
   --surface-accent-faint: rgb(var(--accent-rgb) / 0.2);         /* light: accent-deep @20% */
   --surface-accent-wash: rgb(var(--accent-rgb) / 0.1);          /* light: accent-deep @10% */
@@ -718,7 +719,8 @@
   --sheen-highlight: rgb(var(--on-fill-rgb) / 0.22);
   --lit-beam: rgb(var(--accent-rgb) / 0.9);                     /* light: accent-deep @90% */
   --surface-card: rgb(var(--surface-raised-rgb));               /* white */
-  --atmosphere-glow: rgb(var(--accent-rgb) / 0.05);
+  --glass-ground: rgb(var(--surface-raised-rgb) / 0.72);
+  --glass-solid: rgb(var(--surface-base-rgb) / 0.96);
 }
 
 /* One cyan glow at the top of the page, over a flat ground (2026-10-20, the
@@ -728,11 +730,11 @@
    Calendario) the band cut the rows in half. Cards are opaque now
    (`--surface-card`), so the ground only has to give the top of the page some
    light; anything more is noise behind text. The glow's alpha is per theme
-   (`--atmosphere-glow`): accent is cyan in dark and navy in light. */
+   (`--atmosphere-glow`): accent is cyan in dark and navy in light.
+   «Bloque con luz» (2.0) took the glow away: the ground is a flat, neutral near-black (near-white
+   in light), and the only light on a page is the one a day's block throws. */
 .brand-atmosphere {
   background-color: rgb(var(--surface-base-rgb));
-  background-image: radial-gradient(ellipse 64rem 30rem at 50% -8rem, var(--atmosphere-glow), transparent 72%);
-  background-repeat: no-repeat;
 }
 
 @media (min-width: 768px) {
@@ -826,11 +828,33 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
   width: 100dvw;
   content: "";
   pointer-events: none;
-  border-bottom: 1px solid rgb(var(--accent-rgb) / 0.15);
-  background: rgb(var(--surface-base-rgb) / 0.86);
+  border-bottom: 1px solid rgb(var(--ink-rgb) / 0.10);
+  background: var(--glass-solid);
   box-shadow: 0 10px 40px rgb(var(--surface-base-rgb) / 0.28);
-  backdrop-filter: blur(12px);
   transform: translateX(-50%);
+}
+
+/* THE GLASS («Bloque con luz», 2.0): the bar on top and the bar at the foot let what passes
+   behind them show, blurred, the way the apps' system glass does. 72 % of the card's ground is
+   what keeps `ink-dim` at 4.5:1 with the brightest day block (coral, blue, orchid) right behind
+   it, in both themes. Without `backdrop-filter`, or when the person asks for less transparency,
+   the bar is the solid it always was. */
+.brand-glass { background: var(--glass-solid); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .brand-glass,
+  .brand-navbar::before {
+    background: var(--glass-ground);
+    -webkit-backdrop-filter: blur(22px) saturate(1.3);
+    backdrop-filter: blur(22px) saturate(1.3);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .brand-glass,
+  .brand-navbar::before {
+    background: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* At the top of a page the bar and the page are one sheet: its ground, its line and its

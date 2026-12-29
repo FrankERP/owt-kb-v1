@@ -1,5 +1,6 @@
-// A worship service's day as COLOUR on its card (ADR-0088): the band of the date tile and the
-// card's rail — the two parts of ONE device, the day's mark. Nothing else on the card takes the
+// A worship service's day as COLOUR on its card (ADR-0088): the solid head of the date tile and
+// the light in the card's corner (`band` and `glow`; a rail until «Bloque con luz») — the two
+// parts of ONE device, the day's mark. Nothing else on the card takes the
 // hue (ADR-0059's rule stands: an amber wash behind a Saturday read as a warning). The same three hues the agenda has always given the
 // week — Saturday amber, Sunday the app's cyan, a special service the info blue (`TONE_RAIL`,
 // ADR-0059/0067) — now spelled as the five-part tone the Jóvenes cards read (`AudienceTone`,
@@ -30,6 +31,8 @@ export const SERVICE_TONE: Record<Tone, ServiceToneStyle> = {
     ink: "text-day-sun",
     wash: "bg-day-sun/[0.16]",
     edge: "border-day-sun",
+    band: "bg-day-sun-fill text-on-day",
+    glow: "var(--day-sun-glow)",
   },
   sat: {
     chip: "border-day-sat/35 bg-day-sat/[0.14] text-day-sat",
@@ -37,6 +40,8 @@ export const SERVICE_TONE: Record<Tone, ServiceToneStyle> = {
     ink: "text-day-sat",
     wash: "bg-day-sat/[0.16]",
     edge: "border-day-sat",
+    band: "bg-day-sat-fill text-on-day",
+    glow: "var(--day-sat-glow)",
   },
   special: {
     chip: "border-day-special/35 bg-day-special/[0.14] text-day-special",
@@ -44,6 +49,8 @@ export const SERVICE_TONE: Record<Tone, ServiceToneStyle> = {
     ink: "text-day-special",
     wash: "bg-day-special/[0.16]",
     edge: "border-day-special",
+    band: "bg-day-special-fill text-on-day",
+    glow: "var(--day-special-glow)",
   },
   kids: {
     chip: "border-ministry-kids/35 bg-ministry-kids/[0.14] text-ministry-kids",
@@ -51,6 +58,8 @@ export const SERVICE_TONE: Record<Tone, ServiceToneStyle> = {
     ink: "text-ministry-kids",
     wash: "bg-ministry-kids/[0.16]",
     edge: "border-ministry-kids",
+    band: "bg-ministry-kids text-surface-base",
+    glow: "rgb(var(--ministry-kids-rgb) / 0.20)",
   },
   jovenes: {
     chip: "border-ministry-jovenes/35 bg-ministry-jovenes/[0.14] text-ministry-jovenes",
@@ -58,6 +67,8 @@ export const SERVICE_TONE: Record<Tone, ServiceToneStyle> = {
     ink: "text-ministry-jovenes",
     wash: "bg-ministry-jovenes/[0.16]",
     edge: "border-ministry-jovenes",
+    band: "bg-ministry-jovenes-fill text-on-day",
+    glow: "rgb(var(--ministry-jovenes-fill-rgb) / 0.20)",
   },
 };
 

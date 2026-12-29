@@ -1735,7 +1735,7 @@ row is `AnimatedList`'s to animate, not the route reveal's):
   is absent takes none), on the Calendario `revealProps(2 + i)` on each row's wrapper (the toolbar
   with the view control and the filter is step 1).
 - **The colour rail draws itself** top to bottom after its card rises: `animate-rail-draw`
-  (`AudienceRail.tsx`), the one new utility. Its delay is `calc(var(--reveal-i, 0) * 40ms + 120ms)`
+  (`AudienceRail.tsx`, deleted with «Bloque con luz», 2.0: the member's cards have no rail; `animate-rail-draw` has no site on them now), the one new utility. Its delay is `calc(var(--reveal-i, 0) * 40ms + 120ms)`
   — the card's own stagger, which it inherits, plus a beat — so the rails follow the cards down the
   page. `transform` only; ends on `none`.
 - **The fold is `Collapse`** twice per card, crossed: the summary closes as the body opens. The
