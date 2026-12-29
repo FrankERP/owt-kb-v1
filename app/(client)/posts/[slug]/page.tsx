@@ -369,16 +369,18 @@ const Page = async ({ params, searchParams }: PageProps) => {
 
       {/* ── Hero: a title on the plain page, as Inicio's greeting (ADR-0070) —
           no painted band, no centred stack; the edit control keeps its corner. */}
-      <div id="song-hero" className="relative overflow-hidden">
+      <div id="song-hero" className="relative overflow-x-clip">
         {/* The cover's own colours behind the head (ADR-0088): the small tile, blurred past
             recognition and faded into the page — an atmosphere, never a picture, and never a
             state (ADR-0059's rule is about a day's hue reading as a warning; this is the
             record's). Fainter on the light theme: there a black-and-white sleeve washes the
-            page grey, not dark. No cover, no wash: the head is the plain page it was. */}
+            page grey, not dark. No cover, no wash: the head is the plain page it was.
+            «Bloque con luz» (2.0): the wash starts at the very top of the window, behind the bar
+            (clear at the top of a page, glass once the page goes under it), as the apps paint it. */}
         {coverTile && (
           <div
             aria-hidden
-            className="pointer-events-none absolute -inset-x-16 -top-16 h-[calc(100%+4rem)] bg-cover bg-center opacity-[0.10] blur-3xl dark:opacity-[0.30] [mask-image:linear-gradient(to_bottom,black_30%,transparent_94%)]"
+            className="pointer-events-none absolute -inset-x-16 -top-40 h-[calc(100%+10rem)] bg-cover bg-center opacity-[0.16] blur-3xl dark:opacity-[0.42] [mask-image:linear-gradient(to_bottom,black_45%,transparent_96%)]"
             style={{ backgroundImage: `url("${coverTile}")` }}
           />
         )}

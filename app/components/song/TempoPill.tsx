@@ -33,7 +33,7 @@ import { createMetronome, type Metronome } from "./metronome";
 // `min-h` on the element: two arbitrary `min-h` values would be ordered by
 // Tailwind's emission, not by the class string.
 const CHROME =
-  "min-h-[48px] gap-2 rounded-full border border-ink/[0.18] px-4 font-body text-base font-semibold text-ink transition-[color,border-color,transform] aria-pressed:border-accent/60";
+  "min-h-[48px] gap-2 rounded-full border border-tempo-fg/40 px-4 font-body text-base font-semibold text-ink transition-[color,border-color,transform] aria-pressed:border-accent/60";
 
 export default function TempoPill({
   bpm,
@@ -113,7 +113,7 @@ export default function TempoPill({
       className={`brand-tempo-pill relative flex items-center duration-fast ease-out-brand aria-pressed:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base ${CHROME}`}
     >
       {/* The dot says «this one ticks». */}
-      <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />
+      <span aria-hidden="true" className="h-2 w-2 rounded-full bg-tempo-fg" />
       {bpm} BPM
       {/* The compás in here and not in a pill of its own: that one was alone on a phone's second row. */}
       {timeSig && <span className="font-normal text-ink-dim">{timeSig}</span>}

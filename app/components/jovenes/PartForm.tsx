@@ -152,7 +152,9 @@ export default function PartForm({
   return (
     <section
       aria-label={mine ? `Tu parte: ${spec.label}` : spec.label}
-      className={`brand-surface overflow-hidden rounded-[var(--brand-radius-panel)] ${mine ? "border-positive-fg/40" : ""}`}
+      className="brand-surface overflow-hidden rounded-[var(--brand-radius-panel)]"
+      // «Tu parte» is lit in green from its corner, and has no green edge (ADR-0111).
+      style={mine ? { backgroundImage: "radial-gradient(22rem 11rem at 0% 0%, rgb(var(--positive-fg-rgb) / 0.16), transparent 72%)" } : undefined}
     >
       <div className="relative flex items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0">
@@ -243,7 +245,7 @@ export default function PartForm({
           )}
 
           {error && (
-            <p role="alert" className="border-l-2 border-negative-strong/60 py-0.5 pl-3 font-body text-[15px] leading-snug text-negative-fg">
+            <p role="alert" className="rounded-xl bg-negative-strong/10 px-4 py-2.5 font-body text-[15px] leading-snug text-negative-fg">
               {error}
             </p>
           )}

@@ -12,6 +12,10 @@ import { pickUnique } from "../utils/serviceReadSelect";
 import { requireWorshipPage } from "../utils/worshipPageGate";
 import { myNameFromSession } from "../utils/agenda";
 import { greetingService, homeGreeting } from "../utils/homeGreeting";
+import { headAfter, headSpoken, headTabLabel, homeHead, type HeadService } from "../utils/homeHead";
+import HomeWeekend, { type WeekendDay } from "../components/HomeWeekend";
+import { mySeats } from "../utils/agenda";
+import { serviceStartTime } from "../utils/calendarFeed";
 import { HOME_NEXT_SEATS_GROQ, homeNextSeat, homeNextSeatWords, type HomeNextSeatRow } from "../utils/homeNextSeat";
 import { ChevronRightIcon, CalendarIcon } from "../components/ui/icons";
 import Link from "next/link";
@@ -268,7 +272,20 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   // date takes the hero slot rather than leaving the page headless.
   const byDate = (a: { props: DayCardProps }, b: { props: DayCardProps }) => (a.props.date ?? "9999").localeCompare(b.props.date ?? "9999");
   const hero = services.find((s) => s.props.isNext) ?? [...services].sort(byDate)[0];
-  const rest = services.filter((s) => s !== hero);
+  // A weekend with both services: ONE big card at a time, the Saturday and its Sunday taking
+  // turns behind two tabs (`homeHead`, the iPhone app's rule). The other day is one touch
+  // away, so «Después» does not say it again.
+  type Listed = HeadService & { service: (typeof services)[number] };
+  const listed: Listed[] = (hero ? [hero, ...services.filter((s) => s !== hero).sort(byDate)] : []).map((s) => ({
+    id: s.key,
+    kind: s.key === "saturday" ? "saturday" : s.key === "sunday" ? "sunday" : "special",
+    date: s.props.date ?? "",
+    time: s.props.time ?? (s.key === "saturday" || s.key === "sunday" ? serviceStartTime("weekend", s.props.day, null) : null),
+    mine: mySeats(s.props, myNameFromSession(session.user)).length > 0,
+    service: s,
+  }));
+  const head = homeHead(listed);
+  const rest = headAfter(head, listed).map((l) => l.service);
 
   // Who "you" are, decided HERE as well as in the card: the session the cards
   // read is client-side and arrives after hydration, so without this the first
@@ -290,7 +307,18 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   // (ADR-0088). It stays when the two differ (a Sunday Lead on a week that opens on
   // Saturday) and when the member does not serve («Esta vez no te toca servir.»).
   const mine = greetingService(services.map((s) => s.props), myName);
-  const greetingOnHero = !!hero && mine === hero.props;
+  const greetingOnHero = !!hero && mine === (head.opens?.service ?? hero).props;
+  const weekendDays: WeekendDay[] = head.days.map((d) => ({
+    id: d.id,
+    label: headTabLabel(d),
+    spoken: headSpoken(d),
+    mine: d.mine,
+    mySeat: mySeats(d.service.props, myName)[0] ?? null,
+    tone: d.kind === "saturday" ? "sat" : "sun",
+    // The countdown is the card's own: whichever of the two is showing says how long is left.
+    props: { ...d.service.props, isNext: true },
+    pendingProposal: viewerIsAdmin ? pendingProposalFor(weekend.pendingProposals, d.service.props.serviceId) : null,
+  }));
   // Nothing this week, but a date further on: the greeting says which one, on a quiet week too.
   const nextSeat = mine ? null : homeNextSeat(weekend.nextSeats);
   // The team photo behind the greeting (ADR-0070): the ONE Studio document
@@ -384,7 +412,11 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
                 <span aria-hidden="true" className="h-px flex-1 bg-ink/[0.10]" />
               </h3>
               <div {...revealProps(1)}>
-                <DayCard {...hero.props} {...viewer} pendingProposal={heroPendingProposal} layout="wide" hero lit />
+                {weekendDays.length > 0 && head.opens ? (
+                  <HomeWeekend days={weekendDays} opens={head.opens.id} today={today} viewer={viewer} />
+                ) : (
+                  <DayCard {...hero.props} {...viewer} pendingProposal={heroPendingProposal} layout="wide" hero lit />
+                )}
               </div>
             </section>
             {/* «Después»: the week's other services as folded cards, each an object with

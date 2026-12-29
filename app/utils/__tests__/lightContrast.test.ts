@@ -171,19 +171,20 @@ describe("light theme — WCAG AA contrast", () => {
   });
 
   it("a chart's chords clear 4.5:1 on every ground a chart sits on, in both themes", () => {
-    // The page (and Atril), the sheet's card, and the accent wash `ChordChart` lays over either.
-    const mix = (top: number[], under: number[], a: number) => top.map((c, i) => c * a + under[i] * (1 - a));
-    const wash = Number(readFileSync(path.join(REPO_ROOT, "app/components/ChordChart.tsx"), "utf8").match(/data-chart=""\s+className="[^"]*bg-accent\/(\d+)/)![1]) / 100;
+    // The page (and Atril) and the sheet's card. The chart has no box of its own since «Bloque con
+    // luz» (ADR-0111): the words sit on the page itself, as on iOS, so no wash is measured, and a
+    // ground that comes back under the chart fails here.
+    expect(readFileSync(path.join(REPO_ROOT, "app/components/ChordChart.tsx"), "utf8")).not.toMatch(/data-chart=""\s+className="[^"]*\b(bg|border)-/);
     for (const [theme, roles, card] of [["light", LIGHT, "surface-raised"], ["dark", darkRoles(), "surface-raised-alt"]] as const) {
       const chord = roles.get("chord-fg")!;
       for (const ground of ["surface-base", card]) {
-        for (const under of [roles.get(ground)!, mix(roles.get("accent")!, roles.get(ground)!, wash)]) {
-          const ratio = contrast(chord, under);
-          expect(ratio, `chord-fg on ${ground} is ${ratio.toFixed(2)}:1 in ${theme}`).toBeGreaterThanOrEqual(4.5);
-        }
+        const ratio = contrast(chord, roles.get(ground)!);
+        expect(ratio, `chord-fg on ${ground} is ${ratio.toFixed(2)}:1 in ${theme}`).toBeGreaterThanOrEqual(4.5);
       }
-      // The reason it exists: in light the accent is a shade from the words' own ink.
-      expect(contrast(chord, roles.get("ink")!), theme).toBeGreaterThan(1.5);
+      // The reason it exists: in light the accent is a shade from the words' own ink. In dark the
+      // chords are a pale sky since «Bloque con luz» (cyan is only what can be pressed), told from
+      // the words by hue and by their own line, so the gap is asked of light alone.
+      if (theme === "light") expect(contrast(chord, roles.get("ink")!), theme).toBeGreaterThan(1.5);
     }
   });
 

@@ -130,7 +130,7 @@ export default function JovenesMonthBoard({
                   )}
                   <span aria-hidden="true" className="flex h-[6px] items-center justify-center gap-[3px]">
                     {mark?.dots.slice(0, MAX_DOTS).map((d) => <span key={d.key} className={`h-[6px] w-[6px] rounded-full ${d.tone.solid}`} />)}
-                    {mark?.mine && <span data-mine="" className="h-[6px] w-[6px] rounded-full bg-positive-fg" />}
+                    {mark?.mine && <span data-mine="" className="h-[4px] w-[10px] rounded-full bg-positive-fg" />}
                   </span>
                 </div>
               );
@@ -146,7 +146,7 @@ export default function JovenesMonthBoard({
               ))}
               {anyMine && (
                 <li className="inline-flex items-center gap-1.5">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-positive-fg" />
+                  <span aria-hidden="true" className="h-[5px] w-3 rounded-full bg-positive-fg" />
                   Te toca
                 </li>
               )}

@@ -99,11 +99,11 @@ export default function SongHeroPills({
                 originalKey={original}
               />
             ) : (
-              <span className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-ink/[0.28] px-[18px] font-display text-2xl font-semibold text-key-fg">
+              <span className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-key-fill px-[18px] font-display text-2xl font-semibold text-on-day">
                 {/* The sounding key, not the label: a service's key moves the seat even where nothing
                     here can be transposed by hand. */}
                 {formatKey(soundingKey)}
-                {original && <span className="font-body text-[13px] font-normal text-ink-dim">orig. {formatKey(original)}</span>}
+                {original && <span className="font-body text-[13px] font-normal text-on-day">orig. {formatKey(original)}</span>}
               </span>
             ))}
           {bpm ? (

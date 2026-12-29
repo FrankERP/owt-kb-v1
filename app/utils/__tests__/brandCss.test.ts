@@ -133,9 +133,11 @@ describe("brand.css — (a) every colour var() referenced is declared", () => {
     // (2026-10-21: faces in folding sections, coloured by token classes only),
     // so the property is read from the agenda's "you serve this day" dot glow.
     const admin = read("app/components/ui/SlidingIndicator.tsx");
-    const agenda = read("app/components/AgendaView.tsx");
+    // «Bloque con luz» (2.0) took the agenda's rail and its glow; the property read here is now
+    // the day's light on a «Roles del mes» card.
+    const roles = read("app/components/admin/ServicesRolesSheet.tsx");
     expect(referencedProperties(admin)).toContain("--accent-rgb");
-    expect(referencedProperties(agenda)).toContain("--positive-fg-rgb");
+    expect(referencedProperties(roles)).toContain("--day-sun-glow");
   });
 
   it("FIRES on an undeclared colour reference (synthetic — the fire-proof)", () => {
@@ -260,11 +262,13 @@ describe("brand.css — (b) theme parity, dormant until .light carries custom pr
     // 106 when `--chord-fg-rgb` (2026-12-26) gave a chart's chords a colour of their own.
     // 109 when `--brand-rgb`, `--on-brand-rgb` and `--brand-edge-rgb` (2026-12-26) made the cyan the fill of
     // both themes: in light every accent-filled control was navy.
+    // 127 with «Bloque con luz» (2.0): the day, ministry, tempo, team and fill roles, and the three day glows.
     const root = customProperties(css.slice(css.indexOf(":root {"), css.indexOf("\n}", css.indexOf(":root {"))));
     const light = customProperties(lightBlock(css) ?? "");
     const rootColour = [...root].filter((p) => isColourProperty(p, css));
     expect(light.size).toBe(rootColour.length);
-    expect(light.size).toBe(109);
+    // 128 when the two bars became glass: `--glass-ground` and `--glass-solid` in, `--atmosphere-glow` out.
+    expect(light.size).toBe(128);
   });
 
   it("FIRES on a synthetic .light block with a missing counterpart (the fire-proof)", () => {

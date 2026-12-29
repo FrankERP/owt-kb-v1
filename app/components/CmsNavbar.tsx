@@ -4,7 +4,7 @@ import Image from "next/image";
 
 const CmsNavbar = () => {
 	return (
-		<header className="border-b border-accent/15 bg-surface-base/85 backdrop-blur-md">
+		<header className="brand-glass border-b border-ink/[0.10]">
 			<div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-6">
 				<Link className="flex min-w-0 items-center gap-2.5" href="/" aria-label="Volver a Backstage">
 					<Image

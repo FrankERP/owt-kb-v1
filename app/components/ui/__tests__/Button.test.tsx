@@ -42,7 +42,7 @@ describe("Button", () => {
     const b = screen.getByRole("button", { name: "Guardar" });
     expect(b.getAttribute("type")).toBe("button");
     expect(b.className).toContain("focus-visible:ring-2");
-    expect(b.className).toContain("border-surface-accent-30");
+    expect(b.className).toContain("border-ink/[0.16]");
   });
 
   it("is sentence case in the body face, never a label-styled control (2026-10-27)", () => {

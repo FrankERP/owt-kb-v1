@@ -2,7 +2,8 @@
 
 // One meeting on `/jovenes`, as a card (ADR-0086): the date as a calendar leaf, the meeting's
 // name as the card's title, clock and place with their icons, who it is for as coloured chips,
-// «Tú · …» in the app's one green, and a rail in the audience's colour. The NEXT meeting
+// «Tú · …» in the app's one green, and the audience's colour on the leaf's solid head and as a
+// light in the card's corner («Bloque con luz», 2.0; a rail on the left edge until then). The NEXT meeting
 // (`featured`) opens with its team, program and notes showing and takes the one light pass
 // around its border (`.brand-lit-card`, the beam's site for a framed surface); the others fold to
 // a summary — faces and whether there is a program — and open on a tap. That fold is what stops
@@ -30,7 +31,7 @@ import { plural } from "@/app/utils/plural";
 import { CountdownChip } from "@/app/components/service/ServiceCountdown";
 import { MINE_CHIP } from "@/app/utils/serviceToneStyle";
 import AudienceChips from "./AudienceChips";
-import AudienceRail from "./AudienceRail";
+import CardLight from "../CardLight";
 import DateTile from "./DateTile";
 import JovenesMeetingBody from "./MeetingBody";
 import MeetingMeta from "./MeetingMeta";
@@ -80,8 +81,8 @@ export default function JovenesMeetingCard({
       aria-label={`${eventHeading(e)}, ${countdown.toLowerCase()}`}
       className="brand-surface relative overflow-hidden rounded-[var(--brand-radius-panel)] transition-[border-color] duration-fast ease-out-brand hover:border-ink/20"
     >
-      <AudienceRail audience={e.audience} />
-      <div className={`relative flex gap-3.5 py-4 pl-5 pr-4 ${featured ? "md:gap-5 md:py-5 md:pl-6 md:pr-5" : ""}`}>
+      <CardLight glow={tone.glow} />
+      <div className={`relative flex gap-3.5 p-4 ${featured ? "md:gap-5 md:p-5" : ""}`}>
         <DateTile date={e.date} tone={tone} size={featured ? "lg" : "md"} decorative />
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex items-start justify-between gap-3">

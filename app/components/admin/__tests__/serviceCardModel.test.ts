@@ -37,9 +37,9 @@ import {
 } from "../serviceReadiness";
 import { PUBLISH_HARD_BLOCKERS, PUBLISH_SELECTION_SKIPS, PUBLISH_WORKFLOW_BLOCKERS } from "../publishSelection";
 import { buildIntegrityQueue, type IntegrityQueue } from "../serviceIntegrityQueue";
-import { TONE_RAIL } from "@/app/utils/agenda";
+import { SERVICE_BLOCK } from "@/app/utils/serviceToneStyle";
 import {
-  CARD_RAIL,
+  CARD_DAY,
   CARD_SECTIONS,
   CARD_STYLE,
   PREFLIGHT_COPY,
@@ -180,16 +180,17 @@ describe("card hierarchy", () => {
 
 // ── 1b. The day's one colour ─────────────────────────────────────────────────
 
-describe("the day rail", () => {
-  it("is the agenda's own tone map, one class per service type (ADR-0059)", () => {
-    // The member-facing DayCard and the admin card mark a day with the same
-    // 3px rail; the two maps are pinned equal so a day never has two colours.
-    expect(CARD_RAIL).toEqual({
-      sunday_role: TONE_RAIL.sun,
-      saturday_role: TONE_RAIL.sat,
-      special_role: TONE_RAIL.special,
-    });
-    for (const cls of Object.values(CARD_RAIL)) expect(cls).toMatch(/^bg-[a-z-]+$/);
+describe("the day block", () => {
+  it("is the member's own block and light, one per service type, and no rail (ADR-0111)", () => {
+    // The member-facing service page and the admin card fill a day with the same
+    // colour and throw the same light; the two maps are pinned equal so a day never has two colours.
+    const pairs = [["sunday_role", "sun"], ["saturday_role", "sat"], ["special_role", "special"]] as const;
+    for (const [type, tone] of pairs) {
+      expect(CARD_DAY[type].mark).toBe(SERVICE_BLOCK[tone].block);
+      expect(CARD_DAY[type].glow).toBe(SERVICE_BLOCK[tone].glow);
+      // The block's words are always the block's own ink, never the page's.
+      expect(CARD_DAY[type].block).toBe(`${SERVICE_BLOCK[tone].block} text-on-day`);
+    }
   });
 });
 

@@ -114,7 +114,7 @@ const LEGEND: ReadonlyArray<readonly [string, string]> = [
   [TONE_RAIL.special, "Especial"],
 ];
 /** A Jóvenes meeting's dot joins the legend only on a calendar that draws one (a pastor's). */
-const LEGEND_JOVENES = [TONE_RAIL.jovenes, "Jóvenes"] as const;
+const LEGEND_JOVENES = [`${TONE_RAIL.jovenes} !rounded-[1px]`, "Jóvenes"] as const;
 
 /** What a day holds, for its spoken label: a worship service, a Jóvenes meeting, or both. */
 function dayHolds(tones: readonly Tone[]): string {

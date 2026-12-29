@@ -157,13 +157,15 @@ function cardWith(over: Partial<ServiceRole>, published = false): ServiceCardMod
 }
 
 describe("ServiceReadinessCard — the compact card", () => {
-  it("takes its day colour on a 3px rail and nowhere else (ADR-0059)", () => {
+  it("takes its day colour on the block under its date, and no rail (ADR-0111)", () => {
     const { container } = renderCard(buildGates());
     const root = container.firstElementChild as HTMLElement;
-    const rail = root.querySelector("[data-card-rail]") as HTMLElement;
+    const block = root.querySelector("[data-card-day]") as HTMLElement;
 
-    expect(rail.className).toContain("w-[3px]");
-    expect(rail.className).toContain("bg-accent");
+    expect(block.className).toContain("bg-day-sun-fill");
+    expect(block.className).toContain("text-on-day");
+    expect(root.querySelector("[data-card-rail]")).toBeNull();
+    expect(root.innerHTML).not.toContain("w-[3px]");
     // The root is the neutral card surface: no day-coloured border or header ground.
     expect(root.className).toContain("bg-surface-card");
     expect(root.className).toContain("border-ink/[0.08]");

@@ -116,7 +116,7 @@ function Controls() {
       </Row>
       <Row title="Desplegable">
         <Button variant="secondary" size="sm" aria-expanded={open} onClick={() => setOpen((v) => !v)}>Alternar</Button>
-        <Collapse open={open} id="g-collapse" className="w-full rounded-lg border border-surface-accent-30 p-4 text-sm">Contenido desplegado.</Collapse>
+        <Collapse open={open} id="g-collapse" className="w-full rounded-lg border border-ink/[0.16] p-4 text-sm">Contenido desplegado.</Collapse>
       </Row>
       <Row title="Esqueleto">
         <SkeletonGroup label="Cargando" className="w-full space-y-2">

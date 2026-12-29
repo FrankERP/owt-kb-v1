@@ -2082,7 +2082,7 @@ function PublicationFooter({
         type="button"
         onClick={onClose}
         disabled={loading}
-        className="min-h-[44px] flex-1 rounded-lg border border-surface-accent-30 px-3 font-body font-semibold leading-tight text-sm transition-colors hover:border-accent dark:hover:border-surface-accent-30 disabled:opacity-50"
+        className="min-h-[44px] flex-1 rounded-lg border border-ink/[0.16] px-3 font-body font-semibold leading-tight text-sm transition-colors hover:border-accent dark:hover:border-ink/40 disabled:opacity-50"
       >
         Cancelar
       </button>

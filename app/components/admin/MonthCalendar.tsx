@@ -405,7 +405,7 @@ export default function MonthCalendar({
       )}
 
       {notice && (
-        <p role="status" className="border-l-2 border-warning-fg/60 py-1 pl-4 font-body text-sm text-warning-strong">
+        <p role="status" className="rounded-xl bg-warning-fg/10 px-4 py-2.5 font-body text-sm text-warning-strong">
           {notice}
         </p>
       )}

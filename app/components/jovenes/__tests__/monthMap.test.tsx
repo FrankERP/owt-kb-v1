@@ -63,7 +63,8 @@ describe("DateTile", () => {
     expect(html.match(/aria-hidden="true"/g)?.length).toBe(3);
     expect(html).toContain(">14</span>");
     expect(html).toContain(">nov</span>");
-    expect(html).toContain(MINISTRY_TONE.wash);
+    // «Bloque con luz»: the leaf's head is the audience's solid colour.
+    expect(html).toContain(MINISTRY_TONE.band);
   });
 
   it("never slips a day: the date is read at UTC noon, the first and last of a month included", () => {

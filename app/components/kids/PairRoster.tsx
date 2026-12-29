@@ -217,7 +217,7 @@ export default function PairRoster({ initialPairs, initialMembers }: Props) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Anel y Luis"
-              className="w-full rounded-lg border border-surface-accent-l40-d20 bg-surface-lift/5 px-3 py-2 font-body text-sm text-ink placeholder:text-placeholder focus:border-accent/50 focus:outline-none dark:focus:border-surface-accent-l40-d20"
+              className="w-full rounded-lg border border-ink/[0.16] bg-surface-lift/5 px-3 py-2 font-body text-sm text-ink placeholder:text-placeholder focus:border-accent/50 focus:outline-none dark:focus:border-ink/[0.16]"
             />
           </div>
           <div className="space-y-1">

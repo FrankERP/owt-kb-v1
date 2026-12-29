@@ -599,7 +599,7 @@ export default function GroupClasses({
               ))}
             </ul>
             {preview.collisions.length > 0 && (
-              <p role="status" className="border-l-2 border-warning-fg/60 py-1 pl-4 font-body text-[14px] leading-snug text-warning-soft">
+              <p role="status" className="rounded-xl bg-warning-fg/10 px-4 py-2.5 font-body text-[14px] leading-snug text-warning-soft">
                 Ojo: {preview.collisions.map(dayWords).join(", ")} ya {preview.collisions.length === 1 ? "tiene" : "tienen"} otra reunión del grupo.
               </p>
             )}

@@ -6,12 +6,12 @@ describe("SERVICE_TONE", () => {
   it("has a tone for every day the rail knows, each with the parts a card reads", () => {
     expect(Object.keys(SERVICE_TONE).sort()).toEqual(Object.keys(TONE_RAIL).sort());
     for (const tone of Object.values(SERVICE_TONE)) {
-      expect(Object.keys(tone).sort()).toEqual(["chip", "edge", "ink", "solid", "wash"]);
+      expect(Object.keys(tone).sort()).toEqual(["band", "chip", "edge", "glow", "ink", "solid", "wash"]);
     }
   });
 
   it("gives a worship day the hue its rail already has — the tile and the rail never disagree", () => {
-    for (const [tone, token] of [["sun", "accent"], ["sat", "warning-fg"], ["special", "info-fg"]] as const) {
+    for (const [tone, token] of [["sun", "day-sun"], ["sat", "day-sat"], ["special", "day-special"]] as const) {
       expect(TONE_RAIL[tone]).toContain(`bg-${token}`);
       expect(SERVICE_TONE[tone].ink).toBe(`text-${token}`);
       expect(SERVICE_TONE[tone].wash).toContain(`bg-${token}/`);

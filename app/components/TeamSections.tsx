@@ -139,10 +139,18 @@ function OpenSection({ section, myName, photos, sheet = false }: { section: Team
 /** The sheet's section label (ADR-0070): the page's 17 px semibold, no small caps. */
 const SHEET_LABEL = "font-body text-[17px] font-semibold text-ink";
 
+/** Each section's own colour, on its glyph only («Bloque con luz», 2.0): Voces lilac, Banda
+ *  water, Cabina sand. The word beside it says which section it is. */
+const SECTION_TINT: Record<TeamSectionId, string> = {
+  voces: "bg-team-voces/[0.14] text-team-voces",
+  banda: "bg-team-banda/[0.14] text-team-banda",
+  cabina: "bg-team-cabina/[0.14] text-team-cabina",
+};
+
 /** The section's glyph on a tinted tile — what the eye finds before the word (ADR-0088). */
 function SectionTile({ id }: { id: TeamSectionId }) {
   return (
-    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ink/[0.07] text-ink-muted">
+    <span aria-hidden className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${SECTION_TINT[id]}`}>
       <SectionIcon id={id} size={17} />
     </span>
   );

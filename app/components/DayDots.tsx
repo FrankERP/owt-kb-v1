@@ -13,6 +13,18 @@
 // NEUTRAL module — no hooks — so a Server Component could render it.
 import { TONE_RAIL, type Tone } from "../utils/agenda";
 
+/** The mark's SHAPE says what the colour says («Bloque con luz», 2.0: nothing by colour alone):
+ *  round for a worship service, square for another ministry's day. */
+export const DOT_SHAPE: Record<Tone, string> = {
+  sat: "rounded-full",
+  sun: "rounded-full",
+  special: "rounded-full",
+  kids: "rounded-[1px]",
+  jovenes: "rounded-[1px]",
+};
+/** «Te toca»: a short bar, in the one green. */
+export const MINE_MARK = "h-[4px] w-[9px] rounded-full";
+
 /** Past this many services the row stops growing — three same-day sets is the realistic ceiling. */
 const MAX_DOTS = 3;
 
@@ -21,9 +33,9 @@ export default function DayDots({ tones, mine = false }: { tones: Tone[]; mine?:
   return (
     <span aria-hidden className="flex h-[5px] items-center justify-center gap-[3px]" data-testid="day-dots">
       {tones.slice(0, MAX_DOTS).map((tone, i) => (
-        <span key={i} className={`h-[5px] w-[5px] rounded-full ${TONE_RAIL[tone]}`} />
+        <span key={i} className={`h-[5px] w-[5px] ${DOT_SHAPE[tone]} ${TONE_RAIL[tone]}`} />
       ))}
-      {mine && <span className="h-[5px] w-[5px] rounded-full bg-positive-fg" data-mine="" />}
+      {mine && <span className={`${MINE_MARK} bg-positive-fg`} data-mine="" />}
     </span>
   );
 }

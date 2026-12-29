@@ -56,6 +56,11 @@ const BASE_ROLES = [
   "chord-fg",
   // The cyan as a fill in both themes, its ink and its edge («Una sola Backstage»).
   "brand", "on-brand", "brand-edge",
+  // «Bloque con luz» (2.0): the day, the ministry, the tempo, the team sections, and the solid
+  // fills with their one dark ink.
+  "day-sat", "day-sun", "day-special", "day-sat-fill", "day-sun-fill", "day-special-fill", "on-day",
+  "ministry-kids", "ministry-jovenes", "ministry-jovenes-fill", "tempo-fg",
+  "team-voces", "team-banda", "team-cabina", "key-fill",
   // B3 additions — see brand.css for why each exists.
   "warning-surface-deep", "info-surface-deep",
   "surface-overlay", "surface-overlay-deep", "surface-overlay-deepest",
@@ -112,7 +117,9 @@ const COMPOSED = [
   // Opaque cards and the page glow (2026-10-20, the «premium» audit). Each
   // resolves to a different role or alpha per theme — see brand.css.
   "surface-card",    // `.brand-surface`'s solid ground
-  "atmosphere-glow", // `.brand-atmosphere`'s one radial
+  // The glass of the two bars («Bloque con luz», 2.0), which took the page glow's place.
+  "glass-ground",    // `.brand-glass`: the translucent ground under the blur
+  "glass-solid",     // the same bars without `backdrop-filter`, or with less transparency asked
 ] as const;
 
 const UTILITY_PREFIXES = [
@@ -363,7 +370,10 @@ describe("brand.css rule bodies — B2's invariant, which later slices must not 
     // shadows moved from `--accent-rgb` to the new `--key-fg-rgb`, which the regex
     // above counts too — the second brand colour is pinned like the first, so a
     // repaint of the dial back to the accent, or a fifth key occurrence, moves it.)
-    expect(all.length).toBe(37);
+    // 37 → 36 («Bloque con luz», 2.0: the top bar's hairline is ink, not the accent; the bar is glass.)
+    // 36 → 29 («Bloque con luz», third pass, ADR-0111: the cyan glint of `.brand-facet-panel::before`
+    // is gone, and `.brand-member-row` is the opaque card with a neutral edge, no cyan rail on its side.)
+    expect(all.length).toBe(29);
     // One of the four alpha-free occurrences is `.brand-key-dial`'s `color`.
     expect(all.filter((o) => o.alpha === "none").length).toBe(4);
   });

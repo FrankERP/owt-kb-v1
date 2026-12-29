@@ -2043,7 +2043,7 @@ function SolverConfigPanel({ members, config, onChange, rules, history, onRemove
       </div>
 
       {tipoMismatch.length > 0 && (
-        <div className="space-y-1.5 border-l-2 border-warning-strong/60 py-1 pl-4">
+        <div className="space-y-1.5 rounded-xl bg-warning-fg/10 px-4 py-2.5">
           <p className="font-body text-[15px] font-semibold text-warning-strong">
             En un pool sin el Tipo que ese pool pide
           </p>
@@ -2071,7 +2071,7 @@ function SolverConfigPanel({ members, config, onChange, rules, history, onRemove
       )}
 
       {cadenceOutside.length > 0 && (
-        <div className="space-y-1.5 border-l-2 border-warning-strong/60 py-1 pl-4">
+        <div className="space-y-1.5 rounded-xl bg-warning-fg/10 px-4 py-2.5">
           <p className="font-body text-[15px] font-semibold text-warning-strong">
             {CADENCE_OUTSIDE_HEADING}
             {cadencePoolWarningMonths && cadencePoolWarningMonths.length > 0 && ` — ${monthsList(cadencePoolWarningMonths, true)}`}
@@ -2719,7 +2719,7 @@ export default function MonthGenerator({
   // (16 px, so iOS never zooms in), and the year takes those same classes.
   const finePointer = useFinePointer();
   const yearCls = finePointer
-    ? "min-h-[44px] w-full rounded-lg border border-surface-accent-30 bg-transparent px-4 font-label text-xs uppercase tracking-widest text-ink focus:outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 transition-[border-color,box-shadow]"
+    ? "min-h-[44px] w-full rounded-lg border border-ink/[0.16] bg-transparent px-4 font-label text-xs uppercase tracking-widest text-ink focus:outline-none focus:border-accent focus-visible:ring-2 focus-visible:ring-accent/40 transition-[border-color,box-shadow]"
     : nativeControlClass("lg");
 
   // Unconditional (D9/E21): the solve always addresses the full month's
@@ -5442,7 +5442,7 @@ export default function MonthGenerator({
       )}
 
       {storedMode && (!storedSource || !storedInventory.coherent) && (
-        <div className="border-l-2 border-warning-fg/60 py-1 pl-4">
+        <div className="rounded-xl bg-warning-fg/10 px-4 py-2.5">
           <p className="font-body text-[15px] text-warning-faint">No se puede editar este mes hasta verificar todos los servicios.</p>
           <p className="mt-1 font-body text-sm text-warning-soft/85">
             {storedSource?.rolesStatus === "error" || storedSource?.integrityStatus === "error"
@@ -5591,7 +5591,7 @@ export default function MonthGenerator({
       )}
 
       {storedMode && storedEditBlocked && (
-        <p className="border-l-2 border-warning-fg/60 py-1 pl-4 font-body text-sm text-warning-soft">{storedEditBlocked}</p>
+        <p className="rounded-xl bg-warning-fg/10 px-4 py-2.5 font-body text-sm text-warning-soft">{storedEditBlocked}</p>
       )}
 
       {/*
@@ -5608,7 +5608,7 @@ export default function MonthGenerator({
         questions or discarding different things.
       */}
       {pendingDiscard && (
-        <div className="space-y-3 border-l-2 border-warning-fg/60 py-1 pl-4">
+        <div className="space-y-3 rounded-xl bg-warning-fg/10 px-4 py-2.5">
           <p className="font-body text-[15px] text-warning-soft">
             {storedMode
               ? `Cerrar descarta ${dirtyStoredColumns.length + invalidStoredColumns.length} servicio${dirtyStoredColumns.length + invalidStoredColumns.length !== 1 ? "s" : ""} con cambios o resultado pendiente. ¿Continuar?`
@@ -6001,7 +6001,7 @@ export default function MonthGenerator({
         </p>
       )}
       {storedMode && invalidStoredColumns.length > 0 && (
-        <p className="border-l-2 border-negative-strong/60 py-1 pl-4 font-body text-sm text-negative-muted">
+        <p className="rounded-xl bg-negative-strong/10 px-4 py-2.5 font-body text-sm text-negative-muted">
           Corrige los datos inválidos antes de guardar: {invalidStoredColumns.map((column) => column.date).join(", ")}.
         </p>
       )}
@@ -6013,7 +6013,7 @@ export default function MonthGenerator({
         STORED documents, and the editor closes when they finish.
       */}
       {storedMode && clearPending && (
-        <div ref={clearRegionRef} tabIndex={-1} role="region" aria-label="Confirmar limpiar mes" aria-live="polite" className="space-y-3 border-l-2 border-negative-strong/60 py-1 pl-4">
+        <div ref={clearRegionRef} tabIndex={-1} role="region" aria-label="Confirmar limpiar mes" aria-live="polite" className="space-y-3 rounded-xl bg-negative-strong/10 px-4 py-2.5">
           <p className="font-body text-[15px] text-negative-fg">
             Eliminar {clearSelection.selected.length} servicio{clearSelection.selected.length !== 1 ? "s" : ""} de {MONTHS[month - 1]} {year}
             {" "}({clearSelection.drafts.length} borrador{clearSelection.drafts.length !== 1 ? "es" : ""}

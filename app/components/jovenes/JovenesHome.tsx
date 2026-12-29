@@ -46,8 +46,12 @@ function Label({ children, count = null, first = false, reveal }: { children: Re
  */
 function Turns({ turns }: { turns: JovenesListItem[] }) {
   return (
-    // The green rail is the list's own `::before`: a `<span>` is not a child a `<ul>` may have.
-    <ul className="brand-surface relative divide-y divide-ink/[0.08] overflow-hidden rounded-[var(--brand-radius-panel)] before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-positive-fg">
+    // «Tú» is green, as a soft light in the list's corner and never an edge (ADR-0111). The light is
+    // the list's own background: a `<span>` is not a child a `<ul>` may have.
+    <ul
+      className="brand-surface relative divide-y divide-ink/[0.08] overflow-hidden rounded-[var(--brand-radius-panel)]"
+      style={{ backgroundImage: "radial-gradient(22rem 11rem at 0% 0%, rgb(var(--positive-fg-rgb) / 0.16), transparent 72%)" }}
+    >
       {turns.map((t) => (
         <li key={t.event._id} className="flex items-center gap-3.5 py-3.5 pl-5 pr-4">
           <DateTile date={t.event.date} tone={audienceTone(t.event.audience)} decorative />

@@ -189,21 +189,21 @@ export const SERVICE_LABEL: Record<ServiceType, string> = {
 };
 
 /**
- * The ONE place a service card takes its day colour: a 3 px rail down its left
- * edge, in the agenda's tone vocabulary (ADR-0059 — `TONE_RAIL` in
- * `app/utils/agenda.ts` is the member-facing twin, and `serviceCardModel.test.ts`
- * pins the two maps equal so a day never has two colours).
+ * The ONE place a service card takes its day colour («Bloque con luz», ADR-0111): the
+ * date at the head of the card sits on the day's solid block, in the block's own dark ink
+ * (`block`), and the card is lit from that corner (`glow`, `CardLight`). The values are
+ * the member's own (`SERVICE_BLOCK` in `app/utils/serviceToneStyle.ts`), and
+ * `serviceCardModel.test.ts` pins the two equal so a day never has two colours. `mark`
+ * is the same colour as a small mark beside a word (the planner's column heads).
  *
- * Until 2026-10-22 the admin card also tinted its header ground, its border, every
- * section label, the song keys, the medley spine and the instrument chips
- * (`CARD_HEADER`, `CARD_BORDER`, `CARD_ACCENT*`, `CARD_DIVIDER`, `SERVICE_BADGE`).
- * Saturday then wore the same amber the alerts use and read as a warning. Those
- * tables are gone on purpose; the rest of the card is neutral.
+ * Until ADR-0111 this was a 3 px rail down the card's left edge (`CARD_RAIL`, ADR-0059).
+ * No rail on any edge now. The rest of the card stays neutral, as it has since
+ * 2026-10-22, when Saturday wore the alerts' amber and read as a warning.
  */
-export const CARD_RAIL: Record<ServiceType, string> = {
-  sunday_role: "bg-accent",
-  saturday_role: "bg-warning-fg",
-  special_role: "bg-info-fg",
+export const CARD_DAY: Record<ServiceType, { block: string; glow: string; mark: string }> = {
+  sunday_role: { block: "bg-day-sun-fill text-on-day", glow: "var(--day-sun-glow)", mark: "bg-day-sun-fill" },
+  saturday_role: { block: "bg-day-sat-fill text-on-day", glow: "var(--day-sat-glow)", mark: "bg-day-sat-fill" },
+  special_role: { block: "bg-day-special-fill text-on-day", glow: "var(--day-special-glow)", mark: "bg-day-special-fill" },
 };
 
 export const SECTION_LABEL: Record<string, string> = {

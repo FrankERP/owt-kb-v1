@@ -20,8 +20,7 @@ import Navbar from "@/app/components/Navbar";
 import Button from "@/app/components/ui/Button";
 import { ArrowLeftIcon } from "@/app/components/ui/icons";
 import AudienceChips from "@/app/components/jovenes/AudienceChips";
-import AudienceRail from "@/app/components/jovenes/AudienceRail";
-import DateTile from "@/app/components/jovenes/DateTile";
+import CardLight from "@/app/components/CardLight";
 import JovenesMeetingBody from "@/app/components/jovenes/MeetingBody";
 import MeetingMeta from "@/app/components/jovenes/MeetingMeta";
 import PartForm from "@/app/components/jovenes/PartForm";
@@ -140,24 +139,34 @@ export default async function JovenesMeetingPage({ params }: { params: Promise<{
       <div className="mx-auto max-w-3xl px-5 pb-16 pt-8 sm:px-6">
         <header {...revealProps(0)}>
           {back}
-          <div className="mt-4 flex items-start gap-4">
-            <DateTile date={event.date} tone={tone} size="lg" decorative />
-            <div className="min-w-0 space-y-2">
-              <h1 className="break-words font-display text-[34px] font-semibold uppercase leading-[0.98] tracking-[0.02em] text-ink md:text-[52px]">
+          {/* THE BLOCK («Bloque con luz», 2.0): the meeting opens with a solid block of its
+              audience's colour (yellow for all of Jóvenes, a group's own for a group), the day's
+              number large on it. The date is said whole on the line under it. */}
+          <div className={`relative mt-4 flex items-center gap-4 overflow-hidden rounded-2xl px-5 py-4 md:gap-5 md:px-6 md:py-5 ${tone.band ?? `${tone.solid} text-surface-base`}`}>
+            <span aria-hidden className="font-display text-[56px] font-semibold leading-[0.85] tabular-nums md:text-[72px]">
+              {Number(event.date.slice(8, 10))}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p aria-hidden className="font-label text-[12px] uppercase tracking-[0.22em] md:text-[13px]">
+                {new Date(`${event.date}T12:00:00Z`).toLocaleDateString("es-MX", { month: "short", timeZone: "UTC" }).replace(".", "")}
+              </p>
+              <h1 className="break-words font-display text-[26px] font-semibold uppercase leading-none tracking-[0.02em] md:text-[40px]">
                 {eventHeading(event)}
               </h1>
-              <p className={PAGE_LEDE}>{dayTitle(event.date)}</p>
-              <MeetingMeta time={event.time} arrival={event.arrival} place={event.place} />
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <AudienceChips audience={event.audience} />
-                {!event.published && <span className={COUNTDOWN_CHIP}>Borrador</span>}
-                {event.date >= today && <CountdownChip date={event.date} time={event.time} />}
-                {mine.length > 0 && (
-                  <span className={MINE_CHIP}>
-                    Tú · {mine.join(" · ")}
-                  </span>
-                )}
-              </div>
+            </div>
+          </div>
+          <div className="mt-4 space-y-2">
+            <p className={PAGE_LEDE}>{dayTitle(event.date)}</p>
+            <MeetingMeta time={event.time} arrival={event.arrival} place={event.place} />
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <AudienceChips audience={event.audience} />
+              {!event.published && <span className={COUNTDOWN_CHIP}>Borrador</span>}
+              {event.date >= today && <CountdownChip date={event.date} time={event.time} />}
+              {mine.length > 0 && (
+                <span className={MINE_CHIP}>
+                  Tú · {mine.join(" · ")}
+                </span>
+              )}
             </div>
           </div>
         </header>
@@ -177,7 +186,7 @@ export default async function JovenesMeetingPage({ params }: { params: Promise<{
             La reunión
           </h2>
           <article className="brand-surface relative overflow-hidden rounded-[var(--brand-radius-panel)]">
-            <AudienceRail audience={event.audience} />
+            <CardLight glow={tone.glow} />
             <div className="relative py-5 pl-6 pr-5">
               <JovenesMeetingBody entry={entry} teamTitle="Equipo" level={3} columns partLinks={false} />
               {editsProgram && (

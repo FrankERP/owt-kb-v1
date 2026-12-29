@@ -27,7 +27,7 @@ import {
 } from "@/app/utils/jovenesPlannerModel";
 import { CalendarOffIcon, NoteIcon, PlusIcon, UsersIcon } from "@/app/components/ui/icons";
 import AudienceChips from "./AudienceChips";
-import AudienceRail from "./AudienceRail";
+import CardLight from "../CardLight";
 import DateTile from "./DateTile";
 import MeetingMeta from "./MeetingMeta";
 import MeetingState from "./MeetingState";
@@ -189,14 +189,14 @@ export default function GroupCalendar({
       {events.length === 0 ? (
         <QuietState text="No hay reuniones de grupo este mes." icon={<CalendarOffIcon size={24} />} />
       ) : (
-        // A card per meeting, in its group's colour (ADR-0086): the rail and the date leaf's band
-        // take it, and a shared meeting shows one rail segment and one chip per group.
+        // A card per meeting, in its group's colour (ADR-0086): the date leaf's solid head and
+        // the light in the card's corner take it, and a shared meeting shows one chip per group.
         <ul className="space-y-3">
           {events.map((e) => {
             const joint = e.audience?.kind === "groups" && e.audience.groups.length > 1;
             return (
               <li key={e._id} className="brand-surface relative overflow-hidden rounded-[var(--brand-radius-panel)]">
-                <AudienceRail audience={e.audience} muted={!e.published} />
+                <CardLight glow={audienceTone(e.audience).glow} low={!e.published} />
                 {/* «Editar» is a band under the meeting on a phone, behind a hairline, and the
                     column on the right from `sm`: beside the title it took the room a two-word
                     name needs («Reunión de grupo» broke in two, 2026-11-17). */}
@@ -340,7 +340,7 @@ export default function GroupCalendar({
               />
             </div>
             {losing && (
-              <p role="status" className="border-l-2 border-warning-fg/60 py-1 pl-4 font-body text-[15px] leading-snug text-warning-soft">
+              <p role="status" className="rounded-xl bg-warning-fg/10 px-4 py-2.5 font-body text-[15px] leading-snug text-warning-soft">
                 Al compartirla con otro grupo, ya no podrás editarla: solo quien la creó y los admins.
               </p>
             )}

@@ -10,6 +10,7 @@
 // «Hoy» are `ScheduleHeader`'s, above.
 import Link from "next/link";
 import type { ActiveDay } from "./CalendarView";
+import { DOT_SHAPE } from "./DayDots";
 import { agendaRows, DOW_SHORT, monthStripDays, mySeats, serviceClock, TONE_RAIL, type StripDay } from "../utils/agenda";
 import { entryPath, isPlainPress } from "../utils/serviceLink";
 import { monthLabel } from "../utils/scheduleMonths";
@@ -80,12 +81,13 @@ export default function CalendarMonth({
                       onSelect(row.date, row.key);
                     }}
                     aria-label={`${name}, ${long}${clock ? `, ${clock}` : ""}${seats.length ? `, ${past ? "te tocó" : "te toca"}: ${seats.join(", ")}` : ""}`}
-                    className={`press-wide relative block min-h-[44px] overflow-hidden rounded-lg border bg-surface-raised py-1.5 pl-2.5 pr-1.5 transition-colors duration-fast ease-out-brand hover:border-ink/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 ${
-                      seats.length ? "border-positive-fg/40" : "border-ink/[0.10]"
-                    } ${past ? "opacity-70" : ""}`}
+                    className={`press-wide relative block min-h-[44px] overflow-hidden rounded-lg border bg-surface-raised px-1.5 py-1.5 transition-colors duration-fast ease-out-brand hover:border-ink/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 border-ink/[0.10] ${past ? "opacity-70" : ""}`}
                   >
-                    <span aria-hidden className={`absolute inset-y-0 left-0 w-[3px] ${TONE_RAIL[row.tone]}`} />
-                    <span className="line-clamp-2 break-words font-body text-[13px] font-semibold leading-tight text-ink">{name}</span>
+                    {/* The day is the mark's shape and colour, as on the strip above (`DayDots`); no rail (ADR-0111). */}
+                    <span className="line-clamp-2 break-words font-body text-[13px] font-semibold leading-tight text-ink">
+                      <span aria-hidden className={`mr-1.5 inline-block h-1.5 w-1.5 -translate-y-px ${DOT_SHAPE[row.tone]} ${TONE_RAIL[row.tone]}`} />
+                      {name}
+                    </span>
                     <span className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 font-body text-xs leading-tight text-ink-muted">
                       {clock && <span className="shrink-0 tabular-nums">{clock}</span>}
                       {seats.length > 0 && <span className="line-clamp-2 min-w-0 break-words font-semibold text-positive-fg">Tú · {seats.join(", ")}</span>}

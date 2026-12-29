@@ -31,7 +31,8 @@ import type { ICSEvent } from "@/app/utils/ics";
 import { downloadICS } from "@/app/utils/icsDownload";
 import { serviceStartTime } from "@/app/utils/calendarFeed";
 import { normalizeText } from "@/app/utils/normalizeText";
-import { myNameFromSession, mySeats, seatSectionOf, serviceTone, TONE_RAIL } from "@/app/utils/agenda";
+import { myNameFromSession, mySeats, seatSectionOf, serviceTone } from "@/app/utils/agenda";
+import CardLight from "./CardLight";
 import { joinNames } from "@/app/utils/homeGreeting";
 import { plural } from "@/app/utils/plural";
 import { MINE_CHIP, SERVICE_TONE } from "@/app/utils/serviceToneStyle";
@@ -108,10 +109,7 @@ export default function DayCardDisclosure(props: DayCardProps) {
 
   return (
     <article className="brand-surface relative overflow-hidden rounded-[var(--brand-radius-panel)] transition-[border-color] duration-fast ease-out-brand hover:border-ink/20">
-      <span
-        aria-hidden
-        className={`absolute inset-y-0 left-0 z-[1] w-[3px] origin-top animate-rail-draw [animation-delay:calc(var(--reveal-i,0)*40ms+120ms)] ${TONE_RAIL[tone]}`}
-      />
+      <CardLight glow={toneStyle.glow} />
       {/* A raw <button>, not the house Button: the card's head is a disclosure row (the
           row is the affordance), the same exemption SongRow and LibraryRow carry. Its
           focus ring is `ring-inset`: the card clips, and an outset ring would vanish. */}
@@ -126,7 +124,7 @@ export default function DayCardDisclosure(props: DayCardProps) {
           if (!open) recordServiceView(props.serviceId || props.roleId);
           setOpen((o) => !o);
         }}
-        className="relative flex w-full gap-3.5 py-4 pl-5 pr-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+        className="relative flex w-full gap-3.5 p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
       >
         {/* `decorative`: the head's own label already says the date. */}
         {props.date && <DateTile decorative date={props.date.slice(0, 10)} tone={toneStyle} />}

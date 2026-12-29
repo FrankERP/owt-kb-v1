@@ -76,11 +76,11 @@ const VARIANT: Record<ButtonVariant, string> = {
   primary:
     `brand-btn-sheen rounded-lg ${BRAND_FILL}`,
   secondary:
-    "rounded-lg border border-surface-accent-30 text-ink hover:border-accent dark:hover:border-surface-accent-30",
+    "rounded-lg border border-ink/[0.16] text-ink hover:border-ink/40",
   ghost: "rounded-lg text-mono-500 hover:text-accent",
   danger: "rounded-lg bg-negative-surface/60 text-ink hover:bg-negative-border/60",
   icon: "rounded-lg w-9 h-9 p-0 text-mono-500 hover:text-accent hover:bg-surface-lift/5",
-  pill: "rounded-full border border-surface-accent-30 text-mono-500 hover:text-accent",
+  pill: "rounded-full border border-ink/[0.16] text-mono-500 hover:text-accent",
   // The 44 px round playback control of a hairline track row (ADR-0070, Canción):
   // `round` is an idle row's ring, `roundCta` the LOADED row's fill — the one row
   // that differs. Fixed size and no padding, so they take no `size` classes.

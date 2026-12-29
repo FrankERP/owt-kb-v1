@@ -18,8 +18,8 @@
 // and the state chip — over a two-column body, «Equipo» beside «Setlist», when the
 // card is wide enough for both (a container query in `brand.css`, not a viewport
 // breakpoint: the same card is ~656 px beside the Participaciones column and
-// ~340 px on a phone). Its day colour is a 3 px rail down the left edge and
-// nothing else (ADR-0059, `CARD_RAIL`): the header ground, the borders, the
+// ~340 px on a phone). Its day colour is the solid block under its date and the light that
+// block throws, nothing else (ADR-0111, `CARD_DAY`): the header ground, the borders, the
 // section labels, the keys and the chips are all neutral, so Saturday no longer
 // wears the alerts' amber and twelve cards fit in ~a third of the height.
 //
@@ -38,6 +38,7 @@ import { useState } from "react";
 
 import { ChainLinkIcon } from "../ChainLinkIcon";
 import { buildRuns } from "../../utils/medley";
+import CardLight from "../CardLight";
 import Button from "../ui/Button";
 import Collapse from "../ui/Collapse";
 import Menu, { MenuItem, MenuSeparator } from "../ui/Menu";
@@ -45,7 +46,7 @@ import NumberRoll from "../ui/NumberRoll";
 import ServiceIssueList from "./ServiceIssueList";
 import ServicePrimaryAction, { ServiceReviewFlag, isReviewKind } from "./ServicePrimaryAction";
 import {
-  CARD_RAIL,
+  CARD_DAY,
   CARD_SECTIONS,
   CARD_STYLE,
   cardIdentity,
@@ -224,7 +225,8 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
             <div className={`flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 ${CARD_STYLE.longText}`}>
               <h3
                 title={identity.dateText}
-                className={`font-display text-2xl font-semibold uppercase leading-none tracking-[0.02em] text-ink md:text-[26px] ${CARD_STYLE.longText}`}
+                data-card-day=""
+                className={`rounded-lg px-2.5 pb-1 pt-1.5 font-display text-2xl font-semibold uppercase leading-none tracking-[0.02em] md:text-[26px] ${CARD_DAY[role._type].block} ${CARD_STYLE.longText}`}
               >
                 {identity.headline}
               </h3>
@@ -609,15 +611,15 @@ export default function ServiceReadinessCard(props: ServiceReadinessCardProps) {
           : isCardSelected || (copyMode && isCopySource)
             ? "border-ink/[0.08] ring-2 ring-accent/40 shadow-md"
             : highlightConflict
-              ? "border-2 border-negative-strong shadow-lg shadow-negative-strong/30 ring-2 ring-negative-strong/40"
+              ? "border-2 border-negative-strong shadow-lg shadow-negative-strong/30"
               : "border-ink/[0.08] shadow-md"
       }`}
     >
-      {/* The day's ONE colour (ADR-0059): a 3 px rail, as on the member-facing DayCard. */}
-      <span aria-hidden data-card-rail="" className={`absolute inset-y-0 left-0 z-[1] w-[3px] ${CARD_RAIL[role._type]}`} />
+      {/* The day's ONE colour (ADR-0111): the solid block under the date, and the light it throws. No rail. */}
+      <CardLight glow={CARD_DAY[role._type].glow} low />
       {CARD_SECTIONS.map((section) => {
         const content = renderSection(section);
-        return content ? <div key={section} className="min-w-0">{content}</div> : null;
+        return content ? <div key={section} className="relative min-w-0">{content}</div> : null;
       })}
     </div>
   );
