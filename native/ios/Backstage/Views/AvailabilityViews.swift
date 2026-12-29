@@ -498,8 +498,9 @@ struct AvailabilityConflictCard: View {
                     .disabled(!controller.canWrite(conflict.id))
                     .accessibilityHint("Pide confirmación")
                 }
-                .padding(.leading, 10)
-                .overlay(alignment: .leading) { Rectangle().fill(BS.warning).frame(width: 2) }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .noticeWash(BS.warning)
             }
             if fallbacks.count > 2, !moreFallbacks {
                 Button("Ver \(fallbacks.count - 2) opci\(fallbacks.count - 2 == 1 ? "ón" : "ones") más") { moreFallbacks = true }
@@ -825,8 +826,10 @@ private struct AvailabilityServiceCard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(BS.card)
-        .overlay(alignment: .leading) {
-            if !service.conflicts.filter({ !$0.kept }).isEmpty { Rectangle().fill(BS.negative).frame(width: 3) }
+        .overlay {
+            if !service.conflicts.filter({ !$0.kept }).isEmpty {
+                RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).strokeBorder(BS.negative.opacity(0.8), lineWidth: 1.5)
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))

@@ -862,7 +862,7 @@ struct HomeScreen: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .leading) { Rectangle().fill(BS.warning).frame(width: 2) }
+                .noticeWash(BS.warning)
                 .padding(.top, 16)
             }
             switch services {

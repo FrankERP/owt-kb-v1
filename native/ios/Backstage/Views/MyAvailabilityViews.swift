@@ -361,8 +361,7 @@ struct MyAvailabilityScreen: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(tone.opacity(0.06))
-        .overlay(alignment: .leading) { Rectangle().fill(tone).frame(width: 2) }
+        .noticeWash(tone)
         .accessibilityElement(children: .combine)
     }
 

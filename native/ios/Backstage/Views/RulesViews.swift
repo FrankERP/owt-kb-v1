@@ -663,10 +663,11 @@ struct RulesCardRow: View {
             .padding(14)
             .opacity(model.removed ? 0.6 : 1)
             .cardSurface()
-            .overlay(alignment: .leading) {
+            // Not saved yet: the card's own edge says so (amber, or red for one on its way out), with its words inside.
+            .overlay {
                 if model.changed {
-                    Rectangle().fill(model.removed ? BS.negative : BS.accent).frame(width: 3)
-                        .clipShape(RoundedRectangle(cornerRadius: 2))
+                    RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
+                        .strokeBorder(model.removed ? BS.negative : BS.warning, lineWidth: 1.5)
                 }
             }
             .contentShape(Rectangle())
@@ -801,9 +802,10 @@ private struct RulesRuleRow: View {
             .padding(14)
             .opacity(state == .removed ? 0.6 : 1)
             .cardSurface()
-            .overlay(alignment: .leading) {
+            .overlay {
                 if state != .stored {
-                    Rectangle().fill(state == .removed ? BS.negative : BS.accent).frame(width: 3)
+                    RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
+                        .strokeBorder(state == .removed ? BS.negative : BS.warning, lineWidth: 1.5)
                 }
             }
             .contentShape(Rectangle())

@@ -59,6 +59,8 @@ enum BS {
     static let dayFillSpecial = role(dark: (238, 150, 255), light: (238, 150, 255))
     /// The same kind of block for a Jóvenes meeting.
     static let dayFillJovenes = role(dark: (255, 214, 56), light: (255, 214, 56))
+    /// The same kind of block for an Oasis Kids Sunday: mint, never the services' blue.
+    static let dayFillKids = role(dark: (73, 209, 188), light: (73, 209, 188))
     static let dayFarSaturday = role(dark: (232, 102, 70), light: (244, 116, 84))
     static let dayFarSunday = role(dark: (74, 122, 240), light: (76, 126, 246))
     static let dayFarSpecial = role(dark: (214, 120, 236), light: (224, 132, 244))
@@ -68,6 +70,7 @@ enum BS {
     static let dayGlowSaturday = tint(dark: (255, 136, 104), 0.30, light: (255, 136, 104), 0.30)
     static let dayGlowSunday = tint(dark: (88, 140, 255), 0.32, light: (88, 140, 255), 0.26)
     static let dayGlowSpecial = tint(dark: (238, 150, 255), 0.26, light: (238, 150, 255), 0.30)
+    static let dayGlowKids = tint(dark: (73, 209, 188), 0.24, light: (73, 209, 188), 0.26)
     /// Words on a block: 5.1:1 or more on every part of it.
     static let onDay = role(dark: (1, 6, 24), light: (1, 6, 24))
     /// The key as a block: rose behind, `onKey` on it (9:1), the same in both themes like a day's.
@@ -355,11 +358,13 @@ struct DayLight: View {
 struct CardSurface: ViewModifier {
     var tone: ServiceTone?
     var light: Double = 1
+    /// The light of a block that is not a service's day (a Kids Sunday); a `tone` comes first.
+    var glow: Color?
 
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(alignment: .top) { if let tone { DayLight(color: tone.glow, strength: light) } }
+            .background(alignment: .top) { if let lit = tone?.glow ?? glow { DayLight(color: lit, strength: light) } }
             .background(BS.card)
             .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
             .overlay(
@@ -413,7 +418,15 @@ struct LeafHead: View {
 }
 
 extension View {
-    func cardSurface(tone: ServiceTone? = nil, light: Double = 1) -> some View { modifier(CardSurface(tone: tone, light: light)) }
+    func cardSurface(tone: ServiceTone? = nil, light: Double = 1, glow: Color? = nil) -> some View {
+        modifier(CardSurface(tone: tone, light: light, glow: glow))
+    }
+
+    /// A line that warns or reports (no connection, a clash, an outcome): its own colour as a soft rounded wash behind
+    /// it. It replaced the 2 pt rail on the leading edge, which the new cards no longer carry anywhere.
+    func noticeWash(_ tone: Color) -> some View {
+        background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tone.opacity(0.10)))
+    }
 }
 
 /// The house button: the brand's cyan with dark words, in both themes. `hugs`: only as wide as its words, beside others.
