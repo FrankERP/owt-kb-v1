@@ -137,7 +137,7 @@ import com.owtbackstage.core.capitalizedFirst
 
 // A group's colour: [JovenesTone] (JovenesTone.kt), shared with a member's meeting cards; `PlannerTone` is its name here.
 
-/** J1's card surface with a rail in the audience's colours, one band each, faded on a draft. */
+/** J1's card surface with the light of its first audience's block in the corner, weaker on a draft. No rail: the chips name every audience. */
 @Composable
 internal fun Modifier.plannerRail(rail: List<Color>, muted: Boolean = false): Modifier {
     val shape = RoundedCornerShape(PanelRadius)
@@ -148,14 +148,7 @@ internal fun Modifier.plannerRail(rail: List<Color>, muted: Boolean = false): Mo
         .shadow(elevation = 3.dp, shape = shape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
         .clip(shape)
         .background(card)
-        .drawBehind {
-            if (rail.isNotEmpty()) {
-                val band = size.height / rail.size
-                rail.forEachIndexed { i, c ->
-                    drawRect(c.copy(alpha = if (muted) c.alpha * 0.5f else c.alpha), topLeft = Offset(0f, band * i), size = Size(3.dp.toPx(), band))
-                }
-            }
-        }
+        .then(rail.firstOrNull()?.let { Modifier.dayLight(it.copy(alpha = 0.26f), if (muted) 0.5f else 1f) } ?: Modifier)
         .border(1.dp, border, shape)
 }
 
@@ -1160,14 +1153,14 @@ private fun MapDay(date: String, dots: List<Pair<String, Boolean>>, today: Boole
 /** A whole-ministry meeting (the web's `SaturdayPlanner` card): the leaf, the three seats as faces, the notes, the buttons. */
 @Composable
 fun PlannerSaturdayCard(card: PlannerCard, isManager: Boolean, edit: () -> Unit, program: () -> Unit) {
-    Column(Modifier.plannerRail(card.railKeys.map { PlannerTone.color(it) }, muted = !card.published).padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
+    Column(Modifier.plannerRail(plannerLight(card.railKeys.firstOrNull()), muted = !card.published).padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
         Row(
             Modifier.semantics(mergeDescendants = true) {
                 contentDescription = "${card.heading}, ${ServiceDay.longLabel(card.date)}${if (card.published) "" else ", borrador"}"
             },
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            ToneLeaf(card.date, PlannerTone.color("ministry"))
+            PlannerLeaf(card.date, "ministry")
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(card.heading.uppercase(), style = bsDisplay(22, tracking = 0.02.em), color = BS.ink, modifier = Modifier.padding(top = 2.dp))
                 PlannerStatePill(card.published)
@@ -1236,9 +1229,9 @@ fun PlannerEmptySaturday(date: String, canCreate: Boolean, create: () -> Unit) {
 /** A group's meeting (the web's `GroupCalendar` card). */
 @Composable
 fun PlannerGroupCard(card: PlannerCard, badges: List<JovenesAudience>, edit: () -> Unit) {
-    Column(Modifier.plannerRail(card.railKeys.map { PlannerTone.color(it) }, muted = !card.published).padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
+    Column(Modifier.plannerRail(plannerLight(card.railKeys.firstOrNull()), muted = !card.published).padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)) {
         Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            ToneLeaf(card.date, PlannerTone.color(card.railKeys.firstOrNull() ?: "none"))
+            PlannerLeaf(card.date, card.railKeys.firstOrNull() ?: "none")
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(card.heading.uppercase(), style = bsDisplay(22, tracking = 0.02.em), color = BS.ink, modifier = Modifier.padding(top = 2.dp))
                 PlannerStatePill(card.published)

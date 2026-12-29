@@ -294,11 +294,11 @@ fun ClassCardView(card: ClassCard, canSwap: Boolean, ticking: Boolean, running: 
     Column(
         Modifier
             .alpha((if (card.isGap) 0.75f else 1f) * (if (running) 0.6f else 1f))
-            .plannerRail(listOf(tone), muted = !card.published)
+            .plannerRail(plannerLight(card.form.group), muted = !card.published)
             .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
     ) {
         Row(Modifier.semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            ToneLeaf(card.date, tone)
+            PlannerLeaf(card.date, card.form.group)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(card.heading.uppercase(), style = bsDisplay(22, tracking = 0.02.em), color = BS.ink, modifier = Modifier.padding(top = 2.dp))
                 if (!card.isGap || !card.published) {
@@ -798,7 +798,7 @@ fun ColumnScope.SwapContent(card: ClassCard, candidates: List<ClassCard>, state:
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                ToneLeaf(c.date, PlannerTone.color(c.form.group))
+                PlannerLeaf(c.date, c.form.group)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(c.heading, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
                     Text(c.responsable?.name ?: "Sin responsable", style = bsBody(14), color = BS.inkMuted)

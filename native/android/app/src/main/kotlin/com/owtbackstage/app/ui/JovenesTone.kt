@@ -52,6 +52,17 @@ internal typealias PlannerTone = JovenesTone
 internal fun Modifier.jovenesCard(meeting: JovenesMeeting, muted: Boolean = false): Modifier =
     litSurface(JovenesTone.leadFill(meeting), if (muted) 0.5f else 1f)
 
+/** A planner's date leaf for the group [key]: the same solid head as a member's card. */
+@Composable
+internal fun PlannerLeaf(date: String, key: String) {
+    val fill = JovenesTone.fill(key)
+    if (fill != null) SolidLeaf(date, fill) else ToneLeaf(date, JovenesTone.color(key))
+}
+
+/** The light a planner's card has in its corner: its first group's block, or its quiet colour when the group is not known. */
+@Composable
+internal fun plannerLight(key: String?): List<Color> = key?.let { listOf(JovenesTone.fill(it) ?: JovenesTone.color(it)) }.orEmpty()
+
 /** A meeting's date leaf: the head a solid block in its first audience's colour; a group this build does not know, the quiet leaf. */
 @Composable
 internal fun MeetingLeaf(meeting: JovenesMeeting) {
