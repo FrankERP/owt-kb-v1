@@ -555,7 +555,7 @@ private struct RulesListRow: View {
                     if list.members.contains(where: { !$0.fits }) {
                         Circle().fill(BS.warning).frame(width: 7, height: 7)
                     }
-                    if changed { RulesPill(text: "Sin guardar", tone: BS.accent) }
+                    if changed { RulesPill(text: "Sin guardar", tone: BS.warning) }
                 }
                 Text(list.members.isEmpty ? "Nadie" : (list.members.count == 1 ? "1 persona" : "\(list.members.count) personas"))
                     .font(.bsBody(13))
@@ -634,7 +634,7 @@ struct RulesCardRow: View {
                     if model.removed {
                         RulesPill(text: "Se quita", tone: BS.negative)
                     } else if model.changed {
-                        RulesPill(text: "Sin guardar", tone: BS.accent)
+                        RulesPill(text: "Sin guardar", tone: BS.warning)
                     }
                     if model.card?.locked != nil {
                         Image(systemName: "lock.fill").font(.system(size: 12)).foregroundStyle(BS.inkDim)
