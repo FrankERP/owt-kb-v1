@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 extension View {
     /// J1's card surface with a rail in the audience's colours.
     func jovenesRail(_ keys: [String], muted: Bool = false) -> some View {
-        modifier(JovenesCardSurface(rail: keys.map { JovenesTone.color($0) }, muted: muted))
+        modifier(JovenesCardSurface(glow: keys.first.flatMap { JovenesTone.glow($0) }, muted: muted))
     }
 }
 
@@ -229,7 +229,7 @@ struct PlannerSaturdayCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
-                JovenesDateLeaf(date: card.date, color: JovenesTone.color("ministry"))
+                JovenesDateLeaf(date: card.date, color: JovenesTone.fill("ministry"))
                 VStack(alignment: .leading, spacing: 8) {
                     Text(card.heading.uppercased())
                         .font(.bsDisplay(22))
@@ -303,7 +303,7 @@ struct PlannerEmptySaturday: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            JovenesDateLeaf(date: date, color: BS.inkDim).opacity(0.7)
+            JovenesDateLeaf(date: date, color: JovenesTone.fill("none")).opacity(0.7)
             Text("Sin reunión").font(.bsBody(15)).italic().foregroundStyle(BS.inkMuted)
                 .accessibilityLabel("\(ServiceDay.longLabel(date)), sin reunión")
             Spacer(minLength: 8)
@@ -333,7 +333,7 @@ struct PlannerGroupCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
-                JovenesDateLeaf(date: card.date, color: JovenesTone.color(card.railKeys.first ?? "none"))
+                JovenesDateLeaf(date: card.date, color: JovenesTone.fill(card.railKeys.first ?? "none"))
                 VStack(alignment: .leading, spacing: 8) {
                     Text(card.heading.uppercased())
                         .font(.bsDisplay(22))
@@ -1019,8 +1019,9 @@ func plannerLine(_ text: String, tone: Color) -> some View {
     Text(text)
         .font(.bsBody(15))
         .foregroundStyle(tone)
-        .padding(.leading, 12)
-        .overlay(alignment: .leading) { Rectangle().fill(tone.opacity(0.6)).frame(width: 2) }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .noticeWash(tone)
         .fixedSize(horizontal: false, vertical: true)
 }
 

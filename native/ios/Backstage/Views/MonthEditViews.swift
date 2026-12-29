@@ -1010,11 +1010,11 @@ private struct MonthPeopleLens: View {
                 let lead = person.sunLead + person.satLead, bgv = person.sunBGV + person.satBGV
                 let total = lead + bgv + person.coro + (withSpecials ? person.especial : 0)
                 guard total > 0 else { return nil }
-                return LoadRow(person: person, parts: [("Líder", lead, BS.accent), ("BGV", bgv, BS.accent.opacity(0.6)), ("Coro", person.coro, BS.accent.opacity(0.35)), ("Especial", withSpecials ? person.especial : 0, BS.info)], value: total)
+                return LoadRow(person: person, parts: [("Líder", lead, BS.voces), ("BGV", bgv, BS.voces.opacity(0.6)), ("Coro", person.coro, BS.voces.opacity(0.35)), ("Especial", withSpecials ? person.especial : 0, BS.daySpecial)], value: total)
             case .banda:
                 let total = person.instrWeeks + person.fohWeeks
                 guard total > 0 else { return nil }
-                return LoadRow(person: person, parts: [("Instr", person.instrWeeks, BS.accent), ("FOH", person.fohWeeks, BS.accent.opacity(0.5))], value: total)
+                return LoadRow(person: person, parts: [("Instr", person.instrWeeks, BS.banda), ("FOH", person.fohWeeks, BS.cabina)], value: total)
             }
         }
         switch sort {

@@ -24,7 +24,7 @@ struct TempoPill: View {
                 Metronome.shared.stop(owner: id)
             }
         } label: {
-            FactPill(symbol: "metronome", text: "\(bpm) BPM", on: beat != nil)
+            FactPill(symbol: "metronome", text: "\(bpm) BPM", on: beat != nil, tint: BS.tempo)
                 .overlay {
                     if let beat, !reduceMotion { BeatRing(beat: beat) }
                 }

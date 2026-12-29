@@ -1,6 +1,6 @@
 # ADR-0067: The calendar marks a day with a dot, not a fill
 
-**Date:** 2026-10-22 · **Status:** Accepted
+**Date:** 2026-10-22 · **Status:** Accepted, amended by [ADR-0111](0111-a-day-is-a-solid-block-with-its-light-and-inicio-shows-one-service.md) (2026-12-29: still a mark on a neutral cell, never a fill; the mark now has a shape too, round for Alabanza, square for another ministry, a short bar for «te toca», and the tones are 0111's)
 
 ## Context
 

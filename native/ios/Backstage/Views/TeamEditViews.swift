@@ -707,7 +707,7 @@ struct TeamCapsuleStyle: ButtonStyle {
     }
 }
 
-/// A face with the editor's ring: amber for someone who marked the day unavailable, green for
+/// A face with the editor's ring: the orange of «no puedo» for someone who marked the day unavailable, green for
 /// someone this change brings in.
 struct TeamFace: View {
     let name: String
@@ -727,7 +727,7 @@ struct TeamFace: View {
     }
 
     private var ring: Color? {
-        if unavailable { return BS.warning }
+        if unavailable { return BS.availability }
         if entering { return BS.positive }
         return nil
     }

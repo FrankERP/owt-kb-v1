@@ -672,7 +672,7 @@ struct LibraryRow: View {
                 Text("\(bpm)")
                     .font(.bsLabel(12))
                     .monospacedDigit()
-                    .foregroundStyle(BS.inkDim)
+                    .foregroundStyle(BS.tempo)
             }
             if let key = song.key {
                 KeyPill(key: key)
@@ -686,7 +686,8 @@ struct LibraryRow: View {
     }
 }
 
-/// The musical key, the one place rose appears (ADR-0071).
+/// The musical key, the one place rose appears (ADR-0071): a solid block with the note on it, so a column of keys reads
+/// at a glance and never looks like something to press (what is pressed is cyan or glass).
 struct KeyPill: View {
     let key: String
     var large = false
@@ -705,12 +706,11 @@ struct KeyPill: View {
             Text(typed ? Transpose.typed(key) : Transpose.shown(key))
                 .font(.bsLabel(large ? 16 : 13))
         }
-        .foregroundStyle(BS.key)
-        .padding(.horizontal, large ? 14 : 9)
-        .padding(.vertical, large ? 6 : 3)
+        .foregroundStyle(BS.onKey)
+        .padding(.horizontal, large ? 12 : 8)
+        .padding(.vertical, large ? 6 : 4)
         .frame(minWidth: large ? 44 : 34)
-        .background(Capsule().fill(BS.key.opacity(0.10)))
-        .overlay(Capsule().strokeBorder(BS.key.opacity(0.35), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: large ? 10 : 8, style: .continuous).fill(BS.keyFill))
     }
 }
 
@@ -906,6 +906,9 @@ private struct SongScreen: View {
 /// The page itself, apart from the model so a test can draw it. `load` nil = still reading.
 struct SongPage: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Set on the Biblioteca's song beside its list (iPad): there the page starts under the list's bar, not at the top
+    /// of the screen, and the cover's colours stay inside its head.
+    @Environment(\.closePage) private var closesBesideList
     let seed: SongSeed
     let load: AppModel.SongLoad?
     /// Where the key picked on this song is kept while the app is open; nil in a test.
@@ -1057,6 +1060,8 @@ struct SongPage: View {
 
     private var hero: some View {
         let song = detail?.song
+        // How far above the head the cover's colours start: past the glass buttons and the status bar.
+        let rise: CGFloat = closesBesideList == nil ? 160 : 0
         // The key that sounds from the chart below: it moves with the chart's own − and +.
         let heard = detail.map {
             ChartOpening.head($0, playKey: seed.playKey, picked: keys?.choice(slug: seed.slug, playKey: seed.playKey))
@@ -1106,13 +1111,20 @@ struct SongPage: View {
         .background(alignment: .top) {
             // The record's own colours behind the head: the small tile, blurred past recognition
             // and faded into the page — an atmosphere, never a picture (ADR-0088).
+            // From the top edge of the screen, under the status bar and the glass buttons, as a record's page does.
             RemoteImage(seed.cover) { Color.clear }
-                .frame(height: compact ? 240 : 380)
+                .frame(height: (compact ? 240 : 380) + rise)
                 .frame(maxWidth: .infinity)
                 .clipped()
                 .blur(radius: 60)
-                .opacity(0.30)
-                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .init(x: 0.5, y: 0.25), endPoint: .bottom))
+                .opacity(0.34)
+                // Beside the list the head starts under its own buttons: there the colour comes in softly, with no line.
+                .mask(LinearGradient(
+                    stops: [.init(color: .black.opacity(rise > 0 ? 1 : 0), location: 0), .init(color: .black, location: rise > 0 ? 0.45 : 0.22), .init(color: .black.opacity(0), location: 1)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ))
+                .offset(y: -rise)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
@@ -1140,11 +1152,13 @@ struct FactPill: View {
     let text: String
     /// Something it started is running (the tempo's click).
     var on = false
+    /// The fact's own colour, on its sign and its wash (the tempo's lime).
+    var tint: Color?
 
     var body: some View {
         HStack(spacing: 5) {
             if let symbol {
-                Image(systemName: symbol).font(.system(size: 12))
+                Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(on ? BS.accent : tint ?? BS.inkMuted)
             }
             Text(text)
                 .font(.bsLabel(13))
@@ -1153,7 +1167,8 @@ struct FactPill: View {
         .foregroundStyle(on ? BS.accent : BS.inkMuted)
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.6) : BS.ink.opacity(0.16), lineWidth: 1))
+        .background(Capsule().fill((tint ?? .clear).opacity(0.12)))
+        .overlay(Capsule().strokeBorder(on ? BS.accent.opacity(0.6) : tint?.opacity(0.40) ?? BS.ink.opacity(0.16), lineWidth: 1))
     }
 }
 

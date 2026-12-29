@@ -615,7 +615,7 @@ private struct KidsPublishSheet: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface(tone: .sunday)
+        .cardSurface(glow: BS.dayGlowKids)
     }
 
     private func publish() async {
@@ -662,6 +662,7 @@ struct KidsPlannerSundayCard: View {
         let filled = board.seats(date).count
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 10) {
+                JovenesDateLeaf(date: date, color: BS.dayFillKids, scale: 0.8)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(KidsCopy.sunday(date)).font(.bsDisplay(22)).foregroundStyle(BS.ink)
                     HStack(spacing: 8) {
@@ -689,7 +690,7 @@ struct KidsPlannerSundayCard: View {
             }
         }
         .padding(16)
-        .cardSurface(tone: .sunday)
+        .cardSurface(glow: BS.dayGlowKids)
     }
 
     private func statePill(_ published: Bool) -> some View {

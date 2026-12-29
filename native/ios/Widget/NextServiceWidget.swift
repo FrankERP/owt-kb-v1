@@ -68,11 +68,12 @@ struct NextServiceProvider: TimelineProvider {
 
 /// The few colours it needs, `BS`'s own (`Theme.swift`, which draws the whole app and is not compiled here).
 private enum WidgetInk {
-    static let base = role(dark: (1, 11, 23), light: (245, 247, 250))
-    static let ink = role(dark: (215, 231, 246), light: (10, 25, 41))
-    static let dim = role(dark: (127, 148, 168), light: (74, 92, 114))
-    static let accent = role(dark: (0, 191, 255), light: (0, 53, 114))
-    static let mine = role(dark: (55, 245, 138), light: (15, 107, 52))
+    static let base = role(dark: (9, 11, 15), light: (245, 246, 248))
+    static let ink = role(dark: (236, 240, 245), light: (17, 21, 28))
+    /// «Hoy», «Mañana»: words, not something to touch, so never the cyan.
+    static let muted = role(dark: (204, 211, 221), light: (45, 54, 68))
+    static let dim = role(dark: (160, 169, 183), light: (82, 92, 108))
+    static let mine = role(dark: (55, 245, 138), light: (10, 98, 60))
 
     private static func role(dark: (Double, Double, Double), light: (Double, Double, Double)) -> Color {
         Color(uiColor: UIColor { traits in
@@ -116,7 +117,7 @@ private struct NextServiceView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(entry.words)
                 .font(.custom("Urbanist-SemiBold", size: 14, relativeTo: .subheadline))
-                .foregroundStyle(WidgetInk.accent)
+                .foregroundStyle(WidgetInk.muted)
             Spacer(minLength: 4)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(service.day)
