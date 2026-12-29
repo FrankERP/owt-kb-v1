@@ -1,6 +1,6 @@
 # ADR-0059: A service card takes its day colour only on its rail
 
-**Date:** 2026-10-20 · **Status:** Accepted, amended by ADR-0067 and ADR-0088 (the date leaf's weekday band joins the rail; nothing else)
+**Date:** 2026-10-20 · **Status:** Accepted, amended by ADR-0067 and ADR-0088 (the date leaf's weekday band joins the rail; nothing else) and by [ADR-0111](0111-a-day-is-a-solid-block-with-its-light-and-inicio-shows-one-service.md) (2026-12-29: the rail is gone; the day is the solid head of its date leaf and the light it throws on the card. «Only one device for the day, the rest neutral» stands)
 
 ## Context
 

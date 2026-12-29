@@ -266,7 +266,8 @@ struct MonthRolesCard: View {
         .padding(.trailing, 12)
         .padding(.vertical, 12)
         .frame(maxHeight: fills ? .infinity : nil, alignment: .top)
-        .cardSurface(tone: tone)
+        // A whole month of them at once: less light on each.
+        .cardSurface(tone: tone, light: 0.62)
         .contentShape(Rectangle())
     }
 
@@ -274,13 +275,7 @@ struct MonthRolesCard: View {
         let leaf = ServiceDay.leaf(service.date)
         return VStack(spacing: 5) {
             VStack(spacing: 0) {
-                Text(leaf.weekday.uppercased())
-                    .font(.bsLabel(11))
-                    .tracking(11 * 0.12)
-                    .foregroundStyle(tone.color)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 3)
-                    .background(tone.wash)
+                LeafHead(weekday: leaf.weekday, color: tone.fill, size: 11)
                 Text(leaf.day)
                     .font(.bsDisplay(28))
                     .monospacedDigit()
@@ -343,7 +338,8 @@ struct MonthRolesCard: View {
                     .foregroundStyle(BS.warning)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 2)
-                    .overlay(Capsule().strokeBorder(BS.warning.opacity(0.5), lineWidth: 1))
+                    // Dashed: an empty seat's outline, the same one «Setlist pendiente» has.
+                    .overlay(Capsule().strokeBorder(BS.warning.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
             }
             ForEach(Array(place.people.enumerated()), id: \.offset) { _, person in
                 MonthRolesPill(person: person, kind: place.kind)
@@ -404,40 +400,39 @@ struct MonthRolesCard: View {
     }
 }
 
-/// Who sings: Líderes in the brand's fill, BGVs and Coro in their washes, one's own name in the green of «tú».
+/// Who sings, as names and not as buttons: nothing here is pressed, so nothing is cyan. Who leads is told by weight and
+/// by the lilac of the voices (the row's own label says «Líderes»); a capsule is drawn only around a STATE: one's own name in the green of
+/// «tú», someone who marked the day in the orange of «no puedo» with its sign.
 private struct MonthRolesPill: View {
     let person: MonthRolesPerson
     let kind: MonthRolesPlace.Kind
 
-    private var fill: Color {
-        if person.mine { return BS.positive.opacity(0.10) }
-        return switch kind {
-        case .lead: BS.brand
-        case .coro: BS.info.opacity(0.18)
-        case .bgv, .band: BS.accent.opacity(0.18)
-        }
-    }
+    private var fill: Color { person.mine ? BS.positive.opacity(0.10) : .clear }
 
     private var ink: Color {
         if person.mine { return BS.positive }
-        return kind == .lead ? BS.onBrand : BS.ink
+        return kind == .lead ? BS.voces : BS.inkMuted
     }
 
     private var edge: (color: Color, width: CGFloat) {
         if person.away { return (BS.availability, 2) }
         if person.mine { return (BS.positive.opacity(0.5), 1) }
-        return (kind == .lead ? BS.brandEdge : .clear, 1)
+        return (.clear, 1)
     }
+
+    /// Only a state has a capsule around it, and so its inset; a plain name sits on the row's own margin.
+    private var framed: Bool { person.mine || person.away }
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(person.name).font(.bsBody(15, .semibold))
+            Text(person.name).font(.bsBody(kind == .lead ? 17 : 15, kind == .lead ? .extrabold : .regular))
             if person.away {
-                Image(systemName: MonthRolesCard.awaySymbol).font(.system(size: 12))
+                Image(systemName: MonthRolesCard.awaySymbol).font(.system(size: 12)).foregroundStyle(BS.availabilityInk)
             }
         }
         .foregroundStyle(ink)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, framed ? 10 : 0)
+        .padding(.trailing, framed ? 0 : 6)
         .padding(.vertical, 2)
         .background(Capsule().fill(fill))
         .overlay(Capsule().strokeBorder(edge.color, lineWidth: edge.width))

@@ -361,8 +361,7 @@ struct MyAvailabilityScreen: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(tone.opacity(0.06))
-        .overlay(alignment: .leading) { Rectangle().fill(tone).frame(width: 2) }
+        .noticeWash(tone)
         .accessibilityElement(children: .combine)
     }
 
@@ -753,9 +752,9 @@ private struct MyDayCell: View {
 
     static func toneColor(_ tone: String) -> Color {
         switch tone {
-        case "sun": BS.accent
-        case "sat": BS.warning
-        case "special": BS.info
+        case "sun": BS.daySunday
+        case "sat": BS.daySaturday
+        case "special": BS.daySpecial
         default: BS.inkMuted
         }
     }
@@ -777,9 +776,9 @@ struct MyAvailabilityLegend: View {
             }
             row("Sin guardar") { Circle().strokeBorder(BS.availability, style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5])) }
             row("Hoy") { Circle().strokeBorder(BS.accent, lineWidth: 1.5) }
-            dot("Domingo", BS.accent)
-            dot("Sábado", BS.warning)
-            dot("Especial", BS.info)
+            dot("Domingo", BS.daySunday)
+            dot("Sábado", BS.daySaturday)
+            dot("Especial", BS.daySpecial)
             if showsJovenes { dot("Jóvenes", BS.inkMuted) }
         }
         .padding(.horizontal, 12)
@@ -1524,9 +1523,9 @@ struct MyAvailabilityListLens: View {
 enum MyDayCellColours {
     static func tone(_ tone: String) -> Color {
         switch tone {
-        case "sun": BS.accent
-        case "sat": BS.warning
-        case "special": BS.info
+        case "sun": BS.daySunday
+        case "sat": BS.daySaturday
+        case "special": BS.daySpecial
         default: BS.inkMuted
         }
     }

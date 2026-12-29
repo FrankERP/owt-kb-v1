@@ -706,10 +706,17 @@ struct TopBar: View {
         }
     }
 
-    /// The page shows through, blurred, as it slides under the bar; the navy veil keeps the
-    /// material from turning the system's grey.
+    /// No slab and no hairline: the mark, the ministry and the two buttons float, and what scrolls beneath them fades
+    /// into the page's own colour before it reaches the status bar (the system's soft edge, drawn the same on iOS 17).
     private var veil: some View {
-        BS.base.opacity(0.45).background(.ultraThinMaterial).ignoresSafeArea(edges: .top)
+        LinearGradient(
+            stops: [.init(color: BS.base, location: 0), .init(color: BS.base, location: 0.62), .init(color: BS.base.opacity(0.8), location: 0.84), .init(color: BS.base.opacity(0), location: 1)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .padding(.bottom, -18)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
     }
 
     private var bar: some View {
@@ -744,9 +751,9 @@ struct TopBar: View {
                 // Read first, as when it sat between the mark and the avatar.
                 .accessibilitySortPriority(1)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
+            .padding(.horizontal, 16)
+            .padding(.top, 2)
+            .padding(.bottom, 6)
         }
     }
 }
@@ -810,8 +817,9 @@ struct MinistryMenuLabel: View {
                     .offset(x: 8, y: -4)
             }
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 16)
+        .frame(height: 40)
+        .floatingGlass(in: Capsule())
         .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
@@ -840,6 +848,8 @@ struct HomeScreen: View {
     /// «Activa las notificaciones» under the greeting (it reads the app model); off in a test.
     var invitesPush = false
     let retry: () -> Void
+    /// Saturday or Sunday on the big card, when a weekend has both (`HomeHead`): kept while the app stays open.
+    @State private var pick: HomePick?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -852,7 +862,7 @@ struct HomeScreen: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .leading) { Rectangle().fill(BS.warning).frame(width: 2) }
+                .noticeWash(BS.warning)
                 .padding(.top, 16)
             }
             switch services {
@@ -896,27 +906,32 @@ struct HomeScreen: View {
     @ViewBuilder
     private func loaded(today: String, list: [AppService]) -> some View {
         let greeting = HomeGreeting.make(name: me.displayName, today: today, services: list)
-        greetingBlock(greeting, hideLead: false, showSub: greeting.serviceID != list.first?.id)
+        let head = HomeHead.make(list)
+        // The line under the greeting says the rest only when the card cannot: not for either day of its weekend, or
+        // it would come and go, and move the card, each time the day changes.
+        greetingBlock(greeting, hideLead: false, showSub: !head.holds(greeting.serviceID))
         availabilityRow
-        if let next = list.first {
+        if let first = list.first, let next = head.shown(pick, today: today) {
             // One under another on a phone; on a wide screen what comes after sits beside the next one.
             PageColumns(gap: 40, lead: 28) {
                 VStack(alignment: .leading, spacing: 0) {
                     SheetTitle(text: "Próximo servicio", hairline: true)
                         .padding(.top, 28)
                         .padding(.bottom, 12)
-                    ServiceFullCard(service: next, today: today)
-                        // MA1 D4: the next service shown whole counts as opened, as the web's hero card.
-                        .recordsServiceOpen(next.id)
+                    ServiceFullCard(service: next, today: today, days: head.days, pickDay: { pick = HomePick(today: today, id: $0.id) })
+                        // MA1 D4: the next service shown whole counts as opened, as the web's hero card. The other day
+                        // of its weekend only once the person stays on it.
+                        .recordsServiceOpen(next.id, after: head.seenAfter(next.id))
                         .contextMenu {
                             if let addToCalendar, ServiceEvent.make(next) != nil {
                                 Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
                             }
                         }
-                        .litOnce(key: next.id)
+                        // The light and the arrival are the card's, once: not again for the other day.
+                        .litOnce(key: first.id)
                         // Never wider than a page.
                         .columnWide()
-                        .arrives(0, key: next.id, on: "inicio")
+                        .arrives(0, key: first.id, on: "inicio")
                     if adminActions, let openProposal {
                         // A lead's proposal for this service that waits on the admin (Frank, 2026-12-16).
                         NextServicePendingProposal(service: next, open: openProposal)
@@ -931,7 +946,7 @@ struct HomeScreen: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    let rest = Array(list.dropFirst()).filter { !onlyMine || $0.isMine }
+                    let rest = head.after(list).filter { !onlyMine || $0.isMine }
                     // One line; at the biggest text the filter goes under the name, which stays whole.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 12) {
@@ -1084,9 +1099,8 @@ struct PageCornerButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(BS.ink)
-                .frame(width: 36, height: 36)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                .frame(width: 40, height: 40)
+                .floatingGlass(in: Circle())
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -1141,10 +1155,9 @@ private struct ClosablePage: ViewModifier {
                             Text(action.label)
                                 .font(.bsBody(15, .semibold))
                                 .foregroundStyle(BS.ink)
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(.ultraThinMaterial, in: Capsule())
-                                .overlay(Capsule().strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
+                                .padding(.horizontal, 16)
+                                .frame(height: 40)
+                                .floatingGlass(in: Capsule())
                                 .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                         }
