@@ -1019,8 +1019,9 @@ func plannerLine(_ text: String, tone: Color) -> some View {
     Text(text)
         .font(.bsBody(15))
         .foregroundStyle(tone)
-        .padding(.leading, 12)
-        .overlay(alignment: .leading) { Rectangle().fill(tone.opacity(0.6)).frame(width: 2) }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .noticeWash(tone)
         .fixedSize(horizontal: false, vertical: true)
 }
 

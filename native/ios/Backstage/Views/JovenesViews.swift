@@ -502,7 +502,7 @@ struct MeetingFoldedCard: View {
     }
 }
 
-/// The reader's next turns as one card with the green rail (the web's `Turns`).
+/// The reader's next turns as one card lit in green (the web's `Turns`).
 private struct TurnsCard: View {
     let turns: [JovenesMeeting]
     let today: String
@@ -546,8 +546,9 @@ private struct TurnsCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // «Tú» lights the card from the corner its first leaf is in, as a day lights a service's: no rail.
+        .background(alignment: .top) { DayLight(color: BS.positive.opacity(0.16)) }
         .background(BS.card)
-        .overlay(alignment: .leading) { Rectangle().fill(BS.positive).frame(width: 4) }
         .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
     }
@@ -733,7 +734,7 @@ struct JovenesHomeScreen: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .leading) { Rectangle().fill(BS.warning).frame(width: 2) }
+                .noticeWash(BS.warning)
                 .padding(.top, 16)
             }
             Text("Jóvenes")
@@ -1354,8 +1355,9 @@ struct PartFormSheet: View {
         Text(text)
             .font(.bsBody(15))
             .foregroundStyle(tone)
-            .padding(.leading, 12)
-            .overlay(alignment: .leading) { Rectangle().fill(tone.opacity(0.6)).frame(width: 2) }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .noticeWash(tone)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isStaticText)
     }
