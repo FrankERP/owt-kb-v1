@@ -272,6 +272,77 @@ struct HomeGreeting: Equatable {
     }
 }
 
+// MARK: Inicio's big card on a weekend with two services
+
+/// The day the person chose on Inicio's big card. It lives only while the app stays open, and only for the day it was
+/// chosen on: tomorrow the card opens by itself again.
+struct HomePick: Equatable {
+    let today: String
+    let id: String
+}
+
+/// Which service Inicio shows big. One at a time, always: when the next service is a Saturday with its Sunday the day
+/// after, the two take turns on the same card and the person changes between them with one touch (Frank, 2026-12-29:
+/// «verlos los dos al mismo tiempo se me hace muy apretado»).
+struct HomeHead: Equatable {
+    /// The Saturday and its Sunday, in that order; empty when there is nothing to choose and Inicio is as it always was.
+    let days: [AppService]
+    /// The one the card opens on.
+    let opens: AppService?
+
+    /// How long the person stays on the day they changed to before it counts as seen («Quién ya lo vio»).
+    static let stay: Double = 4
+
+    /// `services` as the server sends them: from today on, in order.
+    ///
+    /// The two share the card only when the Saturday is the next service of all. A special service before them (a
+    /// Thursday) is the next one, big and alone as today, and the weekend waits in «Después». A second service on one
+    /// of the two days (a special on the Saturday night, another Sunday) stays in «Después» too: the card never holds
+    /// more than two.
+    static func make(_ services: [AppService]) -> HomeHead {
+        guard let next = services.first else { return HomeHead(days: [], opens: nil) }
+        guard next.kind == .saturday,
+              let sunday = services.first(where: { $0.kind == .sunday && ServiceDay.daysBetween(next.date, $0.date) == 1 })
+        else { return HomeHead(days: [], opens: next) }
+        // The one that is the person's, so the card is the service the greeting speaks of («Te toca el domingo»).
+        // Both, or neither: the nearest.
+        let opens = !next.isMine && sunday.isMine ? sunday : next
+        return HomeHead(days: [next, sunday], opens: opens)
+    }
+
+    /// The service on the card: what the person chose today, while it is still one of the two; if not, `opens`.
+    func shown(_ pick: HomePick?, today: String) -> AppService? {
+        if let pick, pick.today == today, let chosen = days.first(where: { $0.id == pick.id }) { return chosen }
+        return opens
+    }
+
+    /// «Después»: everything the card does not hold. The other day of the weekend is one touch away, so it is not
+    /// said twice.
+    func after(_ services: [AppService]) -> [AppService] {
+        services.filter { !holds($0.id) }
+    }
+
+    /// Whether the card holds this service, showing or one touch away.
+    func holds(_ id: String?) -> Bool {
+        guard let id else { return false }
+        return days.isEmpty ? opens?.id == id : days.contains { $0.id == id }
+    }
+
+    /// The card showing this service counts as «abrió el servicio» at once only for the one it opened on by itself.
+    /// The other day counts when the person stays on it (`stay`) or touches something in it: changing day to look is
+    /// not having seen it.
+    func seenAfter(_ id: String) -> Double {
+        id == opens?.id ? 0 : Self.stay
+    }
+
+    /// What VoiceOver says of one of the two days: «Sábado 2 de enero, 18:00, te toca». The whole day first.
+    static func spoken(_ day: AppService) -> String {
+        [ServiceDay.longLabel(day.date).capitalizedFirst, day.time, day.isMine ? "te toca" : nil]
+            .compactMap { $0 }
+            .joined(separator: ", ")
+    }
+}
+
 extension AppService {
     /// «Domingo · 11:00».
     var headline: String {

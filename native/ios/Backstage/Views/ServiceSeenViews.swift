@@ -81,8 +81,9 @@ extension View {
     /// Records that the person saw this service whole (its page, Inicio's next service, the Calendario's day, an
     /// aviso's on an iPad).
     /// Throttled per service in the model; never on a long-press preview, nor where `countsAsOpened` is off.
-    func recordsServiceOpen(_ roleId: String) -> some View {
-        modifier(RecordsServiceOpen(roleId: roleId))
+    /// `after`: only once it has been showing that many seconds (the other day of Inicio's weekend, `HomeHead`).
+    func recordsServiceOpen(_ roleId: String, after: Double = 0) -> some View {
+        modifier(RecordsServiceOpen(roleId: roleId, after: after))
     }
 }
 
@@ -91,14 +92,22 @@ private struct RecordsServiceOpen: ViewModifier {
     @Environment(AppModel.self) private var model: AppModel?
     @Environment(\.countsAsOpened) private var counts
     let roleId: String
+    var after: Double = 0
 
     private var opened: String? { counts ? roleId : nil }
 
     func body(content: Content) -> some View {
         content
-            .onAppear { record(opened) }
+            .onAppear { if after <= 0 { record(opened) } }
             // The same spot can show another service (Inicio's next one after a refresh), or the one it shows be chosen.
-            .onChange(of: opened) { _, now in record(now) }
+            .onChange(of: opened) { _, now in if after <= 0 { record(now) } }
+            // The one that has to be stayed on: leaving it, or the screen, before then cancels the wait.
+            .task(id: opened) {
+                guard after > 0, let opened else { return }
+                try? await Task.sleep(for: .seconds(after))
+                guard !Task.isCancelled else { return }
+                record(opened)
+            }
     }
 
     private func record(_ id: String?) {

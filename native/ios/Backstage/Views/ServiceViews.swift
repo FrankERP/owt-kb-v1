@@ -434,7 +434,7 @@ struct ServiceBand: View {
         ZStack(alignment: .top) {
             HStack(spacing: 0) {
                 if bleeds { tone.fill.frame(width: Self.past) }
-                LinearGradient(stops: [.init(color: tone.fill, location: 0.25), .init(color: tone.far, location: 1)], startPoint: .leading, endPoint: .trailing)
+                tone.across
                 if bleeds { tone.far.frame(width: Self.past) }
             }
             if bleeds {
@@ -556,6 +556,99 @@ struct ServiceFoldedCard: View {
     }
 }
 
+// MARK: The two days of a weekend (Inicio)
+
+extension ServiceTone {
+    /// The block from side to side: lit from the number's side, weakest at the far end.
+    var across: LinearGradient {
+        LinearGradient(stops: [.init(color: fill, location: 0.25), .init(color: far, location: 1)], startPoint: .leading, endPoint: .trailing)
+    }
+}
+
+/// Saturday and Sunday as the two tabs of the next service's card. The chosen day's tab is the top of its block: the
+/// same colour as the band under it, in one piece, so the block itself goes from one day to the other and its colour
+/// and its light change with it. The other day is only its words on the card, in its own colour. Each says «Tú» when
+/// the person serves that day, which is what decides the one they want to see. Chosen or not is the filled block and
+/// the weight of the words, never the colour alone.
+struct WeekendTabs: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let days: [AppService]
+    let shown: String
+    let pick: (AppService) -> Void
+
+    /// Taller than 44, so the finger has the whole tab.
+    private static let height: CGFloat = 48
+    private static let corner: CGFloat = 14
+
+    private var index: Int { days.firstIndex { $0.id == shown } ?? 0 }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(days) { day in
+                tab(day, on: day.id == shown)
+            }
+        }
+        .background { block }
+        .background(BS.ink.opacity(0.04))
+        .haptic(.pick, trigger: shown)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Servicio del fin de semana")
+    }
+
+    /// The band's own paint, cut to the chosen tab: it is the same block, not a pill on top of it.
+    private var block: some View {
+        GeometryReader { box in
+            let width = box.size.width / CGFloat(max(days.count, 1))
+            ServiceTone(days[index].kind).across
+                .mask(alignment: .leading) {
+                    UnevenRoundedRectangle(topLeadingRadius: Self.corner, topTrailingRadius: Self.corner, style: .continuous)
+                        .frame(width: width)
+                        .offset(x: CGFloat(index) * width)
+                }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func tab(_ day: AppService, on: Bool) -> some View {
+        let leaf = ServiceDay.leaf(day.date)
+        // The biggest letters: «Tú» under the day, never squeezed beside it.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return Button {
+            guard !on else { return }
+            withAnimation(Motion.slide) { pick(day) }
+        } label: {
+            layout {
+                Text("\(leaf.weekday) \(leaf.day)".uppercased())
+                    .font(.bsLabel(14))
+                    .tracking(14 * 0.14)
+                    .fontWeight(on ? .bold : .regular)
+                    .foregroundStyle(on ? BS.onDay : ServiceTone(day.kind).color)
+                if day.isMine {
+                    HStack(spacing: 5) {
+                        LineIcon(name: SeatGlyph.asset(for: day.mySeats.first ?? ""), size: 12)
+                        Text("Tú").font(.bsBody(14, .semibold))
+                    }
+                    .foregroundStyle(on ? BS.onDay : BS.positive)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.leading, 20)
+            .padding(.trailing, 12)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(HomeHead.spoken(day))
+        .accessibilityHint(on ? "" : "Muestra este servicio")
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
 // MARK: The full card (the next service, and a service's page)
 
 /// The service as a card: the head, then the setlist, the pastor's message, the team notes and
@@ -569,6 +662,10 @@ struct ServiceFullCard: View {
     var proposes = true
     /// The service's own page: no card, the band's colour up to the edge of the screen and the rest on the page.
     var page = false
+    /// Inicio, on a weekend with two services: the Saturday and the Sunday as tabs over the band, and what a touch on
+    /// one does. Empty everywhere else.
+    var days: [AppService] = []
+    var pickDay: ((AppService) -> Void)?
 
     var body: some View {
         if page {
@@ -580,6 +677,21 @@ struct ServiceFullCard: View {
     }
 
     private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if days.count > 1, let pickDay {
+                WeekendTabs(days: days, shown: service.id, pick: pickDay)
+                whole
+                    // A touch on anything of the day showing is having seen it (`HomeHead.seenAfter`); a touch on the
+                    // tabs is not, so they stay outside.
+                    .simultaneousGesture(TapGesture().onEnded { model?.recordServiceOpened(roleId: service.id) })
+            } else {
+                whole
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var whole: some View {
         VStack(alignment: .leading, spacing: 0) {
             ServiceBand(service: service, today: today, bleeds: page)
                 .arrivalPart(.head)
