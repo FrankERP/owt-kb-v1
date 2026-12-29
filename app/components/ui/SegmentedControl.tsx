@@ -64,15 +64,15 @@ const SIZE = {
 const GROUP = {
   outline: "flex flex-wrap gap-2",
   filled:
-    "inline-flex max-w-full overflow-x-auto rounded-lg border border-surface-accent-30 " +
+    "inline-flex max-w-full overflow-x-auto rounded-lg border border-ink/[0.16] " +
     "[&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]",
 } as const;
 
 // A finger gets 44 px. A pill does it with `brand-hit` (36 px and the 8 px gap, so two areas never
 // overlap); a joined bar scrolls, which would clip that area, so its options are simply that tall.
 const OPTION = {
-  outline: "brand-hit min-h-9 min-w-9 rounded-full border border-surface-accent-l25-d20 text-mono-500 hover:border-accent/50 hover:text-accent aria-checked:border-brand-edge aria-checked:text-on-brand",
-  filled: "[@media(pointer:coarse)]:min-h-[44px] shrink-0 whitespace-nowrap text-mono-500 hover:text-ink-muted aria-checked:text-on-brand border-l border-surface-accent-30 first:border-l-0",
+  outline: "brand-hit min-h-9 min-w-9 rounded-full border border-ink/[0.16] text-mono-500 hover:border-accent/50 hover:text-accent aria-checked:border-brand-edge aria-checked:text-on-brand",
+  filled: "[@media(pointer:coarse)]:min-h-[44px] shrink-0 whitespace-nowrap text-mono-500 hover:text-ink-muted aria-checked:text-on-brand border-l border-ink/[0.16] first:border-l-0",
 } as const;
 
 const THUMB = {

@@ -21,7 +21,7 @@ import { themeColour } from "@/app/utils/themeColour";
 import { paintsDayCard } from "@/app/utils/paintsDayCard";
 import { daysUntil } from "@/app/utils/daysUntil";
 import { serviceStartTime } from "@/app/utils/calendarFeed";
-import { myNameFromSession, mySeats, seatSectionOf, serviceTone, TONE_RAIL } from "@/app/utils/agenda";
+import { myNameFromSession, mySeats, seatSectionOf, serviceTone } from "@/app/utils/agenda";
 import { normalizeSeatName } from "./admin/seatModel";
 import { SEAT_TO_FAMILY } from "@/app/utils/rehearsalMixes";
 import { formatLeadNames } from "@/app/utils/songLeads";
@@ -40,6 +40,7 @@ import { songPageHref } from "@/app/utils/songOpening";
 // page is a Server Component and reads it as a string, which an export from this
 // "use client" file would not be there.
 import { SHEET_TITLE } from "@/app/utils/homeHero";
+import CardLight from "./CardLight";
 import { MINE_CHIP, SERVICE_BLOCK } from "@/app/utils/serviceToneStyle";
 import { songCoverUrl } from "@/app/utils/songCover";
 import CopyLinkButton from "./service/CopyLinkButton";
@@ -133,7 +134,7 @@ export interface DayCardProps {
 }
 
 /* The day's identity is ONE device: since «Bloque con luz» (2.0) the solid block the service
-   opens with (`SERVICE_BLOCK`); the `card` layout still draws the 3 px rail (`TONE_RAIL`). Until 2026-10-20 each day also tinted
+   opens with (`SERVICE_BLOCK`); the `card` layout takes only the light that block throws (`CardLight`), no rail (ADR-0111). Until 2026-10-20 each day also tinted
    the border, the shadow, the header ground, the date, every section label, the
    song keys, the medley spine and the instrument chips — Saturday in the `warning`
    family, so the most-seen card in the app read as an alert, and one card carried
@@ -553,7 +554,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
         )
       ) : (
       <div className="brand-facet-panel brand-surface overflow-hidden rounded-[var(--brand-radius-panel)]">
-        <span aria-hidden className={`absolute inset-y-0 left-0 z-[1] w-[3px] ${TONE_RAIL[tone]}`} />
+        <CardLight glow={SERVICE_BLOCK[tone].glow} />
         {/* Header — day · date with the countdown on the right (next service
             only). §18 keeps one eyebrow per surface, so the `Servicio` label and
             the long date are gone; the date the header already shows is the date. */}
@@ -745,7 +746,7 @@ function TeamNote({
     // device, and a cyan one here was a second Sunday rail.
     <section
       className={`flex gap-3 rounded-2xl border px-3.5 py-3 ${
-        pastor ? "border-surface-accent-30 bg-accent/5" : "border-ink/[0.08] bg-ink/[0.03]"
+        pastor ? "border-ink/[0.16] bg-accent/5" : "border-ink/[0.08] bg-ink/[0.03]"
       }`}
     >
       <span aria-hidden className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${pastor ? "bg-accent/[0.14] text-accent" : "bg-ink/[0.07] text-ink-muted"}`}>

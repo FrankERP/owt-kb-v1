@@ -141,7 +141,7 @@ import { serviceTodayIso, type TargetPreflight } from "./serviceReadiness";
 import { FairnessEngineNote, FairnessSwitch } from "./FairnessSwitch";
 import { effectiveColumnCounts, fairnessSwitchLabel, isFairnessColumnPast } from "./fairnessToggleModel";
 import {
-  CARD_RAIL,
+  CARD_DAY,
   CARD_STYLE,
   PREFLIGHT_COPY,
   SERVICE_LABEL,
@@ -2361,7 +2361,7 @@ export default function PlannerGrid(props: PlannerGridProps) {
       </div>
 
       {mode === "create" && confirmingAuto && (
-        <div className="space-y-3 border-l-2 border-warning-fg/60 py-1 pl-4">
+        <div className="space-y-3 rounded-xl bg-warning-fg/10 px-4 py-2.5">
           <p className="font-body text-[15px] leading-snug text-warning-soft">
             {fillEmpty?.enabled
               ? `${fillEmpty.emptyVoiceSeats === 1 ? "Solo se llenará 1 lugar de voz vacío" : `Solo se llenarán los ${fillEmpty.emptyVoiceSeats} lugares de voz vacíos`} (Lead, BGV, Coro); lo que ya está puesto se respeta y se envía al solver como fijo. Los instrumentos vacíos se completan sin mover a nadie; FOH no se toca.`
@@ -2692,7 +2692,7 @@ function ColumnHeader({
           <span className="font-body text-[13px] text-ink-dim">{month}</span>
         </div>
         <span className="flex items-center gap-1.5 font-body text-sm font-semibold text-ink-muted">
-          <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${CARD_RAIL[column.type]}`} />
+          <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-[2px] ${CARD_DAY[column.type].mark}`} />
           {typeLabel}
         </span>
         {column.serviceName && (
@@ -2717,7 +2717,7 @@ function ColumnHeader({
       </div>
       {/* The service type as dot + word (the Servicios cards' tones), never a tracked label. */}
       <span className="flex items-center gap-1.5 font-body text-sm font-semibold text-ink-muted">
-        <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${CARD_RAIL[column.type]}`} />
+        <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-[2px] ${CARD_DAY[column.type].mark}`} />
         {typeLabel}
       </span>
       {/* E6/E18 — a special is identified by date AND name (`special_role:date:name`),

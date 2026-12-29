@@ -130,7 +130,7 @@ export default function SongKeysSheet({ open, song, history, onPick, onClose }: 
               </a>
             )}
           </div>
-          <div data-screen-foot="" className="flex justify-end border-t border-surface-accent-faint px-5 py-3">
+          <div data-screen-foot="" className="flex justify-end border-t border-ink/[0.16] px-5 py-3">
             <Button variant="primary" onClick={onClose}>{copy.done}</Button>
           </div>
         </div>

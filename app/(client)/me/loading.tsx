@@ -26,7 +26,7 @@ export default function MeLoading() {
 
         {/* The next service in full… */}
         <div className="space-y-4">
-          <div className="border border-surface-accent-faint rounded-xl overflow-hidden">
+          <div className="border border-ink/[0.16] rounded-xl overflow-hidden">
             <div className="bg-surface-accent-l20-d60-sunken px-5 py-4 border-b border-accent-deep/10 space-y-2">
               <Skeleton className="h-7 w-32" />
               <Skeleton className="h-4 w-44" />

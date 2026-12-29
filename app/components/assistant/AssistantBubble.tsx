@@ -164,7 +164,8 @@ function AssistantDock({ pathname }: { pathname: string }) {
           onClick={toggle}
           aria-label={open ? "Cerrar el asistente" : "Abrir el asistente"}
           aria-expanded={open}
-          className="h-14 w-14 !rounded-full p-0 shadow-lg"
+          // Its size follows the text size only up to 64 px: at 200% a 112 px circle sat on the headline.
+          className="h-[clamp(48px,3.5rem,64px)] w-[clamp(48px,3.5rem,64px)] !rounded-full p-0 shadow-lg"
         >
           {open ? <CloseIcon /> : <ChatIcon />}
         </Button>

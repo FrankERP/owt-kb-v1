@@ -76,7 +76,7 @@ function SignInForm() {
               something to announce, rather than an empty live region sitting in
               the tree for a screen reader to walk past. A strip, not a box. */}
           <Presence show={!!errorMsg} variant="rise" as="div">
-            <p role="alert" className="border-l-2 border-negative-strong/60 py-1 pl-4 font-body text-[15px] leading-snug text-negative-fg">
+            <p role="alert" className="rounded-xl bg-negative-strong/10 px-4 py-2.5 font-body text-[15px] leading-snug text-negative-fg">
               {errorMsg}
             </p>
           </Presence>

@@ -66,6 +66,14 @@ interface SatelliteRegistry {
   remove: (node: HTMLElement) => void;
 }
 
+// Whether the reader's last input was a key. Read when a dialog opens, to decide whether the
+// focus it moves by script shows the keyboard's ring.
+let keyboardLast = false;
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", (e) => { if (!e.metaKey && !e.ctrlKey && !e.altKey) keyboardLast = true; }, true);
+  window.addEventListener("pointerdown", () => { keyboardLast = false; }, true);
+}
+
 const SatelliteContext = React.createContext<SatelliteRegistry | null>(null);
 
 /**
@@ -285,7 +293,21 @@ export default function CueDialog({
     const shell = shellRef.current;
     if (!shell) return;
     if (shell.contains(document.activeElement)) return;
-    (focusables(shell)[0] ?? shell).focus({ preventScroll: true });
+    const first = focusables(shell)[0] ?? shell;
+    first.focus({ preventScroll: true });
+    // A dialog opened with a tap or a click moves focus here by script, and the browser may then
+    // draw the keyboard's ring on the close button though no key was pressed. The focus stays
+    // (a screen reader and the next Tab start here); only its ring waits for a key (`brand.css`).
+    if (keyboardLast) return;
+    first.setAttribute("data-quiet-focus", "");
+    const wake = () => {
+      first.removeAttribute("data-quiet-focus");
+      first.removeEventListener("blur", wake);
+      window.removeEventListener("keydown", wake, true);
+    };
+    first.addEventListener("blur", wake);
+    window.addEventListener("keydown", wake, true);
+    return wake;
   }, [open, top]);
 
   // The Tab/Escape trap. Re-binding this listener is free — it has no side

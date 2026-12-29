@@ -340,7 +340,7 @@ export default function GroupCalendar({
               />
             </div>
             {losing && (
-              <p role="status" className="border-l-2 border-warning-fg/60 py-1 pl-4 font-body text-[15px] leading-snug text-warning-soft">
+              <p role="status" className="rounded-xl bg-warning-fg/10 px-4 py-2.5 font-body text-[15px] leading-snug text-warning-soft">
                 Al compartirla con otro grupo, ya no podrás editarla: solo quien la creó y los admins.
               </p>
             )}

@@ -371,7 +371,9 @@ describe("brand.css rule bodies — B2's invariant, which later slices must not 
     // above counts too — the second brand colour is pinned like the first, so a
     // repaint of the dial back to the accent, or a fifth key occurrence, moves it.)
     // 37 → 36 («Bloque con luz», 2.0: the top bar's hairline is ink, not the accent; the bar is glass.)
-    expect(all.length).toBe(36);
+    // 36 → 29 («Bloque con luz», third pass, ADR-0111: the cyan glint of `.brand-facet-panel::before`
+    // is gone, and `.brand-member-row` is the opaque card with a neutral edge, no cyan rail on its side.)
+    expect(all.length).toBe(29);
     // One of the four alpha-free occurrences is `.brand-key-dial`'s `color`.
     expect(all.filter((o) => o.alpha === "none").length).toBe(4);
   });

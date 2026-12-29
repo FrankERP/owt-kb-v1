@@ -678,7 +678,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
       {/* The pastor's message, pinned above everything the lead decides: it is
           what the set is built around. Admins edit it from the service card. */}
       {pastorMessage && (
-        <section className="rounded-xl border border-surface-accent-30 bg-accent/5 p-4 space-y-1.5">
+        <section className="rounded-xl border border-ink/[0.16] bg-accent/5 p-4 space-y-1.5">
           <h2 className="font-label text-xs uppercase tracking-widest text-accent">Mensaje del pastor</h2>
           <p className="font-body text-sm text-ink-muted/90 whitespace-pre-wrap">{pastorMessage}</p>
         </section>
@@ -1037,7 +1037,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
 
       {/* Sticky action bar */}
       {!isApproved && (
-        <div data-screen-foot="" className="sticky bottom-[var(--bottom-nav-h,0px)] -mx-6 px-6 py-4 bg-surface-base/95 backdrop-blur-sm border-t border-surface-accent-faint z-10">
+        <div data-screen-foot="" className="sticky bottom-[var(--bottom-nav-h,0px)] -mx-6 px-6 py-4 bg-surface-base/95 backdrop-blur-sm border-t border-ink/[0.16] z-10">
           {dirty && !saving && (
             <p className="mb-2 font-body text-sm font-semibold text-warning-strong">
               Cambios sin guardar
@@ -1150,7 +1150,7 @@ export default function ProposalEditor({ roleDoc, proposal, currentUserId, earli
               </ul>
             )}
           </div>
-          <div data-screen-foot="" className="flex items-center justify-between gap-3 border-t border-surface-accent-faint px-5 py-3">
+          <div data-screen-foot="" className="flex items-center justify-between gap-3 border-t border-ink/[0.16] px-5 py-3">
             <p role="status" className="font-body text-[15px] font-semibold text-ink tabular-nums">
               {songs.length > 0 && `${songs.length} en la lista`}
             </p>

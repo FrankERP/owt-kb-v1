@@ -103,7 +103,7 @@ describe("sign-in", () => {
     expect(field.type).toBe("password");
   });
 
-  it("names the screen with the page title and reads the error as a strip", async () => {
+  it("names the screen with the page title and reads the error as a soft wash", async () => {
     signInMock.mockResolvedValueOnce({ error: "CredentialsSignin" });
     renderSignIn();
     expect(screen.getByRole("heading", { level: 1, name: "Backstage" }).className).toBe(PAGE_TITLE);
@@ -111,8 +111,9 @@ describe("sign-in", () => {
     fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "secreto" } });
     fireEvent.click(screen.getByRole("button", { name: "Iniciar sesión" }));
     const alert = await screen.findByRole("alert");
-    expect(alert.className).toMatch(/border-l-2/);
-    expect(alert.className).not.toMatch(/rounded/);
+    // A soft rounded wash of the error's own colour, and no rail on its edge (ADR-0111).
+    expect(alert.className).toMatch(/rounded-xl bg-negative-strong\/10/);
+    expect(alert.className).not.toMatch(/border-l-/);
   });
 
   it("offers Google through the house Button", () => {

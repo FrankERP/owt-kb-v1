@@ -227,7 +227,7 @@ export default function ProposalThread({
                       ? "border-accent/40 bg-accent/10 text-ink"
                       : fromAdmin
                         ? "border-negative-strong/30 bg-negative-strong/10 text-negative-muted"
-                        : "border-surface-accent-30 bg-accent/5 text-mono-300"
+                        : "border-ink/[0.16] bg-accent/5 text-mono-300"
                   }`}
                 >
                   <p className="font-label text-[11px] uppercase tracking-widest text-mono-500">

@@ -41,7 +41,7 @@ const SIZE = {
 } as const;
 
 const CHROME =
-  "w-full appearance-none rounded-lg border border-surface-accent-30 bg-surface-raised-alt font-body text-ink " +
+  "w-full appearance-none rounded-lg border border-ink/[0.16] bg-surface-raised-alt font-body text-ink " +
   "transition-[border-color,box-shadow] duration-fast ease-out-brand focus:border-accent focus:outline-none " +
   "focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50";
 

@@ -91,7 +91,7 @@ export default function ChordChart({
           // only its chords move (`ChartLines`).
           key={index}
           data-chart=""
-          className="rounded-xl border border-ink/[0.08] bg-ink/[0.03] px-5 py-5 overflow-x-auto"
+          className="overflow-x-auto py-2"
         >
           <ChartLines
             content={chart.content}
@@ -102,7 +102,7 @@ export default function ChordChart({
           />
         </div>
       ) : (
-        <pre className={`font-mono leading-relaxed whitespace-pre-wrap break-words rounded-xl border border-ink/[0.08] bg-ink/[0.03] px-5 py-5 overflow-x-auto ${SONG_PLAIN_CHART_TEXT}`}>
+        <pre className={`font-mono leading-relaxed whitespace-pre-wrap break-words overflow-x-auto py-2 ${SONG_PLAIN_CHART_TEXT}`}>
           {chart.content}
         </pre>
       )}

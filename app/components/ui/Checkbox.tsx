@@ -56,7 +56,7 @@ export default function Checkbox({
       <span
         aria-hidden
         data-checkbox-box=""
-        className={`relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-surface-accent-30 bg-transparent transition-colors duration-fast ease-out-brand peer-focus-visible:ring-2 peer-focus-visible:ring-accent/60 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface-base peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:[&>svg]:scale-100 ${align === "start" ? "mt-0.5" : ""} ${TONE[tone]}`}
+        className={`relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-ink/[0.16] bg-transparent transition-colors duration-fast ease-out-brand peer-focus-visible:ring-2 peer-focus-visible:ring-accent/60 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface-base peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-checked:[&>svg]:scale-100 ${align === "start" ? "mt-0.5" : ""} ${TONE[tone]}`}
       >
         <svg
           data-checkbox-mark=""

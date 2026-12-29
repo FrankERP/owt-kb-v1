@@ -439,16 +439,16 @@
   --surface-accent-l100-d10:       rgb(var(--accent-rgb) / 0.10);         /* light: accent-deep @100% - 3 */
   --surface-accent-l40-d20:        rgb(var(--accent-rgb) / 0.20);         /* light: accent-deep @40%  - 3 */
   --surface-accent-l30-d25:        rgb(var(--accent-rgb) / 0.25);         /* light: accent-deep @30%  - 2 */
-  --surface-accent-l10-d4:       rgb(var(--accent-rgb) / 0.04);                /* light: accent-deep @10%  - 2 */
+  --surface-accent-l10-d4:       rgb(var(--ink-rgb) / 0.04);                /* light: accent-deep @10%  - 2 */
   --surface-ink-l60-d50:           rgb(var(--ink-muted-rgb) / 0.50);      /* light: ink-muted @60%    - 2 */
   --surface-ink-l40-d100-base:     rgb(var(--surface-base-rgb));          /* light: ink-muted @40%    - 2 */
   --surface-accent-l25-d20:        rgb(var(--accent-rgb) / 0.20);         /* light: accent-deep @25%  - 2 */
   --surface-accent-l25-d15:        rgb(var(--accent-rgb) / 0.15);         /* light: accent-deep @25%  - 2 */
   --surface-ink-l70-d50:           rgb(var(--ink-muted-rgb) / 0.50);      /* light: ink-muted @70%    - 2 */
-  --surface-accent-l15-d4:       rgb(var(--accent-rgb) / 0.04);                /* light: accent-deep @15%  - 1 */
+  --surface-accent-l15-d4:       rgb(var(--ink-rgb) / 0.04);                /* light: accent-deep @15%  - 1 */
   --surface-accent-l100-d15:       rgb(var(--accent-rgb) / 0.15);         /* light: accent-deep @100% - 1 */
   --surface-ink-l50-d35:           rgb(var(--ink-muted-rgb) / 0.35);      /* light: ink-muted @50%    - 1 */
-  --surface-accent-l5-d3:        rgb(var(--accent-rgb) / 0.03);                /* light: accent-deep @5%   - 1 */
+  --surface-accent-l5-d3:        rgb(var(--ink-rgb) / 0.03);                /* light: accent-deep @5%   - 1 */
   --surface-accent-l50-d40:        rgb(var(--accent-rgb) / 0.40);         /* light: accent-deep @50%  - 1 */
   --surface-accent-l50-d15:        rgb(var(--accent-rgb) / 0.15);         /* light: accent-deep @50%  - 1 */
 
@@ -699,16 +699,16 @@
   --surface-accent-l100-d10: rgb(var(--accent-rgb));            /* light: accent-deep @100% */
   --surface-accent-l40-d20: rgb(var(--accent-rgb) / 0.4);       /* light: accent-deep @40% */
   --surface-accent-l30-d25: rgb(var(--accent-rgb) / 0.3);       /* light: accent-deep @30% */
-  --surface-accent-l10-d4: rgb(var(--accent-rgb) / 0.1);        /* light: accent-deep @10% */
+  --surface-accent-l10-d4: rgb(var(--ink-rgb) / 0.04);        /* light: accent-deep @10% */
   --surface-ink-l60-d50: rgb(var(--ink-muted-rgb) / 0.6);       /* light: ink-muted @60% */
   --surface-ink-l40-d100-base: rgb(var(--surface-raised-alt-rgb) / 0.4); /* light: ink-muted @40% */
   --surface-accent-l25-d20: rgb(var(--accent-rgb) / 0.25);      /* light: accent-deep @25% */
   --surface-accent-l25-d15: rgb(var(--accent-rgb) / 0.25);      /* light: accent-deep @25% */
   --surface-ink-l70-d50: rgb(var(--ink-muted-rgb) / 0.7);       /* light: ink-muted @70% */
-  --surface-accent-l15-d4: rgb(var(--accent-rgb) / 0.15);       /* light: accent-deep @15% */
+  --surface-accent-l15-d4: rgb(var(--ink-rgb) / 0.04);       /* light: accent-deep @15% */
   --surface-accent-l100-d15: rgb(var(--accent-rgb));            /* light: accent-deep @100% */
   --surface-ink-l50-d35: rgb(var(--ink-muted-rgb) / 0.5);       /* light: ink-muted @50% */
-  --surface-accent-l5-d3: rgb(var(--accent-rgb) / 0.05);        /* light: accent-deep @5% */
+  --surface-accent-l5-d3: rgb(var(--ink-rgb) / 0.03);        /* light: accent-deep @5% */
   --surface-accent-l50-d40: rgb(var(--accent-rgb) / 0.5);       /* light: accent-deep @50% */
   --surface-accent-l50-d15: rgb(var(--accent-rgb) / 0.5);       /* light: accent-deep @50% */
   --warning-glow: rgb(var(--elevation-rgb) / 0.1);
@@ -878,17 +878,14 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
   overflow: hidden;
 }
 
-.brand-facet-panel::before {
-  position: absolute;
-  z-index: 1;
-  top: 0;
-  right: 0;
-  width: 5.5rem;
-  height: 3px;
-  content: "";
-  pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgb(var(--accent-rgb) / 0.9));
-  clip-path: polygon(28% 0, 100% 0, 100% 100%, 0 100%);
+/* The cyan glint in the panel's corner is gone («Bloque con luz», ADR-0111): cyan is what is
+   touched and where you are, and a sheet's corner is neither. */
+
+/* Focus a dialog moved by script after a tap: the focus is real, its ring waits for a key
+   (`CueDialog`, entry focus). */
+[data-quiet-focus] {
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
 }
 
 .brand-stage-hero {
@@ -1241,16 +1238,12 @@ html.has-bottom-nav .audio-player { padding-bottom: 0; }
 
 .brand-member-row {
   border: 1px solid rgb(var(--ink-dim-rgb) / 0.12);
-  background: linear-gradient(90deg, rgb(var(--surface-raised-rgb) / 0.42), rgb(var(--surface-console-rgb) / 0.34));
-  box-shadow: inset 2px 0 0 rgb(var(--accent-rgb) / 0.18);
+  background: var(--surface-card);
 }
 
 .brand-member-row:hover {
-  border-color: rgb(var(--accent-rgb) / 0.28);
-  background: linear-gradient(90deg, rgb(var(--surface-raised-rgb) / 0.62), rgb(var(--surface-console-rgb) / 0.44));
-  box-shadow:
-    inset 2px 0 0 rgb(var(--accent-rgb) / 0.72),
-    0 8px 30px rgb(var(--elevation-rgb) / 0.14);
+  border-color: rgb(var(--ink-rgb) / 0.3);
+  box-shadow: 0 8px 30px rgb(var(--elevation-rgb) / 0.14);
 }
 
 @keyframes brand-beam-reveal {

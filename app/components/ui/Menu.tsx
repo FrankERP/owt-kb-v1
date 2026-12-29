@@ -288,7 +288,7 @@ export default function Menu({
           // `Select` used to render a panel taller than the viewport; the inline
           // `maxHeight` narrows this cap to the room the panel actually has. A rounded
           // box still clips its own corners while scrolling.
-          className="z-[92] max-h-[min(20rem,60vh)] min-w-[13rem] overflow-y-auto rounded-xl border border-surface-accent-20 bg-surface-raised py-1 shadow-2xl backdrop-blur-sm"
+          className="z-[92] max-h-[min(20rem,60vh)] min-w-[13rem] overflow-y-auto rounded-xl border border-ink/[0.16] bg-surface-raised py-1 shadow-2xl backdrop-blur-sm"
         >
           <MenuCtx.Provider value={{ close }}>{children}</MenuCtx.Provider>
         </m.div>

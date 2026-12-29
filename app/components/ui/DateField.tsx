@@ -42,7 +42,7 @@ export default function DateField({
     <input
       type={kind}
       {...input}
-      className={`min-w-0 rounded-lg border border-surface-accent-30 bg-transparent transition-[border-color,box-shadow] duration-fast ease-out-brand focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 ${SIZE[size]} ${onStep ? "" : "w-full"}`}
+      className={`min-w-0 rounded-lg border border-ink/[0.16] bg-transparent transition-[border-color,box-shadow] duration-fast ease-out-brand focus:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50 ${SIZE[size]} ${onStep ? "" : "w-full"}`}
     />
   );
   return (

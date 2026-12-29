@@ -13,6 +13,8 @@ import { UNDER_NAVBAR_SCROLL_MT } from "@/app/utils/navbarHeight";
 import { kidsSundayPath } from "@/app/utils/serviceLink";
 import { serviceDayKey } from "@/app/utils/serviceReadSelect";
 import { KIDS_MEMBER_SUNDAYS_QUERY } from "@/app/utils/kidsMemberSundays";
+import CardLight from "@/app/components/CardLight";
+import { MINE_CHIP, SERVICE_TONE } from "@/app/utils/serviceToneStyle";
 import QuietState from "@/app/components/ui/QuietState";
 import { CalendarIcon } from "@/app/components/ui/icons";
 
@@ -121,25 +123,23 @@ export default async function KidsPage({ searchParams }: { searchParams?: Promis
               <article
                 key={day}
                 aria-current={day === linkedDay ? "true" : undefined}
-                className={`${UNDER_NAVBAR_SCROLL_MT} rounded-2xl border p-5 ${day === linkedDay ? "ring-2 ring-accent/60 " : ""}${
-                  mine.length > 0
-                    ? "border-accent bg-surface-accent-faint"
-                    : "border-edge-accent-subtle bg-surface-raised"
-                }`}
+                className={`${UNDER_NAVBAR_SCROLL_MT} brand-surface relative overflow-hidden rounded-2xl p-5 ${day === linkedDay ? "ring-2 ring-accent/60" : ""}`}
                 {...revealProps(1 + i)}
               >
-                <header className="flex flex-wrap items-baseline justify-between gap-2">
+                {/* A Kids Sunday is lit in mint from its corner; the reader's own Sunday in green, «tú» (ADR-0111). */}
+                <CardLight glow={mine.length > 0 ? "rgb(var(--positive-fg-rgb) / 0.16)" : SERVICE_TONE.kids.glow} />
+                <header className="relative flex flex-wrap items-baseline justify-between gap-2">
                   <h3 className="font-display text-lg md:text-xl font-semibold capitalize text-ink">
                     {sundayLabel(day)}
                   </h3>
                   {mine.length > 0 && (
-                    <span className="animate-pop rounded-full border border-accent px-3 py-1 font-label text-[12px] text-accent">
-                      Te toca — {mine.map((seat) => KIDS_SEAT_LABELS[seat]).join(" · ")}
+                    <span className={`animate-pop ${MINE_CHIP}`}>
+                      Te toca · {mine.map((seat) => KIDS_SEAT_LABELS[seat]).join(" · ")}
                     </span>
                   )}
                 </header>
 
-                <dl className="mt-4 grid gap-2 sm:grid-cols-2">
+                <dl className="relative mt-4 grid gap-2 sm:grid-cols-2">
                   {KIDS_SEATS.map((seat) => {
                     const pair = row[seat];
                     const isMine = mine.includes(seat);
@@ -153,7 +153,7 @@ export default async function KidsPage({ searchParams }: { searchParams?: Promis
                         </dt>
                         <dd
                           className={`min-w-0 truncate font-body text-sm ${
-                            isMine ? "text-accent" : pair?.name ? "text-ink-muted" : "text-mono-600 italic"
+                            isMine ? "font-semibold text-positive-fg" : pair?.name ? "text-ink-muted" : "text-mono-600 italic"
                           }`}
                         >
                           {pair?.name ?? "Sin asignar"}

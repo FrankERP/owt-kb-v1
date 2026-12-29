@@ -8,12 +8,12 @@
     "An unrecognised disposition is an error, not a silent inclusion."
   ],
   "summary": {
-    "literalRows": 383,
+    "literalRows": 386,
     "filesScanned": 1001,
     "filesWithColour": 76,
     "byCategory": {
-      "2": 2,
-      "4": 81,
+      "2": 4,
+      "4": 82,
       "5": 8,
       "8": 75,
       "9": 10,
@@ -21,17 +21,17 @@
       "12": 184
     },
     "byDisposition": {
-      "exempt": 86,
-      "keep": 286,
-      "B": 157,
+      "exempt": 87,
+      "keep": 288,
+      "B": 158,
       "C": 9,
-      "D": 13
+      "D": 12
     },
     "compositingClasses": 29,
-    "compositingSelectorOccurrences": 86,
-    "compositingClassNameOccurrences": 76,
-    "compositingRuleBodies": 71,
-    "lightCounterpartClasses": 13,
+    "compositingSelectorOccurrences": 85,
+    "compositingClassNameOccurrences": 77,
+    "compositingRuleBodies": 70,
+    "lightCounterpartClasses": 12,
     "pairs": 3,
     "pairsDifferingInAlpha": 1
   },
@@ -116,7 +116,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 101,
+      "line": 103,
       "disposition": "B",
       "reason": null
     },
@@ -2510,13 +2510,37 @@
     },
     {
       "file": "app/brand.css",
+      "category": 2,
+      "categoryName": "bare-hex",
+      "value": "#0000",
+      "alpha": null,
+      "utility": null,
+      "carrier": null,
+      "line": 887,
+      "disposition": "B",
+      "reason": null
+    },
+    {
+      "file": "app/brand.css",
+      "category": 2,
+      "categoryName": "bare-hex",
+      "value": "#0000",
+      "alpha": null,
+      "utility": null,
+      "carrier": null,
+      "line": 888,
+      "disposition": "B",
+      "reason": null
+    },
+    {
+      "file": "app/brand.css",
       "category": 4,
       "categoryName": "colour-keyword",
       "value": "currentColor",
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1457,
+      "line": 1450,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2624,7 +2648,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 890,
+      "line": 904,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2636,7 +2660,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 907,
+      "line": 904,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2648,7 +2672,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 907,
+      "line": 982,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2660,7 +2684,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 985,
+      "line": 982,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2672,7 +2696,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 985,
+      "line": 1328,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2684,7 +2708,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1335,
+      "line": 1328,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2696,7 +2720,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1335,
+      "line": 1353,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2708,7 +2732,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1360,
+      "line": 1353,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2720,7 +2744,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1360,
+      "line": 1566,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2732,7 +2756,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1573,
+      "line": 1566,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2744,19 +2768,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1573,
-      "disposition": "keep",
-      "reason": "Already theme-agnostic"
-    },
-    {
-      "file": "app/brand.css",
-      "category": 4,
-      "categoryName": "colour-keyword",
-      "value": "transparent",
-      "alpha": null,
-      "utility": null,
-      "carrier": null,
-      "line": 1589,
+      "line": 1582,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3128,7 +3140,7 @@
       "alpha": null,
       "utility": "disabled:hover:bg",
       "carrier": null,
-      "line": 821,
+      "line": 823,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3140,7 +3152,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "fill",
-      "line": 840,
+      "line": 842,
       "disposition": "B",
       "reason": null
     },
@@ -3152,7 +3164,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 830,
+      "line": 832,
       "disposition": "B",
       "reason": null
     },
@@ -3164,7 +3176,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 850,
+      "line": 852,
       "disposition": "B",
       "reason": null
     },
@@ -3176,7 +3188,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 860,
+      "line": 862,
       "disposition": "B",
       "reason": null
     },
@@ -3188,7 +3200,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 871,
+      "line": 873,
       "disposition": "B",
       "reason": null
     },
@@ -3200,7 +3212,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 954,
+      "line": 956,
       "disposition": "B",
       "reason": null
     },
@@ -3212,7 +3224,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 963,
+      "line": 965,
       "disposition": "B",
       "reason": null
     },
@@ -3392,7 +3404,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 292,
+      "line": 293,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3656,7 +3668,7 @@
       "alpha": "14",
       "utility": "from",
       "carrier": null,
-      "line": 457,
+      "line": 458,
       "disposition": "C",
       "reason": null
     },
@@ -3668,7 +3680,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 500,
+      "line": 501,
       "disposition": "B",
       "reason": null
     },
@@ -3680,7 +3692,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 555,
+      "line": 556,
       "disposition": "B",
       "reason": null
     },
@@ -3692,7 +3704,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 907,
+      "line": 908,
       "disposition": "B",
       "reason": null
     },
@@ -3704,7 +3716,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 916,
+      "line": 917,
       "disposition": "B",
       "reason": null
     },
@@ -3716,7 +3728,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 513,
+      "line": 514,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3728,7 +3740,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 546,
+      "line": 547,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3740,7 +3752,7 @@
       "alpha": "10",
       "utility": "to",
       "carrier": null,
-      "line": 457,
+      "line": 458,
       "disposition": "C",
       "reason": null
     },
@@ -3752,7 +3764,7 @@
       "alpha": null,
       "utility": "via",
       "carrier": null,
-      "line": 457,
+      "line": 458,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3884,9 +3896,21 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 50,
+      "line": 52,
       "disposition": "B",
       "reason": null
+    },
+    {
+      "file": "app/components/jovenes/JovenesHome.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "transparent",
+      "alpha": null,
+      "utility": null,
+      "carrier": null,
+      "line": 53,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
     },
     {
       "file": "app/components/jovenes/MeetingCard.tsx",
@@ -3947,6 +3971,18 @@
       "line": 155,
       "disposition": "B",
       "reason": null
+    },
+    {
+      "file": "app/components/jovenes/PartForm.tsx",
+      "category": 4,
+      "categoryName": "colour-keyword",
+      "value": "transparent",
+      "alpha": null,
+      "utility": null,
+      "carrier": null,
+      "line": 157,
+      "disposition": "keep",
+      "reason": "Already theme-agnostic"
     },
     {
       "file": "app/components/jovenes/ProgramOrder.tsx",
@@ -4268,7 +4304,7 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 530,
+      "line": 552,
       "disposition": "B",
       "reason": null
     },
@@ -4686,9 +4722,9 @@
       "file": "app/brand.css",
       "kind": "selector",
       "class": "facet-panel",
-      "count": 2,
-      "disposition": "D",
-      "reason": null
+      "count": 1,
+      "disposition": "exempt",
+      "reason": "No colour in any rule body — needs no light counterpart"
     },
     {
       "file": "app/brand.css",
@@ -4908,6 +4944,14 @@
     },
     {
       "file": "app/(client)/jovenes/reunion/[token]/page.tsx",
+      "kind": "className",
+      "class": "surface",
+      "count": 1,
+      "disposition": "keep",
+      "reason": "Usage site of a compositing class"
+    },
+    {
+      "file": "app/(client)/kids/page.tsx",
       "kind": "className",
       "class": "surface",
       "count": 1,
@@ -5548,19 +5592,9 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "facet-panel"
-      ],
-      "ordinal": 13,
-      "disposition": "B",
-      "reason": null
-    },
-    {
-      "file": "app/brand.css",
-      "kind": "rule-body",
-      "classes": [
         "stage-hero"
       ],
-      "ordinal": 14,
+      "ordinal": 13,
       "disposition": "exempt",
       "reason": "Rule body declares no colour"
     },
@@ -5570,7 +5604,7 @@
       "classes": [
         "stage-hero"
       ],
-      "ordinal": 15,
+      "ordinal": 14,
       "disposition": "B",
       "reason": null
     },
@@ -5580,7 +5614,7 @@
       "classes": [
         "lockup-mark"
       ],
-      "ordinal": 16,
+      "ordinal": 15,
       "disposition": "B",
       "reason": null
     },
@@ -5590,7 +5624,7 @@
       "classes": [
         "section-heading"
       ],
-      "ordinal": 17,
+      "ordinal": 16,
       "disposition": "exempt",
       "reason": "Rule body declares no colour"
     },
@@ -5600,7 +5634,7 @@
       "classes": [
         "section-heading"
       ],
-      "ordinal": 18,
+      "ordinal": 17,
       "disposition": "B",
       "reason": null
     },
@@ -5610,7 +5644,7 @@
       "classes": [
         "surface"
       ],
-      "ordinal": 19,
+      "ordinal": 18,
       "disposition": "B",
       "reason": null
     },
@@ -5620,7 +5654,7 @@
       "classes": [
         "surface-interactive"
       ],
-      "ordinal": 20,
+      "ordinal": 19,
       "disposition": "exempt",
       "reason": "Rule body declares no colour"
     },
@@ -5629,6 +5663,16 @@
       "kind": "rule-body",
       "classes": [
         "surface-interactive"
+      ],
+      "ordinal": 20,
+      "disposition": "B",
+      "reason": null
+    },
+    {
+      "file": "app/brand.css",
+      "kind": "rule-body",
+      "classes": [
+        "library-module"
       ],
       "ordinal": 21,
       "disposition": "B",
@@ -5658,7 +5702,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "library-module"
+        "search-console"
       ],
       "ordinal": 24,
       "disposition": "B",
@@ -5678,7 +5722,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "search-console"
+        "key-dial"
       ],
       "ordinal": 26,
       "disposition": "B",
@@ -5688,7 +5732,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "key-dial"
+        "tempo-pill"
       ],
       "ordinal": 27,
       "disposition": "B",
@@ -5701,14 +5745,14 @@
         "tempo-pill"
       ],
       "ordinal": 28,
-      "disposition": "B",
-      "reason": null
+      "disposition": "exempt",
+      "reason": "Rule body declares no colour"
     },
     {
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "tempo-pill"
+        "eq-bar"
       ],
       "ordinal": 29,
       "disposition": "exempt",
@@ -5728,7 +5772,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "eq-bar"
+        "admin-frame"
       ],
       "ordinal": 31,
       "disposition": "exempt",
@@ -5738,7 +5782,8 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "admin-frame"
+        "admin-frame",
+        "admin-rail"
       ],
       "ordinal": 32,
       "disposition": "exempt",
@@ -5770,8 +5815,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "admin-frame",
-        "admin-rail"
+        "admin-frame"
       ],
       "ordinal": 35,
       "disposition": "exempt",
@@ -5781,7 +5825,8 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "admin-frame"
+        "admin-frame",
+        "admin-rail"
       ],
       "ordinal": 36,
       "disposition": "exempt",
@@ -5824,8 +5869,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "admin-frame",
-        "admin-rail"
+        "admin-workspace"
       ],
       "ordinal": 40,
       "disposition": "exempt",
@@ -5835,11 +5879,11 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "admin-workspace"
+        "member-row"
       ],
       "ordinal": 41,
-      "disposition": "exempt",
-      "reason": "Rule body declares no colour"
+      "disposition": "B",
+      "reason": null
     },
     {
       "file": "app/brand.css",
@@ -5855,11 +5899,11 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "member-row"
+        "hit"
       ],
       "ordinal": 43,
-      "disposition": "B",
-      "reason": null
+      "disposition": "exempt",
+      "reason": "Rule body declares no colour"
     },
     {
       "file": "app/brand.css",
@@ -5875,7 +5919,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "hit"
+        "btn-sheen"
       ],
       "ordinal": 45,
       "disposition": "exempt",
@@ -5915,7 +5959,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "btn-sheen"
+        "skeleton"
       ],
       "ordinal": 49,
       "disposition": "exempt",
@@ -5935,7 +5979,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "skeleton"
+        "sweep"
       ],
       "ordinal": 51,
       "disposition": "exempt",
@@ -5955,7 +5999,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "sweep"
+        "field-label"
       ],
       "ordinal": 53,
       "disposition": "exempt",
@@ -5965,7 +6009,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "field-label"
+        "field"
       ],
       "ordinal": 54,
       "disposition": "exempt",
@@ -5985,7 +6029,8 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "field"
+        "field",
+        "field-label"
       ],
       "ordinal": 56,
       "disposition": "exempt",
@@ -5995,8 +6040,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "field",
-        "field-label"
+        "hover-line"
       ],
       "ordinal": 57,
       "disposition": "exempt",
@@ -6016,7 +6060,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "hover-line"
+        "stage-hero"
       ],
       "ordinal": 59,
       "disposition": "exempt",
@@ -6036,7 +6080,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "stage-hero"
+        "lit-card"
       ],
       "ordinal": 61,
       "disposition": "exempt",
@@ -6076,7 +6120,8 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "lit-card"
+        "lit-card",
+        "lit-follow"
       ],
       "ordinal": 65,
       "disposition": "exempt",
@@ -6097,8 +6142,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "lit-card",
-        "lit-follow"
+        "service-card"
       ],
       "ordinal": 67,
       "disposition": "exempt",
@@ -6108,7 +6152,7 @@
       "file": "app/brand.css",
       "kind": "rule-body",
       "classes": [
-        "service-card"
+        "service-card-body"
       ],
       "ordinal": 68,
       "disposition": "exempt",
@@ -6121,16 +6165,6 @@
         "service-card-body"
       ],
       "ordinal": 69,
-      "disposition": "exempt",
-      "reason": "Rule body declares no colour"
-    },
-    {
-      "file": "app/brand.css",
-      "kind": "rule-body",
-      "classes": [
-        "service-card-body"
-      ],
-      "ordinal": 70,
       "disposition": "exempt",
       "reason": "Rule body declares no colour"
     }

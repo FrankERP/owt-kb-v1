@@ -399,7 +399,7 @@ function PastorMessageSection({
         </div>
       ) : current ? (
         <div className="space-y-2">
-          <div className="rounded-lg border border-surface-accent-30 bg-accent/5 px-4 py-3">
+          <div className="rounded-lg border border-ink/[0.16] bg-accent/5 px-4 py-3">
             <p className="whitespace-pre-wrap font-body text-sm text-ink-muted/90">{current.body}</p>
             <p className="mt-1 font-label text-[11px] uppercase tracking-widest text-mono-500">
               {current.author_name ? `Lo guardó ${current.author_name}` : "Guardado"}
