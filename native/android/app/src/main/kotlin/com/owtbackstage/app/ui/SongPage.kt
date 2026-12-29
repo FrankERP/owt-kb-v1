@@ -693,15 +693,15 @@ internal fun KeyStepper(written: String, semitones: Int, serviceKey: String?, se
             Row(
                 Modifier
                     .defaultMinSize(minWidth = 44.dp)
-                    .clip(CircleShape)
-                    .background(BS.key.copy(alpha = 0.10f))
-                    .border(1.dp, BS.key.copy(alpha = 0.35f), CircleShape)
+                    // The key as a block, as everywhere: rose behind, its dark words on it.
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(BS.keyFill)
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             ) {
-                if (moved) LineIcon(LineIcons.rewind, 11.dp, BS.key)
-                Text(Transpose.shown(sounding), style = bsLabel(16), color = BS.key, maxLines = 1, modifier = Modifier.seated(bsLabel(16)))
+                if (moved) LineIcon(LineIcons.rewind, 11.dp, BS.onKey)
+                Text(Transpose.shown(sounding), style = bsLabel(16), color = BS.onKey, maxLines = 1, modifier = Modifier.seated(bsLabel(16)))
             }
             Text(capoText ?: " ", style = bsBody(12), color = BS.inkMuted, maxLines = 1)
         }

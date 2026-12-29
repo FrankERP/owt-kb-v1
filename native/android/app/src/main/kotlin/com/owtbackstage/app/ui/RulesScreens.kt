@@ -482,7 +482,7 @@ private fun RulesListsSection(state: RulesController.State, base: RulesView, que
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(list.title, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
                                 if (RulesLogic.listWarns(list)) Box(Modifier.size(7.dp).clip(CircleShape).background(BS.warning))
-                                if (RulesLogic.listChanged(state, list)) RulesPill("Sin guardar", BS.accent)
+                                if (RulesLogic.listChanged(state, list)) RulesPill("Sin guardar", BS.warning)
                             }
                             Text(RulesLogic.listCount(list), style = bsBody(13), color = BS.inkDim)
                         }
@@ -532,7 +532,7 @@ private fun RulesCardsSection(state: RulesController.State, base: RulesView, que
 
 @Composable
 private fun RulesCardRowView(row: RulesLogic.CardRow, notation: Boolean, open: () -> Unit, undo: () -> Unit) {
-    val rail = if (row.changed) (if (row.removed) BS.negative else BS.accent) else null
+    val rail = if (row.changed) (if (row.removed) BS.negative else BS.warning) else null
     Column(
         Modifier
             .clickable(role = Role.Button, onClickLabel = "Cambiar sus reglas", onClick = open)
@@ -699,7 +699,7 @@ private fun RulesRuleCard(
     val rail = when (rowState) {
         RulesLogic.RuleRowState.Stored -> null
         RulesLogic.RuleRowState.Removed -> BS.negative
-        RulesLogic.RuleRowState.Added -> BS.accent
+        RulesLogic.RuleRowState.Added -> BS.warning
     }
     Box {
         Column(
@@ -1559,7 +1559,7 @@ private fun RulesClauseRow(title: String, detail: String, changed: Boolean, enab
             Text(title, style = bsBody(16, BodyWeight.Semibold), color = BS.ink)
             Text(detail, style = bsBody(13), color = BS.inkDim)
         }
-        if (changed) RulesPill("Sin guardar", BS.accent)
+        if (changed) RulesPill("Sin guardar", BS.warning)
         LineIcon(LineIcons.chevronRight, 12.dp, BS.inkDim)
     }
 }

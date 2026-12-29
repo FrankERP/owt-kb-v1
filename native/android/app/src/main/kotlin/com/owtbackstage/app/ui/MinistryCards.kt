@@ -33,12 +33,12 @@ import com.owtbackstage.core.jovenesCountdown
 
 /**
  * An Oasis Kids Sunday on the Kids page and in the Calendario (the iPhone's `KidsMemberSundayCard`): the seats and who
- * sits in each. The rail is a Sunday's accent (iOS `cardSurface(tone: .sunday)`), as its date leaf.
+ * sits in each. Its leaf's head is the mint block of Oasis Kids, and its light is in the card's corner.
  */
 @Composable
 fun KidsSundayCard(sunday: KidsMemberSunday, today: String) {
-    Row(Modifier.railSurface(BS.accent).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        ToneLeaf(sunday.date, BS.accent)
+    Row(Modifier.litSurface(BS.dayFillKids).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        SolidLeaf(sunday.date, BS.dayFillKids)
         Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(KidsCopy.sunday(sunday.date), style = bsDisplay(22), color = BS.ink)
@@ -127,7 +127,7 @@ fun JovenesMeetingCard(meeting: JovenesMeeting, today: String, countdown: Boolea
 @Composable
 internal fun JovenesMeetingHead(meeting: JovenesMeeting, today: String, countdown: Boolean, chevron: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        ToneLeaf(meeting.date, JovenesTone.lead(meeting))
+        MeetingLeaf(meeting)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Text(

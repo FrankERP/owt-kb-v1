@@ -110,7 +110,7 @@ internal fun AdminPullToRefresh(start: (done: () -> Unit) -> Unit, content: @Com
     }
 }
 
-/** A row the admin taps: an icon tile on [tint], a title and a line, a chevron (or [trailing]), on a faint [tint] wash. */
+/** A row the admin taps: an icon tile on [tint], a title and a line, a chevron (or [trailing]). A row in cyan is a plain card: cyan is only what is touched (its icon), not a box around it; a state (amber, green) keeps its faint wash and edge. */
 @Composable
 internal fun AdminTintRow(
     icon: ImageVector,
@@ -127,13 +127,14 @@ internal fun AdminTintRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val plain = tint == BS.accent
     Row(
         modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .clip(shape)
-            .background(tint.copy(alpha = wash))
-            .border(1.dp, tint.copy(alpha = edge), shape)
+            .background(if (plain) BS.card else tint.copy(alpha = wash))
+            .border(1.dp, if (plain) BS.ink.copy(alpha = 0.10f) else tint.copy(alpha = edge), shape)
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

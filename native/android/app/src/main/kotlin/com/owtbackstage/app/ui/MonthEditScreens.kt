@@ -738,7 +738,7 @@ private fun MonthFaceStack(
                 Text("+${stack.more}", style = bsBody(11, BodyWeight.Semibold), color = BS.inkDim)
             }
         }
-        if (stack.missing) Box(Modifier.size(26.dp).clip(CircleShape).background(BS.base).dashedBorder(BS.warning.copy(alpha = 0.7f), 13.dp))
+        if (stack.missing) Box(Modifier.size(26.dp).clip(CircleShape).background(BS.card).background(BS.warning.copy(alpha = 0.16f)).dashedBorder(BS.warning, 13.dp))
         if (stack.empty) Text("—", style = bsBody(13), color = BS.inkDim)
     }
 }
@@ -993,9 +993,9 @@ private fun MonthPeopleLens(st: MonthEditController.State, photos: Map<String, S
 @Composable
 private fun MonthLoadRow(row: MonthEditViews.LoadRow, group: MonthPeopleGroup, top: Int, photo: String?, highlighted: Boolean, open: () -> Unit) {
     val colors = if (group == MonthPeopleGroup.Voces) {
-        listOf(BS.accent, BS.accent.copy(alpha = 0.6f), BS.accent.copy(alpha = 0.35f), BS.info)
+        listOf(BS.voces, BS.voces.copy(alpha = 0.6f), BS.voces.copy(alpha = 0.35f), BS.daySpecial)
     } else {
-        listOf(BS.accent, BS.accent.copy(alpha = 0.5f))
+        listOf(BS.banda, BS.cabina)
     }
     val spoken = "${row.person.name}, ${row.value}: " + row.parts.filter { it.second > 0 }.joinToString(", ") { "${it.first} ${it.second}" }
     Row(
@@ -1011,7 +1011,7 @@ private fun MonthLoadRow(row: MonthEditViews.LoadRow, group: MonthPeopleGroup, t
             Text(row.person.name, style = bsBody(15, BodyWeight.Semibold), color = BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 row.parts.forEachIndexed { index, part ->
-                    if (part.second > 0) Box(Modifier.weight(part.second.toFloat()).fillMaxHeight().background(colors.getOrElse(index) { BS.accent }))
+                    if (part.second > 0) Box(Modifier.weight(part.second.toFloat()).fillMaxHeight().background(colors.getOrElse(index) { BS.voces }))
                 }
                 val rest = top - row.value
                 if (rest > 0) Spacer(Modifier.weight(rest.toFloat()))
@@ -1652,7 +1652,7 @@ fun MonthPersonContent(
             Text(member.name.uppercase(), style = bsDisplay(26), color = BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
         }
     }
-    if (member.unavailable) TeamStrip(MonthEditViews.UNAVAILABLE, BS.warning)
+    if (member.unavailable) TeamStrip(MonthEditViews.UNAVAILABLE, BS.availability)
     MonthPersonNote.of(member, false, open.seat.label)?.takeIf { !member.unavailable }?.let { TeamStrip(it.text, noteTone(it.tone)) }
     MonthActionRow(EditIcons.userPlus, MonthEditViews.CHANGE, MonthEditViews.changeDetail(open), onClick = change)
     if (partners.isNotEmpty()) {

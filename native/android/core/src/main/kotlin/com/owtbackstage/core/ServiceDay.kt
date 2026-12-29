@@ -174,3 +174,82 @@ data class HomeGreeting(
         }
     }
 }
+
+// Inicio's big card on a weekend with two services (the iPhone's `HomeHead`, API/Services.swift).
+
+/**
+ * The day the person chose on Inicio's big card. It lives only while the app stays open, and only for the day it was
+ * chosen on: tomorrow the card opens by itself again.
+ */
+data class HomePick(val today: String, val id: String)
+
+/**
+ * Which service Inicio shows big. One at a time, always: when the next service is a Saturday with its Sunday the day
+ * after, the two take turns on the same card and the person changes between them with one touch (Frank, 2026-12-29:
+ * «verlos los dos al mismo tiempo se me hace muy apretado»).
+ */
+data class HomeHead(
+    /** The Saturday and its Sunday, in that order; empty when there is nothing to choose and Inicio is as it always was. */
+    val days: List<AppService>,
+    /** The one the card opens on. */
+    val opens: AppService?,
+) {
+    /** The service on the card: what the person chose today, while it is still one of the two; if not, [opens]. */
+    fun shown(pick: HomePick?, today: String): AppService? {
+        if (pick != null && pick.today == today) days.firstOrNull { it.id == pick.id }?.let { return it }
+        return opens
+    }
+
+    /** «Después»: everything the card does not hold. The other day of the weekend is one touch away, so it is not said twice. */
+    fun after(services: List<AppService>): List<AppService> = services.filter { !holds(it.id) }
+
+    /** Whether the card holds this service, showing or one touch away. */
+    fun holds(id: String?): Boolean {
+        if (id == null) return false
+        return if (days.isEmpty()) opens?.id == id else days.any { it.id == id }
+    }
+
+    /**
+     * The card showing this service counts as «abrió el servicio» at once only for the one it opened on by itself. The
+     * other day counts when the person stays on it ([STAY]) or touches something in it: changing day to look is not
+     * having seen it. In seconds.
+     */
+    fun seenAfter(id: String): Double = if (id == opens?.id) 0.0 else STAY
+
+    companion object {
+        /** How long the person stays on the day they changed to before it counts as seen («Quién ya lo vio»). */
+        const val STAY: Double = 4.0
+
+        /**
+         * [services] as the server sends them: from today on, in order.
+         *
+         * The two share the card only when the Saturday is the next service of all. A special service before them (a
+         * Thursday) is the next one, big and alone as today, and the weekend waits in «Después». A second service on one
+         * of the two days (a special on the Saturday night, another Sunday) stays in «Después» too: the card never holds
+         * more than two.
+         */
+        fun make(services: List<AppService>): HomeHead {
+            val next = services.firstOrNull() ?: return HomeHead(emptyList(), null)
+            val sunday = if (next.kind == ServiceKind.Saturday) {
+                services.firstOrNull { it.kind == ServiceKind.Sunday && ServiceDay.daysBetween(next.date, it.date) == 1 }
+            } else {
+                null
+            }
+            if (sunday == null) return HomeHead(emptyList(), next)
+            // The one that is the person's, so the card is the service the greeting speaks of («Te toca el domingo»).
+            // Both, or neither: the nearest.
+            val opens = if (!next.isMine && sunday.isMine) sunday else next
+            return HomeHead(listOf(next, sunday), opens)
+        }
+
+        /** What TalkBack says of one of the two days: «Sábado 2 de enero, 18:00, te toca». The whole day first. */
+        fun spoken(day: AppService): String =
+            listOfNotNull(ServiceDay.longLabel(day.date).capitalizedFirst(), day.time, if (day.isMine) "te toca" else null).joinToString(", ")
+
+        /** The tab's own words: «SÁB 2». */
+        fun tab(day: AppService): String {
+            val (weekday, number, _) = ServiceDay.leaf(day.date)
+            return "${weekday.uppercase()} $number"
+        }
+    }
+}

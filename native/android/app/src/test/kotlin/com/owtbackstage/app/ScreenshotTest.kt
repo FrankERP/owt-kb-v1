@@ -92,6 +92,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.owtbackstage.core.AppState
 import com.owtbackstage.core.Connection
+import com.owtbackstage.core.HomeHead
 import com.owtbackstage.core.Phase
 import com.owtbackstage.core.ServicesState
 import kotlinx.coroutines.runBlocking
@@ -231,6 +232,40 @@ class ScreenshotTest {
     @Test fun home() = shot("03-inicio") { BackstageApp(signedIn, SampleData.NOW, NoActions) }
 
     @Test fun homeLight() = shot("04-inicio-claro", dark = false) { BackstageApp(signedIn, SampleData.NOW, NoActions) }
+
+    /**
+     * A weekend with both services: the Saturday today and the Sunday after it, which is the one Anel serves. Each shot
+     * has its own ids, since the day picked on Inicio is kept while the process lives.
+     */
+    private fun weekend(tag: String) = AppState(
+        phase = Phase.SignedIn(SampleData.me),
+        services = ServicesState.Loaded(
+            SampleData.TODAY,
+            listOf(SampleData.later[0].copy(id = "$tag-sat", date = SampleData.TODAY), SampleData.next.copy(id = "$tag-sun")) + SampleData.later.drop(1),
+        ),
+    )
+
+    /** Saturday and Sunday as the two tabs of one block: it opens on the day the person serves. */
+    @Test fun homeWeekend() = shot("214-inicio-sabado-domingo") { BackstageApp(weekend("a"), SampleData.NOW, NoActions) }
+
+    /** A touch on «SÁB» and the same block is the Saturday, in its colour. */
+    @Test fun homeWeekendSaturdayPicked() {
+        val state = weekend("b")
+        compose.setContent { BackstageTheme(dark = true) { BackstageApp(state, SampleData.NOW, NoActions) } }
+        val saturday = (state.services as ServicesState.Loaded).services.first()
+        compose.onNode(hasContentDescription(HomeHead.spoken(saturday))).performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/215-inicio-sabado-elegido.png")
+    }
+
+    @Test fun homeWeekendLight() = shot("216-inicio-sabado-domingo-claro", dark = false) { BackstageApp(weekend("c"), SampleData.NOW, NoActions) }
+
+    /** The largest text: «Tú» goes under the day in its tab, and the block says one thing per line. */
+    @Test fun homeWeekendLargestText() = shot("217-inicio-sabado-domingo-letra-grande") {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+            BackstageApp(weekend("d"), SampleData.NOW, NoActions)
+        }
+    }
 
     @Config(qualifiers = "+h2600dp")
     @Test fun homeWhole() = shot("05-inicio-completo") {

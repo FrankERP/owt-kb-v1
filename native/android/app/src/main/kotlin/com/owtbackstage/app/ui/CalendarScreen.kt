@@ -77,11 +77,11 @@ enum class CalendarLens { Agenda, Month }
 /** A day's colour in the Calendario (the iPhone's `CalendarTone.color`). */
 @Composable
 fun CalendarTone.color(): Color = when (this) {
-    CalendarTone.Sunday -> BS.accent
-    CalendarTone.Saturday -> BS.warning
-    CalendarTone.Special -> BS.info
-    CalendarTone.Kids -> BS.inkDim
-    CalendarTone.Jovenes -> BS.inkMuted
+    CalendarTone.Sunday -> BS.daySunday
+    CalendarTone.Saturday -> BS.daySaturday
+    CalendarTone.Special -> BS.daySpecial
+    CalendarTone.Kids -> BS.ministryKids
+    CalendarTone.Jovenes -> BS.ministryJovenes
 }
 
 /**
@@ -458,8 +458,12 @@ private fun DayCell(date: String, mark: CalendarMath.DayMark?, today: String, ch
             )
         }
         Row(Modifier.height(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            mark?.tones?.take(3)?.forEach { tone -> Box(Modifier.size(5.dp).clip(CircleShape).background(tone.color())) }
-            if (mark?.mine == true) Box(Modifier.size(5.dp).clip(CircleShape).background(BS.positive))
+            // The shape says it too: round is a service of Alabanza, square another ministry's, a short bar «te toca».
+            mark?.tones?.take(3)?.forEach { tone ->
+                val other = tone == CalendarTone.Kids || tone == CalendarTone.Jovenes
+                Box(Modifier.size(5.dp).clip(if (other) RoundedCornerShape(1.dp) else CircleShape).background(tone.color()))
+            }
+            if (mark?.mine == true) Box(Modifier.size(9.dp, 3.dp).clip(CircleShape).background(BS.positive))
         }
     }
 }
@@ -468,15 +472,16 @@ private fun DayCell(date: String, mark: CalendarMath.DayMark?, today: String, ch
 private fun Legend(entries: List<CalendarEntry>) {
     val legend = CalendarMath.legend(entries)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        legend.tones.forEach { LegendItem(it.color(), it.label) }
-        if (legend.mine) LegendItem(BS.positive, "Te toca")
+        // Each with the shape its mark has under a day: round, square, and the short bar of «te toca».
+        legend.tones.forEach { LegendItem(it.color(), it.label, if (it == CalendarTone.Kids || it == CalendarTone.Jovenes) RoundedCornerShape(1.5.dp) else CircleShape) }
+        if (legend.mine) LegendItem(BS.positive, "Te toca", CircleShape, bar = true)
     }
 }
 
 @Composable
-private fun LegendItem(color: Color, label: String) {
+private fun LegendItem(color: Color, label: String, shape: androidx.compose.ui.graphics.Shape, bar: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+        Box((if (bar) Modifier.size(11.dp, 4.dp) else Modifier.size(7.dp)).clip(shape).background(color))
         Text(label, style = bsBody(13), color = BS.inkMuted)
     }
 }

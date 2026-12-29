@@ -21,8 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -106,8 +104,7 @@ fun AppUpdateStripContent(release: AppRelease, download: () -> Unit, later: () -
     Column(
         modifier
             .fillMaxWidth()
-            .background(tone.copy(alpha = 0.06f))
-            .drawBehind { drawRect(tone, size = Size(2.dp.toPx(), size.height)) }
+            .background(tone.copy(alpha = 0.10f))
             .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
