@@ -575,10 +575,6 @@ struct ProposalEditorContent: View {
         .padding(.vertical, 16)
         .padding(.leading, 20)
         .padding(.trailing, 16)
-        .background(alignment: .top) {
-            LinearGradient(colors: [BS.ink.opacity(0.06), .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: 120)
-        }
         .cardSurface(tone: ServiceTone(service.kind))
         .accessibilityElement(children: .combine)
     }

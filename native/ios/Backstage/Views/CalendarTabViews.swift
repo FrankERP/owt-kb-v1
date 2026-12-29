@@ -558,11 +558,11 @@ struct CalendarMonthGrid: View {
                     .overlay { if isToday { Circle().strokeBorder(BS.accent, lineWidth: 1.5) } }
                 HStack(spacing: 3) {
                     ForEach(Array((mark?.tones ?? []).prefix(3).enumerated()), id: \.offset) { _, tone in
-                        Circle().fill(tone.color).frame(width: 5, height: 5)
+                        CalendarDot(tone: tone)
                     }
-                    if mark?.mine == true { Circle().fill(BS.positive).frame(width: 5, height: 5) }
+                    if mark?.mine == true { CalendarDot(tone: nil) }
                 }
-                .frame(height: 5)
+                .frame(height: 6)
             }
             .frame(maxWidth: .infinity, minHeight: 48)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BS.accent.opacity(cell.date == chosen ? 0.16 : 0)))
@@ -587,21 +587,39 @@ struct CalendarMonthGrid: View {
     }
 }
 
+/// A day's mark in the month: round for a service of Alabanza, square for another ministry's, a short bar for «te toca»
+/// (nil). The shape says it too: with some kinds of colour blindness the coral and the yellow of the light theme meet.
+struct CalendarDot: View {
+    let tone: CalendarTone?
+    var size: CGFloat = 6
+
+    var body: some View {
+        switch tone {
+        case .none:
+            Capsule().fill(BS.positive).frame(width: size * 1.8, height: size * 0.6)
+        case .kids, .jovenes:
+            RoundedRectangle(cornerRadius: 1, style: .continuous).fill(tone?.color ?? .clear).frame(width: size - 0.5, height: size - 0.5)
+        case .sunday, .saturday, .special:
+            Circle().fill(tone?.color ?? .clear).frame(width: size, height: size)
+        }
+    }
+}
+
 struct CalendarLegend: View {
     let entries: [CalendarEntry]
 
     var body: some View {
         let legend = CalendarMath.legend(entries)
         FlowLayout(spacing: 14) {
-            ForEach(legend.tones, id: \.self) { tone in item(tone.color, tone.label) }
-            if legend.mine { item(BS.positive, "Te toca") }
+            ForEach(legend.tones, id: \.self) { tone in item(tone, tone.label) }
+            if legend.mine { item(nil, "Te toca") }
         }
         .accessibilityElement(children: .combine)
     }
 
-    private func item(_ color: Color, _ label: String) -> some View {
+    private func item(_ tone: CalendarTone?, _ label: String) -> some View {
         HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 6, height: 6)
+            CalendarDot(tone: tone, size: 7)
             Text(label).font(.bsBody(13)).foregroundStyle(BS.inkMuted)
         }
     }
