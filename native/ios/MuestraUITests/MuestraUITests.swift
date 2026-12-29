@@ -1,0 +1,106 @@
+import XCTest
+
+/// Muestra only, never merged: walks the real app over invented data and keeps a picture of the whole screen (status
+/// bar, tab bar, menus) at each stop. `SHOT_DIR` is where they go; `STOPS`, when set, names the ones to visit.
+final class MuestraUITests: XCTestCase {
+    private var app: XCUIApplication!
+    private var dir = ""
+
+    override func setUp() {
+        continueAfterFailure = true
+        dir = ProcessInfo.processInfo.environment["SHOT_DIR"] ?? NSTemporaryDirectory()
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    }
+
+    private func wants(_ stop: String) -> Bool {
+        guard let stops = ProcessInfo.processInfo.environment["STOPS"], !stops.isEmpty else { return true }
+        return stops.split(separator: ",").contains(Substring(stop))
+    }
+
+    /// `ministry` in the argument domain: nothing a run before left behind decides which one opens.
+    private func start(_ ministry: String? = "worship") {
+        app = XCUIApplication()
+        app.launchEnvironment["MUESTRA"] = "1"
+        // nil: no ministry forced, so the menu can change it (launched straight into Jóvenes the run never ended).
+        app.launchArguments = ["-AppleLanguages", "(es-MX)", "-AppleLocale", "es_MX"] + (ministry.map { ["-main.ministry.m0", $0] } ?? [])
+        app.launch()
+        _ = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ministerio")).firstMatch.waitForExistence(timeout: 15)
+        pause(4)
+    }
+
+    private func pause(_ s: Double) { RunLoop.current.run(until: Date().addingTimeInterval(s)) }
+
+    private func keep(_ name: String) {
+        pause(1.2)
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(dir)/\(name).png"))
+    }
+
+    private func tree(_ name: String) { try? app.debugDescription.write(toFile: "\(dir)/\(name).txt", atomically: true, encoding: .utf8) }
+
+    /// The first thing on screen whose label holds these words, brought into view by scrolling when it is below.
+    @discardableResult
+    private func tap(_ words: String, kind: XCUIElement.ElementType = .any, scrolls: Int = 4, wait: Double = 5) -> Bool {
+        let all = app.descendants(matching: kind).matching(NSPredicate(format: "label CONTAINS[c] %@", words))
+        let first = all.firstMatch
+        _ = first.waitForExistence(timeout: wait)
+        for _ in 0...scrolls {
+            for i in 0..<min(all.count, 8) {
+                let e = all.element(boundBy: i)
+                if e.exists, e.isHittable { e.tap(); pause(1.4); return true }
+            }
+            app.swipeUp(velocity: .slow)
+        }
+        tree("no-\(words.replacingOccurrences(of: " ", with: "-"))")
+        XCTFail("no encontré «\(words)»")
+        return false
+    }
+
+    func testInicioYServicio() {
+        guard wants("inicio") || wants("servicio") else { return }
+        start(); tree("arbol-inicio"); keep("inicio")
+        app.swipeUp(velocity: .slow); keep("inicio-abajo")
+        if tap("domingo 3 de enero", kind: .button) { keep("servicio"); app.swipeUp(velocity: .slow); keep("servicio-abajo") }
+    }
+
+    func testCancion() {
+        guard wants("cancion") || wants("biblioteca") else { return }
+        start()
+        guard tap("Biblioteca", kind: .button) else { return }
+        pause(1.5); keep("biblioteca")
+        guard tap("Luz de la mañana") else { return }
+        pause(1.5); keep("cancion"); tree("arbol-cancion")
+        if tap("Acordes, ", kind: .button, scrolls: 0) { keep("partes") }
+    }
+
+    func testCalendario() {
+        guard wants("calendario") else { return }
+        start()
+        if tap("Calendario", kind: .button) { pause(1.5); keep("calendario")
+            // The month as a grid, with its dots.
+            let month = app.buttons.matching(NSPredicate(format: "label == %@", "Mes")).firstMatch
+            if month.exists, month.isHittable { month.tap(); pause(1.4); keep("calendario-mes"); tap("Agenda", kind: .button, scrolls: 0) }
+            app.swipeUp(velocity: .slow); keep("calendario-abajo") }
+    }
+
+    func testRoles() {
+        guard wants("roles") else { return }
+        start()
+        guard tap("Admin", kind: .button) else { return }
+        pause(1); keep("admin")
+        guard tap("Roles del mes") else { return }
+        pause(1.5)
+        // Today is still December: the month with the services is the next one.
+        if app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "sábado 2 de enero")).count == 0 {
+            tap("Mes siguiente", scrolls: 0)
+        }
+        pause(1); keep("roles"); tree("arbol-roles")
+    }
+
+    func testJovenes() {
+        guard wants("jovenes") else { return }
+        start(nil)
+        guard tap("Ministerio", kind: .button, scrolls: 0) else { return }
+        guard tap("Jóvenes", kind: .button, scrolls: 0) else { return }
+        pause(2); keep("jovenes"); app.swipeUp(velocity: .slow); keep("jovenes-abajo")
+    }
+}

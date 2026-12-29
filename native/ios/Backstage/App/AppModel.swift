@@ -212,7 +212,15 @@ final class AppModel {
     }
 
     static func live() -> AppModel {
-        AppModel(
+        // Muestra only, never merged: signed in as an invented person against the invented server.
+        if ProcessInfo.processInfo.environment["MUESTRA"] == "1" {
+            return AppModel(
+                config: AppConfig(origin: AppConfig.localOrigin),
+                store: MemoryTokenStore(TokenSet(accessToken: "muestra", refreshToken: "muestra", accessExpiresAt: .distantFuture)),
+                transport: URLSessionTransport()
+            )
+        }
+        return AppModel(
             config: .current,
             store: KeychainTokenStore(),
             transport: URLSessionTransport(),

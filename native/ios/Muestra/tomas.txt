@@ -1,0 +1,4 @@
+# device look size stops name
+phone light large cancion,roles claro
+phone dark accessibility-large cancion,roles grande
+pad dark large cancion,roles ipad
