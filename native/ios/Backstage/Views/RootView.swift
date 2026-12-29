@@ -949,7 +949,7 @@ struct HomeScreen: View {
                         ServiceFacts(service: service).padding(.top, 16)
                     }
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())

@@ -1,8 +1,8 @@
 # device look size stops name
-phone dark large inicio,servicio,cancion oscuro
-phone light large inicio,servicio,cancion claro
-phone light large biblioteca,calendario,roles,jovenes claro
-phone dark accessibility-large inicio,cancion,roles grande
-phone dark large calendario,roles oscuro
-pad dark large inicio,cancion ipad
-pad dark large calendario,roles ipad
+phone light large inicio,servicio,calendario claro
+phone light large roles,jovenes claro
+pad dark large inicio ipad
+pad dark large cancion ipad
+phone dark large jovenes oscuro
+phone dark accessibility-large inicio,cancion grande
+pad dark large roles ipad

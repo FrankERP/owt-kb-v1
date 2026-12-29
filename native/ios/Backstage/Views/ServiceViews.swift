@@ -722,6 +722,7 @@ struct SongRowView: View {
     @Environment(\.openSong) private var openSong
     @Environment(\.songZoom) private var zoom
     @Environment(\.currentSongSlug) private var currentSlug
+    @Environment(\.dynamicTypeSize) private var typeSize
     let number: Int
     let song: AppSong
     /// The set it is in, which its page keeps for «Sigue» and Atril; nil in a past day's.
@@ -752,7 +753,7 @@ struct SongRowView: View {
                 Text(song.title)
                     .font(.bsBody(17, .semibold))
                     .foregroundStyle(isCurrent ? BS.accent : BS.ink)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 HStack(spacing: 8) {
                     if let author = song.author {
                         Text(author).lineLimit(1)

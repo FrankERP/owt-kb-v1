@@ -28,12 +28,13 @@ struct StageButton: View {
             opening()
             open = true
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .accessibilityHidden(true)
-                Text("Atril")
-                    .font(.bsBody(15, .semibold))
+            // At the biggest text a row of controls has no room for the word: the arrows alone, never half a word.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    arrows
+                    Text("Atril").font(.bsBody(15, .semibold)).lineLimit(1).fixedSize()
+                }
+                arrows
             }
             .foregroundStyle(BS.ink)
             .padding(.horizontal, 14)
@@ -42,11 +43,18 @@ struct StageButton: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
+        .accessibilityLabel("Atril")
         .accessibilityHint("Letra y acordes en grande, a pantalla completa")
         .fullScreenCover(isPresented: $open) {
             // Atril draws the same headings: they are not places of the page under it.
             StageView(place: place).environment(\.songPlaces, nil)
         }
+    }
+
+    private var arrows: some View {
+        Image(systemName: "arrow.up.left.and.arrow.down.right")
+            .font(.system(size: 11, weight: .semibold))
+            .accessibilityHidden(true)
     }
 }
 
