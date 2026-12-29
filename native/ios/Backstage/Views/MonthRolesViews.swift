@@ -483,7 +483,7 @@ struct MonthRolesTable: View {
     let stacked: Bool
     let open: (MonthRolesService) -> Void
 
-    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 74
+    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 86
 
     private var services: [MonthRolesService] {
         columns.compactMap { column -> MonthRolesService? in
@@ -582,6 +582,8 @@ struct MonthRolesTable: View {
                 .foregroundStyle(BS.inkDim)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                // Shrinks only for want of width, never because a row is short of height (iPad).
+                .fixedSize(horizontal: false, vertical: true)
         }
         if stacked {
             VStack(alignment: .leading, spacing: 4) {

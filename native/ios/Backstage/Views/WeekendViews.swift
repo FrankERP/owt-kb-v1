@@ -88,6 +88,35 @@ struct Weekend<Item>: Identifiable {
 
 // MARK: Pieces
 
+/// A weekend's section title with its days at the far end; when both do not fit on one line, one under the other. Neither
+/// ever shrinks to make room for the other.
+struct WeekendHeading: View {
+    let text: String
+    let days: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                SheetTitle(text: text).fixedSize()
+                Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1).frame(minWidth: 12)
+                dates.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                SheetTitle(text: text)
+                dates
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var dates: some View {
+        Text(days)
+            .font(.bsBody(14))
+            .foregroundStyle(BS.inkDim)
+            .lineLimit(1)
+    }
+}
+
 /// Two halves of the same width and height, Saturday's first. With the biggest letters, one under the other.
 struct WeekendPair<Left: View, Right: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize

@@ -1251,25 +1251,33 @@ struct ServiceBand: View {
         }
     }
 
+    private func crossingWords(_ leaf: (weekday: String, day: String, month: String), time: String?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(leaf.weekday.uppercased())
+                .font(.bsLabel(13))
+                .tracking(1.6)
+            Text(leaf.day)
+                .font(.bsDisplay(22))
+                .monospacedDigit()
+            Spacer(minLength: 4)
+            if let time {
+                Text(time)
+                    .font(.bsLabel(13))
+                    .monospacedDigit()
+            }
+        }
+    }
+
     /// One of the weekend's days: the one showing in the block's dark ink, the other one in its own colour.
     private func crossing(_ day: AppService) -> some View {
         let on = day.id == service.id
         let leaf = ServiceDay.leaf(day.date)
         let other = ServiceTone(day.kind)
         return Button { cross(day) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(leaf.weekday.uppercased())
-                    .font(.bsLabel(13))
-                    .tracking(1.6)
-                Text(leaf.day)
-                    .font(.bsDisplay(22))
-                    .monospacedDigit()
-                Spacer(minLength: 4)
-                if let time = day.time {
-                    Text(time)
-                        .font(.bsLabel(13))
-                        .monospacedDigit()
-                }
+            // With the biggest letters the hour does not fit: the day stays whole and the hour is on the day itself.
+            ViewThatFits(in: .horizontal) {
+                crossingWords(leaf, time: day.time)
+                crossingWords(leaf, time: nil)
             }
             .lineLimit(1)
             .foregroundStyle(on ? tone.fill : BS.onFill)
@@ -1282,7 +1290,7 @@ struct ServiceBand: View {
         .buttonStyle(PressStyle())
         .disabled(on)
         .staysBright()
-        .accessibilityLabel(ServiceDay.longLabel(day.date).capitalizedFirst)
+        .accessibilityLabel([ServiceDay.longLabel(day.date).capitalizedFirst, day.time].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

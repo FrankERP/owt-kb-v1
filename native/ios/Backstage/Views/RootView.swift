@@ -916,15 +916,10 @@ struct HomeScreen: View {
             // One under another on a phone; on a wide screen what comes after sits beside this weekend.
             PageColumns(gap: 36, lead: 28) {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 12) {
-                        SheetTitle(text: first.id == WeekendMath.saturday(of: today) ? "Este fin de semana" : "Próximo fin de semana")
-                        Rectangle().fill(BS.ink.opacity(0.10)).frame(height: 1)
-                        Text(first.title)
-                            .font(.bsBody(14))
-                            .foregroundStyle(BS.inkDim)
-                            .lineLimit(1)
-                            .layoutPriority(1)
-                    }
+                    WeekendHeading(
+                        text: first.id == WeekendMath.saturday(of: today) ? "Este fin de semana" : "Próximo fin de semana",
+                        days: first.title
+                    )
                     .padding(.top, 26)
                     .padding(.bottom, 12)
                     ServicesWeekend(weekend: first, today: today, large: true, zoom: zoom, open: open, addToCalendar: addToCalendar)
