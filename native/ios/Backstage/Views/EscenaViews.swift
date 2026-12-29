@@ -250,6 +250,7 @@ struct EscenaView: View {
 }
 
 private struct EscenaPerson: View {
+    @Environment(\.colorScheme) private var scheme
     let place: EscenaPlace
     let face: CGFloat
     let front: Bool
@@ -259,8 +260,8 @@ private struct EscenaPerson: View {
             Group {
                 if let name = place.name {
                     FaceView(name: name, photo: place.photo, mine: place.mine, size: face, badge: place.glyph)
-                        .background { if place.mine { Circle().fill(BS.positive).blur(radius: 12).opacity(0.55) } }
-                        .shadow(color: .black.opacity(0.35), radius: 7, y: 5)
+                        .background { if place.mine { Circle().fill(BS.positive).blur(radius: 12).opacity(scheme == .dark ? 0.55 : 0.18) } }
+                        .shadow(color: .black.opacity(scheme == .dark ? 0.35 : 0.16), radius: 7, y: 5)
                 } else {
                     EmptySpot(size: face)
                 }

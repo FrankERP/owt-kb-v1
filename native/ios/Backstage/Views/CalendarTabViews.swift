@@ -574,7 +574,7 @@ struct CalendarLegend: View {
     var body: some View {
         let legend = CalendarMath.legend(entries)
         FlowLayout(spacing: 11) {
-            ForEach(legend.tones, id: \.self) { tone in item(tone.color, tone.label) }
+            ForEach(legend.tones, id: \.self) { tone in item(tone.fill, tone.label) }
             if legend.mine { item(BS.positive, "Te toca", ring: true) }
         }
         .accessibilityElement(children: .combine)

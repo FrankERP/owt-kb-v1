@@ -1198,6 +1198,8 @@ struct SongPage: View {
                 .mask {
                     LinearGradient(colors: [.black, .black.opacity(0.42)], startPoint: .top, endPoint: .bottom)
                         .mask(EscenaFloor(curve: 16))
+                        // Beside the list it starts under the page's buttons: round corners, a sheet like the iPad's stage.
+                        .mask(UnevenRoundedRectangle(topLeadingRadius: rise == 0 ? 28 : 0, topTrailingRadius: rise == 0 ? 28 : 0, style: .continuous))
                 }
                 .padding(.top, -rise)
                 .padding(.bottom, lights ? -66 : 0)
