@@ -1118,7 +1118,12 @@ struct SongPage: View {
                 .clipped()
                 .blur(radius: 60)
                 .opacity(0.34)
-                .mask(LinearGradient(colors: [.black, .black.opacity(0)], startPoint: .init(x: 0.5, y: rise > 0 ? 0.45 : 0.25), endPoint: .bottom))
+                // Beside the list the head starts under its own buttons: there the colour comes in softly, with no line.
+                .mask(LinearGradient(
+                    stops: [.init(color: .black.opacity(rise > 0 ? 1 : 0), location: 0), .init(color: .black, location: rise > 0 ? 0.45 : 0.22), .init(color: .black.opacity(0), location: 1)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ))
                 .offset(y: -rise)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
