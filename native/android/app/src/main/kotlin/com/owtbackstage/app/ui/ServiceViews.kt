@@ -2,6 +2,7 @@ package com.owtbackstage.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -203,7 +204,7 @@ fun ServiceBand(service: AppService, today: String, bleeds: Boolean = false, sha
             .fillMaxWidth()
             .landing(ServicePart.Head, PanelRadius)
             .clip(shape)
-            .background(toneAcross(service.kind))
+            .background(toneAcrossSettling(service.kind))
             .then(if (shaded) Modifier.background(Brush.verticalGradient(listOf(shade, shade.copy(alpha = 0f)), endY = fade)) else Modifier)
             .clearAndSetSemantics {
                 contentDescription = spoken
@@ -278,19 +279,23 @@ private fun ServiceChips(service: AppService, today: String) {
 @Composable
 fun WeekendTabs(days: List<AppService>, shown: String, pick: (AppService) -> Unit) {
     val index = days.indexOfFirst { it.id == shown }.coerceAtLeast(0)
-    val across = toneAcross(days[index].kind)
+    // The block crosses to the other day and takes its colour on the way, with the band under it ([toneAcrossSettling]).
+    // With the phone's animations off the system gives these no time, and it is simply there.
+    val across = toneAcrossSettling(days[index].kind)
+    val at by animateFloatAsState(index.toFloat(), Motion.enter(Motion.SLOW), label = "weekend tab")
     val big = LocalDensity.current.fontScale >= 1.5f
     val say = rememberHaptics()
     Row(
         Modifier
             .fillMaxWidth()
-            .background(BS.ink.copy(alpha = 0.04f))
+            // What is not chosen is the card's own dark: the tab stands out of it, as a folder's does.
+            .background(BS.base.copy(alpha = if (BS.isDark) 0.45f else 0.05f))
             .drawBehind {
                 // The band's own paint, cut to the chosen tab: it is the same block, not a pill on top of it.
                 val width = size.width / days.size
                 val corner = CornerRadius(14.dp.toPx())
                 val tab = Path().apply {
-                    addRoundRect(RoundRect(Rect(index * width, 0f, (index + 1) * width, size.height), topLeft = corner, topRight = corner))
+                    addRoundRect(RoundRect(Rect(at * width, 0f, (at + 1) * width, size.height), topLeft = corner, topRight = corner))
                 }
                 clipPath(tab) { drawRect(across) }
             }

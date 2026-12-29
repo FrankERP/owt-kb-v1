@@ -1121,12 +1121,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                             backLabel = if (current.admin == "month") "Volver a Admin" else "Volver",
                             under = { !told || pageScrolls.under(top, edge) },
                             // Edge to edge: a service's page wears its day up to the top of the screen, behind the
-                            // phone's status bar, and a song's page the rose of its key.
-                            tint = when {
-                                current.song != null -> BS.key.copy(alpha = 0.22f).compositeOver(BS.base)
-                                current.isServicePage -> current.service?.let { toneShade(it.kind) }
-                                else -> null
-                            },
+                            // phone's status bar. A song's page stays neutral there: its colour is its own record's,
+                            // blurred behind its head, and there is no way yet to take that colour for the bar.
+                            tint = if (current.isServicePage) current.service?.let { toneShade(it.kind) } else null,
                         )
                     }
                     (state.connection as? Connection.Offline)?.let { OfflineStrip(it.shownSince, now, actions::reconnect) }

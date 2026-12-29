@@ -174,6 +174,14 @@ One way for each, so a new screen reuses it:
 - **Something that cannot be pressed now** has `Modifier.enabledLook`: all of it at half, never a number of its own. In a row
   that says why it cannot, that line stays whole and the look goes on the rest.
 - **A segment** is 44 dp to the finger whatever is drawn in it (`SegmentSpot`), and ticks.
+- **A day's colour is a block** («Bloque con luz», `Theme.kt`): a service's band and a date leaf's head are filled with
+  the day's colour (`toneFill`, words in `BS.onDay`), and that block throws its light on the card or the page under it
+  (`Modifier.dayLight`, `cardSurface(kind)`, `litSurface`). No rail on a card's edge. Jóvenes is yellow and a group its own
+  hue (`JovenesTone.fill`, `MeetingLeaf`), Oasis Kids mint (`BS.dayFillKids`). The key is a rose block (`KeyPill`, the
+  stepper), the tempo lime, «Roles del mes» plain names with Líderes in the lilac of the voices and «Falta» in amber.
+- **Saturday and Sunday on Inicio** (`HomeHead`, `WeekendTabs`): one service big at a time. The chosen day's tab is the top
+  of its block, drawn with the band's own paint, and it crosses to the other day and takes its colour (`toneAcrossSettling`;
+  with the phone's animations off it is simply there). Drawn in shots 214 to 217.
 - **A primary button, a chosen value, a switch that is on** are filled with the brand's cyan in both themes (`BS.brand`,
   words in `BS.onBrand`, `BS.brandEdge` around it, which is what shows it on a light page): `BrandButton`, `Segments`,
   `Modifier.chosen`, `BrandSwitch`. `BS.accent` is for words and icons: in light it is a navy.

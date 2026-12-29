@@ -92,6 +92,8 @@ data class BackstageColors(
     val dayFillSpecial: Color = rgb(238, 150, 255),
     /** The same kind of block for a Jóvenes meeting. */
     val dayFillJovenes: Color = rgb(255, 214, 56),
+    /** And for an Oasis Kids Sunday: mint. */
+    val dayFillKids: Color = rgb(73, 209, 188),
     val dayFarSaturday: Color,
     val dayFarSunday: Color,
     val dayFarSpecial: Color,
@@ -288,6 +290,11 @@ fun toneGlow(kind: ServiceKind): Color = when (kind) {
 /** The block from side to side: lit from the number's side, weakest at the far end. */
 @Composable
 fun toneAcross(kind: ServiceKind): Brush = Brush.horizontalGradient(0.25f to toneFill(kind), 1f to toneFar(kind))
+
+/** [toneAcross] going from the colour it had to this day's (Inicio, from Saturday to Sunday): the same block, never two. */
+@Composable
+fun toneAcrossSettling(kind: ServiceKind): Brush =
+    Brush.horizontalGradient(0.25f to settling(toneFill(kind)), 1f to settling(toneFar(kind)))
 
 @Composable
 fun toneWash(kind: ServiceKind): Color =

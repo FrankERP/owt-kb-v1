@@ -472,15 +472,16 @@ private fun DayCell(date: String, mark: CalendarMath.DayMark?, today: String, ch
 private fun Legend(entries: List<CalendarEntry>) {
     val legend = CalendarMath.legend(entries)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        legend.tones.forEach { LegendItem(it.color(), it.label) }
-        if (legend.mine) LegendItem(BS.positive, "Te toca")
+        // Each with the shape its mark has under a day: round, square, and the short bar of «te toca».
+        legend.tones.forEach { LegendItem(it.color(), it.label, if (it == CalendarTone.Kids || it == CalendarTone.Jovenes) RoundedCornerShape(1.5.dp) else CircleShape) }
+        if (legend.mine) LegendItem(BS.positive, "Te toca", CircleShape, bar = true)
     }
 }
 
 @Composable
-private fun LegendItem(color: Color, label: String) {
+private fun LegendItem(color: Color, label: String, shape: androidx.compose.ui.graphics.Shape, bar: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+        Box((if (bar) Modifier.size(11.dp, 4.dp) else Modifier.size(7.dp)).clip(shape).background(color))
         Text(label, style = bsBody(13), color = BS.inkMuted)
     }
 }

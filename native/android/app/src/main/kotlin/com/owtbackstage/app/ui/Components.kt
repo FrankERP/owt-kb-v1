@@ -358,7 +358,16 @@ fun LineIcon(icon: ImageVector, size: Dp = 14.dp, tint: Color = BS.inkMuted, mod
 @Composable
 fun DateLeaf(date: String, kind: ServiceKind) = ToneLeaf(date, BS.onDay, toneFill(kind))
 
-/** [DateLeaf] in any colour (an Oasis Kids Sunday, a Jóvenes meeting): [tone] is the weekday's words, [wash] what is behind them. */
+/** A leaf whose head is a solid block of [fill] (an Oasis Kids Sunday, a Jóvenes meeting), as a service's: [BackstageColors.onDay] on it. */
+@Composable
+fun SolidLeaf(date: String, fill: Color) = ToneLeaf(date, BS.onDay, fill)
+
+/** A card with the light of the block on its date leaf in its corner, and no rail: [glow] is that block's colour. */
+@Composable
+fun Modifier.litSurface(glow: Color?, strength: Float = 1f): Modifier =
+    railSurface(null).then(if (glow != null) Modifier.dayLight(glow.copy(alpha = 0.26f), strength) else Modifier)
+
+/** [DateLeaf] in any colour: [tone] is the weekday's words, [wash] what is behind them. */
 @Composable
 fun ToneLeaf(date: String, tone: Color, wash: Color = tone.copy(alpha = 0.14f)) {
     val (weekday, day, month) = ServiceDay.leaf(date)

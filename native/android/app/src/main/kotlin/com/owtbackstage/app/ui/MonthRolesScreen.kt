@@ -58,7 +58,7 @@ import com.owtbackstage.core.MonthRolesStore
 import com.owtbackstage.core.ServiceDay
 
 // «Roles del mes» (the iPhone's MonthRolesViews.swift): a whole month, one card per service: the day on its left, who
-// sings as pills by seat, the band along the foot and «Falta» where nobody is. A tap opens the service.
+// sings by seat, the band along the foot and «Falta» where nobody is. A tap opens the service.
 
 /** Its row on the Admin tab and over the drafts. */
 @Composable
@@ -203,7 +203,8 @@ private fun RolesCard(
     Column(
         modifier
             .clickable(role = Role.Button, onClickLabel = "Abrir el servicio", onClick = tap)
-            .cardSurface(service.kind)
+            // A month of cards: each day's light low, so the names are what is read.
+            .cardSurface(service.kind, light = 0.5f)
             .clearAndSetSemantics {
                 contentDescription = spoken
                 role = Role.Button
@@ -268,7 +269,7 @@ private fun Singers(service: MonthRolesService, stacked: Boolean, modifier: Modi
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     // On the first row of pills, whose words sit a little in.
-                    Text(place.label, style = bsBody(14), color = BS.inkDim, maxLines = 1, modifier = Modifier.width(labelWidth).padding(top = 3.dp))
+                    Text(place.label, style = bsBody(14), color = BS.inkDim, maxLines = 1, modifier = Modifier.width(labelWidth).padding(top = 2.dp))
                     Pills(place, Modifier.weight(1f))
                 }
             }
@@ -278,50 +279,36 @@ private fun Singers(service: MonthRolesService, stacked: Boolean, modifier: Modi
 
 @Composable
 private fun Pills(place: MonthRolesPlace, modifier: Modifier) {
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (place.people.isEmpty()) {
             Text(
                 MonthRolesCopy.MISSING,
                 style = bsBody(15, BodyWeight.Semibold),
                 color = BS.warning,
-                modifier = Modifier.border(1.dp, BS.warning.copy(alpha = 0.5f), CircleShape).padding(horizontal = 10.dp, vertical = 2.dp),
+                modifier = Modifier.padding(end = 4.dp, top = 2.dp, bottom = 2.dp),
             )
         }
         place.people.forEach { Pill(it, place.kind) }
     }
 }
 
-/** Who sings: Líderes in the brand's fill, BGVs and Coro in their washes, one's own name in the green of «tú». */
+/**
+ * Who sings, as plain names: Líderes in the lilac of the voices and a step heavier, the rest in ink, one's own name in
+ * the green of «tú». No pill: a month of them was a wall of capsules. Someone who marked the day keeps the sign.
+ */
 @Composable
 private fun Pill(person: MonthRolesPerson, kind: MonthRolesPlace.Kind) {
     val lead = kind == MonthRolesPlace.Kind.Lead
-    val fill = when {
-        person.mine -> BS.positive.copy(alpha = 0.10f)
-        lead -> BS.brand
-        kind == MonthRolesPlace.Kind.Coro -> BS.info.copy(alpha = 0.18f)
-        else -> BS.accent.copy(alpha = 0.18f)
-    }
-    val ink = if (person.mine) BS.positive else if (lead) BS.onBrand else BS.ink
-    val edge = when {
-        person.away -> BS.availability
-        person.mine -> BS.positive.copy(alpha = 0.5f)
-        lead -> BS.brandEdge
-        else -> Color.Transparent
-    }
+    val ink = if (person.mine) BS.positive else if (lead) BS.voces else BS.ink
     Row(
-        Modifier
-            // Asked for its height, a grid's row sizes each pill by its narrowest, a word per line: «Juan Carlos» would
-            // count as two lines and the card come out the wrong height.
-            .width(IntrinsicSize.Max)
-            .clip(CircleShape)
-            .background(fill)
-            .border(if (person.away) 2.dp else 1.dp, edge, CircleShape)
-            .padding(horizontal = 10.dp, vertical = 2.dp),
+        // Asked for its height, a grid's row sizes each name by its narrowest, a word per line: «Juan Carlos» would
+        // count as two lines and the card come out the wrong height.
+        Modifier.width(IntrinsicSize.Max).padding(end = 4.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(person.name, style = bsBody(15, BodyWeight.Semibold), color = ink)
-        if (person.away) LineIcon(LineIcons.calendarMinus, 12.dp, ink)
+        Text(person.name, style = bsBody(if (lead) 16 else 15, if (lead) BodyWeight.Extrabold else BodyWeight.Semibold), color = ink)
+        if (person.away) LineIcon(LineIcons.calendarMinus, 12.dp, BS.availabilityInk)
     }
 }
 

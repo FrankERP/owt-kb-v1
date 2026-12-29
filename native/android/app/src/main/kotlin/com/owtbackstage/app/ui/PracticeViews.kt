@@ -75,8 +75,9 @@ internal fun TempoPill(bpm: Int, timeSig: String?) {
         while (true) withFrameNanos { light.floatValue = 1f - (sound.beats() % 1.0).toFloat() }
     }
     val on = sound != null
-    val accent = BS.accent
-    val ink = if (on) accent else BS.inkMuted
+    // Lime is the tempo's own colour, here as on a setlist's row: the pill is not cyan, though a touch starts its click.
+    val accent = BS.tempo
+    val ink = accent
     Box(
         Modifier
             .heightIn(min = 48.dp)
@@ -89,7 +90,8 @@ internal fun TempoPill(bpm: Int, timeSig: String?) {
             Modifier
                 .clip(CircleShape)
                 .drawBehind { drawRect(accent.copy(alpha = 0.32f * light.floatValue)) }
-                .border(1.dp, if (on) accent.copy(alpha = 0.60f) else BS.ink.copy(alpha = 0.16f), CircleShape)
+                // Sounding: a heavier edge and the light on each beat, so it is not the colour alone.
+                .border(if (on) 2.dp else 1.dp, accent.copy(alpha = if (on) 0.90f else 0.40f), CircleShape)
                 .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),

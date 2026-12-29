@@ -318,7 +318,7 @@ private fun JovenesHomeLoaded(body: JovenesBody, handlers: JovenesHandlers) {
 /** «Te toca»: the reader's next turns, one row each. */
 @Composable
 private fun TurnsCard(turns: List<JovenesMeeting>, today: String, open: (String) -> Unit) {
-    Column(Modifier.railSurface(BS.positive)) {
+    Column(Modifier.litSurface(BS.positive, 0.6f)) {
         turns.forEachIndexed { index, m ->
             if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.08f)))
             Row(
@@ -329,7 +329,7 @@ private fun TurnsCard(turns: List<JovenesMeeting>, today: String, open: (String)
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                ToneLeaf(m.date, JovenesTone.lead(m))
+                MeetingLeaf(m)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(m.heading.uppercase(), style = bsDisplay(20, tracking = 0.02.em), color = BS.ink)
                     Text(listOfNotNull(rememberMeetingCountdown(m, today)?.text, m.time).joinToString(" · "), style = bsBody(14), color = BS.inkDim)
@@ -351,7 +351,7 @@ private fun TurnsCard(turns: List<JovenesMeeting>, today: String, open: (String)
 private fun MeetingPageHeader(meeting: JovenesMeeting, today: String) {
     Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            ToneLeaf(meeting.date, JovenesTone.lead(meeting))
+            MeetingLeaf(meeting)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(meeting.heading.uppercase(), style = bsDisplay(28, tracking = 0.02.em), color = BS.ink)
                 Text(ServiceDay.longLabel(meeting.date).capitalizedFirst(), style = bsBody(16), color = BS.inkMuted)
