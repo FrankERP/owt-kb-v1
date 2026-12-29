@@ -1433,7 +1433,7 @@ rows don't all re-render on every provider render. Consumers: `AudioPlayer`, `Da
 
 ---
 
-## `app/components/` — inventory (155 `.tsx` files: 42 top-level + 31 admin + 7 kids + 30 ui + 11 song + 4 availability + 2 assistant + 4 service + 22 jovenes + 2 account; recounted 2026-11-17 for `LibraryShelf` and `SongHeroCover`, ADR-0088 part 2)
+## `app/components/` — inventory (157 `.tsx` files: 42 top-level + 31 admin + 7 kids + 30 ui + 11 song + 4 availability + 4 assistant + 4 service + 22 jovenes + 2 account; recounted 2026-11-17 for `LibraryShelf` and `SongHeroCover`, ADR-0088 part 2)
 
 Legend: **[C]** client, **[S]** server.
 
@@ -1624,6 +1624,8 @@ behaviour of each, and the guards that pin them.
 | Component / module | Purpose |
 |-----------|---------|
 | `AssistantBubble` | The floating assistant, mounted ONCE by the client layout (inside `Provider`, after `BottomNav`) so the conversation survives navigation; held only in state, a reload starts fresh. Shown to `super-admin` and worship `admin` (`canUseAdminChat` on the session — cosmetic; the route re-checks the live record), never while impersonating, never on `/auth`, `/studio`, `/oauth`. A 56 px `Button variant="primary"` inside a FIXED wrapper (the primary sheen's `position: relative` beats a `fixed` utility on the button itself) at `z-40`, `bottom: calc(1.5rem + var(--bottom-nav-h, 0px) + var(--audio-player-h, 0px))`; it publishes `--assistant-fab-w` while mounted so the song page's «Editar» FAB steps left. Opens a `Presence as="aside"` card above it at `sm+` (the page stays usable beside it) and the whole screen on a phone. Header «Asistente» + «Viendo: {page}», «Nueva conversación», close; starter questions fitted to the page (`suggestionsFor`); «Cupo del mes: X de 15 USD»; the input is blocked when not configured or the cap is spent. Escape closes and refocuses the bubble; entry focus moves on the `[open]` edge only (ADR-0034). Textarea 16 px on a phone, border `edge-control`; Enter sends, Shift+Enter breaks the line. Guard: `AssistantBubble.test.tsx`, `bottomNavOffsetSync.test.ts`. |
+| `AssistantTopButton` | The assistant's button below `lg`: in the top bar, beside the avatar (`Navbar`), because floating it sat on the setlist's keys. While one is mounted `AssistantBubble` does not float below `lg`; a page without a top bar keeps the bubble. |
+| `assistantDock.ts` | What the two buttons share: `open`, how many top bars hold the button (`holdTopBar`), who opened the panel (the focus goes back there), and `useAssistantEligible`. |
 | `useAssistantChat` | The bubble's conversation: the status GET waits for the FIRST open (an admin who never opens it costs no Sanity read); each question is POSTed with the whole conversation, every user turn carrying the page it was asked from; streams `text`/`status`/`error`/`done`; a failed question is greyed, left out of the next request, and `send` resolves `false` so the bubble restores it to the input (client-mutation rule). |
 | `assistantPage.ts` | Neutral: `describePath` (a page's label from its path), `currentPage` (a page's own description wins only on its own path), `suggestionsFor`, and the one-slot store `setPageOverride`/`usePageOverride`. |
 | `AssistantPageContext` | Renders nothing; a page that knows more than its path registers `{path, label, refs}` while mounted. Used by the song page (`Canción: {title}` + the song ref) and `AdminPanel` (the tab's name). A Server Component renders it as JSX with plain props, never calls into it (ADR-0028). |

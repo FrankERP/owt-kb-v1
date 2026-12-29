@@ -17,6 +17,7 @@ vi.mock("next-auth/react", () => ({ useSession: () => ({ data: h.session }) }));
 vi.mock("next/navigation", () => ({ usePathname: () => h.pathname }));
 
 const { default: AssistantBubble, ASSISTANT_FAB_VAR } = await import("../AssistantBubble");
+const { default: AssistantTopButton } = await import("../AssistantTopButton");
 const { default: AssistantPageContext } = await import("../AssistantPageContext");
 
 function streamOf(events: AdminChatEvent[]): ReadableStream<Uint8Array> {
@@ -243,5 +244,32 @@ describe("AssistantBubble — the song FAB", () => {
     expect(document.documentElement.style.getPropertyValue(ASSISTANT_FAB_VAR)).toBe("4.25rem");
     view.unmount();
     expect(document.documentElement.style.getPropertyValue(ASSISTANT_FAB_VAR)).toBe("");
+  });
+});
+
+describe("AssistantTopButton — the button of a phone, in the top bar", () => {
+  it("takes the floating bubble's place, opens the panel and gets the focus back", async () => {
+    stubFetch([]);
+    const view = render(<><AssistantTopButton /><AssistantBubble /></>);
+    const [top, bubble] = screen.getAllByRole("button", { name: "Abrir el asistente" });
+    expect(bubble.closest("[data-screen-foot]")?.className).toContain("max-lg:hidden");
+    // Nothing floats, so the song button has nothing to step aside for.
+    expect(document.documentElement.style.getPropertyValue(ASSISTANT_FAB_VAR)).toBe("");
+
+    fireEvent.click(top);
+    await screen.findByText("Cupo del mes: 1.50 de 15 USD");
+    fireEvent.keyDown(screen.getByLabelText("Tu pregunta"), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(top));
+
+    // A page without a top bar: the bubble floats again.
+    view.rerender(<AssistantBubble />);
+    expect(screen.getByRole("button", { name: "Abrir el asistente" }).closest("[data-screen-foot]")?.className).not.toContain("max-lg:hidden");
+    expect(document.documentElement.style.getPropertyValue(ASSISTANT_FAB_VAR)).not.toBe("");
+  });
+
+  it("is not there for who may not use the assistant", () => {
+    asAdmin({ role: "member" });
+    render(<AssistantTopButton />);
+    expect(screen.queryByRole("button")).toBeNull();
   });
 });
