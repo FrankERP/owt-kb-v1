@@ -6,7 +6,8 @@
 //
 // The tabs are part of the block: the chosen one is painted with its day's fill and joins the
 // card under it; the other is the day's colour as words on a quiet ground. Which is chosen is
-// said by weight, ground and `aria-selected`, never by colour alone.
+// said by weight, ground and `aria-selected`, never by colour alone. On a wide window the two
+// tabs keep a tab's width at the card's left corner instead of stretching across the page.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DayCard, type DayCardProps } from "./DayCard";
@@ -84,7 +85,7 @@ export default function HomeWeekend({ days, opens, today, viewer }: { days: Week
 
   return (
     <div>
-      <div role="tablist" aria-label="Servicio del fin de semana" className="flex overflow-hidden rounded-t-[14px] bg-ink/[0.04]">
+      <div role="tablist" aria-label="Servicio del fin de semana" className="flex overflow-hidden rounded-t-[14px] bg-ink/[0.04] md:w-fit">
         {days.map((day, i) => {
           const on = day.id === shown.id;
           return (
@@ -105,7 +106,7 @@ export default function HomeWeekend({ days, opens, today, viewer }: { days: Week
                 e.preventDefault();
                 choose(days[(i + step + days.length) % days.length], true);
               }}
-              className={`flex min-h-[48px] flex-1 flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-t-[14px] py-1.5 pl-5 pr-3 text-left transition-colors duration-fast focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink ${on ? TAB[day.tone].on : `${TAB[day.tone].off} hover:bg-ink/[0.05]`}`}
+              className={`flex min-h-[48px] flex-1 flex-wrap md:min-w-[14rem] md:flex-none items-center gap-x-2.5 gap-y-0.5 rounded-t-[14px] py-1.5 pl-5 pr-3 text-left transition-colors duration-fast focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink ${on ? TAB[day.tone].on : `${TAB[day.tone].off} hover:bg-ink/[0.05]`}`}
             >
               <span className={`font-label text-[14px] uppercase tracking-[0.14em] ${on ? "font-semibold" : ""}`}>{day.label}</span>
               {day.mine && (
