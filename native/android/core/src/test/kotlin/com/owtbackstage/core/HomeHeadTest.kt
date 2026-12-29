@@ -117,7 +117,9 @@ class HomeHeadTest {
         assertEquals("sun", head.shown(HomePick(today, "sat-9"), today)?.id, "a service that is not one of the two")
         // The weekend passed with the app open: the old choice says nothing of the next one.
         val later = HomeHead.make(weekend().drop(2))
-        assertEquals("sat-9", later.shown(HomePick(today, "sat"), today)?.id)
+        // (It opens on its Sunday, the person's day; the iPhone's test says «sat-9» here, against its own rule.)
+        assertEquals(listOf("sat-9", "sun-10"), later.days.map { it.id })
+        assertEquals("sun-10", later.shown(HomePick(today, "sat"), today)?.id)
     }
 
     @Test
