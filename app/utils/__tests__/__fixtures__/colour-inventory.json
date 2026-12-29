@@ -9,8 +9,8 @@
   ],
   "summary": {
     "literalRows": 386,
-    "filesScanned": 1001,
-    "filesWithColour": 76,
+    "filesScanned": 1004,
+    "filesWithColour": 77,
     "byCategory": {
       "2": 4,
       "4": 82,
@@ -3404,7 +3404,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 293,
+      "line": 282,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3416,7 +3416,19 @@
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 51,
+      "line": 44,
+      "disposition": "B",
+      "reason": null
+    },
+    {
+      "file": "app/components/assistant/AssistantBubble.tsx",
+      "category": 8,
+      "categoryName": "svg-attribute",
+      "value": "stroke=\"currentColor\"",
+      "alpha": null,
+      "utility": null,
+      "carrier": "stroke",
+      "line": 52,
       "disposition": "B",
       "reason": null
     },
@@ -3433,26 +3445,14 @@
       "reason": null
     },
     {
-      "file": "app/components/assistant/AssistantBubble.tsx",
+      "file": "app/components/assistant/ChatIcon.tsx",
       "category": 8,
       "categoryName": "svg-attribute",
       "value": "stroke=\"currentColor\"",
       "alpha": null,
       "utility": null,
       "carrier": "stroke",
-      "line": 68,
-      "disposition": "B",
-      "reason": null
-    },
-    {
-      "file": "app/components/assistant/AssistantBubble.tsx",
-      "category": 8,
-      "categoryName": "svg-attribute",
-      "value": "stroke=\"currentColor\"",
-      "alpha": null,
-      "utility": null,
-      "carrier": "stroke",
-      "line": 76,
+      "line": 3,
       "disposition": "B",
       "reason": null
     },

@@ -3,6 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import NavMenu from "./NavMenu";
 import NavLinks from "./NavLinks";
+import AssistantTopButton from "./assistant/AssistantTopButton";
 import CueStrip from "./ui/CueStrip";
 import NavbarUnderPage from "./ui/NavbarUnderPage";
 import { NAVBAR_H_CLASS } from "@/app/utils/navbarHeight";
@@ -73,10 +74,11 @@ const Navbar = ({ title = "", author = "", cue = true }: Props) => {
 
         {/* Right: the next service (desktop: a slim bar has one line, so it sits beside the
             avatar instead of under the links) and the single avatar/menu. */}
-        <div className="ml-auto flex min-w-0 shrink-0 items-center gap-4">
+        <div className="ml-auto flex min-w-0 shrink-0 items-center gap-2 lg:gap-4">
           {cue && <div className="hidden w-44 lg:block">
             <CueStrip align="end" />
           </div>}
+          <AssistantTopButton />
           <NavMenu />
         </div>
 

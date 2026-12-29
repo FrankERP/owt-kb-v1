@@ -1,7 +1,7 @@
 "use client";
 
-// The assistant bubble (ADR-0060): a floating button on every page for the admins who may use the
-// assistant, opening a chat that knows which page is on screen. A docked card at `sm+` — the page
+// The assistant bubble (ADR-0060): a button on every page for the admins who may use the assistant
+// (floating at `lg+`; below it, in the top bar, see `assistantDock.ts`), opening a chat that knows which page is on screen. A docked card at `sm+` — the page
 // stays visible and usable beside it, so the admin can ask about what they see — and the whole
 // screen on a phone. Mounted once by the client layout, so the conversation survives navigation.
 //
@@ -19,11 +19,13 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { usePathname } from "next/navigation";
-import { useSession } from "next-auth/react";
 import Button from "@/app/components/ui/Button";
 import Equalizer from "@/app/components/ui/Equalizer";
 import Presence from "@/app/components/ui/Presence";
-import { ADMIN_CHAT_LIMITS, canUseAdminChat } from "@/app/utils/adminChat";
+import { useMediaQuery } from "@/app/components/ui/useMediaQuery";
+import { ADMIN_CHAT_LIMITS } from "@/app/utils/adminChat";
+import { assistantOpener, closeAssistant, toggleAssistant, useAssistantDock, useAssistantEligible } from "./assistantDock";
+import { ChatIcon } from "./ChatIcon";
 import { currentPage, suggestionsFor, usePageOverride } from "./assistantPage";
 import { useAssistantChat } from "./useAssistantChat";
 
@@ -31,28 +33,10 @@ export const ASSISTANT_FAB_VAR = "--assistant-fab-w";
 /** The bubble (3.5rem) plus the gap the song FAB keeps from it. */
 const FAB_FOOTPRINT = "4.25rem";
 
-const HIDDEN_ROUTES = /^\/(auth|studio|oauth)(\/|$)/;
-
 export default function AssistantBubble() {
-  const { data: session } = useSession();
   const pathname = usePathname() ?? "/";
-  const user = session?.user;
-  const eligible =
-    !!user &&
-    !user.isImpersonating &&
-    !HIDDEN_ROUTES.test(pathname) &&
-    canUseAdminChat({ role: user.role, ministries: user.ministries ?? ["worship"] });
-  if (!eligible) return null;
+  if (!useAssistantEligible()) return null;
   return <AssistantDock pathname={pathname} />;
-}
-
-function ChatIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4H6.5A2.5 2.5 0 0 1 4 13.5z" strokeLinejoin="round" />
-      <path d="M8.5 8.5h7M8.5 11.5h4.5" strokeLinecap="round" />
-    </svg>
-  );
 }
 
 function CloseIcon() {
@@ -82,8 +66,13 @@ function SendIcon() {
 const BOTTOM = "calc(1.5rem + var(--bottom-nav-h, 0px) + var(--audio-player-h, 0px))";
 
 function AssistantDock({ pathname }: { pathname: string }) {
-  const [open, setOpen] = useState(false);
+  const { open, topBars } = useAssistantDock();
   const [everOpened, setEverOpened] = useState(false);
+  if (open && !everOpened) setEverOpened(true);
+  // Below `lg` the top bar carries the button; the bubble floats only where nothing else can.
+  const inTopBar = topBars > 0;
+  const wide = useMediaQuery("(min-width: 1024px)");
+  const floats = wide || !inTopBar;
   const [draft, setDraft] = useState("");
   const chat = useAssistantChat(everOpened);
   const own = usePageOverride();
@@ -94,19 +83,23 @@ function AssistantDock({ pathname }: { pathname: string }) {
 
   // The song FAB steps aside for the bubble while it is on screen.
   useEffect(() => {
+    if (!floats) return;
     const root = document.documentElement;
     root.style.setProperty(ASSISTANT_FAB_VAR, FAB_FOOTPRINT);
     return () => {
       root.style.removeProperty(ASSISTANT_FAB_VAR);
     };
-  }, []);
+  }, [floats]);
+
+  // Leaving (signing out, impersonating) closes the panel: it must not be open on coming back.
+  useEffect(() => closeAssistant, []);
 
   // Focus moves on the open EDGES only (ADR-0034): never on a re-render while typing. Back to the
-  // bubble on closing — after this render, since on a phone the bubble is hidden while open.
+  // button that opened it on closing — after this render, since on a phone the bubble is hidden while open.
   const wasOpen = useRef(false);
   useEffect(() => {
     if (!open) {
-      if (wasOpen.current) bubbleRef.current?.focus({ preventScroll: true });
+      if (wasOpen.current) (assistantOpener() ?? bubbleRef.current)?.focus({ preventScroll: true });
       wasOpen.current = false;
       return;
     }
@@ -119,11 +112,7 @@ function AssistantDock({ pathname }: { pathname: string }) {
     if (open) endRef.current?.scrollIntoView?.({ block: "end" });
   }, [open, chat.turns, chat.working]);
 
-  const toggle = () => {
-    setEverOpened(true);
-    setOpen((v) => !v);
-  };
-  const close = () => setOpen(false);
+  const close = closeAssistant;
 
   const ask = async (question: string) => {
     if (!question.trim() || chat.sending) return;
@@ -157,11 +146,11 @@ function AssistantDock({ pathname }: { pathname: string }) {
     <>
       {/* The wrapper is what is fixed: a primary Button's sheen sets `position: relative` in
           brand.css, which beats a `fixed` utility on the button itself and left it in the flow. */}
-      <div data-screen-foot="" className={`fixed right-4 sm:right-6 z-40 ${open ? "max-sm:hidden" : ""}`} style={{ bottom: BOTTOM }}>
+      <div data-screen-foot="" className={`fixed right-4 sm:right-6 z-40 ${inTopBar ? "max-lg:hidden" : open ? "max-sm:hidden" : ""}`} style={{ bottom: BOTTOM }}>
         <Button
           ref={bubbleRef}
           variant="primary"
-          onClick={toggle}
+          onClick={(e) => toggleAssistant(e.currentTarget)}
           aria-label={open ? "Cerrar el asistente" : "Abrir el asistente"}
           aria-expanded={open}
           // Its size follows the text size only up to 64 px: at 200% a 112 px circle sat on the headline.
