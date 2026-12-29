@@ -386,11 +386,11 @@ internal fun TeamCapsuleButton(text: String, onClick: () -> Unit, enabled: Boole
 /** The seat glyph a face wears: none in Voces, the instrument elsewhere (`TeamSection.badge`). */
 private fun TeamSection.glyph(label: String): ImageVector? = badge(label)?.let { SeatGlyph.forSeat(it, id) }
 
-/** A face with the editor's ring: amber for someone who marked the day unavailable, green for someone this change brings in. */
+/** A face with the editor's ring: the orange of «no puedo» for someone who marked the day unavailable, green for someone this change brings in. */
 @Composable
 fun TeamFace(name: String, photo: String?, size: Dp = 44.dp, badge: ImageVector? = null, entering: Boolean = false, unavailable: Boolean = false) {
     val ring = when {
-        unavailable -> BS.warning
+        unavailable -> BS.availability
         entering -> BS.positive
         else -> null
     }
@@ -604,7 +604,7 @@ private fun TeamMemberCell(
         TeamEditCopy.ENTERS.takeIf { entering && !member.unavailable },
     ).joinToString(" · ").ifEmpty { null }
     val detailTone = when {
-        member.unavailable -> BS.warning
+        member.unavailable -> BS.availability
         entering -> BS.positive
         else -> BS.inkDim
     }
@@ -768,7 +768,7 @@ fun TeamPersonContent(
                 Text(member.name.uppercase(), style = bsDisplay(26), color = BS.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (member.unavailable) TeamStrip(TeamEditCopy.PERSON_UNAVAILABLE, BS.warning)
+        if (member.unavailable) TeamStrip(TeamEditCopy.PERSON_UNAVAILABLE, BS.availability)
         val card = RoundedCornerShape(16.dp)
         Row(
             Modifier

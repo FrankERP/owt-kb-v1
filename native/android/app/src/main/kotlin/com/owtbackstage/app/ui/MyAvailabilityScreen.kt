@@ -767,9 +767,9 @@ private fun DayCell(iso: String, state: MyAvailabilityState, asks: Boolean, open
 /** The service tones from the read (`sun`, `sat`, `special`, `jovenes`). */
 @Composable
 private fun serviceTone(tone: String): Color = when (tone) {
-    "sun" -> BS.accent
-    "sat" -> BS.warning
-    "special" -> BS.info
+    "sun" -> BS.daySunday
+    "sat" -> BS.daySaturday
+    "special" -> BS.daySpecial
     else -> BS.inkMuted
 }
 
@@ -801,9 +801,9 @@ fun AvailabilityLegend(showsJovenes: Boolean) {
             drawCircle(availability, size.minDimension / 2 - 0.6.dp.toPx(), style = Stroke(1.2.dp.toPx(), pathEffect = dash))
         }
         LegendRow("Hoy") { drawCircle(accent, size.minDimension / 2 - 0.75.dp.toPx(), style = Stroke(1.5.dp.toPx())) }
-        LegendDot("Domingo", BS.accent)
-        LegendDot("Sábado", BS.warning)
-        LegendDot("Especial", BS.info)
+        LegendDot("Domingo", BS.daySunday)
+        LegendDot("Sábado", BS.daySaturday)
+        LegendDot("Especial", BS.daySpecial)
         if (showsJovenes) LegendDot("Jóvenes", BS.inkMuted)
     }
 }

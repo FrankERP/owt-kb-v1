@@ -50,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -176,14 +175,15 @@ fun QuietChip(
     }
 }
 
-/** A line under a header: a tone rail on the left, words, one action on the right. */
+/** A line under a header: a soft wash of its tone, words, one action on the right. */
 @Composable
 fun NoticeStrip(text: String, tone: Color, action: String, onAction: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .background(tone.copy(alpha = 0.06f))
-            .drawBehind { drawRect(tone, size = Size(2.dp.toPx(), size.height)) }
+            .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(tone.copy(alpha = 0.12f))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

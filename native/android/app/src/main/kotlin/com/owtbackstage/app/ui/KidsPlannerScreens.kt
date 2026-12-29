@@ -76,7 +76,6 @@ import com.owtbackstage.core.KidsSeatView
 import com.owtbackstage.core.KidsSection
 import com.owtbackstage.core.KidsWirePair
 import com.owtbackstage.core.ServiceDay
-import com.owtbackstage.core.ServiceKind
 
 // «Planear Kids» (the iPhone's KidsPlannerViews.swift, ADR-0091 K2): the web's `/kids/admin` in three sections —
 // «Domingos» (the month's Sundays with «Generar mes», «Otra opción», the bench «Falta colocar» and a seat picker that lists
@@ -376,7 +375,7 @@ fun KidsPublishQuestion(
             modifier = Modifier.padding(top = 8.dp).semantics { heading() },
         )
         val placed = board.seats(date)
-        Column(Modifier.fillMaxWidth().cardSurface(ServiceKind.Sunday).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxWidth().litSurface(BS.dayFillKids).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             KidsSeat.entries.forEach { seat ->
                 val pair = placed[seat.wire]
                 if (pair != null) {
@@ -576,8 +575,10 @@ fun KidsPlannerSundayCard(
 ) {
     val published = board.published(date)
     val filled = board.seats(date).size
-    Column(Modifier.cardSurface(ServiceKind.Sunday).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    // An Oasis Kids Sunday: its leaf with the solid mint head and the mint light, not the services' blue Sunday (ADR-0111).
+    Column(Modifier.litSurface(BS.dayFillKids).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            SolidLeaf(date, BS.dayFillKids)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(KidsCopy.sunday(date), style = bsDisplay(22), color = BS.ink)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

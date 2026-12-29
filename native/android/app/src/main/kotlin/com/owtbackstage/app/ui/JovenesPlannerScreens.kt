@@ -57,7 +57,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -225,7 +224,7 @@ internal fun PlannerNoRevNote(modifier: Modifier = Modifier) {
     Text(PlannerCopy.NO_REV, style = bsBody(13), color = BS.inkDim, modifier = modifier)
 }
 
-/** A line under a form in a colour (the error, the warning, an unknown outcome), with a 2dp rule on its left. */
+/** A line under a form in a colour (the error, the warning, an unknown outcome), on a soft wash of that colour. */
 @Composable
 internal fun PlannerMessage(text: String, tone: Color, modifier: Modifier = Modifier) {
     Text(
@@ -234,8 +233,9 @@ internal fun PlannerMessage(text: String, tone: Color, modifier: Modifier = Modi
         color = tone,
         modifier = modifier
             .fillMaxWidth()
-            .drawBehind { drawRect(tone.copy(alpha = 0.6f), size = Size(2.dp.toPx(), size.height)) }
-            .padding(start = 12.dp),
+            .clip(RoundedCornerShape(12.dp))
+            .background(tone.copy(alpha = 0.12f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     )
 }
 

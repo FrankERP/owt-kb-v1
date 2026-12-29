@@ -89,8 +89,8 @@ internal fun TempoPill(bpm: Int, timeSig: String?) {
         Row(
             Modifier
                 .clip(CircleShape)
-                .drawBehind { drawRect(accent.copy(alpha = 0.32f * light.floatValue)) }
-                // Sounding: a heavier edge and the light on each beat, so it is not the colour alone.
+                // Sounding: a soft lime fill that stays, a heavier edge and the light on each beat, so it is not the edge alone.
+                .drawBehind { drawRect(accent.copy(alpha = (if (on) 0.20f else 0f) + 0.30f * light.floatValue)) }
                 .border(if (on) 2.dp else 1.dp, accent.copy(alpha = if (on) 0.90f else 0.40f), CircleShape)
                 .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,

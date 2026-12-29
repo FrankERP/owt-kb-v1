@@ -108,7 +108,10 @@ fun Modifier.dayLight(color: Color, strength: Float = 1f, x: Float = 0f, y: Floa
     drawRect(brush)
 }
 
-/** [cardSurface] with any rail colour (null = no rail). */
+/**
+ * [cardSurface] with a state: [rail] (unsaved, clashing, owed) colours the card's whole edge and washes it faintly. Never a
+ * rail on one side (ADR-0111). null: the plain card.
+ */
 @Composable
 fun Modifier.railSurface(rail: Color?): Modifier {
     val shape = RoundedCornerShape(PanelRadius)
@@ -119,8 +122,8 @@ fun Modifier.railSurface(rail: Color?): Modifier {
         .shadow(elevation = 3.dp, shape = shape, ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
         .clip(shape)
         .background(card)
-        .drawBehind { if (rail != null) drawRect(rail, size = Size(3.dp.toPx(), size.height)) }
-        .border(1.dp, border, shape)
+        .then(if (rail != null) Modifier.background(rail.copy(alpha = 0.07f)) else Modifier)
+        .border(if (rail != null) 1.5.dp else 1.dp, rail?.copy(alpha = 0.85f) ?: border, shape)
 }
 
 /** The cards that had their light since the app opened. */
@@ -604,14 +607,15 @@ fun SkeletonBlock(width: Dp?, height: Dp, radius: Dp = 6.dp) {
 /** No light at all. */
 private const val STILL = -1f
 
-/** A warning line with a 2dp rule on its left: Backstage answered with an error. */
+/** A warning line on a soft wash of its colour, no rule on its side: Backstage answered with an error. */
 @Composable
 fun Banner(text: String, modifier: Modifier = Modifier) {
     val warning = BS.warning
     Row(
         modifier
             .fillMaxWidth()
-            .drawBehind { drawRect(warning, size = Size(2.dp.toPx(), size.height)) }
+            .clip(RoundedCornerShape(12.dp))
+            .background(warning.copy(alpha = 0.12f))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

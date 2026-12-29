@@ -160,7 +160,7 @@ private fun PageTitle(text: String) {
 @Composable
 private fun ReloadFailedLine(text: String) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 16.dp).railSurface(BS.warning).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(12.dp)).background(BS.warning.copy(alpha = 0.12f)).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
