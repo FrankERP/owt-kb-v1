@@ -242,10 +242,10 @@ private fun Day(service: MonthRolesService, draft: Boolean, opening: Boolean, st
             Text(
                 leaf.first.uppercase(),
                 style = bsLabel(11, 0.12f),
-                color = toneColor(service.kind),
+                color = BS.onDay,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                modifier = Modifier.fillMaxWidth().background(toneWash(service.kind)).padding(vertical = 3.dp),
+                modifier = Modifier.fillMaxWidth().background(toneFill(service.kind)).padding(vertical = 3.dp),
             )
             Text(leaf.second, style = bsDisplay(28), color = BS.ink, maxLines = 1, modifier = Modifier.padding(vertical = 5.dp))
         }

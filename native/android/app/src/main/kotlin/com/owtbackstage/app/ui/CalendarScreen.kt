@@ -77,11 +77,11 @@ enum class CalendarLens { Agenda, Month }
 /** A day's colour in the Calendario (the iPhone's `CalendarTone.color`). */
 @Composable
 fun CalendarTone.color(): Color = when (this) {
-    CalendarTone.Sunday -> BS.accent
-    CalendarTone.Saturday -> BS.warning
-    CalendarTone.Special -> BS.info
-    CalendarTone.Kids -> BS.inkDim
-    CalendarTone.Jovenes -> BS.inkMuted
+    CalendarTone.Sunday -> BS.daySunday
+    CalendarTone.Saturday -> BS.daySaturday
+    CalendarTone.Special -> BS.daySpecial
+    CalendarTone.Kids -> BS.ministryKids
+    CalendarTone.Jovenes -> BS.ministryJovenes
 }
 
 /**
@@ -458,8 +458,12 @@ private fun DayCell(date: String, mark: CalendarMath.DayMark?, today: String, ch
             )
         }
         Row(Modifier.height(5.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            mark?.tones?.take(3)?.forEach { tone -> Box(Modifier.size(5.dp).clip(CircleShape).background(tone.color())) }
-            if (mark?.mine == true) Box(Modifier.size(5.dp).clip(CircleShape).background(BS.positive))
+            // The shape says it too: round is a service of Alabanza, square another ministry's, a short bar «te toca».
+            mark?.tones?.take(3)?.forEach { tone ->
+                val other = tone == CalendarTone.Kids || tone == CalendarTone.Jovenes
+                Box(Modifier.size(5.dp).clip(if (other) RoundedCornerShape(1.dp) else CircleShape).background(tone.color()))
+            }
+            if (mark?.mine == true) Box(Modifier.size(9.dp, 3.dp).clip(CircleShape).background(BS.positive))
         }
     }
 }

@@ -269,20 +269,22 @@ fun LibraryRow(song: LibrarySong, onClick: () -> Unit) {
     }
 }
 
-/** The musical key, the one place rose appears (ADR-0071). */
+/**
+ * The musical key, the one place rose appears (ADR-0071): a solid block with the note on it, so a column of keys reads
+ * at a glance and never looks like something to press (what is pressed is cyan).
+ */
 @Composable
 fun KeyPill(key: String, large: Boolean = false) {
     Text(
         Transpose.shown(key),
         style = bsLabel(if (large) 16 else 13),
-        color = BS.key,
+        color = BS.onKey,
         maxLines = 1,
         modifier = Modifier
             .defaultMinSize(minWidth = if (large) 44.dp else 34.dp)
-            .clip(CircleShape)
-            .background(BS.key.copy(alpha = 0.10f))
-            .border(1.dp, BS.key.copy(alpha = 0.35f), CircleShape)
-            .padding(horizontal = if (large) 14.dp else 9.dp, vertical = if (large) 6.dp else 3.dp),
+            .clip(RoundedCornerShape(if (large) 10.dp else 8.dp))
+            .background(BS.keyFill)
+            .padding(horizontal = if (large) 12.dp else 8.dp, vertical = if (large) 6.dp else 4.dp),
         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
     )
 }

@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
@@ -28,8 +29,13 @@ import com.owtbackstage.core.ServiceKind
 
 /**
  * The Backstage palette, the iPhone's Theme.swift role for role: every colour has a dark and a
- * light value and follows the phone's setting, so both apps read as the same product.
+ * light value and follows the phone's setting, so both apps read as the same product. The page is near black and
+ * carries no hue of its own, so every colour on it is a role with one job: cyan is what a finger touches, a day has its
+ * own colour (a block with its name on it, and the light that block throws), green is «tú», rose the key, sky a
+ * chord, lime a tempo.
  */
+private fun rgb(r: Int, g: Int, b: Int) = Color(r, g, b)
+
 @Immutable
 data class BackstageColors(
     val base: Color,
@@ -66,62 +72,137 @@ data class BackstageColors(
     val skeleton: Color,
     val skeletonLight: Color,
     val isDark: Boolean,
+    // «Bloque con luz»: a day's colour, never a state and never something to touch. `daySaturday`… is for the few WORDS
+    // and dots that name it. `dayFill…` is the BLOCK that says which day it is (a date leaf's head, a service's band): one
+    // lively value in both themes, always with the dark [onDay] on it. `dayFar…` is the same block where its light is
+    // weakest, `dayShade…` the band under the status bar on a service's page (deep in dark, for the phone's white clock),
+    // and `dayGlow…` how much of the block's light falls on the card or the page under it.
+    /** It is a Saturday. */
+    val daySaturday: Color,
+    /** It is a Sunday. */
+    val daySunday: Color,
+    /** It is a special service. */
+    val daySpecial: Color,
+    /** It belongs to Oasis Kids. */
+    val ministryKids: Color,
+    /** It belongs to all of Jóvenes (a group has its own colour, `JovenesTone`). */
+    val ministryJovenes: Color,
+    val dayFillSaturday: Color = rgb(255, 136, 104),
+    val dayFillSunday: Color = rgb(88, 140, 255),
+    val dayFillSpecial: Color = rgb(238, 150, 255),
+    /** The same kind of block for a Jóvenes meeting. */
+    val dayFillJovenes: Color = rgb(255, 214, 56),
+    val dayFarSaturday: Color,
+    val dayFarSunday: Color,
+    val dayFarSpecial: Color,
+    val dayShadeSaturday: Color,
+    val dayShadeSunday: Color,
+    val dayShadeSpecial: Color,
+    val dayGlowSaturday: Float,
+    val dayGlowSunday: Float,
+    val dayGlowSpecial: Float,
+    /** Words on a block: 5.1:1 or more on every part of it. */
+    val onDay: Color = rgb(1, 6, 24),
+    /** The key as a block: rose behind, [onKey] on it (9:1), the same in both themes like a day's. */
+    val keyFill: Color = rgb(241, 158, 196),
+    val onKey: Color = rgb(40, 12, 30),
+    /** A song's tempo. */
+    val tempo: Color,
+    /** The team by section: who sings, who plays, who is in the booth. */
+    val voces: Color,
+    val banda: Color,
+    val cabina: Color,
 )
 
-private fun rgb(r: Int, g: Int, b: Int) = Color(r, g, b)
 
 val DarkColors = BackstageColors(
-    base = rgb(1, 11, 23),
-    card = rgb(10, 25, 41),
-    raised = rgb(13, 34, 52),
-    sheet = rgb(6, 18, 32),
-    ink = rgb(215, 231, 246),
-    inkMuted = rgb(200, 216, 235),
-    inkDim = rgb(127, 148, 168),
+    base = rgb(9, 11, 15),
+    card = rgb(20, 24, 31),
+    raised = rgb(30, 35, 44),
+    sheet = rgb(14, 17, 22),
+    ink = rgb(236, 240, 245),
+    inkMuted = rgb(204, 211, 221),
+    inkDim = rgb(160, 169, 183),
     accent = rgb(0, 191, 255),
     brand = rgb(0, 191, 255),
     onBrand = rgb(1, 6, 24),
     brandEdge = rgb(0, 191, 255),
-    warning = rgb(245, 158, 11),
-    info = rgb(167, 139, 250),
+    warning = rgb(248, 176, 10),
+    info = rgb(150, 160, 255),
     positive = rgb(55, 245, 138),
-    negative = rgb(248, 113, 113),
-    key = rgb(227, 155, 198),
-    chord = rgb(0, 191, 255),
+    negative = rgb(255, 104, 126),
+    key = rgb(241, 158, 196),
+    chord = rgb(150, 216, 255),
     availability = rgb(249, 115, 22),
     availabilityInk = rgb(249, 115, 22),
     availabilityInkOnFill = rgb(249, 115, 22),
-    sheetTitle = rgb(200, 216, 235).copy(alpha = 0.5f),
-    skeleton = rgb(0, 53, 114).copy(alpha = 0.35f),
-    skeletonLight = rgb(0, 191, 255).copy(alpha = 0.14f),
+    sheetTitle = rgb(204, 211, 221).copy(alpha = 0.74f),
+    skeleton = rgb(236, 240, 245).copy(alpha = 0.10f),
+    skeletonLight = rgb(236, 240, 245).copy(alpha = 0.10f),
     isDark = true,
+    daySaturday = rgb(255, 136, 104),
+    daySunday = rgb(88, 140, 255),
+    daySpecial = rgb(238, 150, 255),
+    ministryKids = rgb(73, 209, 188),
+    ministryJovenes = rgb(255, 214, 56),
+    dayFarSaturday = rgb(232, 102, 70),
+    dayFarSunday = rgb(74, 122, 240),
+    dayFarSpecial = rgb(214, 120, 236),
+    dayShadeSaturday = rgb(161, 50, 17),
+    dayShadeSunday = rgb(27, 77, 206),
+    dayShadeSpecial = rgb(142, 41, 161),
+    dayGlowSaturday = 0.30f,
+    dayGlowSunday = 0.32f,
+    dayGlowSpecial = 0.26f,
+    tempo = rgb(199, 222, 120),
+    voces = rgb(190, 176, 255),
+    banda = rgb(134, 220, 204),
+    cabina = rgb(227, 193, 138),
 )
 
 val LightColors = BackstageColors(
-    base = rgb(245, 247, 250),
+    base = rgb(245, 246, 248),
     card = Color.White,
     raised = Color.White,
-    sheet = rgb(251, 252, 254),
-    ink = rgb(10, 25, 41),
-    inkMuted = rgb(31, 50, 71),
-    inkDim = rgb(74, 92, 114),
-    accent = rgb(0, 53, 114),
+    sheet = rgb(250, 251, 252),
+    ink = rgb(17, 21, 28),
+    inkMuted = rgb(45, 54, 68),
+    inkDim = rgb(82, 92, 108),
+    accent = rgb(0, 60, 112),
     brand = rgb(0, 191, 255),
     onBrand = rgb(1, 6, 24),
     brandEdge = rgb(0, 110, 170),
-    warning = rgb(120, 53, 15),
-    info = rgb(76, 29, 149),
-    positive = rgb(15, 107, 52),
-    negative = rgb(161, 27, 27),
-    key = rgb(163, 63, 117),
+    warning = rgb(116, 54, 0),
+    info = rgb(62, 58, 168),
+    positive = rgb(10, 98, 60),
+    negative = rgb(172, 10, 66),
+    key = rgb(170, 52, 116),
     chord = rgb(0, 110, 170),
     availability = rgb(234, 88, 12),
     availabilityInk = rgb(194, 65, 12),
     availabilityInkOnFill = rgb(154, 52, 18),
-    sheetTitle = rgb(31, 50, 71).copy(alpha = 0.7f),
-    skeleton = rgb(0, 31, 63).copy(alpha = 0.10f),
-    skeletonLight = rgb(0, 53, 114).copy(alpha = 0.18f),
+    sheetTitle = rgb(45, 54, 68).copy(alpha = 0.78f),
+    skeleton = rgb(17, 21, 28).copy(alpha = 0.10f),
+    skeletonLight = Color.White.copy(alpha = 0.55f),
     isDark = false,
+    daySaturday = rgb(182, 58, 8),
+    daySunday = rgb(29, 85, 227),
+    daySpecial = rgb(151, 41, 177),
+    ministryKids = rgb(6, 107, 121),
+    ministryJovenes = rgb(116, 92, 0),
+    dayFarSaturday = rgb(244, 116, 84),
+    dayFarSunday = rgb(76, 126, 246),
+    dayFarSpecial = rgb(224, 132, 244),
+    dayShadeSaturday = rgb(255, 136, 104),
+    dayShadeSunday = rgb(88, 140, 255),
+    dayShadeSpecial = rgb(238, 150, 255),
+    dayGlowSaturday = 0.30f,
+    dayGlowSunday = 0.26f,
+    dayGlowSpecial = 0.30f,
+    tempo = rgb(82, 100, 8),
+    voces = rgb(104, 72, 195),
+    banda = rgb(0, 109, 89),
+    cabina = rgb(126, 85, 23),
 )
 
 val LocalBackstageColors = staticCompositionLocalOf { DarkColors }
@@ -162,15 +243,51 @@ fun bsBody(size: Int, weight: BodyWeight = BodyWeight.Regular) = TextStyle(
 fun bsLabel(size: Int, tracking: Float = 0.08f) =
     TextStyle(fontFamily = BackstageFonts.label, fontSize = size.sp, letterSpacing = tracking.em, lineHeight = (size * 1.25).sp)
 
-/** The day's colour: Sunday accent, Saturday warning, special info (ServiceTone). */
+/** The day's colour for the few words and dots that name it: coral the Saturday, blue the Sunday, orchid a special service. */
 @Composable
 fun toneColor(kind: ServiceKind?): Color = when (kind) {
-    ServiceKind.Sunday -> BS.accent
-    ServiceKind.Saturday -> BS.warning
+    ServiceKind.Sunday -> BS.daySunday
+    ServiceKind.Saturday -> BS.daySaturday
     // A kind this build does not know is drawn like a special service (Fable review 2026-12-23).
-    ServiceKind.Special, ServiceKind.Unknown -> BS.info
+    ServiceKind.Special, ServiceKind.Unknown -> BS.daySpecial
     null -> BS.ink.copy(alpha = 0f)
 }
+
+/** The day's solid block (a date leaf's head, a service's band); its words are [BackstageColors.onDay]. */
+@Composable
+fun toneFill(kind: ServiceKind): Color = when (kind) {
+    ServiceKind.Sunday -> BS.dayFillSunday
+    ServiceKind.Saturday -> BS.dayFillSaturday
+    ServiceKind.Special, ServiceKind.Unknown -> BS.dayFillSpecial
+}
+
+/** The block at the end its light reaches least. */
+@Composable
+fun toneFar(kind: ServiceKind): Color = when (kind) {
+    ServiceKind.Sunday -> BS.dayFarSunday
+    ServiceKind.Saturday -> BS.dayFarSaturday
+    ServiceKind.Special, ServiceKind.Unknown -> BS.dayFarSpecial
+}
+
+/** The block under the status bar on a service's own page. */
+@Composable
+fun toneShade(kind: ServiceKind): Color = when (kind) {
+    ServiceKind.Sunday -> BS.dayShadeSunday
+    ServiceKind.Saturday -> BS.dayShadeSaturday
+    ServiceKind.Special, ServiceKind.Unknown -> BS.dayShadeSpecial
+}
+
+/** The light the block throws on what is around it: its colour with its strength in it. */
+@Composable
+fun toneGlow(kind: ServiceKind): Color = when (kind) {
+    ServiceKind.Sunday -> BS.dayFillSunday.copy(alpha = BS.dayGlowSunday)
+    ServiceKind.Saturday -> BS.dayFillSaturday.copy(alpha = BS.dayGlowSaturday)
+    ServiceKind.Special, ServiceKind.Unknown -> BS.dayFillSpecial.copy(alpha = BS.dayGlowSpecial)
+}
+
+/** The block from side to side: lit from the number's side, weakest at the far end. */
+@Composable
+fun toneAcross(kind: ServiceKind): Brush = Brush.horizontalGradient(0.25f to toneFill(kind), 1f to toneFar(kind))
 
 @Composable
 fun toneWash(kind: ServiceKind): Color =

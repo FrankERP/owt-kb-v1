@@ -77,9 +77,36 @@ import com.owtbackstage.core.uniqueFaces
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** A card with an edge: the card colour, the day's 3dp rail on the left, a hairline and a soft shadow. */
+/**
+ * A card with an edge: the card colour, a hairline and a soft shadow. A day's card says its day on the head of its date
+ * leaf, and with a [kind] that head lights the card's corner: no rail on the edge, no hard line, only the day falling on
+ * the card. [light]: how much of it (a month of cards takes less).
+ */
 @Composable
-fun Modifier.cardSurface(kind: ServiceKind? = null): Modifier = railSurface(kind?.let { toneColor(it) })
+fun Modifier.cardSurface(kind: ServiceKind? = null, light: Float = 1f): Modifier {
+    val glow = kind?.let { toneGlow(it) }
+    return railSurface(null).then(if (glow != null) Modifier.dayLight(glow, light) else Modifier)
+}
+
+/** How far a day's light reaches before it dies out. */
+val DayLightReach = 290.dp
+
+/**
+ * A day's light on a surface: strongest at ([x], [y]) of this box, where the block that throws it is, gone
+ * [DayLightReach] away, with no edge of its own. It only draws, behind what the box holds.
+ */
+fun Modifier.dayLight(color: Color, strength: Float = 1f, x: Float = 0f, y: Float = 0f): Modifier = drawBehind {
+    val alpha = color.alpha * strength
+    val brush = Brush.radialGradient(
+        0f to color.copy(alpha = alpha),
+        0.5f to color.copy(alpha = alpha * 0.44f),
+        0.8f to color.copy(alpha = alpha * 0.12f),
+        1f to color.copy(alpha = 0f),
+        center = Offset(x, y),
+        radius = DayLightReach.toPx(),
+    )
+    drawRect(brush)
+}
 
 /** [cardSurface] with any rail colour (null = no rail). */
 @Composable
@@ -327,11 +354,11 @@ fun LineIcon(icon: ImageVector, size: Dp = 14.dp, tint: Color = BS.inkMuted, mod
     Icon(icon, contentDescription = null, modifier = modifier.size(size), tint = tint)
 }
 
-/** The date as a calendar leaf: the weekday on the day's wash, the day number, the month. */
+/** The date as a calendar leaf: the weekday on the day's solid block, the day number, the month. */
 @Composable
-fun DateLeaf(date: String, kind: ServiceKind) = ToneLeaf(date, toneColor(kind), toneWash(kind))
+fun DateLeaf(date: String, kind: ServiceKind) = ToneLeaf(date, BS.onDay, toneFill(kind))
 
-/** [DateLeaf] in any colour (an Oasis Kids Sunday, a Jóvenes meeting). */
+/** [DateLeaf] in any colour (an Oasis Kids Sunday, a Jóvenes meeting): [tone] is the weekday's words, [wash] what is behind them. */
 @Composable
 fun ToneLeaf(date: String, tone: Color, wash: Color = tone.copy(alpha = 0.14f)) {
     val (weekday, day, month) = ServiceDay.leaf(date)

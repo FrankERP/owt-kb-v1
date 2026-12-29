@@ -96,6 +96,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -180,6 +182,8 @@ import com.owtbackstage.core.Stage
 import com.owtbackstage.core.following
 import com.owtbackstage.core.Connection
 import com.owtbackstage.core.HomeGreeting
+import com.owtbackstage.core.HomeHead
+import com.owtbackstage.core.HomePick
 import com.owtbackstage.core.Me
 import com.owtbackstage.core.Phase
 import com.owtbackstage.core.ServiceMonth
@@ -1116,6 +1120,13 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                             // iOS «Editar mes»: its back goes to Admin, and says so.
                             backLabel = if (current.admin == "month") "Volver a Admin" else "Volver",
                             under = { !told || pageScrolls.under(top, edge) },
+                            // Edge to edge: a service's page wears its day up to the top of the screen, behind the
+                            // phone's status bar, and a song's page the rose of its key.
+                            tint = when {
+                                current.song != null -> BS.key.copy(alpha = 0.22f).compositeOver(BS.base)
+                                current.isServicePage -> current.service?.let { toneShade(it.kind) }
+                                else -> null
+                            },
                         )
                     }
                     (state.connection as? Connection.Offline)?.let { OfflineStrip(it.shownSince, now, actions::reconnect) }
@@ -1177,6 +1188,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                     if (page.tab == MainTab.Calendar) calendarState.window?.today ?: loaded?.today.orEmpty() else loaded?.today.orEmpty(),
                                     leave = { closeService() },
                                     landing = landing?.takeIf { page.tab == MainTab.Home && it.roleId == page.service.id },
+                                    shaded = true,
                                 )
                             }
                             page.admin == "plan" -> actions.monthPlan?.let { plan ->
@@ -2014,6 +2026,9 @@ private data class Page(
 ) {
     /** The set's next song, opened by «Sigue» in the place of [other]: a step forward at the same depth. */
     fun follows(other: Page): Boolean = song != null && other.song?.following == song
+
+    /** A service's own page is what shows: the top bar wears its day. */
+    val isServicePage: Boolean get() = service != null && !availability && song == null && propose == null
     val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|${song?.setIndex}|$meeting|$meetingList|$admin|$propose|$planner"
 }
 
@@ -2126,12 +2141,14 @@ fun TopBar(
     backLabel: String = "Volver",
     /** Whether the page has gone under the bar, which is when its line shows; asked on every scroll, so it only reads. */
     under: () -> Boolean = { true },
+    /** The colour of the page under the bar when it has one of its own (a service's day, a song's key): the bar and the phone's status bar wear it. */
+    tint: Color? = null,
 ) {
     val asked by rememberUpdatedState(under)
     val lined by remember { derivedStateOf { asked() } }
-    val line = animateFloatAsState(if (lined) 0.08f else 0f, Motion.enter(), label = "bar line")
+    val line = animateFloatAsState(if (lined && tint == null) 0.08f else 0f, Motion.enter(), label = "bar line")
     val ink = BS.ink
-    Column(Modifier.background(BS.base).statusBarsPadding()) {
+    Column(Modifier.background(settling(tint ?: BS.base)).statusBarsPadding()) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (back != null) {
@@ -2143,7 +2160,9 @@ fun TopBar(
                             .semantics { contentDescription = backLabel },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Box(Modifier.size(36.dp).border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
+                        // Over a page's colour the way back floats on a veil of the page's own, as the iPhone's glass does.
+                        val veil = if (tint != null) BS.base.copy(alpha = 0.32f) else Color.Transparent
+                        Box(Modifier.size(36.dp).clip(CircleShape).background(veil).border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape), contentAlignment = Alignment.Center) {
                             LineIcon(LineIcons.arrowLeft, 16.dp, BS.ink)
                         }
                     }
@@ -2237,10 +2256,14 @@ private fun Loaded(
     two: Boolean,
 ) {
     val greeting = HomeGreeting.make(me.displayName, today, list)
-    Greeting(greeting, hideLead = false, showSub = greeting.serviceId != list.firstOrNull()?.id)
+    val head = HomeHead.make(list)
+    // The line under the greeting says the rest only when the card cannot: not for either day of its weekend, or it
+    // would come and go, and move the card, each time the day changes.
+    Greeting(greeting, hideLead = false, showSub = !head.holds(greeting.serviceId))
     AvailabilityRow(availabilityEntry, pushInvite)
-    val next = list.firstOrNull()
-    if (next == null) {
+    val first = list.firstOrNull()
+    val next = head.shown(homePick, today)
+    if (first == null || next == null) {
         QuietState("Todavía no hay servicios publicados para los próximos tres meses.", LineIcons.calendar)
         return
     }
@@ -2248,14 +2271,29 @@ private fun Loaded(
     TwoColumns(two, first = {
         SheetTitle("Próximo servicio", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true)
         val opened = LocalServiceOpened.current
-        LaunchedEffect(next.id) { opened(next.id) }
-        Box(Modifier.arrives(arrival, 0).litOnce("service ${next.id}")) { ServiceFullCard(next, today) }
+        // The next service shown whole counts as opened. The other day of its weekend only once the person stays on it,
+        // or touches something in it (`HomeHead.seenAfter`): leaving it before then cancels the wait.
+        val wait = head.seenAfter(next.id)
+        LaunchedEffect(next.id, wait) {
+            if (wait > 0) delay((wait * 1000).toLong())
+            opened(next.id)
+        }
+        // The light and the arrival are the card's, once: not again for the other day.
+        Box(Modifier.arrives(arrival, 0).litOnce("service ${first.id}")) {
+            ServiceFullCard(
+                next,
+                today,
+                days = head.days,
+                pickDay = { homePick = HomePick(today, it.id) },
+                touched = if (wait > 0) ({ opened(next.id) }) else null,
+            )
+        }
         LocalServiceAdmin.current?.let { host ->
             host.proposals?.let { store -> NextServicePendingProposal(store, next.id, host.openProposal) }
             Box(Modifier.padding(top = 10.dp)) { NextServiceAdminFold(next, host.tools) }
         }
     }, second = {
-        val rest = list.drop(1).filter { !onlyMine || it.isMine }
+        val rest = head.after(list).filter { !onlyMine || it.isMine }
         Row(Modifier.padding(top = if (two) 28.dp else 40.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SheetTitle("Después")
             Box(Modifier.weight(1f).height(1.dp).background(BS.ink.copy(alpha = 0.10f)))
@@ -2276,6 +2314,9 @@ private fun Loaded(
         }
     })
 }
+
+/** Saturday or Sunday on Inicio's big card, when a weekend has both (`HomeHead`): kept while the app stays open. */
+private var homePick by mutableStateOf<HomePick?>(null)
 
 /** «Mi disponibilidad», then «Activa las notificaciones» under it (iOS `availabilityRow`); either may be absent. */
 @Composable
@@ -2358,7 +2399,7 @@ internal fun SkeletonCard(lines: Int) {
 
 /** A service's own page: the full card. [landing]: what the push or aviso that opened it is about. */
 @Composable
-fun ServicePage(service: AppService, today: String, leave: () -> Unit = {}, landing: ServiceLanding? = null) {
+fun ServicePage(service: AppService, today: String, leave: () -> Unit = {}, landing: ServiceLanding? = null, shaded: Boolean = false) {
     val opened = LocalServiceOpened.current
     LaunchedEffect(service.id) { opened(service.id) }
     val scroll = rememberScrollState()
@@ -2369,12 +2410,13 @@ fun ServicePage(service: AppService, today: String, leave: () -> Unit = {}, land
             .verticalScroll(scroll)
             .onGloballyPositioned { landing?.content = it }
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(bottom = 12.dp),
     ) {
         ReadingColumn {
             Column {
-                CompositionLocalProvider(LocalServiceLanding provides landing) { ServiceFullCard(service, today) }
-                LocalServiceAdmin.current?.let { host -> Box(Modifier.padding(top = 18.dp)) { ServicePageAdmin(service, host.tools, leave) } }
+                // The day's colour from the top of the page: the page is the service, not a card on a page.
+                CompositionLocalProvider(LocalServiceLanding provides landing) { ServiceFullCard(service, today, page = true, shaded = shaded) }
+                LocalServiceAdmin.current?.let { host -> Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp)) { ServicePageAdmin(service, host.tools, leave) } }
             }
         }
     }
