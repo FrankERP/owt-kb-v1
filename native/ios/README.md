@@ -109,6 +109,17 @@ is for a form where every field is words; one with dates, menus or chips keeps `
 
 One way for each, so a new screen reuses it:
 
+- **A colour has one job** ([ADR-0111](../../docs/adr/0111-a-day-is-a-solid-block-with-its-light-and-inicio-shows-one-service.md),
+  `Views/Theme.swift`): the page is almost black and carries no hue. A DAY is a solid block with its weekday written
+  on it in `BS.onDay` (`LeafHead`, `DateLeaf`, `ServiceTone.fill`: coral the Saturday, blue the Sunday, orchid a special
+  service; `BS.dayFillJovenes`, `BS.dayFillKids` for the other ministries) and the light that block throws on its card
+  (`cardSurface(tone:)`, or `glow:` for a block that is not a service's). Cyan is what is touched and where you are,
+  green «tú», amber something missing, red what a tap takes away, orange «no puedo», rose the key.
+- **Nothing carries a rail on its edge.** A line that warns is `noticeWash(_:)`; a card that is unsaved or clashes takes
+  its colour on its whole edge (`MotionTests.testNothingCarriesARail`).
+- **Inicio shows one service at a time**: on a weekend with two, `WeekendTabs` over the one card changes the day
+  (`HomeHead`, `HomePick`), and the other day counts in «Quién ya lo vio» only after 4 s or a touch
+  (`recordsServiceOpen(_:after:)`).
 - **A primary button, a chosen value, a switch that is on** are filled with the brand's cyan in both themes (`BS.brand`,
   words in `BS.onBrand`, `BS.brandEdge` around it, which is what shows it on a light page): `BrandButtonStyle`,
   `BrandSegments`, `.chosen(_:in:)`, `BrandToggleStyle`. `BS.accent` is for words and icons: in light it is a navy.

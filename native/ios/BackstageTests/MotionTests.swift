@@ -184,6 +184,30 @@ final class MotionTests: XCTestCase {
         }
     }
 
+    /// ADR-0111: a day is a solid block with dark words on it, the same in both themes, at 4.5:1 or more on every part
+    /// of it (its far end too), and so are a Jóvenes meeting's, an Oasis Kids Sunday's and the key's.
+    func testTheWordsOnABlockCanBeRead() {
+        let blocks = [
+            BS.dayFillSaturday, BS.dayFillSunday, BS.dayFillSpecial, BS.dayFarSaturday, BS.dayFarSunday, BS.dayFarSpecial,
+            BS.dayFillJovenes, BS.dayFillKids,
+        ]
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            for block in blocks { XCTAssertGreaterThanOrEqual(contrast(BS.onDay, block, style), 4.5) }
+            XCTAssertGreaterThanOrEqual(contrast(BS.onKey, BS.keyFill, style), 4.5)
+            // The words that name a ministry, on the page and on a card.
+            for words in [BS.ministryKids, BS.ministryJovenes] {
+                XCTAssertGreaterThanOrEqual(contrast(words, BS.base, style), 4.5)
+                XCTAssertGreaterThanOrEqual(contrast(words, BS.card, style), 4.5)
+            }
+        }
+    }
+
+    /// ADR-0111: no card carries a rail on its edge, for a day, a warning or a state. A warning is `noticeWash`, a state
+    /// the card's whole edge.
+    func testNothingCarriesARail() throws {
+        try assertNone(#"Rectangle\(\)\.fill\(.*\)\.frame\(width: [2-4]\)"#, except: [], "a rail on an edge: use noticeWash or the card's own edge")
+    }
+
     private func contrast(_ a: Color, _ b: Color, _ style: UIUserInterfaceStyle) -> Double {
         let x = luminance(a, style), y = luminance(b, style)
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)

@@ -1,6 +1,6 @@
 # ADR-0088: A worship service is a card, with faces and album covers
 
-**Date:** 2026-11-12 · **Status:** Accepted · **Amends:** ADR-0070 (the frameless sheet), ADR-0059 (where the day's colour may sit), ADR-0086 (the lit card's one site)
+**Date:** 2026-11-12 · **Status:** Accepted, amended by [ADR-0111](0111-a-day-is-a-solid-block-with-its-light-and-inicio-shows-one-service.md) (2026-12-29: on a weekend with two services Inicio shows one at a time, changed by two tabs; the card's day is a solid block with its light, not a band and a rail) · **Amends:** ADR-0070 (the frameless sheet), ADR-0059 (where the day's colour may sit), ADR-0086 (the lit card's one site)
 
 ## Context
 
