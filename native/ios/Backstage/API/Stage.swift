@@ -73,6 +73,9 @@ extension SongSeed {
     /// The set's next song; nil for its last one and for a song opened from no set.
     var next: SongSeed? { place.flatMap { $0.run.song(at: $0.index + 1) } }
 
+    /// The set's song beside it: 1 the next one, -1 the one before.
+    func neighbour(_ side: Int) -> SongSeed? { place.flatMap { $0.run.song(at: $0.index + side) } }
+
     /// The title a line has room for: a setlist sends it whole, «Cordero y León (Lion and The Lamb)».
     var shortTitle: String { SongTitle.main(title) }
 }

@@ -82,7 +82,7 @@ struct MonthRolesScreen: View {
                 .readableColumn()
                 // The Admin stack opens no songs of its own; a service's setlist does, as everywhere else.
                 .environment(\.openSong) { song = $0 }
-                .navigationDestination(item: $song) { SongView(seed: $0).readableColumn(AdaptiveLayout.wide) }
+                .navigationDestination(item: $song) { SongView(seed: $0) }
         }
     }
 
