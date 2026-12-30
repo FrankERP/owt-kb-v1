@@ -55,7 +55,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-// A set's songs side by side (ADR-0112): the page that follows the finger, its neighbour coming in beside it, and
+// A set's songs side by side (ADR-0113): the page that follows the finger, its neighbour coming in beside it, and
 // «‹ 2 de 5 ›» in the top bar, which stays still while they pass.
 
 /** Which song is on screen, which one is coming in beside it and how far the two have moved. One for the signed-in area. */

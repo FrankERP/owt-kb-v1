@@ -1,6 +1,6 @@
 "use client";
 
-// What a song's page shows while it loads, when it is the next one of a set (ADR-0112): its name, its key and the bar with
+// What a song's page shows while it loads, when it is the next one of a set (ADR-0113): its name, its key and the bar with
 // the arrows, which already answer. Any other way in shows the plain placeholder (`children`).
 
 import { useState } from "react";

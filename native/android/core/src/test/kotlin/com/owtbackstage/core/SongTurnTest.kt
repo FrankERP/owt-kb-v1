@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A set's songs passing from one to another (ADR-0112), in the iPhone's own cases. */
+/** A set's songs passing from one to another (ADR-0113), in the iPhone's own cases. */
 class SongTurnTest {
     private val set = listOf(
         AppSong(slug = "rio-claro", title = "Río claro", key = "G", songKey = "A"),
