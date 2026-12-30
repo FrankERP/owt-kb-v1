@@ -46,6 +46,21 @@ export function formatKey(key: string | null | undefined): string {
   return byItsName(plainKey(key.trim())).split("/").map(formatRoot).join("/");
 }
 
+const NOTE: Record<string, string> = { C: "do", D: "re", E: "mi", F: "fa", G: "sol", A: "la", B: "si" };
+
+/** A key for a screen reader, under the name it is shown by: «si bemol», «fa sostenido menor». A lone «G» is read as a
+ *  letter, and «♭» as nothing. What is not a plain key is left as it is shown. */
+export function spokenKey(key: string | null | undefined): string {
+  return formatKey(key)
+    .split("/")
+    .map((part) => {
+      const m = /^([A-G])([♭♯])?(m)?$/.exec(part);
+      if (!m) return part;
+      return [NOTE[m[1]], m[2] && (m[2] === "♭" ? "bemol" : "sostenido"), m[3] && "menor"].filter(Boolean).join(" ");
+    })
+    .join(" sobre ");
+}
+
 /**
  * A CHORD as a musician reads it: «C#m7b5» is «C♯m7♭5», «Bb/D» is «B♭/D». Its root and its bass like a
  * key's, and an accidental before a number («b5», «#11») too: that one alters a note, and any other «b»

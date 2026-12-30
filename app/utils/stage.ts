@@ -51,6 +51,30 @@ export function nextInRun(run: SetRun | null | undefined, song: PlacedSong): Set
   return i < 0 ? null : run!.songs[i + 1] ?? null;
 }
 
+/** One of the songs beside the one on screen, and its place, which is what opens it. */
+export interface BesideSong {
+  song: SetRunSong;
+  at: number;
+}
+
+/** Where a song stands in its set and what is at its sides: what «‹ 2 de 5 ›» says and a swipe goes to (ADR-0112). */
+export interface SetSteps {
+  /** 0-based. */
+  index: number;
+  total: number;
+  before: BesideSong | null;
+  after: BesideSong | null;
+}
+
+/** Null for a song that was not opened from a set, and for a set of one. */
+export function stepsInRun(run: SetRun | null | undefined, song: PlacedSong): SetSteps | null {
+  const index = placeInRun(run, song);
+  const songs = run?.songs ?? [];
+  if (index < 0 || songs.length < 2) return null;
+  const beside = (at: number): BesideSong | null => (songs[at] ? { song: songs[at], at } : null);
+  return { index, total: songs.length, before: beside(index - 1), after: beside(index + 1) };
+}
+
 const RUN_KEY = "owt-set-run";
 
 // Where storage is refused (private mode) the set still holds until the reload.

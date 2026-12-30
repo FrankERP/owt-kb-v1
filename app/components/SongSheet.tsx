@@ -15,6 +15,9 @@ import RehearsalPlayer from "./song/RehearsalPlayer";
 import SongReadingHeader from "./song/SongReadingHeader";
 import StageButton from "./song/StageButton";
 import NextInSet from "./song/NextInSet";
+import SetStepper, { saidStep } from "./song/SetStepper";
+import SongSheetAhead from "./song/SongSheetAhead";
+import { useSongTurn } from "./song/useSongTurn";
 import KeepAwake from "./song/KeepAwake";
 import TempoPill from "./song/TempoPill";
 import { TransposeProvider } from "./song/TransposeProvider";
@@ -31,6 +34,7 @@ import { useActiveSection } from "./ui/useActiveSection";
 import { useSongParts, type SongWords } from "./song/useSongParts";
 import { usePicked } from "@/app/utils/useSongSeat";
 import { songCoverUrl } from "@/app/utils/songCover";
+import { useStage } from "@/app/context/StageContext";
 import SongCover from "./service/SongCover";
 import { formatHistoryDate, ledVerb } from "@/app/utils/historyDate";
 import Button from "./ui/Button";
@@ -98,6 +102,26 @@ export default function SongSheet() {
   const toTitle = useRef(false);
   const place = sheet ? keyPlace(sheet._id, sheetPlayKey) : null;
   const pick = usePicked(place);
+  // The set knows which song was asked for before it is read, so the arrows, its name and its key do not go out while it
+  // loads: the page that slid in beside the other one is already it (ADR-0112).
+  const { run } = useStage();
+  const asked = !sheet && sheetPlace !== null ? run?.songs[sheetPlace] ?? null : null;
+  const [said, setSaid] = useState("");
+  /** As tall as the song before while the next one loads: the sheet would fold and open again under the finger. */
+  const [tall, setTall] = useState<number | undefined>();
+  const keepHeight = () => setTall(focusAnchorRef.current?.closest<HTMLElement>("[data-song-pages]")?.offsetHeight);
+  const { steps, coming, go, hostRef, frontRef, comingRef, nameRef, comingNameRef } = useSongTurn(
+    { id: sheet?._id ?? asked?.id, key: sheetPlayKey, at: sheetPlace },
+    (next) => {
+      const body = focusAnchorRef.current;
+      // What was focused inside leaves with its song; the arrows stay, and keep it.
+      toTitle.current = !!body?.closest("[data-song-pages]")?.contains(document.activeElement);
+      keepHeight();
+      setSaid(saidStep(next, run?.songs.length ?? 0));
+      if (body) body.scrollTop = 0;
+      openSheet(next.song.id, next.song.key ?? undefined, next.at);
+    },
+  );
   const [progress, setProgress] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -191,13 +215,32 @@ export default function SongSheet() {
         open={isOpen}
         // The Spanish name alone, as the song page heads (ADR-0070): the catalogue
         // string would repeat the original a line above the «original · artista» line.
-        title={<span ref={titleRef} tabIndex={-1} className="focus:outline-none">{sheet ? main || sheet.title : "Canción"}</span>}
+        title={
+          <span className="relative block">
+            <span ref={nameRef} className="block">
+              <span ref={titleRef} tabIndex={-1} className="focus:outline-none">{sheet ? main || sheet.title : asked ? splitSongTitle(asked.title).main : "Canción"}</span>
+            </span>
+            {coming && (
+              <span key={coming.at} ref={comingNameRef} aria-hidden="true" className="absolute inset-x-0 top-0 block truncate leading-tight">{splitSongTitle(coming.song.title).main}</span>
+            )}
+          </span>
+        }
+        headAction={steps && <SetStepper steps={steps} onStep={go} className="-my-[7px] -mr-2 sm:mr-0" />}
         label={sheet?.title ? `Canción: ${sheet.title}` : "Detalle de canción"}
         mode="sheet"
         size="lg"
         fallbackFocusRef={focusAnchorRef}
         onDismiss={closeSheet}
       >
+        <span className="sr-only" aria-live="polite">{said}</span>
+        {/* What the finger takes, under a head that stays: that one closes the sheet. */}
+        <div
+          ref={hostRef}
+          data-song-pages=""
+          className={`relative flex min-h-0 flex-1 flex-col overflow-x-clip ${steps ? "touch-pan-y touch-pinch-zoom" : ""}`}
+          style={{ minHeight: sheetLoading ? tall : undefined }}
+        >
+        <div ref={frontRef} className="flex min-h-0 flex-1 flex-col">
 
         {/* Under CueDialog's own title (the Spanish name): the original name and the artist, then the
             key / BPM / compás row — the song page's hero at sheet size. */}
@@ -253,9 +296,11 @@ export default function SongSheet() {
           />
         )}
 
+        {asked && !sheetError && <SongSheetAhead songKey={asked.key} />}
+
         {/* Scrollable body */}
         <div ref={focusAnchorRef} tabIndex={-1} className="flex-1 space-y-9 overflow-y-auto px-5 pb-6 pt-7">
-          {sheetLoading ? (
+          {asked && !sheetError ? null : sheetLoading ? (
             <div className="space-y-3">
               {[...Array(5)].map((_, i) => (
                 <Skeleton key={i} className="h-4" style={{ width: `${70 + (i % 3) * 10}%` }} />
@@ -284,7 +329,7 @@ export default function SongSheet() {
                   <div className="mt-5">
                     <NextInSet
                       song={stageSong}
-                      onPick={(next, at) => { toTitle.current = true; openSheet(next.id, next.key ?? undefined, at); }}
+                      onPick={(next, at) => { toTitle.current = true; setSaid(""); keepHeight(); openSheet(next.id, next.key ?? undefined, at); }}
                     />
                   </div>
                 </div>
@@ -474,6 +519,14 @@ export default function SongSheet() {
               </div>
             </div>
           ) : null}
+        </div>
+
+        </div>
+        {coming && (
+          <div key={coming.at} ref={comingRef} data-coming="" aria-hidden="true" inert className="pointer-events-none absolute inset-0 overflow-hidden">
+            <SongSheetAhead songKey={coming.song.key} />
+          </div>
+        )}
         </div>
       </CueDialog>
 

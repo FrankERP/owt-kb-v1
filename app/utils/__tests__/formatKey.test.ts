@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatChord, formatKey, formatKeys } from "../formatKey";
+import { formatChord, formatKey, formatKeys, spokenKey } from "../formatKey";
 
 describe("formatKey", () => {
   it("turns the accidental after the root into a symbol", () => {
@@ -52,6 +52,21 @@ describe("formatKeys", () => {
     expect(formatKeys(["Bb", "Ab"])).toBe("B♭ · A♭");
     expect(formatKeys([])).toBe("");
     expect(formatKeys(["F#m", "G"], ", ")).toBe("F♯m, G");
+  });
+});
+
+describe("spokenKey", () => {
+  it("is the shown key in words, under the same name", () => {
+    expect(spokenKey("G")).toBe("sol");
+    expect(spokenKey("Bb")).toBe("si bemol");
+    expect(spokenKey("F#m")).toBe("fa sostenido menor");
+    expect(spokenKey("C#")).toBe("re bemol");
+    expect(spokenKey("D/F#")).toBe("re sobre fa sostenido");
+  });
+
+  it("leaves alone what is not a plain key", () => {
+    expect(spokenKey("Modal")).toBe("Modal");
+    expect(spokenKey(null)).toBe("");
   });
 });
 

@@ -6,6 +6,7 @@ import NavLinks from "./NavLinks";
 import AssistantTopButton from "./assistant/AssistantTopButton";
 import CueStrip from "./ui/CueStrip";
 import NavbarUnderPage from "./ui/NavbarUnderPage";
+import { NavbarSongSteps } from "./song/SongTurnPage";
 import { NAVBAR_H_CLASS } from "@/app/utils/navbarHeight";
 
 interface Props {
@@ -58,16 +59,20 @@ const Navbar = ({ title = "", author = "", cue = true }: Props) => {
             and the page's own heading carries the title; on phones the bar keeps the
             title and the tab bar carries navigation. */}
         <div className="pointer-events-none absolute left-1/2 top-1/2 flex w-1/3 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center lg:w-auto lg:max-w-[60%]">
-          <div className="lg:hidden w-full min-w-0 flex flex-col items-center overflow-hidden">
+          {/* A song opened from a set has «‹ 2 de 5 ›» under its title, in place of the author and the next service, here
+              and at the desktop's right (ADR-0112). Nothing clips around it: it is as wide as this third of a phone. */}
+          <div className="lg:hidden w-full min-w-0 flex flex-col items-center">
             <p className="font-display text-lg font-semibold leading-tight text-ink truncate w-full text-center">
               {title}
             </p>
-            {author && (
-              <p className="font-body text-xs text-ink-dim truncate w-full text-center">
-                {author}
-              </p>
-            )}
-            {cue && <CueStrip />}
+            <NavbarSongSteps>
+              {author && (
+                <p className="font-body text-xs text-ink-dim truncate w-full text-center">
+                  {author}
+                </p>
+              )}
+              {cue && <CueStrip />}
+            </NavbarSongSteps>
           </div>
           <NavLinks />
         </div>
@@ -76,7 +81,9 @@ const Navbar = ({ title = "", author = "", cue = true }: Props) => {
             avatar instead of under the links) and the single avatar/menu. */}
         <div className="ml-auto flex min-w-0 shrink-0 items-center gap-2 lg:gap-4">
           {cue && <div className="hidden w-44 lg:block">
-            <CueStrip align="end" />
+            <NavbarSongSteps className="ml-auto">
+              <CueStrip align="end" />
+            </NavbarSongSteps>
           </div>}
           <AssistantTopButton />
           <NavMenu />

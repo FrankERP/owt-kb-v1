@@ -16,6 +16,7 @@ import { StageProvider } from "@/app/context/StageContext";
 import { forgetPicked } from "@/app/utils/songKeys";
 import { saveRun } from "@/app/utils/stage";
 import StageMode from "../song/StageMode";
+import { finger } from "../song/__tests__/touch";
 
 const closeSheet = vi.fn();
 const openSheet = vi.fn();
@@ -54,6 +55,7 @@ let sheet: Sheet | null = BASE;
 let sheetPlayKey: string | null = null;
 let sheetPlace: number | null = null;
 let sheetError = false;
+let sheetLoading = false;
 
 // jsdom ships no Web Audio API and the meta row now holds a real `TempoPill`.
 // Same fake as `tempoPill.test.tsx` — the smallest context the scheduler touches.
@@ -88,7 +90,7 @@ class FakeAudioContext {
 vi.mock("@/app/context/PlayerContext", () => ({
   usePlayer: () => ({
     sheet,
-    sheetLoading: false,
+    sheetLoading,
     sheetError,
     sheetPlayKey,
     sheetPlace,
@@ -112,6 +114,7 @@ beforeEach(() => {
   sheetPlayKey = null;
   sheetPlace = null;
   sheetError = false;
+  sheetLoading = false;
   forgetPicked();
   contexts.length = 0;
   vi.stubGlobal("AudioContext", FakeAudioContext);
@@ -255,6 +258,67 @@ describe("SongSheet's chart", () => {
     sheetPlace = null;
     render(tree());
     expect(screen.queryByText(/Sigue/)).toBeNull();
+  });
+
+  it("an arrow opens the song beside this one, which is named before it loads, and keeps the focus", async () => {
+    saveRun({ songs: set });
+    sheet = charted;
+    sheetPlayKey = "A";
+    sheetPlace = 0;
+    const view = render(tree());
+    expect(screen.getByText("Canción 1 de 2")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Es la primera canción" }).getAttribute("aria-disabled")).toBe("true");
+    const next = screen.getByRole("button", { name: "Canción siguiente: Dos" });
+    next.focus();
+    fireEvent.click(next);
+    await waitFor(() => expect(openSheet).toHaveBeenLastCalledWith("song-2", undefined, 1));
+    sheet = null;
+    sheetLoading = true;
+    sheetPlayKey = null;
+    sheetPlace = 1;
+    view.rerender(tree());
+    expect(document.querySelector("h2")!.textContent).toBe("Dos");
+    expect(screen.getByText("Canción 2 de 2")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Es la última canción" }));
+    expect(screen.getByText("Dos, canción 2 de 2").getAttribute("aria-live")).toBe("polite");
+    sheetLoading = false;
+    sheet = { ...charted, _id: "song-2", title: "Dos (Two)", slug: "dos" };
+    view.rerender(tree());
+    expect(document.activeElement?.getAttribute("data-step")).toBe("1");
+  });
+
+  it("a swipe over the words opens it too; one over the head does not", async () => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);
+    openSheet.mockClear();
+    saveRun({ songs: set });
+    sheet = charted;
+    sheetPlayKey = "A";
+    sheetPlace = 0;
+    render(tree());
+    finger(document.querySelector("h2")!, [[300, 60], [290, 60], [100, 60]]);
+    expect(openSheet).not.toHaveBeenCalled();
+    const letra = document.getElementById("hoja-letra")!;
+    finger(letra, [[300, 400], [290, 400], [100, 400]], { lift: false });
+    // The new name takes the old one's place in the head, which does not move.
+    const [old, next] = Array.from(document.querySelectorAll<HTMLElement>("h2 > span > span"));
+    expect([old.textContent, old.style.opacity, next.textContent, next.style.opacity]).toEqual(["Canción de Prueba", "0", "Dos", "1"]);
+    act(() => { letra.dispatchEvent(new Event("touchend", { bubbles: true })); });
+    await waitFor(() => expect(openSheet).toHaveBeenCalledWith("song-2", undefined, 1));
+    vi.restoreAllMocks();
+  });
+
+  it("opens on the close button, with arrows in the head or without", () => {
+    saveRun({ songs: set });
+    sheet = charted;
+    sheetPlayKey = "A";
+    sheetPlace = 0;
+    render(tree());
+    expect(document.activeElement?.hasAttribute("data-cue-close")).toBe(true);
+    cleanup();
+    sheetPlace = null;
+    render(tree());
+    expect(screen.queryByText(/^Canción \d de/)).toBeNull();
+    expect(document.activeElement?.hasAttribute("data-cue-close")).toBe(true);
   });
 
   it("closing Atril gives the focus back to its button on the sheet", async () => {

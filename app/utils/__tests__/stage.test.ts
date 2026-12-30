@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it } from "vitest";
-import { countStageHint, lastPageTop, nextInRun, nextPageTop, placeInRun, prevPageTop, parseRun, readStageHint, readStageText, readStoredRun, saveRun, saveStageText, stageTextDefault, stepStageText, topLineAt, STAGE_TEXT_STEPS, type SetRun, type StageLine } from "../stage";
+import { countStageHint, lastPageTop, nextInRun, nextPageTop, placeInRun, prevPageTop, parseRun, readStageHint, readStageText, readStoredRun, saveRun, saveStageText, stageTextDefault, stepStageText, topLineAt, stepsInRun, STAGE_TEXT_STEPS, type SetRun, type StageLine } from "../stage";
 
 const run: SetRun = {
   songs: [
@@ -26,6 +26,23 @@ describe("the set a song was opened from", () => {
     const twice: SetRun = { songs: [run.songs[0], run.songs[1], run.songs[0], { id: "z", slug: "final", title: "Final", key: null }] };
     expect(nextInRun(twice, { id: "a", key: "G", at: 0 })?.title).toBe("Casa de luz");
     expect(nextInRun(twice, { id: "a", key: "G", at: 2 })?.title).toBe("Final");
+  });
+
+  it("knows the songs at both sides, and which end it is at", () => {
+    expect(stepsInRun(run, { id: "b", key: "Db", at: 1 })).toEqual({
+      index: 1,
+      total: 3,
+      before: { song: run.songs[0], at: 0 },
+      after: { song: run.songs[2], at: 2 },
+    });
+    expect(stepsInRun(run, { id: "a", key: "G", at: 0 })?.before).toBeNull();
+    expect(stepsInRun(run, { id: "a", key: "A", at: 2 })?.after).toBeNull();
+  });
+
+  it("has nothing at the sides outside a set, or in a set of one", () => {
+    expect(stepsInRun(run, { id: "a", key: "G" })).toBeNull();
+    expect(stepsInRun(null, { id: "a", key: "G", at: 0 })).toBeNull();
+    expect(stepsInRun({ songs: [run.songs[0]] }, { id: "a", key: "G", at: 0 })).toBeNull();
   });
 
   it("is not this set's song from the Biblioteca, in another key, in another set, or with no set", () => {

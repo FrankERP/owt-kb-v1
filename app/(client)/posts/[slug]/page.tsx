@@ -31,6 +31,7 @@ import NextInSet from "@/app/components/song/NextInSet";
 import SongHeroPlay from "@/app/components/song/SongHeroPlay";
 import SongReadingHeader from "@/app/components/song/SongReadingHeader";
 import StageButton from "@/app/components/song/StageButton";
+import { SongTurnPages, SongTurnProvider } from "@/app/components/song/SongTurnPage";
 import LyricsAutoscroll from "@/app/components/song/LyricsAutoscroll";
 import TutorialPoster from "@/app/components/song/TutorialPoster";
 import { dimRepeatMarkers, LYRIC_EYEBROW_BLOCK } from "@/app/utils/lyricMarkers";
@@ -356,6 +357,7 @@ const Page = async ({ params, searchParams }: PageProps) => {
   const place = keyPlace(post._id, serviceKey);
 
   return (
+    <SongTurnProvider song={stageSong}>
     <div>
       <Navbar title={post?.title} author={post?.author} />
       {/* Tells the assistant bubble which song is on screen (ADR-0060). */}
@@ -366,6 +368,9 @@ const Page = async ({ params, searchParams }: PageProps) => {
           above the chart can never disagree with the chart. */}
       {/* Keyed by the service's key: the router keeps this page mounted when only `?tono=` changes. */}
       <TransposeProvider key={serviceKey ?? ""} nativeKey={heroKey} initialSemitones={heroSemitones} place={place}>
+
+      {/* All of the song follows the finger when it was opened from a set; the bar over it does not (ADR-0112). */}
+      <SongTurnPages>
 
       {/* ── Hero: a title on the plain page, as Inicio's greeting (ADR-0070) —
           no painted band, no centred stack; the edit control keeps its corner. */}
@@ -641,8 +646,10 @@ const Page = async ({ params, searchParams }: PageProps) => {
 
       </div>
 
+      </SongTurnPages>
       </TransposeProvider>
     </div>
+    </SongTurnProvider>
   );
 };
 

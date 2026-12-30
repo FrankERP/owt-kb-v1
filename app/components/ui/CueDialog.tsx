@@ -146,9 +146,12 @@ export default function CueDialog({
   fallbackFocusRef,
   mode = "modal",
   size = "md",
+  headAction,
 }: {
   open: boolean;
   title?: React.ReactNode;
+  /** A control beside the title, before the close button: it stays while the content under it changes (`SetStepper`). */
+  headAction?: React.ReactNode;
   label?: string;
   children: React.ReactNode;
   onDismiss: (reason: DismissReason) => void;
@@ -293,7 +296,8 @@ export default function CueDialog({
     const shell = shellRef.current;
     if (!shell) return;
     if (shell.contains(document.activeElement)) return;
-    const first = focusables(shell)[0] ?? shell;
+    // The close button, which is the first control of a dialog with a title, also where the head has one before it.
+    const first = shell.querySelector<HTMLElement>("[data-cue-close]") ?? focusables(shell)[0] ?? shell;
     first.focus({ preventScroll: true });
     // A dialog opened with a tap or a click moves focus here by script, and the browser may then
     // draw the keyboard's ring on the close button though no key was pressed. The focus stays
@@ -517,10 +521,12 @@ export default function CueDialog({
               )}
               {title && (
                 <div className="flex items-start justify-between gap-4 border-b border-ink/[0.08] bg-surface-lift/[0.03] px-5 py-5 sm:px-6">
-                  <h2 id={titleId} className="min-w-0 font-display text-2xl leading-tight text-ink">
+                  <h2 id={titleId} className={`min-w-0 font-display text-2xl leading-tight text-ink ${headAction ? "flex-1" : ""}`}>
                     {title}
                   </h2>
+                  {headAction}
                   <Button
+                    data-cue-close=""
                     variant="icon"
                     onClick={() => onDismiss("escape")}
                     aria-label={label ? `Cerrar ${label}` : "Cerrar diálogo"}

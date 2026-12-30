@@ -40,7 +40,7 @@ export default function AudioTransport({
   const shownTime = scrub === null ? currentTime : scrub * duration;
   const run = queue && queue.total > 1 && onSkip ? queue : null;
   return (
-    <div className="max-w-7xl mx-auto flex items-center gap-3 px-4 py-3">
+    <div data-keeps-swipe="" className="max-w-7xl mx-auto flex items-center gap-3 px-4 py-3">
       {run && (
         <button
           onClick={() => onSkip!(-1)}

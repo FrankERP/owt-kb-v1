@@ -33,6 +33,8 @@ export function useScrub(onSeek: ((fraction: number) => void) | undefined) {
     /** Where the finger is, 0 to 1, while it is down; null at rest. */
     scrub,
     handlers: onSeek && {
+      // A drag that starts here never changes the song (`useSongTurn`).
+      "data-keeps-swipe": "",
       onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
         justSought.current = false;
         if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;

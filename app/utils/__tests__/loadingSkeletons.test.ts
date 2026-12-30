@@ -20,7 +20,10 @@ const FILES = [
 describe.each(FILES)("%s", (rel) => {
   const src = readFileSync(path.join(REPO_ROOT, rel), "utf8");
   it("uses Skeleton and SkeletonGroup", () => {
-    expect(src).toMatch(/import Skeleton, \{ SkeletonGroup, NavbarSkeleton \} from "[./]*components\/ui\/Skeleton"/);
+    // The song's shapes are `SongPageAhead`'s: the next song of a set comes in with the same ones.
+    const own = src.includes("SongPageAhead") ? readFileSync(path.join(REPO_ROOT, "app/components/song/SongPageAhead.tsx"), "utf8") : src;
+    expect(own).toMatch(/import Skeleton\b/);
+    expect(src).toMatch(/import (?:Skeleton, )?\{ SkeletonGroup, NavbarSkeleton \} from "[./]*components\/ui\/Skeleton"/);
     expect(src).toMatch(/<SkeletonGroup label="/);
   });
   it("carries no animate-pulse", () => {
