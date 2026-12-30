@@ -30,8 +30,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.owtbackstage.core.AdminProposal
-import com.owtbackstage.core.AdminProposalsStore
 import com.owtbackstage.core.AppService
 import com.owtbackstage.core.ApprovedHistory
 import com.owtbackstage.core.BandCopyController
@@ -47,9 +45,10 @@ import com.owtbackstage.core.SetlistEditController
 import com.owtbackstage.core.TeamEditController
 import com.owtbackstage.core.TeamEditState
 
-// What an admin can do with one service (the iPhone's ServiceViews.swift `ServiceAdminActions`, `NextServiceAdminFold`,
-// `NextServicePendingProposal` and ServiceSeenViews.swift): on a service's page, the rows and «Quién ya lo vio»; under
-// Inicio's «Próximo servicio», «Propuesta de setlist por revisar» and the rows folded behind «Opciones del servicio».
+// What an admin can do with one service (the iPhone's ServiceViews.swift `ServiceAdminActions`, `NextServiceAdminFold`
+// and ServiceSeenViews.swift): on a service's page, the rows and «Quién ya lo vio»; under Inicio's «Próximo servicio»,
+// the rows folded behind «Opciones del servicio». A proposal that waits on a review is no longer a row here: it is
+// inside the card, in its Setlist section (ProposedSetlistViews.kt).
 // Draw these only for an admin (`me.reviewsProposals`); the server decides again on every call. «Editar equipo»,
 // «Editar setlist» and «Copiar la banda» show only on services dated today or later (CDMX, `TeamEditState.offered`),
 // before «Mensajes del servicio», and only when [ServiceAdminTools] has their makers.
@@ -173,35 +172,6 @@ fun ServiceOptionsToggle(open: Boolean, toggle: () -> Unit) {
         Text("Opciones del servicio", style = bsBody(15, BodyWeight.Semibold), color = BS.inkMuted, modifier = Modifier.weight(1f))
         LineIcon(LineIcons.chevronDown, 12.dp, BS.inkMuted, Modifier.turned(open))
     }
-}
-
-/**
- * Inicio's next service, for an admin: a lead's setlist proposal for it that waits on a review, one tap from it. It
- * reads the list the Admin tab already loads, so it costs no request, and draws nothing when no proposal waits.
- * [open] pushes the proposal's detail (by id).
- */
-@Composable
-fun NextServicePendingProposal(store: AdminProposalsStore, serviceId: String, open: (String) -> Unit) {
-    val state by store.state.collectAsState()
-    state.pendingProposal(serviceId)?.let { proposal ->
-        Box(Modifier.padding(top = 14.dp)) { PendingProposalRow(proposal) { open(proposal.id) } }
-    }
-}
-
-/** «Propuesta de setlist por revisar»: who sent it and how many songs. Presentational. */
-@Composable
-fun PendingProposalRow(proposal: AdminProposal, open: () -> Unit) {
-    AdminTintRow(
-        icon = LineIcons.list,
-        tint = BS.accent,
-        title = "Propuesta de setlist por revisar",
-        subtitle = proposal.pendingReviewDetail,
-        subtitleColor = BS.inkMuted,
-        onClick = open,
-        wash = 0.08f,
-        edge = 0.30f,
-        chevronTint = BS.accent,
-    )
 }
 
 // MARK: «Quién ya lo vio»

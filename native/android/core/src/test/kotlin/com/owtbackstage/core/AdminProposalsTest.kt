@@ -714,6 +714,172 @@ class AdminProposalsStoreTest {
         r.lists.add(AdminRead.Loaded(listOf(adminProposal(messages = listOf(threadMessage("m1", "2026-11-27T12:00:00Z"))))))
         assertEquals(listOf("m1"), review.verifyThread()?.map { it.key })
     }
+
+    // Inicio's «Setlist propuesto»: the card's Setlist section for whoever reviews proposals (ProposedSetlist).
+
+    private val four = listOf(adminSong("Uno", "D"), adminSong("Dos", "E", "m"), adminSong("Tres", "E", "m"), adminSong("Cuatro", ""))
+
+    private fun Rig.reviewOf(vararg rows: AdminProposal, id: String = "setlistProposal.a"): AdminProposalReview = runBlocking {
+        lists.add(AdminRead.Loaded(rows.toList()))
+        store.load()
+        AdminProposalReview(id, store).also { it.open() }
+    }
+
+    @Test fun aServiceWithNoSetlistShowsTheProposalInItsPlace() {
+        val r = Rig()
+        val review = r.reviewOf(adminProposal(songs = four, teamNotes = "Ensayo a las 5", serviceId = "sun-6").copy(pastorMessage = "Bienvenidos"))
+        val block = ProposedSetlist.make(review.state.value, hasSetlist = false)
+        assertEquals("setlistProposal.a", block.proposal?.id)
+        assertFalse(block.isEmpty)
+        assertEquals("De Luis · 4 canciones", block.detail)
+        assertEquals(listOf("Uno", "Dos", "Tres", "Cuatro"), block.rows.map { it.title })
+        assertEquals(listOf(1, 2, 3, 4), block.rows.map { it.number })
+        assertEquals("the key it is sung in; a dash when the lead left none", listOf("D", "E", "E", "—"), block.rows.map { it.key })
+        assertEquals("the medley is marked on its songs, and counted on its first", listOf(false, true, true, false), block.rows.map { it.medley })
+        assertEquals(listOf(null, 2, null, null), block.rows.map { it.medleyOpens })
+        assertEquals("what approving also does is named", listOf(ProposedSetlist.WITH_PASTOR, ProposedSetlist.WITH_TEAM), block.lines)
+        assertNull(block.notice)
+        assertEquals(ProposedSetlist.Main.Approve, block.main)
+        assertEquals("Aprobar", block.mainLabel)
+        assertTrue(block.mainEnabled)
+    }
+
+    @Test fun aServiceWithASetlistSaysTheProposalReplacesIt() {
+        val r = Rig()
+        val review = r.reviewOf(adminProposal(songs = four))
+        val block = ProposedSetlist.make(review.state.value, hasSetlist = true)
+        assertTrue(block.replaces)
+        assertEquals(listOf("Si la apruebas, reemplaza al setlist de arriba."), block.lines)
+        assertEquals(ProposedSetlist.Main.Approve, block.main)
+    }
+
+    @Test fun aProposalWithNoSongsCannotBeApprovedFromTheCard() {
+        val r = Rig()
+        val review = r.reviewOf(adminProposal(songs = emptyList()))
+        val block = ProposedSetlist.make(review.state.value, hasSetlist = true)
+        assertEquals("setlistProposal.a", block.proposal?.id)
+        assertNull("only «Ver propuesta» is left", block.main)
+        assertNull(block.mainLabel)
+        assertFalse(block.mainEnabled)
+        assertEquals("nothing to replace the setlist with", listOf(ProposedSetlist.NO_SONGS), block.lines)
+    }
+
+    @Test fun onlyAProposalThatWaitsOnTheAdminIsDrawn() {
+        assertTrue("nobody's proposal: the section everybody else sees", ProposedSetlist.make(null, hasSetlist = false).isEmpty)
+        for (status in listOf("draft", "changes_requested", "approved", "a_status_from_the_future")) {
+            val state = AdminProposalReview.State(ProposalReviewState(adminProposal(status = status)))
+            assertTrue(status, ProposedSetlist.make(state, hasSetlist = false).isEmpty)
+        }
+        val gone = ProposalReviewState(adminProposal()).also { it.apply(emptyList()) }
+        assertTrue("it left the list", ProposedSetlist.make(AdminProposalReview.State(gone), hasSetlist = false).isEmpty)
+    }
+
+    @Test fun approvingFromTheCardSendsTheRevisionDrawnAndLeavesItsLine() = runBlocking {
+        val r = Rig()
+        r.services = ServicesState.Loaded("2026-12-27", listOf(service("sun-6")))
+        val review = r.reviewOf(adminProposal(songs = four, date = "2027-01-03", serviceId = "sun-6"))
+        assertEquals(1, r.store.state.value.pendingCount)
+        val sheet = review.openApproval()!!
+        assertEquals(DecisionSheet(ProposalAction.Approve, "r1"), sheet)
+        assertTrue("opening the sheet sends nothing", r.sentDecisions.isEmpty())
+        r.decisions.add(ProposalDecisionOutcome.Done(ProposalDecisionResponse(status = "approved")))
+        r.lists.add(AdminRead.Loaded(listOf(adminProposal(rev = "r2", status = "approved", songs = four, date = "2027-01-03", serviceId = "sun-6"))))
+        assertEquals(DecisionNext.Close, review.decide(sheet, ""))
+        assertEquals("setlistProposal.a" to ProposalDecisionBody(ProposalAction.Approve, "r1", ""), r.sentDecisions.single())
+        assertEquals("Inicio's services are read again: the card then draws the setlist", 1, r.serviceReads)
+        assertEquals("the Admin tab's badge goes down", 0, r.store.state.value.pendingCount)
+        assertNull(r.store.state.value.pendingProposal("sun-6"))
+        val after = ProposedSetlist.make(review.state.value, hasSetlist = true)
+        assertNull("the block is gone", after.proposal)
+        assertEquals("and the result stays where the admin is looking", ProposedSetlist.Notice("Setlist publicado.", warns = false), after.notice)
+        assertFalse(after.isEmpty)
+    }
+
+    @Test fun aProposalThatChangedUnderTheSheetIsNotSentAndTheNewOneIsDrawn() = runBlocking {
+        val r = Rig()
+        val review = r.reviewOf(adminProposal(songs = four))
+        val sheet = review.openApproval()!!
+        val shorter = adminProposal(rev = "r2", songs = four.drop(1))
+        r.lists.add(AdminRead.Loaded(listOf(shorter)))
+        r.store.load()
+        assertTrue(review.land())
+        assertEquals(DecisionNext.Close, review.decide(sheet, ""))
+        assertTrue("nothing was sent", r.sentDecisions.isEmpty())
+        val block = ProposedSetlist.make(review.state.value, hasSetlist = false)
+        assertEquals(ProposedSetlist.Notice("La propuesta cambió. Revísala de nuevo.", warns = true), block.notice)
+        assertEquals("the new songs are already there", listOf("Dos", "Tres", "Cuatro"), block.rows.map { it.title })
+        assertTrue("and can be approved, from a sheet opened on them", block.mainEnabled)
+        assertEquals(DecisionSheet(ProposalAction.Approve, "r2"), review.openApproval())
+        assertNull("the tap on what is drawn now clears the line", ProposedSetlist.make(review.state.value, hasSetlist = false).notice)
+    }
+
+    @Test fun aReadThatChangesTheProposalOnTheCardSaysSo() = runBlocking {
+        val r = Rig()
+        val review = r.reviewOf(adminProposal(songs = four))
+        r.lists.add(AdminRead.Loaded(listOf(adminProposal(rev = "r2", songs = four.reversed()))))
+        r.store.load()
+        assertTrue(review.land())
+        val block = ProposedSetlist.make(review.state.value, hasSetlist = false)
+        assertEquals(ProposedSetlist.Notice(AdminProposalCopy.MOVED, warns = true), block.notice)
+        assertEquals(listOf("Cuatro", "Tres", "Dos", "Uno"), block.rows.map { it.title })
+        assertEquals(ProposedSetlist.Main.Approve, block.main)
+        assertTrue(block.mainEnabled)
+        // The decision carries the revision of what is drawn, never the one from before the read.
+        val sheet = review.openApproval()!!
+        r.decisions.add(ProposalDecisionOutcome.Done(ProposalDecisionResponse(status = "approved")))
+        r.lists.add(AdminRead.Loaded(listOf(adminProposal(rev = "r3", status = "approved", songs = four.reversed()))))
+        review.decide(sheet, "")
+        assertEquals("r2", r.sentDecisions.single().second.rev)
+    }
+
+    @Test fun aConflictOffersToReloadAndAFailureKeepsTheSheet() = runBlocking {
+        val r = Rig()
+        val review = r.reviewOf(adminProposal(songs = four))
+        val sheet = review.openApproval()!!
+        r.decisions.add(ProposalDecisionOutcome.Failed)
+        assertEquals("the same words as on the proposal's page", DecisionNext.Stay(AdminProposalCopy.FAILED), review.decide(sheet, ""))
+        assertNull(ProposedSetlist.make(review.state.value, hasSetlist = false).notice)
+        r.decisions.add(ProposalDecisionOutcome.Conflict)
+        assertEquals(DecisionNext.Close, review.decide(sheet, ""))
+        val locked = ProposedSetlist.make(review.state.value, hasSetlist = false)
+        assertEquals(ProposedSetlist.Notice(AdminProposalCopy.LOCK_CONFLICT_BODY, warns = true), locked.notice)
+        assertEquals(ProposedSetlist.Main.Reload, locked.main)
+        assertEquals("Recargar", locked.mainLabel)
+        assertTrue(locked.mainEnabled)
+        r.lists.add(AdminRead.Loaded(listOf(adminProposal(rev = "r2", songs = four.drop(2)))))
+        review.reload()
+        val reloaded = ProposedSetlist.make(review.state.value, hasSetlist = false)
+        assertEquals(ProposedSetlist.Main.Approve, reloaded.main)
+        assertEquals(AdminProposalCopy.MOVED, reloaded.notice?.text)
+        assertEquals(listOf("Tres", "Cuatro"), reloaded.rows.map { it.title })
+    }
+
+    @Test fun someoneWhoMayNoLongerReviewIsToldOnTheCard() = runBlocking {
+        val r = Rig()
+        val review = r.reviewOf(adminProposal(songs = four))
+        val sheet = review.openApproval()!!
+        r.decisions.add(ProposalDecisionOutcome.Forbidden)
+        assertEquals(DecisionNext.Close, review.decide(sheet, ""))
+        assertEquals(ProposedSetlist.Notice(AdminProposalCopy.NO_LONGER_ADMIN, warns = true), ProposedSetlist.make(review.state.value, hasSetlist = false).notice)
+    }
+
+    @Test fun eachDayOfTheWeekendHasItsOwnProposalAndItsOwnLine() = runBlocking {
+        val r = Rig()
+        val saturday = adminProposal(id = "p.sat", songs = four.take(2), serviceId = "sat-5")
+        val sunday = adminProposal(id = "p.sun", songs = four, serviceId = "sun-6")
+        val onSunday = r.reviewOf(saturday, sunday, id = "p.sun")
+        assertEquals("p.sat", r.store.state.value.pendingProposal("sat-5")?.id)
+        assertEquals("p.sun", r.store.state.value.pendingProposal("sun-6")?.id)
+        val onSaturday = AdminProposalReview("p.sat", r.store).also { it.open() }
+        val sheet = onSunday.openApproval()!!
+        r.decisions.add(ProposalDecisionOutcome.Forbidden)
+        onSunday.decide(sheet, "")
+        onSaturday.land()
+        val other = ProposedSetlist.make(onSaturday.state.value, hasSetlist = false)
+        assertNull("the other tab carries nothing of this one", other.notice)
+        assertEquals(listOf("Uno", "Dos"), other.rows.map { it.title })
+        assertEquals("p.sat", other.proposal?.id)
+    }
 }
 
 /** The doors, through the real client and a scripted network. */

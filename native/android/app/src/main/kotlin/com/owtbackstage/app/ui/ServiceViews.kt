@@ -370,6 +370,8 @@ fun ServiceFullCard(
     days: List<AppService> = emptyList(),
     pickDay: ((AppService) -> Unit)? = null,
     touched: (() -> Unit)? = null,
+    /** Inicio, for someone who reviews proposals: this service's «Setlist propuesto». Null everywhere else. */
+    proposed: ProposedSetlistSlot? = null,
 ) {
     // No light from the card's corner: here it comes from the foot of the band.
     Column(if (page) Modifier.fillMaxWidth() else Modifier.cardSurface()) {
@@ -386,7 +388,7 @@ fun ServiceFullCard(
                         }
                     }
                     LocalPropose.current?.let { open -> ProposeEntry(service) { open(service) } }
-                    Box(Modifier.landing(ServicePart.Setlist, 16.dp, room = 8.dp)) { Setlist(service.songs, live = true, rehearse = LocalRehearse.current?.let { open -> { open(service) } }) }
+                    Box(Modifier.landing(ServicePart.Setlist, 16.dp, room = 8.dp)) { Setlist(service.songs, live = true, rehearse = LocalRehearse.current?.let { open -> { open(service) } }, proposed = proposed) }
                     if (service.sections.isNotEmpty()) {
                         val starting = service.openSections(all = LocalServiceAdmin.current != null)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -443,7 +445,7 @@ val LocalRehearse = androidx.compose.runtime.compositionLocalOf<((AppService) ->
 
 /** [live]: a service's own set, whose songs open with the rest behind them («Sigue», «Atril»); a past day's is only read. */
 @Composable
-internal fun Setlist(songs: List<AppSong>, live: Boolean = false, rehearse: (() -> Unit)? = null) {
+internal fun Setlist(songs: List<AppSong>, live: Boolean = false, rehearse: (() -> Unit)? = null, proposed: ProposedSetlistSlot? = null) {
     val set = if (live) songs else emptyList()
     // Only where a tap on a song has a page to open: elsewhere (the calendar's day sheet) the set is a preview.
     val openStage = if (LocalOpenSong.current != null && set.any { !it.slug.isNullOrEmpty() }) LocalOpenStage.current else null
@@ -464,7 +466,12 @@ internal fun Setlist(songs: List<AppSong>, live: Boolean = false, rehearse: (() 
         if (rehearse != null && songs.isNotEmpty()) {
             BrandButton(RehearsalCopy.TITLE, rehearse, Modifier.padding(bottom = 6.dp), icon = LineIcons.headphones)
         }
-        if (songs.isEmpty()) {
+        // «Setlist propuesto» stands where «Setlist pendiente» would; with a setlist it goes under it (below).
+        val block = proposed?.takeIf { it.model.proposal != null }
+        if (songs.isEmpty() && block != null) {
+            block.model.notice?.let { ProposedSetlistNotice(it) }
+            ProposedSetlistBlock(block.model, block.main, block.open)
+        } else if (songs.isEmpty()) {
             Row(
                 Modifier.fillMaxWidth().dashedBorder(BS.ink.copy(alpha = 0.14f), 16.dp).padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -503,6 +510,13 @@ internal fun Setlist(songs: List<AppSong>, live: Boolean = false, rehearse: (() 
                         run.songs.firstOrNull()?.let { (number, song) -> SongRow(number, song, set) }
                     }
                 }
+            }
+        }
+        // Under the setlist it would replace, or alone: the line a decision left once the block is gone.
+        if (proposed != null && !(songs.isEmpty() && block != null)) {
+            Column(Modifier.padding(top = if (songs.isEmpty()) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                proposed.model.notice?.let { ProposedSetlistNotice(it) }
+                block?.let { ProposedSetlistBlock(it.model, it.main, it.open) }
             }
         }
     }
