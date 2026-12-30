@@ -354,11 +354,12 @@ struct ProposedSetlistBlock: View {
                             songRow(row)
                         }
                     }
-                    .padding(.leading, 10)
-                    // The run's songs held together by one line down their side: no box inside the box.
-                    .overlay(alignment: .leading) {
-                        Rectangle().fill(BS.ink.opacity(0.16)).frame(width: 2)
-                    }
+                    // The run's songs held together by a quiet wash: no line down their side (the app has no rails) and no
+                    // second edge inside the dashed one. The wash reaches out, so every number keeps its column.
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 8)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BS.ink.opacity(0.05)))
+                    .padding(.horizontal, -8)
                 } else if let row = run.rows.first {
                     songRow(row)
                 }
