@@ -666,6 +666,9 @@ struct ServiceFullCard: View {
     /// one does. Empty everywhere else.
     var days: [AppService] = []
     var pickDay: ((AppService) -> Void)?
+    /// Inicio, for whoever reviews proposals: the proposal that waits on this service shows in the Setlist section
+    /// («Setlist propuesto»), and this opens its whole review. Nil everywhere else: the section is everyone's.
+    var openProposal: ((String) -> Void)?
 
     var body: some View {
         if page {
@@ -710,8 +713,15 @@ struct ServiceFullCard: View {
                 // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
                 if proposes { ProposeEntry(service: service) }
                 // Not in a sheet either: the player's bar would sound behind it, out of reach.
-                SetlistSection(songs: service.songs, rehearse: proposes ? service : nil)
-                    .arrivalPart(.setlist)
+                if let openProposal, let model, ServiceAdminActions.shown(model) {
+                    HomeSetlist(service: service, rehearse: proposes ? service : nil, openProposal: openProposal)
+                        // The other day of the weekend starts from its own: no note, sheet or lock of this one's.
+                        .id(service.id)
+                        .arrivalPart(.setlist)
+                } else {
+                    SetlistSection(songs: service.songs, rehearse: proposes ? service : nil)
+                        .arrivalPart(.setlist)
+                }
                 if !service.sections.isEmpty {
                     let admin = model.map { ServiceAdminActions.shown($0) } ?? false
                     VStack(alignment: .leading, spacing: 4) {
@@ -1198,65 +1208,6 @@ struct NextServiceAdminFold: View {
             }
             .padding(.top, 14)
         }
-    }
-}
-
-/// Inicio's «Próximo servicio» for an admin: a lead's setlist proposal for this service that waits on
-/// a review (`pending`), one tap from it (Frank, 2026-12-16: «algún indicador si ese servicio ya tiene
-/// una propuesta de setlist pendiente»). It reads the list the Admin tab already loads on launch, so it
-/// costs no new request, and draws nothing for anyone else or when no proposal waits.
-struct NextServicePendingProposal: View {
-    @Environment(AppModel.self) private var model
-    let service: AppService
-    let open: (String) -> Void
-
-    var body: some View {
-        if ServiceAdminActions.shown(model), let proposal = model.pendingProposal(forService: service.id) {
-            PendingProposalRow(proposal: proposal) { open(proposal.id) }
-                .padding(.top, 14)
-        }
-    }
-}
-
-/// «Propuesta de setlist por revisar»: who sent it and how many songs. Presentational, so the
-/// snapshots draw it without a model.
-struct PendingProposalRow: View {
-    let proposal: AdminProposal
-    let open: () -> Void
-
-    var body: some View {
-        let detail = proposal.pendingReviewDetail
-        Button(action: open) {
-            HStack(spacing: 12) {
-                Image(systemName: "music.note.list")
-                    .font(.system(size: 15))
-                    .foregroundStyle(BS.accent)
-                    .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Propuesta de setlist por revisar")
-                        .font(.bsBody(16, .semibold))
-                        .foregroundStyle(BS.ink)
-                    if !detail.isEmpty {
-                        Text(detail)
-                            .font(.bsBody(13))
-                            .foregroundStyle(BS.inkMuted)
-                    }
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(BS.accent)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.30), lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(CardPressStyle())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Abre la propuesta para revisarla")
     }
 }
 
