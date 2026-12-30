@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import * as calendarClient from "../MonthCalendar";
 import { dayOfWeek, longDate, monthDays, refuseSpecialOn, refuseWeekendOn, weekendNoun } from "../plannerCalendar";
-import { MAX_YEAR, MIN_YEAR, SAVED_WINDOW_DAYS, buildUnavailabilityNotices, getDates, savedWindowFor } from "../plannerMonth";
+import { MAX_YEAR, MIN_YEAR, SAVED_WINDOW_DAYS, buildUnavailabilityNotices, getDates, instrumentHistoryFor, savedWindowFor } from "../plannerMonth";
 import { integrityQueueFor } from "../monthPreflight";
 import { buildIntegrityQueue } from "../serviceIntegrityQueue";
 import { serviceCardRefs, type ServiceRole } from "../serviceCardModel";
@@ -66,6 +66,14 @@ describe("plannerMonth", () => {
     const at = (date: string) => ({ _type: "sunday_role", date }) as SavedRole;
     const roles = [at("2026-09-05"), at("2026-09-06"), at("2026-11-01"), at("2026-11-08")];
     expect(savedWindowFor(2026, 11, roles).map((r) => r.date)).toEqual(["2026-09-06", "2026-11-01"]);
+  });
+
+  it("gives the instruments three whole months before, and all of the planned ones (ADR-0112)", () => {
+    const at = (date: string) => ({ _type: "sunday_role", date }) as SavedRole;
+    const roles = ["2026-10-25", "2026-11-01", "2027-01-31", "2027-02-28", "2027-03-28", "2027-04-04"].map(at);
+    expect(instrumentHistoryFor(["2027-02"], roles).map((r) => r.date)).toEqual(["2026-11-01", "2027-01-31", "2027-02-28"]);
+    expect(instrumentHistoryFor(["2027-02", "2027-03"], roles).map((r) => r.date)).toEqual(["2026-11-01", "2027-01-31", "2027-02-28", "2027-03-28"]);
+    expect(instrumentHistoryFor([], roles)).toEqual([]);
   });
 });
 

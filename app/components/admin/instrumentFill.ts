@@ -6,13 +6,16 @@
 // UI. CP-SAT knows five voice roles and nothing else (D5); instruments were
 // manual until this module.
 //
-// What it guarantees (§6.2): per-MEMBER total balance inside the month, per
-// service. At every placement the eligible declarer holding the fewest
-// instrument seats this month is chosen, so nobody is passed over by someone
-// who already holds strictly more. When every player of an instrument declares
-// only that instrument, that IS the per-instrument "difference ≤ 1" Frank
-// asked for; a two-instrument member is balanced as a person, and their count
-// on any ONE instrument may lag — confirmed as the intended reading.
+// What it guarantees (§6.2, amended by ADR-0112): inside each calendar month, per
+// MEMBER, first the total and then the Saturdays and Sundays are shared out. It
+// works in two steps: seats are filled one service at a time by whoever holds the
+// fewest this month (`orderForFill`), and then the month as a whole is evened out
+// by trading this run's own seats (`balanceMonth`), because one service at a time
+// cannot see the days still to come. The three months before only decide who
+// gets the odd seat. When every player of an instrument declares only that
+// instrument, the total IS the per-instrument "difference ≤ 1" Frank asked for; a
+// two-instrument member is balanced as a person, and their count on any ONE
+// instrument may lag — confirmed as the intended reading.
 //
 // The two traps the review found, and where each is closed:
 //  1. Eligibility is NEVER re-implemented here. The pool is `rankCandidates`
@@ -40,6 +43,7 @@
 //  - `first` runs as its own pass BEFORE the thinnest-pool order. Someone who
 //    declares two instruments would otherwise be taken by the thinner row a moment
 //    before the row that asked for them.
+//    The month's trades keep it: a seat filled in that pass only goes to someone else in `first`.
 //  - `seats` is the row's target. A seat nobody can take stays empty and is
 //    reported, one entry per seat; the filler never relaxes a rule to fill it.
 
@@ -54,8 +58,10 @@ import {
   type GridCell,
   type GridColumn,
   type GridRow,
+  type SavedRole,
   type SolverConfig,
 } from "./plannerModel";
+import { balanceMonth, gridTurns, savedTurns, turnCounts, turnsInMonth, type PlacedSeat } from "./instrumentBalance";
 import { instrumentRuleFor, instrumentSeatsFor, ruleMemberIds } from "./instrumentRules";
 import { instrumentSeatDef, isKnownInstrument } from "./seatModel";
 
@@ -79,8 +85,13 @@ export interface FillInstrumentsInput {
   /** Post-solve, post-special-fill cells. */
   cells: GridCell[];
   members: RankMember[];
-  /** `rankCandidates` needs it; the ORDER below ignores it (D2: in-month only). */
+  /** `rankCandidates` needs it; the ORDER below ignores it (`history` is what the balance reads). */
   savedWindow: ParticipantRole[];
+  /**
+   * Services already saved (`instrumentHistoryFor`): the months before the planned ones, and any
+   * service of those months that is not on this grid. Weekend fills only (ADR-0112). Absent = none.
+   */
+  history?: SavedRole[];
   /** `rankCandidates` needs it for rule blocks; `instrumentRules` sets seats and who goes first. */
   config?: SolverConfig;
 }
@@ -145,7 +156,7 @@ export function isFillableInstrumentRow(r: GridRow): boolean {
 export const isInstrumentFillColumn = (c: GridColumn) => isWeekend(c);
 
 export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsResult {
-  const { columns, rows, members, savedWindow, config } = input;
+  const { columns, rows, members, savedWindow, history = [], config } = input;
   const unfilled: Seat[] = [];
 
   const weekend = columns.filter(isWeekend).sort((a, b) => a.date.localeCompare(b.date));
@@ -168,6 +179,13 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
   // with no marker, exactly like a zero-declarer row.
   const instrumentRows = rows.filter(isFillableInstrumentRow);
 
+  // The month's balance is for weekends: a group of specials rotates inside the group alone.
+  const byMonth = targets.every(isWeekend);
+  const saved = byMonth ? savedTurns(history, columns) : [];
+  const turnsOf = (cells: GridCell[]) => [...saved, ...gridTurns(cells, columns)];
+  /** This month's own picks, in placement order; `only` = the seat belongs to a rule's `first`. */
+  let placed: (PlacedSeat & { position: number; only?: ReadonlySet<string> })[] = [];
+
   /**
    * Seat one more person on the row, ranked against `working` — the state as of THIS placement —
    * and never someone already in the cell (`rankCandidates` exempts the seat's own occupants so a
@@ -183,7 +201,13 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
     }).filter((c) => c.eligible && !c.undeclared && !seated.includes(c.id) && (!only || only.has(c.id)));
     if (pool.length === 0) return false;
     const playedPrevious = previousColumnId ? instrumentalistsOn(working, previousColumnId) : new Set<string>();
-    const pick = orderForFill(pool, seatCounts(working), playedPrevious)[0];
+    const month = turnsInMonth(turnsOf(working), column.date.slice(0, 7));
+    const pick = (
+      byMonth
+        ? orderForFill(pool, turnCounts(month), playedPrevious, turnCounts(month, column.type))
+        : orderForFill(pool, seatCounts(working), playedPrevious)
+    )[0];
+    placed.push({ column, rowId: row.id, memberId: pick.id, position: seated.length, only });
     working = withAutoCell(working, column.columnId, row.id, [...seated, pick.id]);
     // A cell a human started stays theirs: `vacateAutoInstrumentCells` empties whole cells, so
     // marking a topped-up one "auto" would drop the human's pick on the next Auto.
@@ -194,11 +218,62 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
     }
     return true;
   };
+
+  /** `cells` with this month's own picks replaced, seat by seat, by `seats` (same order as `placed`). */
+  const withSeats = (seats: readonly PlacedSeat[]): GridCell[] =>
+    working.map((c) => {
+      const mine = placed.flatMap((p, i) =>
+        p.column.columnId === c.columnId && p.rowId === c.rowId && p.memberId !== seats[i].memberId ? [i] : [],
+      );
+      if (mine.length === 0) return c;
+      const occupants = [...c.occupants];
+      for (const i of mine) occupants[placed[i].position] = { memberId: seats[i].memberId };
+      return { ...c, occupants };
+    });
+
+  /** Even out the month just filled, by trading this run's picks (ADR-0112). */
+  const settleMonth = (month: string) => {
+    const mine = new Set(placed.map((p) => `${p.column.columnId}|${p.rowId}|${p.memberId}`));
+    const others = working.map((c) => ({
+      ...c, occupants: c.occupants.filter((o) => !mine.has(`${c.columnId}|${c.rowId}|${o.memberId}`)),
+    }));
+    const rowById = new Map(instrumentRows.map((r) => [r.id, r]));
+    // `asking` is judged as if not seated yet: the gate exempts whoever already holds the seat, so
+    // that a person can be kept or toggled off, and would wave a barred player through.
+    const verdicts = (cells: GridCell[], column: GridColumn, row: GridRow, asking?: string) =>
+      rankCandidates({
+        seat: seatDefForRow(row), date: column.date, members, windowRoles: [],
+        assigned: assignedForColumn(cells, rows, column.columnId).filter((a) => a.seatId !== row.id || a.memberId !== asking),
+        column, config,
+      });
+    const players = new Map(
+      [...new Set(placed.map((p) => p.rowId))].map((rowId) => {
+        const { column } = placed.find((p) => p.rowId === rowId)!;
+        return [rowId, verdicts([], column, rowById.get(rowId)!).filter((c) => !c.undeclared).map((c) => c.id)];
+      }),
+    );
+    const seats = balanceMonth({
+      month,
+      seats: placed.map(({ column, rowId, memberId }) => ({ column, rowId, memberId })),
+      fixed: turnsOf(others),
+      playersOf: (rowId) => players.get(rowId) ?? [],
+      canTake: (next, i, memberId) => {
+        const { column, rowId, only } = placed[i];
+        if (only && !only.has(memberId)) return false;
+        const cells = withSeats(next);
+        const here = cells.find((c) => c.columnId === column.columnId && c.rowId === rowId)?.occupants ?? [];
+        if (here.filter((o) => o.memberId === memberId).length !== 1) return false;
+        return verdicts(cells, column, rowById.get(rowId)!, memberId).some((c) => c.id === memberId && c.eligible && !c.undeclared);
+      },
+    });
+    working = withSeats(seats);
+    placed = [];
+  };
   const seatedOn = (column: GridColumn, row: GridRow) =>
     working.find((c) => c.columnId === column.columnId && c.rowId === row.id)?.occupants.length ?? 0;
 
   let previousColumnId: string | null = null;
-  for (const column of targets) {
+  for (const [index, column] of targets.entries()) {
     // Declarer count per row, through `rankCandidates` (never a direct read of
     // `instruments`): Tipo filter applied, `undeclared` computed. Rows with
     // zero declarers are skipped; the rest go thinnest pool first, then `rows`
@@ -241,14 +316,17 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
       }
     }
     previousColumnId = column.columnId;
+    const month = column.date.slice(0, 7);
+    if (byMonth && targets[index + 1]?.date.slice(0, 7) !== month) settleMonth(month);
   }
 
   return { cells: working, unfilled };
 }
 
 /**
- * The filler's ordering key (§6.2 step 3): fewest instrument seats this month
- * (per member, all rows), then did NOT play on the immediately previous weekend
+ * The filler's ordering key (§6.2 step 3, ADR-0112): fewest instrument seats this month
+ * (per member, all rows), then fewest on this day of the weekend (`dayCounts`: Saturdays
+ * for a Saturday; absent for a special), then did NOT play on the immediately previous weekend
  * column (the alternation), then `RankedCandidate.name` — `displayName`, i.e.
  * alias when set, else `member_name` — in Spanish collation (the name the
  * picker shows; a deliberate choice over raw `member_name`). Decorated with the
@@ -259,10 +337,11 @@ export function orderForFill(
   pool: RankedCandidate[],
   counts: Map<string, number>,
   playedPrevious: Set<string>,
+  dayCounts: Map<string, number> = new Map(),
 ): RankedCandidate[] {
   return pool
-    .map((c, i) => ({ c, i, count: counts.get(c.id) ?? 0, prev: playedPrevious.has(c.id) ? 1 : 0 }))
-    .sort((a, b) => a.count - b.count || a.prev - b.prev || a.c.name.localeCompare(b.c.name, "es") || a.i - b.i)
+    .map((c, i) => ({ c, i, count: counts.get(c.id) ?? 0, day: dayCounts.get(c.id) ?? 0, prev: playedPrevious.has(c.id) ? 1 : 0 }))
+    .sort((a, b) => a.count - b.count || a.day - b.day || a.prev - b.prev || a.c.name.localeCompare(b.c.name, "es") || a.i - b.i)
     .map((x) => x.c);
 }
 

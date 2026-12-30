@@ -9,7 +9,7 @@
   ],
   "summary": {
     "literalRows": 345,
-    "filesScanned": 999,
+    "filesScanned": 1000,
     "filesWithColour": 75,
     "byCategory": {
       "2": 2,
@@ -2156,7 +2156,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1376,
+      "line": 1387,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2312,7 +2312,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1492,
+      "line": 1503,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2324,7 +2324,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1492,
+      "line": 1503,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2336,7 +2336,7 @@
       "alpha": null,
       "utility": null,
       "carrier": null,
-      "line": 1507,
+      "line": 1519,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2552,7 +2552,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 801,
+      "line": 802,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2564,7 +2564,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2716,
+      "line": 2717,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2576,7 +2576,7 @@
       "alpha": null,
       "utility": "bg",
       "carrier": null,
-      "line": 2722,
+      "line": 2723,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -2588,7 +2588,7 @@
       "alpha": null,
       "utility": "disabled:hover:bg",
       "carrier": null,
-      "line": 1552,
+      "line": 1553,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3560,7 +3560,7 @@
       "alpha": null,
       "utility": "ring",
       "carrier": null,
-      "line": 108,
+      "line": 110,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3572,7 +3572,7 @@
       "alpha": null,
       "utility": "ring",
       "carrier": null,
-      "line": 111,
+      "line": 113,
       "disposition": "keep",
       "reason": "Already theme-agnostic"
     },
@@ -3584,7 +3584,7 @@
       "alpha": null,
       "utility": "text",
       "carrier": null,
-      "line": 80,
+      "line": 82,
       "disposition": "C",
       "reason": null
     },

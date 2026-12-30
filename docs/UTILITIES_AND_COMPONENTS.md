@@ -334,6 +334,10 @@ reads «· sin servicios». See [ADR-0042](adr/0042-the-fairness-history-is-deri
   the rule asks for that the people cannot give; the form, the card and the chat print it).
   `InstrumentRuleForm.tsx` is its form in Reglas. The words are `instrumentSentence` and its siblings in
   `ruleCopy.ts`.
+- **`instrumentBalance.ts`** ([app/components/admin/instrumentBalance.ts](../app/components/admin/instrumentBalance.ts),
+  pure; ADR-0112) — what a fair month is for the people who play: `monthScore` (the marks, compared left to
+  right) and `balanceMonth` (the trades `fillInstruments` ends each month with), plus the counts it reads
+  (`gridTurns`, `savedTurns`, `turnCounts`, `turnsInMonth`). It never decides eligibility: `canTake` is the caller's.
 - **`ruleCopy.ts`** ([app/components/admin/ruleCopy.ts](../app/components/admin/ruleCopy.ts), pure;
   diseño para admins bloque 2, 2026-10-22) — the ONE Spanish wording of a rule: `restrictionChips`
   (one chip per clause of a person restriction, with its tone and the notation it replaced),

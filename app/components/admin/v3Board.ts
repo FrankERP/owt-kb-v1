@@ -20,6 +20,7 @@ import {
   type GridCell,
   type GridColumn,
   type GridRow,
+  type SavedRole,
   type SolverConfig,
 } from "./plannerModel";
 import { translateStoredRole, type StoredGridTranslation, type StoredRoleInventory } from "./storedRoleReadModel";
@@ -109,10 +110,12 @@ export function runLocalFills(input: {
   rows: GridRow[];
   members: RankMember[];
   savedWindow: ParticipantRole[];
+  /** What the instruments' balance reads besides the grid (`instrumentHistoryFor`, ADR-0112). */
+  instrumentHistory?: SavedRole[];
   fillEmpty?: boolean;
   skipSpecialIds?: ReadonlySet<string>;
 }): { cells: GridCell[]; filled: { columnId: string; rowId: string }[] } {
-  const { config, baseCells, columns, rows, members, savedWindow, fillEmpty = false, skipSpecialIds } = input;
+  const { config, baseCells, columns, rows, members, savedWindow, instrumentHistory, fillEmpty = false, skipSpecialIds } = input;
   let next = baseCells;
   const filled: { columnId: string; rowId: string }[] = [];
   for (const column of columns) {
@@ -144,6 +147,7 @@ export function runLocalFills(input: {
     cells: next,
     members,
     savedWindow,
+    history: instrumentHistory,
     config,
   });
   next = instr.cells;
