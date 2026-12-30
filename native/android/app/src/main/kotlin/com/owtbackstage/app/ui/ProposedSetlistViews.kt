@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -110,11 +111,27 @@ fun ProposedSetlistBlock(model: ProposedSetlist, main: () -> Unit, open: () -> U
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LineIcon(AdminIcons.hourglass, 13.dp, BS.inkMuted)
-                Text(ProposedSetlist.LABEL.uppercase(), style = bsLabel(12, 0.14f), color = BS.inkMuted, modifier = Modifier.semantics { contentDescription = "Setlist propuesto, por revisar" })
+            // The name and «Por revisar» on one line; with a large type the label goes under the name, which stays whole.
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(ProposedSetlist.TITLE, style = bsBody(17, BodyWeight.Semibold), color = BS.ink)
+                Row(
+                    Modifier
+                        .background(BS.ink.copy(alpha = 0.07f), CircleShape)
+                        .border(1.dp, BS.ink.copy(alpha = 0.16f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    LineIcon(AdminIcons.hourglass, 12.dp, BS.inkMuted)
+                    Text(ProposedSetlist.LABEL, style = bsLabel(12), color = BS.inkMuted, maxLines = 1)
+                }
             }
-            if (model.detail.isNotEmpty()) Text(model.detail, style = bsBody(15, BodyWeight.Semibold), color = BS.ink)
+            if (model.detail.isNotEmpty()) Text(model.detail, style = bsBody(14), color = BS.inkMuted)
         }
         val rows = model.rows
         if (rows.isNotEmpty()) {
