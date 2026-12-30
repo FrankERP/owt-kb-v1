@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -99,6 +100,7 @@ fun ProposedSetlistNotice(notice: ProposedSetlist.Notice) {
  * to play; the songs in the muted ink, which still reads at 4.5:1 on the card. [quiet]: the section already has its
  * filled button («Ensayar el setlist»), so «Aprobar» is drawn in the accent's wash and the card keeps one.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProposedSetlistBlock(model: ProposedSetlist, main: () -> Unit, open: () -> Unit, quiet: Boolean = model.replaces) {
     val shape = RoundedCornerShape(16.dp)
