@@ -1,7 +1,7 @@
 import XCTest
 @testable import Backstage
 
-/// A set's songs passing from one to another (ADR-0113).
+/// A set's songs passing from one to another (ADR-0112).
 @MainActor
 final class SongTurnTests: XCTestCase {
     private func song(_ title: String, key: String?) -> AppSong {

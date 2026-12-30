@@ -1,4 +1,4 @@
-# ADR-0113: A set's songs pass beside each other, under a bar that stays
+# ADR-0112: A set's songs pass beside each other, under a bar that stays
 
 **Date:** 2026-12-30 · **Status:** Accepted
 

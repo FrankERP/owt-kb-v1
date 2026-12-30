@@ -1123,7 +1123,7 @@ private struct ClosablePage: ViewModifier {
     var songAlone: SongAlone?
     /// Off on a song, whose cover's colours reach the top edge.
     var veiled = true
-    /// Between the two ends: a song's place in its set (ADR-0113).
+    /// Between the two ends: a song's place in its set (ADR-0112).
     var steps: SetSteps?
     /// The buttons keep to the page's own column where the page is wider than it.
     var column: CGFloat?

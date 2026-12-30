@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// A set's songs side by side (ADR-0113): the page that follows the finger, the pan that takes it, and «‹ 2 de 5 ›» over it.
+// A set's songs side by side (ADR-0112): the page that follows the finger, the pan that takes it, and «‹ 2 de 5 ›» over it.
 
 // MARK: The page
 

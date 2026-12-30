@@ -57,7 +57,7 @@ Backstage «B» mark, resized from `public/backstage-mark-v2.png`, the same mark
 - **The set travels inside the seed** (`SongSeed.set`, a `SetRun`, `API/Stage.swift`): it lives as long as the page.
   Another song takes this one's place inside `SongView`, so the stack keeps one page and Back returns to the service. The seed also
   keeps its place there (`spot`), for a set that sings a song twice. A past day's «Set completo» gives its songs no set.
-- **A swipe passes to the song beside it** ([ADR-0113](../../docs/adr/0113-a-sets-songs-pass-beside-each-other-under-a-bar-that-stays.md)):
+- **A swipe passes to the song beside it** ([ADR-0112](../../docs/adr/0112-a-sets-songs-pass-beside-each-other-under-a-bar-that-stays.md)):
   `SongTurn` (`API/SongTurn.swift`) knows the song in front and the one coming in, `SongSwipe` (`Views/SongTurnViews.swift`)
   is the pan and decides whose the finger is. «Sigue» and the arrows of «‹ 2 de 5 ›» take the same step. A control that is
   dragged sideways inside a song's page wears `.keepsSwipes()`; a horizontal `ScrollView` needs nothing.

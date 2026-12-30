@@ -786,7 +786,7 @@ enum ScreenAwake {
 
 /// A song's page. The set's next song, or the one before, takes this one's place and is not put on top of it: Back still
 /// returns to the service, and the song's own state (its scroll, its click) goes with it. The buttons over the page are
-/// this view's own, so they stay still while two songs pass (ADR-0113).
+/// this view's own, so they stay still while two songs pass (ADR-0112).
 struct SongView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
