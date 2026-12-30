@@ -25,7 +25,7 @@ final class AdminProposalTests: XCTestCase {
         ThreadMessage(key: key, authorName: "A", authorRole: "admin", kind: nil, body: key, at: at, editedAt: nil, mine: false)
     }
 
-    // MARK: Inicio's «Propuesta de setlist por revisar» (2026-12-16)
+    // MARK: The proposal that waits on a service (2026-12-16; inside Inicio's card since 2026-12-30)
 
     func testInicioFindsTheProposalWaitingOnTheNextService() {
         var waiting = Self.proposal(id: "p.sun", status: "pending")

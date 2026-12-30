@@ -44,17 +44,24 @@ final class SnapshotTests: XCTestCase {
                     scheme: scheme, to: "\(dir)/\(name)-\(suffix).png"
                 )
             }
-            // An admin's next service with a lead's proposal waiting on a review (Frank, 2026-12-16):
-            // the card, the «Propuesta de setlist por revisar» row, then the folded options.
+            // An admin's next service with a lead's proposal waiting on a review, inside the card's Setlist section
+            // (Frank, 2026-12-30): «Setlist propuesto» in the place of «Setlist pendiente», and under a setlist it
+            // would replace; then with the text at its biggest, where the two buttons go one over the other.
             let waiting = try JSONDecoder().decode(AdminProposalsResponse.self, from: Data(Fixture.adminProposalsJSON.utf8)).proposals[0]
+            let proposed = HomeProposalBlock(proposal: waiting, place: .insteadOfEmpty)
+            let replacing = HomeProposalBlock(proposal: waiting, place: .underSetlist)
+            let proposedBlocks = VStack(alignment: .leading, spacing: 24) {
+                ProposedSetlistBlock(block: proposed, approve: {}, see: {})
+                ProposedSetlistBlock(block: replacing, note: HomeProposalBlock.moved, approve: {}, see: {})
+                ProposedSetlistBlock(
+                    block: HomeProposalBlock(proposal: reviewEmpty(waiting), place: .insteadOfEmpty), approve: {}, see: {}
+                )
+            }
+            .padding(20)
+            try render(proposedBlocks, scheme: scheme, to: "\(dir)/2d-setlist-propuesto-\(suffix).png")
             try render(
-                VStack(spacing: 14) {
-                    ServiceFullCard(service: services[0], today: "2026-11-25")
-                    PendingProposalRow(proposal: waiting) {}
-                    ServiceOptionsToggle(open: .constant(false))
-                }
-                .padding(16),
-                scheme: scheme, to: "\(dir)/2d-proximo-propuesta-por-revisar-\(suffix).png"
+                proposedBlocks.dynamicTypeSize(TextSize.cap),
+                scheme: scheme, to: "\(dir)/2e-setlist-propuesto-texto-enorme-\(suffix).png"
             )
             try render(
                 VStack(spacing: 0) {
@@ -835,6 +842,16 @@ final class SnapshotTests: XCTestCase {
     /// dynamic colours resolved for `scheme`. (`ImageRenderer` timed out on this content.)
     /// `width` and `regular` draw an iPad's wide screen on the phone Simulator: the regular size class is set on the
     /// view itself, where the screens read it.
+    /// The same proposal with no songs: the block then only leads to the review.
+    private func reviewEmpty(_ proposal: AdminProposal) -> AdminProposal {
+        AdminProposal(
+            id: proposal.id, rev: proposal.rev, status: proposal.status, service: proposal.service,
+            leadName: proposal.leadName, coLeads: proposal.coLeads, songs: [],
+            pastorMessage: nil, teamNotes: nil,
+            messages: [], earlierMessages: [], threadOpen: proposal.threadOpen
+        )
+    }
+
     private func render<V: View>(_ view: V, scheme: ColorScheme, width: CGFloat = 393, regular: Bool = false, to path: String) throws {
         let host = UIHostingController(
             rootView: view
