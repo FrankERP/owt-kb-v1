@@ -1,5 +1,4 @@
 # device look size stops name
-phone dark large inicio,servicio,cancion,biblioteca,calendario,roles,jovenes,kids,ensayo,atril,admin oscuro
-phone light large inicio,servicio,cancion,biblioteca,calendario,roles,jovenes,kids,ensayo,atril,admin claro
-phone dark accessibility-large inicio,cancion,roles grande
-pad dark large inicio,servicio,cancion,biblioteca,calendario,roles,jovenes,kids,ensayo,atril,admin ipad
+phone dark large inicio,propuesta,aprobar,inicio-sabado oscuro
+phone light large propuesta claro
+phone dark accessibility-large propuesta grande

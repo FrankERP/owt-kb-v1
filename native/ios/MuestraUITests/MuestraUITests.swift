@@ -55,11 +55,56 @@ final class MuestraUITests: XCTestCase {
         return false
     }
 
+    /// A short drag up: brings what is just under the fold into view without running past it.
+    private func nudge() {
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        from.press(forDuration: 0.05, thenDragTo: to)
+        pause(0.8)
+    }
+
+    /// Drags up, a little at a time, until the button with this very label can be touched.
+    private func reach(_ label: String, tries: Int = 8) -> XCUIElement? {
+        let button = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+        _ = button.waitForExistence(timeout: 5)
+        for _ in 0..<tries {
+            if button.exists, button.isHittable { return button }
+            nudge()
+        }
+        return button.exists && button.isHittable ? button : nil
+    }
+
+    /// «Setlist propuesto» in Inicio's card: the Sunday with no setlist (the block in its place), the confirmation
+    /// «Aprobar» opens (never confirmed), and the Saturday, whose setlist the proposal would replace.
+    func testPropuestaEnInicio() {
+        guard wants("propuesta") || wants("aprobar") || wants("inicio-sabado") else { return }
+        start(); tree("arbol-propuesta")
+        if tap("Domingo 3 de enero", kind: .button, scrolls: 0, wait: 3) { pause(0.6) }
+        if let approve = reach("Aprobar") {
+            // One more nudge so the two buttons are well inside the screen, over the tab bar.
+            nudge()
+            if wants("propuesta") { keep("propuesta"); tree("arbol-propuesta-bloque") }
+            if wants("aprobar"), approve.exists, approve.isHittable {
+                approve.tap(); pause(2); keep("aprobar"); tree("arbol-aprobar")
+                // Never confirmed: the sheet goes back down.
+                tap("Cancelar", kind: .button, scrolls: 0)
+            }
+        } else {
+            tree("no-bloque"); keep("propuesta-no-encontrada"); XCTFail("no encontré el bloque «Setlist propuesto»")
+        }
+        guard wants("inicio-sabado") else { return }
+        app.swipeDown(); app.swipeDown(); pause(1)
+        guard tap("Sábado 2 de enero", kind: .button, scrolls: 0) else { return }
+        keep("inicio-sabado")
+        if reach("Aprobar") != nil { nudge(); keep("inicio-sabado-propuesta") }
+    }
+
     func testInicioYServicio() {
         guard wants("inicio") || wants("servicio") else { return }
         // The weekend's two days take turns on the big card: the one it opens on, the other, and back.
         start(); tree("arbol-inicio"); keep("inicio")
-        if tap("Sábado 2 de enero", kind: .button, scrolls: 0) { keep("inicio-sabado"); tap("Domingo 3 de enero", kind: .button, scrolls: 0) }
+        // The Saturday is `testPropuestaEnInicio`'s when it is asked for, so one run does not write over the other's.
+        if !wants("propuesta"), tap("Sábado 2 de enero", kind: .button, scrolls: 0) { keep("inicio-sabado"); tap("Domingo 3 de enero", kind: .button, scrolls: 0) }
         app.swipeUp(velocity: .slow); keep("inicio-abajo")
         guard wants("servicio") else { return }
         if tap("sábado 9 de enero", kind: .button) { keep("servicio"); app.swipeUp(velocity: .slow); keep("servicio-abajo") }
