@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.owtbackstage.core.SetSteps
 import com.owtbackstage.core.SongSeed
@@ -238,8 +240,13 @@ internal fun SongSet(
  */
 @Composable
 internal fun SetStepper(steps: SetSteps, title: String, go: (Int) -> Unit) {
-    Box(contentAlignment = Alignment.Center) {
-        // Drawn as tall as the bar's other buttons and touched at 48.
+    // Drawn, and laid out, as tall as the bar's other buttons; touched at 48. The bar keeps its height.
+    val tall = Modifier.layout { measurable, constraints ->
+        val stepper = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        val shown = 36.dp.roundToPx()
+        layout(stepper.width, shown) { stepper.place(0, (shown - stepper.height) / 2) }
+    }
+    Box(tall, contentAlignment = Alignment.Center) {
         Box(Modifier.matchParentSize().padding(vertical = 6.dp).clip(CircleShape).background(BS.ink.copy(alpha = 0.06f)).border(1.dp, BS.ink.copy(alpha = 0.12f), CircleShape))
         Row(verticalAlignment = Alignment.CenterVertically) {
             StepArrow(steps, -1, go)
