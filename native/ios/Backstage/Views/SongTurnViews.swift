@@ -239,7 +239,6 @@ struct SetStepper: View {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(BS.ink)
-                .opacity(song == nil ? 0.3 : 1)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
