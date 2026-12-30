@@ -78,6 +78,9 @@ internal class SongTurn(private val scope: CoroutineScope, private val density: 
     private var job: Job? = null
     private var landing = false
 
+    /** A finger has the page. An arrow takes it away: that finger moves nothing more. */
+    private var held = false
+
     private val span: Float get() = width + SongTurns.GAP * density
     private val still: Boolean get() = !ValueAnimator.areAnimatorsEnabled()
 
@@ -100,10 +103,12 @@ internal class SongTurn(private val scope: CoroutineScope, private val density: 
 
     fun begin() {
         finish()
+        held = true
         travel = 0f
     }
 
     fun drag(by: Float) {
+        if (!held) return
         travel += by
         if (still) return
         val side = SongTurns.side(travel)
@@ -118,9 +123,11 @@ internal class SongTurn(private val scope: CoroutineScope, private val density: 
     }
 
     fun release(velocity: Float) {
+        if (!held) return
+        held = false
         val side = SongTurns.side(travel)
         when {
-            still -> if (SongTurns.isClear(travel / density)) front?.neighbour(side)?.let(::swap)
+            still -> if (SongTurns.isClear(travel / density)) front?.neighbour(side)?.let(::swap) else rest()
             coming != null && SongTurns.lands(travel / density, velocity / density, width / density) -> land()
             else -> job = scope.launch {
                 animate(offset, 0f, animationSpec = Motion.enter()) { value, _ -> offset = value }
@@ -165,6 +172,7 @@ internal class SongTurn(private val scope: CoroutineScope, private val density: 
     private fun rest() {
         job?.cancel()
         job = null
+        held = false
         landing = false
         coming = null
         offset = 0f

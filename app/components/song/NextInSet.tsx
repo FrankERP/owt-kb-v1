@@ -38,5 +38,5 @@ export default function NextInSet({
   );
   if (onPick) return <button type="button" className={ROW} onClick={() => onPick(next, at)}>{body}</button>;
   if (!next.slug) return null;
-  return <Link href={songPageHref(next.slug, next.key, at)} className={ROW}>{body}</Link>;
+  return <Link replace href={songPageHref(next.slug, next.key, at)} className={ROW}>{body}</Link>;
 }
