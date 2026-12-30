@@ -101,7 +101,7 @@ struct AdminProposal: Decodable, Equatable, Identifiable, Sendable {
 
 extension AdminProposal {
     /// The proposal of one service that waits on an admin (a lead sent it: `pending`), for Inicio's
-    /// «Propuesta de setlist por revisar» (Frank, 2026-12-16). Matched by the service's id, never by
+    /// «Setlist propuesto» (Frank, 2026-12-16; inside the card since 2026-12-30). Matched by the service's id, never by
     /// its date: two specials can share a day, and a moved proposal keeps its service. Pure.
     static func pendingReview(forService id: String, in list: [AdminProposal]) -> AdminProposal? {
         list.first { $0.serviceId == id && $0.proposalStatus == .pending }
@@ -113,6 +113,113 @@ extension AdminProposal {
         if let leadName, !leadName.isEmpty { parts.append("De \(leadName)") }
         if !songs.isEmpty { parts.append(songs.count == 1 ? "1 canción" : "\(songs.count) canciones") }
         return parts.joined(separator: " · ")
+    }
+}
+
+// MARK: Inicio's «Setlist propuesto» (Frank, 2026-12-30)
+
+/// What Inicio's card draws about a proposal that waits on whoever is looking: nothing, the block in the place of
+/// «Setlist pendiente», or the block under the setlist it would replace. Pure, so each case has its own test.
+struct HomeProposalBlock: Equatable, Sendable {
+    enum Place: Equatable, Sendable {
+        /// The service has no setlist: the block stands where «Setlist pendiente» stood.
+        case insteadOfEmpty
+        /// The service has one: it stays as it is and the block goes under it, saying it would replace it.
+        case underSetlist
+    }
+
+    /// One song as the block lists it: its place, its title and the key it would be sung in.
+    struct Row: Equatable, Identifiable, Sendable {
+        let number: Int
+        let title: String
+        /// «A», «F♯m»; a dash when the lead chose none.
+        let key: String
+        var id: Int { number }
+        var spoken: String { key == HomeProposalBlock.noKey ? "\(number). \(title)" : "\(number). \(title), tono \(key)" }
+    }
+
+    /// Consecutive songs that share a medley tag (`MedleyTags.linked`), or one song alone.
+    struct Run: Equatable, Identifiable, Sendable {
+        let id: Int
+        let rows: [Row]
+        var medley: Bool { rows.count > 1 }
+    }
+
+    static let noKey = "—"
+    static let title = "Setlist propuesto"
+    static let waiting = "Por revisar"
+    static let replaces = "Si la apruebas, reemplaza al setlist de arriba."
+    static let carriesPastor = "Incluye un mensaje del pastor."
+    static let carriesTeam = "Incluye un mensaje para el equipo."
+    static let noSongs = "Esta propuesta no tiene canciones."
+    static let approve = "Aprobar"
+    static let see = "Ver propuesta"
+    static let moved = "La propuesta cambió. Revísala de nuevo."
+    static let gone = "Esta propuesta ya no está en la lista."
+
+    let proposal: AdminProposal
+    let place: Place
+
+    /// `reviews`: whoever looks reviews proposals (an admin). Anyone else gets nothing, whatever the list holds.
+    /// Matched by the service's id, so each day of a weekend gets its own and never the other's.
+    static func make(serviceId: String, hasSetlist: Bool, reviews: Bool, proposals: [AdminProposal]) -> HomeProposalBlock? {
+        guard reviews, let proposal = AdminProposal.pendingReview(forService: serviceId, in: proposals) else { return nil }
+        return HomeProposalBlock(proposal: proposal, place: hasSetlist ? .underSetlist : .insteadOfEmpty)
+    }
+
+    /// «Setlist» over the block only where the section has no other title: the service's own setlist brings its own.
+    var titlesSection: Bool { place == .insteadOfEmpty }
+
+    /// «De Anel · 4 canciones».
+    var detail: String { proposal.pendingReviewDetail }
+
+    /// An approval needs songs (`ProposalReviewState.canDecide`): without them the block only leads to the proposal.
+    var canApprove: Bool { !proposal.songs.isEmpty }
+
+    var runs: [Run] {
+        let tags = proposal.songs.map(\.medleyTag)
+        var runs: [Run] = []
+        for (index, song) in proposal.songs.enumerated() {
+            let row = Row(number: index + 1, title: song.title, key: song.playKey.isEmpty ? Self.noKey : Transpose.shown(song.playKey))
+            if index > 0, MedleyTags.linked(tags, at: index - 1), let last = runs.last {
+                runs[runs.count - 1] = Run(id: last.id, rows: last.rows + [row])
+            } else {
+                runs.append(Run(id: index, rows: [row]))
+            }
+        }
+        return runs
+    }
+
+    /// What an approval takes along besides the songs, in words: nothing is approved unseen.
+    var carries: [String] {
+        var lines: [String] = []
+        if proposal.pastorMessage != nil { lines.append(Self.carriesPastor) }
+        if proposal.teamNotes != nil { lines.append(Self.carriesTeam) }
+        return lines
+    }
+}
+
+extension ProposalReviewState {
+    /// Inicio's «Aprobar»: the review the confirmation opens on. The block always draws the list's newest row, and
+    /// the confirmation lists its songs again, so opening it is having looked: a state already held for this
+    /// proposal is kept (with its lock, which only a read clears) and its pending notice is answered; any other
+    /// starts from `shown`, with the reads so far passed over. The decision then carries `shown.rev` and nothing else.
+    static func opening(_ shown: AdminProposal, held: ProposalReviewState?, read: Int) -> ProposalReviewState {
+        if var kept = held, kept.proposal.id == shown.id, !kept.gone, kept.heldRev == shown.rev {
+            kept.acknowledgeChange()
+            return kept
+        }
+        var fresh = ProposalReviewState(proposal: shown)
+        fresh.passOver(read: read)
+        return fresh
+    }
+
+    /// The banner of a locked review, the same words wherever it shows.
+    static func lockedTitle(blocked: Bool) -> String { blocked ? "No se pudo decidir" : "Propuesta actualizada" }
+    static func lockedText(blocked: Bool) -> String {
+        blocked
+            ? "Esta propuesta tiene un problema que hay que arreglar desde la web."
+            : "Cambió mientras la revisabas. Recarga y vuelve a revisar."
     }
 }
 

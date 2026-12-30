@@ -48,8 +48,14 @@ describe("fillInstruments — balance and alternation", () => {
     expect(roster(out.cells, KEYS)).toEqual(["a", "b", "c", "a", "b"]);
   });
 
-  it("skips an unavailable player and breaks the bound only there", () => {
+  it("an absence later in the month is made up for in the services before it (ADR-0112)", () => {
+    // One service at a time gave Anel one of five: Sunday 2 went to Beto before anyone looked ahead.
     const out = run([p("a", "Anel", ["Drums"], SUNDAYS.slice(2)), p("b", "Beto", ["Drums"])]);
+    expect(roster(out.cells, DRUMS)).toEqual(["a", "a", "b", "b", "b"]);
+  });
+
+  it("breaks the bound only where nobody else can play", () => {
+    const out = run([p("a", "Anel", ["Drums"], SUNDAYS.slice(1)), p("b", "Beto", ["Drums"])]);
     expect(roster(out.cells, DRUMS)).toEqual(["a", "b", "b", "b", "b"]);
   });
 
@@ -139,10 +145,11 @@ describe("fillInstruments — scope and markers", () => {
   it("fills Saturdays too, counting per service", () => {
     const sat = col("2026-03-07", "saturday_role");
     const out = run([p("a", "Anel", ["Drums"]), p("b", "Beto", ["Drums"])], [], [COLS[0], sat, COLS[1]]);
-    // Sun 1 → Anel; Sat 7 → Beto (fewest); Sun 8 → Anel.
-    expect(occupantsOf(out.cells, COLS[0].columnId, DRUMS)).toEqual(["a"]);
-    expect(occupantsOf(out.cells, sat.columnId, DRUMS)).toEqual(["b"]);
-    expect(occupantsOf(out.cells, COLS[1].columnId, DRUMS)).toEqual(["a"]);
+    // Two for one and one for the other, a Sunday each, and nobody on both days of the weekend.
+    const who = [COLS[0], sat, COLS[1]].map((c) => occupantsOf(out.cells, c.columnId, DRUMS)[0]);
+    expect([countFor(out.cells, "a"), countFor(out.cells, "b")].sort()).toEqual([1, 2]);
+    expect(who[0]).not.toBe(who[2]);
+    expect(who[1]).not.toBe(who[2]);
   });
 
   it("stamps its picks origin auto and preserves untouched cells by reference", () => {

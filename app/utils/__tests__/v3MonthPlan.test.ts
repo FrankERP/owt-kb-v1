@@ -178,3 +178,29 @@ describe("success", () => {
     expect(out.kind === "success" && out.plan.rulesRev).toBeNull();
   });
 });
+
+describe("the instruments read the months before (ADR-0112)", () => {
+  it("the odd service of the month goes to whoever has played less", async () => {
+    // November 2026 has nine weekend services for two players: one of them gets five.
+    const players = ["m-xime", "m-yago"].map((id) => ({ _id: id, member_name: id, memberType: ["instrumento"], instruments: ["Keys"], ministries: ["worship"] }));
+    const october = (id: string) => [{
+      _id: "role-oct", _rev: "r1", _type: "sunday_role", date: "2026-10-04", published: true, leads: [], bgvs: [], chorus: [], foh: [],
+      instruments: [{ _key: "k1", instrument: "Keys", person: { _id: id } }],
+    }];
+    const record = { id: "role-oct", rev: "r1", type: "sunday_role", serviceDate: "2026-10-04", published: true, assignedRefs: [], danglingRefs: [] };
+    const five = async (id: string) => {
+      const stored = snapshot();
+      stored.readiness.roleSummary = { targets: [{ records: [record], draftIds: [], lockIssues: [] }], recordIssues: [], lockIssues: [] } as never;
+      const value = sources({
+        snapshot: stored,
+        members: [...MEMBERS, ...players] as unknown as V3PlanSources["members"], adminRoles: october(id) as unknown as ServiceRole[],
+      });
+      const out = await planV3Month(NOV, deps({ reads: vi.fn(async () => ({ ok: true as const, value })) }));
+      if (out.kind !== "success") throw new Error(out.kind);
+      const keys = out.plan.cells.filter((c) => c.rowId === "instrumento:Keys").flatMap((c) => c.occupants.map((o) => o.memberId));
+      expect(keys).toHaveLength(9);
+      return players.map((p) => p._id).find((p) => keys.filter((k) => k === p).length === 5);
+    };
+    expect([await five("m-xime"), await five("m-yago")]).toEqual(["m-yago", "m-xime"]);
+  });
+});

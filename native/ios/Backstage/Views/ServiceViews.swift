@@ -17,13 +17,7 @@ struct DateLeaf: View {
     var body: some View {
         let leaf = ServiceDay.leaf(date)
         VStack(spacing: 0) {
-            Text(leaf.weekday.uppercased())
-                .font(.bsLabel(10))
-                .tracking(10 * 0.16)
-                .foregroundStyle(tone.color)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 3)
-                .background(tone.wash)
+            LeafHead(weekday: leaf.weekday, color: tone.fill)
             Text(leaf.day)
                 .font(.bsDisplay(28))
                 .monospacedDigit()
@@ -392,6 +386,148 @@ struct ChipRow<Content: View>: View {
     }
 }
 
+// MARK: The band (the next service, and a service's page)
+
+/// The service's day as one block in its colour: the number, the weekday and the month, the day's name, the hour.
+/// On Inicio it is the top of the card; on the service's own page (`bleeds`) the colour runs up to the edge of the
+/// screen, under the status bar and the island, and the glass way back floats on it. The block is lit from the number's
+/// side and its light falls on what comes under it, where the chips are. One element for VoiceOver, with the words the leaf and the head used to say.
+struct ServiceBand: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let service: AppService
+    let today: String
+    var bleeds = false
+
+    private var tone: ServiceTone { ServiceTone(service.kind) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            block
+                .foregroundStyle(BS.onDay)
+                .padding(.leading, 20)
+                .padding(.trailing, 16)
+                .padding(.top, bleeds ? 6 : 14)
+                .padding(.bottom, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background { paint }
+                // Behind the chips and what follows them, which are drawn after it.
+                .background(alignment: .bottom) {
+                    DayLight(color: tone.glow, strength: bleeds ? 0.9 : 1, lead: bleeds ? Self.past : 0)
+                        .offset(y: DayLight.reach)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken)
+                .accessibilityAddTraits(.isHeader)
+            CountdownReader(
+                today: today, date: service.date, time: service.time,
+                other: ServiceDay.countdown(from: today, to: service.date)
+            ) { words, look in
+                chips(words, look)
+            }
+        }
+    }
+
+    /// How far the colour goes beyond the block on the service's own page.
+    private static let past: CGFloat = 700
+
+    private var paint: some View {
+        ZStack(alignment: .top) {
+            HStack(spacing: 0) {
+                if bleeds { tone.fill.frame(width: Self.past) }
+                tone.across
+                if bleeds { tone.far.frame(width: Self.past) }
+            }
+            if bleeds {
+                // Shaded under the status bar and the glass, at its full colour by the time the words begin.
+                VStack(spacing: 0) {
+                    tone.shade.frame(height: Self.past - 66)
+                    LinearGradient(colors: [tone.shade, tone.shade.opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 78)
+                }
+            }
+        }
+        // Past the top on its own page (the colour also covers the pull of a scroll), and past the sides of an iPad's
+        // column where the page lets it; where it does not, its foot is rounded like a card's.
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: bleeds ? BS.panelRadius : 0, bottomTrailingRadius: bleeds ? BS.panelRadius : 0, style: .continuous))
+        .padding(.top, bleeds ? -Self.past : 0)
+        .padding(.horizontal, bleeds ? -Self.past : 0)
+    }
+
+    private var spoken: String {
+        [service.title, ServiceDay.longLabel(service.date), service.time].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    @ViewBuilder
+    private var block: some View {
+        let leaf = ServiceDay.leaf(service.date)
+        if typeSize.isAccessibilitySize {
+            // The biggest letters: one thing per line, nothing squeezed beside the number.
+            VStack(alignment: .leading, spacing: 2) {
+                eyebrow(leaf)
+                Text("\(leaf.day) · \(service.title.uppercased())")
+                    .font(.bsDisplay(30, relativeTo: .title))
+                    .fixedSize(horizontal: false, vertical: true)
+                if let time = service.time { clock(time) }
+            }
+        } else {
+            HStack(alignment: .center, spacing: 14) {
+                Text(leaf.day)
+                    .font(.bsDisplay(bleeds ? 72 : 60, relativeTo: .largeTitle))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+                VStack(alignment: .leading, spacing: 2) {
+                    eyebrow(leaf)
+                    Text(service.title.uppercased())
+                        .font(.bsDisplay(bleeds ? 30 : 26, relativeTo: .title))
+                        .tracking(0.5)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.7)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                if let time = service.time { clock(time).fixedSize() }
+            }
+        }
+    }
+
+    /// «ENE» over «SÁBADO»; a special service's name does not say its day, so «JUE · ENE» over it.
+    private func eyebrow(_ leaf: (weekday: String, day: String, month: String)) -> some View {
+        Text((service.kind == .special ? "\(leaf.weekday) · \(leaf.month)" : leaf.month).uppercased())
+            .font(.bsLabel(12))
+            .tracking(12 * 0.16)
+            .lineLimit(1)
+    }
+
+    private func clock(_ time: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "clock").font(.system(size: 14, weight: .semibold))
+            Text(time).font(.bsBody(17, .semibold)).monospacedDigit()
+        }
+    }
+
+    @ViewBuilder
+    private func chips(_ countdown: String?, _ look: ServiceCountdown.Look) -> some View {
+        let night = service.worshipNight
+            && service.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) != "noche de alabanza"
+        if countdown != nil || service.isMine || night {
+            ChipRow {
+                if let countdown { CountdownChip(text: countdown, look: look) }
+                if service.isMine { MineChip(seats: service.mySeats) }
+                if night {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkles").font(.system(size: 12))
+                        Text("Noche de alabanza").font(.bsBody(15))
+                    }
+                    .foregroundStyle(BS.inkMuted)
+                }
+            }
+            .padding(.leading, 20)
+            .padding(.trailing, 16)
+            .padding(.top, 14)
+        }
+    }
+}
+
 // MARK: The folded card (a list row)
 
 /// A service in the list: an object with an edge — its date, who leads as faces, its songs as
@@ -420,6 +556,99 @@ struct ServiceFoldedCard: View {
     }
 }
 
+// MARK: The two days of a weekend (Inicio)
+
+extension ServiceTone {
+    /// The block from side to side: lit from the number's side, weakest at the far end.
+    var across: LinearGradient {
+        LinearGradient(stops: [.init(color: fill, location: 0.25), .init(color: far, location: 1)], startPoint: .leading, endPoint: .trailing)
+    }
+}
+
+/// Saturday and Sunday as the two tabs of the next service's card. The chosen day's tab is the top of its block: the
+/// same colour as the band under it, in one piece, so the block itself goes from one day to the other and its colour
+/// and its light change with it. The other day is only its words on the card, in its own colour. Each says «Tú» when
+/// the person serves that day, which is what decides the one they want to see. Chosen or not is the filled block and
+/// the weight of the words, never the colour alone.
+struct WeekendTabs: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let days: [AppService]
+    let shown: String
+    let pick: (AppService) -> Void
+
+    /// Taller than 44, so the finger has the whole tab.
+    private static let height: CGFloat = 48
+    private static let corner: CGFloat = 14
+
+    private var index: Int { days.firstIndex { $0.id == shown } ?? 0 }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(days) { day in
+                tab(day, on: day.id == shown)
+            }
+        }
+        .background { block }
+        .background(BS.ink.opacity(0.04))
+        .haptic(.pick, trigger: shown)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Servicio del fin de semana")
+    }
+
+    /// The band's own paint, cut to the chosen tab: it is the same block, not a pill on top of it.
+    private var block: some View {
+        GeometryReader { box in
+            let width = box.size.width / CGFloat(max(days.count, 1))
+            ServiceTone(days[index].kind).across
+                .mask(alignment: .leading) {
+                    UnevenRoundedRectangle(topLeadingRadius: Self.corner, topTrailingRadius: Self.corner, style: .continuous)
+                        .frame(width: width)
+                        .offset(x: CGFloat(index) * width)
+                }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func tab(_ day: AppService, on: Bool) -> some View {
+        let leaf = ServiceDay.leaf(day.date)
+        // The biggest letters: «Tú» under the day, never squeezed beside it.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return Button {
+            guard !on else { return }
+            withAnimation(Motion.slide) { pick(day) }
+        } label: {
+            layout {
+                Text("\(leaf.weekday) \(leaf.day)".uppercased())
+                    .font(.bsLabel(14))
+                    .tracking(14 * 0.14)
+                    .fontWeight(on ? .bold : .regular)
+                    .foregroundStyle(on ? BS.onDay : ServiceTone(day.kind).color)
+                if day.isMine {
+                    HStack(spacing: 5) {
+                        LineIcon(name: SeatGlyph.asset(for: day.mySeats.first ?? ""), size: 12)
+                        Text("Tú").font(.bsBody(14, .semibold))
+                    }
+                    .foregroundStyle(on ? BS.onDay : BS.positive)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .padding(.leading, 20)
+            .padding(.trailing, 12)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(HomeHead.spoken(day))
+        .accessibilityHint(on ? "" : "Muestra este servicio")
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
 // MARK: The full card (the next service, and a service's page)
 
 /// The service as a card: the head, then the setlist, the pastor's message, the team notes and
@@ -431,20 +660,44 @@ struct ServiceFullCard: View {
     let today: String
     /// «Proponer setlist» (W1); off where no navigation stack can take the link (the Calendario's day sheet).
     var proposes = true
+    /// The service's own page: no card, the band's colour up to the edge of the screen and the rest on the page.
+    var page = false
+    /// Inicio, on a weekend with two services: the Saturday and the Sunday as tabs over the band, and what a touch on
+    /// one does. Empty everywhere else.
+    var days: [AppService] = []
+    var pickDay: ((AppService) -> Void)?
+    /// Inicio, for whoever reviews proposals: the proposal that waits on this service shows in the Setlist section
+    /// («Setlist propuesto»), and this opens its whole review. Nil everywhere else: the section is everyone's.
+    var openProposal: ((String) -> Void)?
 
     var body: some View {
+        if page {
+            content
+        } else {
+            // No light from the corner: here it comes from the foot of the band.
+            content.cardSurface()
+        }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ServiceHead(service: service, today: today)
+            if days.count > 1, let pickDay {
+                WeekendTabs(days: days, shown: service.id, pick: pickDay)
+                whole
+                    // A touch on anything of the day showing is having seen it (`HomeHead.seenAfter`); a touch on the
+                    // tabs is not, so they stay outside.
+                    .simultaneousGesture(TapGesture().onEnded { model?.recordServiceOpened(roleId: service.id) })
+            } else {
+                whole
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var whole: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ServiceBand(service: service, today: today, bleeds: page)
                 .arrivalPart(.head)
-                .padding(.vertical, 16)
-                .padding(.leading, 20)
-                .padding(.trailing, 16)
-                .background(alignment: .top) {
-                    // Light on the head: a neutral wash that fades out before the body.
-                    LinearGradient(colors: [BS.ink.opacity(0.06), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 144)
-                }
-            Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1)
             VStack(alignment: .leading, spacing: 24) {
                 if service.hasNotes {
                     VStack(alignment: .leading, spacing: 24) {
@@ -460,8 +713,15 @@ struct ServiceFullCard: View {
                 // A Lead proposes the setlist from here (W1); nothing shows for anyone else.
                 if proposes { ProposeEntry(service: service) }
                 // Not in a sheet either: the player's bar would sound behind it, out of reach.
-                SetlistSection(songs: service.songs, rehearse: proposes ? service : nil)
-                    .arrivalPart(.setlist)
+                if let openProposal, let model, ServiceAdminActions.shown(model) {
+                    HomeSetlist(service: service, rehearse: proposes ? service : nil, openProposal: openProposal)
+                        // The other day of the weekend starts from its own: no note, sheet or lock of this one's.
+                        .id(service.id)
+                        .arrivalPart(.setlist)
+                } else {
+                    SetlistSection(songs: service.songs, rehearse: proposes ? service : nil)
+                        .arrivalPart(.setlist)
+                }
                 if !service.sections.isEmpty {
                     let admin = model.map { ServiceAdminActions.shown($0) } ?? false
                     VStack(alignment: .leading, spacing: 4) {
@@ -482,7 +742,6 @@ struct ServiceFullCard: View {
             .padding(.leading, 20)
             .padding(.trailing, 16)
         }
-        .cardSurface(tone: ServiceTone(service.kind))
     }
 }
 
@@ -648,7 +907,8 @@ struct SetlistSection: View {
 }
 
 /// A song on the setlist: its cover with its place, the title, the author and tempo, who leads it
-/// on a worship night, and the key as an INK pill (inside a day card the key stays ink, ADR-0071).
+/// on a worship night, and the key as the rose block it is everywhere else (it used to be ink inside a day card,
+/// ADR-0071: a block of its own shape is not taken for the day's).
 struct SongRowView: View {
     @Environment(\.openSong) private var openSong
     @Environment(\.songZoom) private var zoom
@@ -690,7 +950,7 @@ struct SongRowView: View {
                     }
                     if let bpm = song.bpm {
                         HStack(spacing: 3) {
-                            Image(systemName: "metronome").font(.system(size: 11))
+                            Image(systemName: "metronome").font(.system(size: 11)).foregroundStyle(BS.tempo)
                             Text("\(bpm)").monospacedDigit()
                         }
                         .foregroundStyle(BS.inkDim)
@@ -716,12 +976,7 @@ struct SongRowView: View {
             }
             Spacer(minLength: 4)
             if let key = song.key ?? song.songKey {
-                Text(Transpose.shown(key))
-                    .font(.bsLabel(14))
-                    .foregroundStyle(BS.ink)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .overlay(Capsule().strokeBorder(BS.ink.opacity(0.18), lineWidth: 1))
+                KeyPill(key: key)
             }
         }
         .padding(.vertical, 6)
@@ -743,6 +998,15 @@ private struct TeamSectionView: View {
     private var isOpen: Bool { choice ?? startsOpen }
 
     /// The section's people grouped by seat, in the order the seats first appear.
+    /// The section's own colour, on its sign and nowhere else.
+    private var tone: Color {
+        switch section.id {
+        case "voces": BS.voces
+        case "cabina", "foh": BS.cabina
+        default: BS.banda
+        }
+    }
+
     private var groups: [(seat: String, people: [AppPerson])] {
         var order: [String] = []
         var bySeat: [String: [AppPerson]] = [:]
@@ -761,9 +1025,9 @@ private struct TeamSectionView: View {
             } label: {
                 HStack(spacing: 12) {
                     LineIcon(name: SeatGlyph.section(section.id), size: 16)
-                        .foregroundStyle(BS.inkMuted)
+                        .foregroundStyle(tone)
                         .frame(width: 36, height: 36)
-                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(BS.ink.opacity(0.07)))
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tone.opacity(0.13)))
                     HStack(spacing: 0) {
                         Text(section.label)
                             .font(.bsBody(17, .semibold))
@@ -947,65 +1211,6 @@ struct NextServiceAdminFold: View {
     }
 }
 
-/// Inicio's «Próximo servicio» for an admin: a lead's setlist proposal for this service that waits on
-/// a review (`pending`), one tap from it (Frank, 2026-12-16: «algún indicador si ese servicio ya tiene
-/// una propuesta de setlist pendiente»). It reads the list the Admin tab already loads on launch, so it
-/// costs no new request, and draws nothing for anyone else or when no proposal waits.
-struct NextServicePendingProposal: View {
-    @Environment(AppModel.self) private var model
-    let service: AppService
-    let open: (String) -> Void
-
-    var body: some View {
-        if ServiceAdminActions.shown(model), let proposal = model.pendingProposal(forService: service.id) {
-            PendingProposalRow(proposal: proposal) { open(proposal.id) }
-                .padding(.top, 14)
-        }
-    }
-}
-
-/// «Propuesta de setlist por revisar»: who sent it and how many songs. Presentational, so the
-/// snapshots draw it without a model.
-struct PendingProposalRow: View {
-    let proposal: AdminProposal
-    let open: () -> Void
-
-    var body: some View {
-        let detail = proposal.pendingReviewDetail
-        Button(action: open) {
-            HStack(spacing: 12) {
-                Image(systemName: "music.note.list")
-                    .font(.system(size: 15))
-                    .foregroundStyle(BS.accent)
-                    .frame(width: 32, height: 32)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(BS.accent.opacity(0.14)))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Propuesta de setlist por revisar")
-                        .font(.bsBody(16, .semibold))
-                        .foregroundStyle(BS.ink)
-                    if !detail.isEmpty {
-                        Text(detail)
-                            .font(.bsBody(13))
-                            .foregroundStyle(BS.inkMuted)
-                    }
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(BS.accent)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.30), lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(CardPressStyle())
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Abre la propuesta para revisarla")
-    }
-}
-
 /// The «⋯ Opciones del servicio» button. Presentational, so the snapshots draw it without a model.
 struct ServiceOptionsToggle: View {
     @Binding var open: Bool
@@ -1052,14 +1257,18 @@ struct ServiceDetailView: View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(spacing: 14) {
-                    ServiceFullCard(service: current, today: today)
-                    ServiceAdminActions(service: current, today: today)
-                    // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
-                    ServiceSeenSection(roleId: current.id)
+                    // The day's colour from the top edge of the screen: the page is the service, not a card on a page.
+                    ServiceFullCard(service: current, today: today, page: true)
+                    Group {
+                        ServiceAdminActions(service: current, today: today)
+                        // MA1 D6: who in its seats has opened it (admins; nothing on any failure).
+                        ServiceSeenSection(roleId: current.id)
+                    }
+                    .padding(.horizontal, 16)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.bottom, 12)
             }
+            .scrollClipDisabled()
             // «Cambió el setlist», «Mensaje del pastor», «Cambió tu servicio»: the page goes to that part, back to the top
             // too when it was already open further down, and marks it once.
             .landsOnArrival(current.hasNotes ? [.head, .notes, .setlist] : [.head, .setlist], serviceId: service.id) { part in
@@ -1067,7 +1276,7 @@ struct ServiceDetailView: View {
             }
         }
         .background(BS.base.ignoresSafeArea())
-        .closablePage()
+        .closablePage(veiled: false)
         // MA1 D4: «abrió el servicio» (throttled per service).
         .recordsServiceOpen(service.id)
     }

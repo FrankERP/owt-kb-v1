@@ -102,7 +102,7 @@ struct KidsHomeScreen: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .leading) { Rectangle().fill(BS.warning).frame(width: 2) }
+                .noticeWash(BS.warning)
                 .padding(.top, 16)
             }
             Text(KidsCopy.title)
@@ -176,7 +176,7 @@ struct KidsMemberSundayCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            DateLeaf(date: sunday.date, tone: .sunday)
+            JovenesDateLeaf(date: sunday.date, color: BS.dayFillKids)
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(KidsCopy.sunday(sunday.date))
@@ -218,6 +218,6 @@ struct KidsMemberSundayCard: View {
             .padding(.vertical, 4)
         }
         .padding(14)
-        .cardSurface(tone: .sunday)
+        .cardSurface(glow: BS.dayGlowKids)
     }
 }

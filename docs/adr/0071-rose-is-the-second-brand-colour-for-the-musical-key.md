@@ -1,6 +1,6 @@
 # ADR-0071: Rose is the second brand colour, and it means the musical key
 
-**Date:** 2026-10-24 · **Status:** Accepted
+**Date:** 2026-10-24 · **Status:** Accepted, amended by [ADR-0111](0111-a-day-is-a-solid-block-with-its-light-and-inicio-shows-one-service.md) (2026-12-29: where the song is the protagonist the key is a solid rose block with a dark ink on it; the Saturday is coral, no longer amber. Rose still means the key and nothing else, and it stays ink inside a day card)
 
 ## Context
 

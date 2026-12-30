@@ -444,12 +444,18 @@ re-pin locally), `functions-framework>=3.0,<4`. Entry point `solve`.
 `app/components/admin/instrumentFill.ts` runs inside «Generar mes» on every exit (like the
 specials filler, `localFill.ts`). It seats only EMPTY `instrumento:` cells on weekend columns,
 through `rankCandidates` per placement (Tipo, availability, the seat-clash block — same category, or a
-voice seat for someone not marked «Canta y toca a la vez», ADR-0079), among
-members who DECLARE the instrument (`teamMembers.instruments`). Ordering: fewest instrument
-seats this month **per member, all instruments** → did not play the previous weekend
-service → name. Guarantee: per-member total balance in the month; for instruments whose
-players declare only that instrument this is the «difference ≤ 1» rule. A two-instrument
-member is balanced as a person, not per instrument (confirmed 2026-09-09). With «Solo llenar
+voice seat for someone not marked «Canta y toca a la vez», ADR-0078), among
+members who DECLARE the instrument (`teamMembers.instruments`). Ordering of one seat: fewest
+instrument seats this calendar month **per member, all instruments** → fewest on that day
+(Saturday or Sunday) → did not play the previous weekend service → name.
+**Then the month is evened out (ADR-0112):** `balanceMonth` (`instrumentBalance.ts`) trades this
+run's own seats while that improves, in this order: the month's total per person, nobody on both
+days of a weekend, the month's Saturdays and Sundays per person, the total and then the days
+counting the three months before (`instrumentHistoryFor`, tie-breaks only), no two services in a
+row; whoever a rule puts `first` goes before all of it. It repeats until no open seat can be
+taken. A special is a turn only when it counts for fairness. For instruments whose players declare only that instrument the total is the «difference ≤ 1»
+rule; absences and rules can still force more. A two-instrument member is balanced as a person,
+not per instrument (confirmed 2026-09-09). Each month of a two-month plan is fair on its own. With «Solo llenar
 vacíos» off, its own previous `origin: "auto"` picks are vacated once, before counting; manual
 picks are never touched.
 **Instrument rules by day (ADR-0103).** A weekend row may carry a rule from `solverConfig.instrumentRules`.

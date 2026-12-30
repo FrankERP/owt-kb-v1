@@ -514,8 +514,8 @@ struct AdminOptionsFold<Content: View>: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.accent.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.accent.opacity(0.25), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(BS.card))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(BS.ink.opacity(0.10), lineWidth: 1))
         .contentShape(Rectangle())
     }
 }
@@ -640,40 +640,33 @@ struct AdminProposalRow: View {
 struct AdminProposalDetail: View {
     @Environment(AppModel.self) private var model
     let proposalId: String
-    @State private var state: ProposalReviewState?
-    @State private var sheet: DecisionSheet?
-    @State private var note: String?
-    @State private var decisions = 0
-    /// Reloads in flight (a counter: back-to-back messages each start one, and the decisions must
-    /// wait for the last).
-    @State private var reloads = 0
-    private var reloading: Bool { reloads > 0 }
-    /// A note typed into a sheet that closed without sending (the proposal moved): offered again.
-    @State private var keptNotes: [ProposalAction: String] = [:]
+    /// The proposal under review and its decisions (`ProposalReview`, the same one Inicio's «Setlist propuesto» holds).
+    @State private var review = ProposalReview()
+    @State private var sheet: ProposalReview.DecisionSheet?
 
-    struct DecisionSheet: Identifiable {
-        let action: ProposalAction
-        /// The revision on screen when it opened: the decision is sent only on that one.
-        let openedRev: String
-        var id: String { action.rawValue }
-    }
+    private var state: ProposalReviewState? { review.state }
+    private var reloading: Bool { review.reloading }
 
     var body: some View {
         ScrollView {
-            if let binding = Binding($state) {
+            if let current = review.state {
+                let binding = Binding<ProposalReviewState>(
+                    get: { review.state ?? current },
+                    set: { review.state = $0 }
+                )
                 AdminProposalContent(
                     state: binding,
                     covers: covers,
-                    note: note,
+                    note: review.note,
                     reloading: reloading,
                     decide: { action in
-                        note = nil
-                        sheet = DecisionSheet(action: action, openedRev: binding.wrappedValue.heldRev)
+                        review.note = nil
+                        sheet = ProposalReview.DecisionSheet(action: action, openedRev: binding.wrappedValue.heldRev)
                     },
                     reload: { Task { await reload() } },
                     postMessage: postMessage,
                     verifyThread: verifyThread,
-                    published: published(binding.wrappedValue.proposal)
+                    published: published(current.proposal)
                 )
                 .padding(.horizontal, 16)
                 .padding(.bottom, 32)
@@ -689,12 +682,12 @@ struct AdminProposalDetail: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .refreshable { await reload() }
-        .haptic(.done, trigger: decisions)
+        .haptic(.done, trigger: review.decisions)
         .task {
-            if state == nil, case .loaded(let list) = model.adminProposals,
+            if review.state == nil, case .loaded(let list) = model.adminProposals,
                let row = list.first(where: { $0.id == proposalId }) {
-                state = ProposalReviewState(proposal: row)
-                state?.passOver(read: model.adminProposalsLanded)
+                review.state = ProposalReviewState(proposal: row)
+                review.passOverReadsSoFar(model: model)
             }
             // The covers come from the Biblioteca the phone already keeps (refused outside
             // Alabanza: the rows then show a note instead).
@@ -707,17 +700,16 @@ struct AdminProposalDetail: View {
             DecisionSheetView(
                 action: open.action,
                 proposal: state?.proposal,
-                initialText: keptNotes[open.action] ?? "",
+                initialText: review.keptNotes[open.action] ?? "",
                 published: published(state?.proposal),
-                confirm: { text in await decide(open, notes: text) }
+                confirm: { text in await review.decide(open, notes: text, model: model) }
             )
             .presentationDetents(open.action == .approve ? [.large] : [.medium, .large])
         }
     }
 
     private func published(_ proposal: AdminProposal?) -> Bool? {
-        guard let proposal else { return nil }
-        return model.isPublished(serviceId: proposal.serviceId, date: proposal.service.date)
+        review.published(proposal, model: model)
     }
 
     private var covers: [String: String] {
@@ -727,78 +719,12 @@ struct AdminProposalDetail: View {
         return map
     }
 
-    /// A list read, then that read applied here if it landed.
-    private func reload() async {
-        reloads += 1
-        await model.loadAdminProposals()
-        reloads -= 1
-        land()
-    }
+    private func reload() async { await review.reload(model: model) }
 
-    /// Applies the model's list when it comes from a read newer than the last one applied here
-    /// (`ProposalReviewState.land`). A read refused while a decision or a message is in flight is
-    /// applied when the flight ends, which calls this again.
     @discardableResult
-    private func land() -> Bool {
-        guard case .loaded(let rows) = model.adminProposals else { return false }
-        return state?.land(rows, read: model.adminProposalsLanded) == true
-    }
+    private func land() -> Bool { review.land(model: model) }
 
-    private func passOverReadsSoFar() { state?.passOver(read: model.adminProposalsLanded) }
-
-    /// What the sheet does next: close, or stay open saying why.
-    private func decide(_ open: DecisionSheet, notes: String) async -> DecisionSheetView.Next {
-        guard var current = state else { return .close }
-        switch current.beginDecision(open.action, openedRev: open.openedRev) {
-        case .busy:
-            return .stay(nil)
-        case .moved:
-            keptNotes[open.action] = notes
-            note = "La propuesta cambió. Revísala de nuevo."
-            return .close
-        case .send(let rev):
-            keptNotes[open.action] = nil
-            state = current
-            let body = ProposalDecisionBody(action: open.action, rev: rev, adminNotes: notes)
-            let outcome = await model.decideProposal(proposalId: proposalId, body: body)
-            state?.finishDecision(outcome)
-            switch outcome {
-            case .done(let answer):
-                decisions += 1
-                passOverReadsSoFar()
-                // Inicio's setlist just changed; and the line below needs to know whether anyone sees the service.
-                if open.action == .approve { await model.loadServices() }
-                note = ProposalDecisionOutcome.doneText(answer, action: open.action, published: published(state?.proposal))
-                await reload()
-                return .close
-            case .conflict, .blocked:
-                // Locked: only a read started after this answer (`Recargar`) clears it.
-                keptNotes[open.action] = notes
-                note = nil
-                passOverReadsSoFar()
-                return .close
-            case .forbidden:
-                note = "Ya no puedes revisar propuestas."
-                land()
-                return .close
-            case .refused:
-                note = "Esta propuesta ya no existe."
-                await reload()
-                return .close
-            case .invalid:
-                keptNotes[open.action] = notes
-                land()
-                return .stay("No se pudo procesar. Revisa la nota.")
-            case .failed:
-                // A repeated identical decision is a no-write replay on the server: retrying is safe.
-                keptNotes[open.action] = notes
-                land()
-                return .stay("No se pudo confirmar. Recarga para ver si quedó, o intenta de nuevo.")
-            case .notSent:
-                return .stay(nil)
-            }
-        }
-    }
+    private func passOverReadsSoFar() { review.passOverReadsSoFar(model: model) }
 
     /// A list read, and this proposal's conversation from it when the read landed; nil otherwise.
     /// What it read lands on the detail as any list read does.
@@ -814,17 +740,17 @@ struct AdminProposalDetail: View {
     }
 
     private func postMessage(_ text: String) async -> ProposalMessageOutcome {
-        guard let id = state?.beginMessage() else { return .notSent }
+        guard let id = review.state?.beginMessage() else { return .notSent }
         let outcome = await model.postAdminProposalMessage(proposalId: id, body: text)
         if case .posted(let answer) = outcome {
-            state?.finishMessage(proposalId: id, observedRev: answer.observedRev, messages: answer.messages)
+            review.state?.finishMessage(proposalId: id, observedRev: answer.observedRev, messages: answer.messages)
             passOverReadsSoFar()
             // Content and revision arrive together only from a list read (spec D4). It runs after
             // the answer goes back, so the composer clears at once and nothing typed during the
             // read is erased; decisions wait for it (`reloading`).
             Task { await reload() }
         } else {
-            state?.endMessage()
+            review.state?.endMessage()
             land()
         }
         return outcome
@@ -936,11 +862,9 @@ struct AdminProposalContent: View {
     private var lockedBanner: some View {
         let blocked = state.lockReason == .blocked
         return VStack(alignment: .leading, spacing: 10) {
-            Label(blocked ? "No se pudo decidir" : "Propuesta actualizada", systemImage: blocked ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath")
+            Label(ProposalReviewState.lockedTitle(blocked: blocked), systemImage: blocked ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath")
                 .font(.bsBody(15, .semibold))
-            Text(blocked
-                 ? "Esta propuesta tiene un problema que hay que arreglar desde la web."
-                 : "Cambió mientras la revisabas. Recarga y vuelve a revisar.")
+            Text(ProposalReviewState.lockedText(blocked: blocked))
                 .font(.bsBody(14))
             Button(reloading ? "Recargando…" : "Recargar", action: reload)
                 .buttonStyle(WordButtonStyle())
