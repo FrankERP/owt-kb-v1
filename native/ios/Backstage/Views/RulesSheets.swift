@@ -689,7 +689,7 @@ private struct RulesClauseRow: View {
                 Text(detail).font(.bsBody(13)).foregroundStyle(BS.inkDim)
             }
             Spacer(minLength: 4)
-            if changed { RulesPill(text: "Sin guardar", tone: BS.accent) }
+            if changed { RulesPill(text: "Sin guardar", tone: BS.warning) }
             Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(BS.inkDim)
         }
         .padding(14)

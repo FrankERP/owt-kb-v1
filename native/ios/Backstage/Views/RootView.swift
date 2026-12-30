@@ -839,7 +839,7 @@ struct HomeScreen: View {
     var addToCalendar: ((AppService) -> Void)?
     /// The admin rows under «Próximo servicio» (they read the app model); off where there is none (a test).
     var adminActions = false
-    /// Opens an admin's review of a proposal: «Propuesta de setlist por revisar» under «Próximo servicio»
+    /// Opens an admin's review of a proposal: «Ver propuesta» in the next service's «Setlist propuesto»
     /// (it reads the app model, with `adminActions`); nil where nothing navigates (a test).
     var openProposal: ((String) -> Void)?
     /// «Mi disponibilidad» under the greeting, in every state (it reads the app model); nil in a test, and nil
@@ -918,7 +918,11 @@ struct HomeScreen: View {
                     SheetTitle(text: "Próximo servicio", hairline: true)
                         .padding(.top, 28)
                         .padding(.bottom, 12)
-                    ServiceFullCard(service: next, today: today, days: head.days, pickDay: { pick = HomePick(today: today, id: $0.id) })
+                    ServiceFullCard(
+                        service: next, today: today, days: head.days, pickDay: { pick = HomePick(today: today, id: $0.id) },
+                        // A lead's proposal for this service that waits on the admin shows inside the card (2026-12-30).
+                        openProposal: adminActions ? openProposal : nil
+                    )
                         // MA1 D4: the next service shown whole counts as opened, as the web's hero card. The other day
                         // of its weekend only once the person stays on it.
                         .recordsServiceOpen(next.id, after: head.seenAfter(next.id))
@@ -932,11 +936,6 @@ struct HomeScreen: View {
                         // Never wider than a page.
                         .columnWide()
                         .arrives(0, key: first.id, on: "inicio")
-                    if adminActions, let openProposal {
-                        // A lead's proposal for this service that waits on the admin (Frank, 2026-12-16).
-                        NextServicePendingProposal(service: next, open: openProposal)
-                            .columnWide()
-                    }
                     if adminActions {
                         // This card opens no page, so its admin rows live here (the same as on its page),
                         // folded behind «Opciones del servicio»; keyed on the service so a new one starts closed.
