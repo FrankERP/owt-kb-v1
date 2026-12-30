@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { countsForFairnessDefault } from "@/app/utils/countsForFairness";
 import type { RankMember, RankedCandidate } from "../candidateRanking";
-import { gridTurns, monthScore } from "../instrumentBalance";
+import { balanceMonth, gridTurns, monthScore } from "../instrumentBalance";
 import { fillInstruments, orderForFill } from "../instrumentFill";
 import { buildRows, createColumnId, type GridCell, type GridColumn, type InstrumentRule, type SavedRole, type SolverConfig } from "../plannerModel";
 import { weekendDatesOfMonth } from "../v3Horizon";
@@ -129,6 +129,24 @@ describe("the months before break ties and nothing else", () => {
     expect(fill(MARCH, [ANA, BRUNO], { history: stale })).toEqual(fill(MARCH, [ANA, BRUNO]));
   });
 
+  it("a saved special is a turn only when it counts for fairness", () => {
+    const camp = (countsForFairness?: boolean): SavedRole[] =>
+      ["2027-03-15", "2027-03-16", "2027-03-17", "2027-03-18"].map((d, i) =>
+        ({ ...played(d, "special_role", "ana"), service_name: `Campamento ${i}`, countsForFairness }));
+    const mine = (history: SavedRole[]) => tally(fill(MARCH, [ANA, BRUNO, CARLA], { history }).cells, MARCH, "ana")[0];
+    expect(mine(camp())).toBe(mine([]));
+    expect(mine(camp(false))).toBe(mine([]));
+    expect(mine(camp(true))).toBe(0);
+  });
+
+  it("the last Saturday looks at the Sunday after it, in the next month", () => {
+    // 31 July 2027 is a Saturday; its Sunday is already saved with Carla.
+    const july = monthOf("2027-07");
+    const out = fill(july, [ANA, BRUNO, CARLA], { history: [played("2027-08-01", "sunday_role", "carla")] });
+    expect(seated(out.cells, july[july.length - 1], KEYS)).not.toEqual(["carla"]);
+    expect(seated(fill(july, [ANA, BRUNO, CARLA]).cells, july[july.length - 1], KEYS)).toEqual(["carla"]);
+  });
+
   it("more than three months back no longer counts", () => {
     const old = ["2026-10-04", "2026-11-01", "2026-11-29"].map((d) => played(d, "sunday_role", "ana"));
     expect(fill(MARCH, [ANA, BRUNO, CARLA], { history: old })).toEqual(fill(MARCH, [ANA, BRUNO, CARLA]));
@@ -166,6 +184,33 @@ describe("what a trade may never touch", () => {
     expect(tally(out.cells, MARCH, "hana")).toEqual([4, 0, 4]);
   });
 
+  it("whoever is first on an instrument, once a trade frees them (ADR-0103)", () => {
+    const sundays = MARCH.filter((c) => c.type === "sunday_role");
+    const people = [p("ana", ["Keys", "Drums"]), p("bruno", ["Keys"], { unavailableDates: [sundays[1].date] }), p("carla", ["Drums"])];
+    const rules = config(
+      { id: "in-1", instrument: "Keys", day: "Sun", seats: 1, first: ["ana", "bruno"], never: [] },
+      { id: "in-2", instrument: "Drums", day: "Sun", seats: 1, first: ["ana"], never: [] },
+    );
+    const out = fill(sundays, people, { config: rules });
+    for (const c of sundays) {
+      const plays = [seated(out.cells, c, KEYS)[0], seated(out.cells, c, DRUMS)[0]];
+      // Ana is free every Sunday: either she has the drums, or she is on the keys.
+      expect(plays).toContain("ana");
+    }
+  });
+
+  it("a seat somebody could take: a trade that frees them does not leave it empty", () => {
+    const sundays = MARCH.filter((c) => c.type === "sunday_role");
+    const people = [
+      p("ana", ["Keys", "Drums"]),
+      p("bruno", ["Keys"], { unavailableDates: [sundays[1].date] }),
+      p("carla", ["Drums"], { unavailableDates: [sundays[0].date] }),
+    ];
+    const out = fill(sundays, people);
+    expect(out.unfilled.filter((u) => u.columnId === sundays[0].columnId)).toEqual([]);
+    expect([seated(out.cells, sundays[0], KEYS), seated(out.cells, sundays[0], DRUMS)]).toEqual([["bruno"], ["ana"]]);
+  });
+
   it("an absence or a voice on the same service, whatever the month looks like", () => {
     // A fixed sequence, so a failure names a case that can be run again.
     let seed = 7;
@@ -178,6 +223,17 @@ describe("what a trade may never touch", () => {
         }));
       const voices = columns.map((c) => cell(c.columnId, "coro", members.filter(() => chance(0.15)).map((m) => m._id), "auto"));
       const out = fill(columns, members, { cells: voices });
+      // Every seat reported empty is empty, once, and nobody free could take it.
+      const open = out.unfilled.map((u) => `${u.columnId}|${u.rowId}`);
+      expect(new Set(open).size).toBe(open.length);
+      for (const c of columns) for (const row of [KEYS, DRUMS]) {
+        const declared = members.filter((m) => m.instruments!.includes(row.slice("instrumento:".length)));
+        const isOpen = declared.length > 0 && seated(out.cells, c, row).length === 0;
+        expect(open.includes(`${c.columnId}|${row}`)).toBe(isOpen);
+        if (!isOpen) continue;
+        const busy = [KEYS, DRUMS, "coro"].flatMap((x) => seated(out.cells, c, x));
+        expect(declared.filter((m) => !m.unavailableDates!.includes(c.date) && !busy.includes(m._id))).toEqual([]);
+      }
       for (const c of columns) {
         const sings = seated(out.cells, c, "coro");
         const plays = [...seated(out.cells, c, KEYS), ...seated(out.cells, c, DRUMS)];
@@ -196,6 +252,34 @@ describe("what a trade may never touch", () => {
 });
 
 describe("the marks and the one-seat order", () => {
+  const turnOn = (column: GridColumn, memberId: string) => ({ memberId, date: column.date, type: column.type });
+
+  it("exchanges two people when giving away one seat would break the total", () => {
+    // Ana holds every Saturday and Bruno every Sunday: no single seat can move without 5 and 3.
+    const seats = MARCH.map((column) => ({ column, rowId: KEYS, memberId: column.type === "saturday_role" ? "ana" : "bruno" }));
+    const out = balanceMonth({
+      month: "2027-03", seats, fixed: [], playersOf: () => ["ana", "bruno"], passesOverFirst: () => false, canTake: () => true,
+    });
+    const turns = out.map((s) => turnOn(s.column, s.memberId));
+    expect(monthScore(turns, "2027-03").slice(0, 3)).toEqual([32, 0, 16]);
+  });
+
+  it("keeps the marks right while it trades", () => {
+    const seats = MARCH.map((column, i) => ({ column, rowId: KEYS, memberId: ["ana", "bruno", "carla"][(i * i) % 3] }));
+    const asked: number[][] = [];
+    const month = "2027-03";
+    const out = balanceMonth({
+      month, seats, fixed: [], playersOf: () => ["ana", "bruno", "carla"], passesOverFirst: () => false,
+      canTake: (next) => (asked.push(monthScore(next.map((s) => turnOn(s.column, s.memberId)), month)), true),
+    });
+    const start = monthScore(seats.map((s) => turnOn(s.column, s.memberId)), month);
+    const end = monthScore(out.map((s) => turnOn(s.column, s.memberId)), month);
+    const lower = (a: number[], b: number[]) => { const i = a.findIndex((x, k) => x !== b[k]); return i >= 0 && a[i] < b[i]; };
+    // Only plans better than the one in hand are ever put to the gate, counted from scratch here.
+    for (const marks of asked) expect(lower(marks, start)).toBe(true);
+    expect(asked).toContainEqual(end);
+  });
+
   it("scores total, weekend doubles, days, then the months before, then turns in a row", () => {
     const turn = (memberId: string, date: string, type: SavedRole["_type"]) => ({ memberId, date, type });
     const turns = [

@@ -452,7 +452,8 @@ instrument seats this calendar month **per member, all instruments** → fewest 
 run's own seats while that improves, in this order: the month's total per person, nobody on both
 days of a weekend, the month's Saturdays and Sundays per person, the total and then the days
 counting the three months before (`instrumentHistoryFor`, tie-breaks only), no two services in a
-row. For instruments whose players declare only that instrument the total is the «difference ≤ 1»
+row; whoever a rule puts `first` goes before all of it. It repeats until no open seat can be
+taken. A special is a turn only when it counts for fairness. For instruments whose players declare only that instrument the total is the «difference ≤ 1»
 rule; absences and rules can still force more. A two-instrument member is balanced as a person,
 not per instrument (confirmed 2026-09-09). Each month of a two-month plan is fair on its own. With «Solo llenar
 vacíos» off, its own previous `origin: "auto"` picks are vacated once, before counting; manual

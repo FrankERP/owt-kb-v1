@@ -43,7 +43,7 @@
 //  - `first` runs as its own pass BEFORE the thinnest-pool order. Someone who
 //    declares two instruments would otherwise be taken by the thinner row a moment
 //    before the row that asked for them.
-//    The month's trades keep it: a seat filled in that pass only goes to someone else in `first`.
+//    In the month's trades it is the first mark, above any balance.
 //  - `seats` is the row's target. A seat nobody can take stays empty and is
 //    reported, one entry per seat; the filler never relaxes a rule to fill it.
 
@@ -183,8 +183,8 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
   const byMonth = targets.every(isWeekend);
   const saved = byMonth ? savedTurns(history, columns) : [];
   const turnsOf = (cells: GridCell[]) => [...saved, ...gridTurns(cells, columns)];
-  /** This month's own picks, in placement order; `only` = the seat belongs to a rule's `first`. */
-  let placed: (PlacedSeat & { position: number; only?: ReadonlySet<string> })[] = [];
+  /** This month's own picks, in placement order. */
+  let placed: (PlacedSeat & { position: number })[] = [];
 
   /**
    * Seat one more person on the row, ranked against `working` — the state as of THIS placement —
@@ -207,7 +207,7 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
         ? orderForFill(pool, turnCounts(month), playedPrevious, turnCounts(month, column.type))
         : orderForFill(pool, seatCounts(working), playedPrevious)
     )[0];
-    placed.push({ column, rowId: row.id, memberId: pick.id, position: seated.length, only });
+    placed.push({ column, rowId: row.id, memberId: pick.id, position: seated.length });
     working = withAutoCell(working, column.columnId, row.id, [...seated, pick.id]);
     // A cell a human started stays theirs: `vacateAutoInstrumentCells` empties whole cells, so
     // marking a topped-up one "auto" would drop the human's pick on the next Auto.
@@ -230,6 +230,15 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
       for (const i of mine) occupants[placed[i].position] = { memberId: seats[i].memberId };
       return { ...c, occupants };
     });
+
+  const firstCache = new Map<string, Set<string>>();
+  /** Whoever a rule puts first on this row that day; empty without one. */
+  const firstOn = (column: GridColumn, rowId: string): Set<string> => {
+    const key = `${column.type}|${rowId}`;
+    let first = firstCache.get(key);
+    if (!first) firstCache.set(key, (first = ruleMemberIds(instrumentRuleFor(config, column, rowId)?.rule.first ?? [], members)));
+    return first;
+  };
 
   /** Even out the month just filled, by trading this run's picks (ADR-0112). */
   const settleMonth = (month: string) => {
@@ -257,9 +266,12 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
       seats: placed.map(({ column, rowId, memberId }) => ({ column, rowId, memberId })),
       fixed: turnsOf(others),
       playersOf: (rowId) => players.get(rowId) ?? [],
+      passesOverFirst: (column, rowId, memberId) => {
+        const first = firstOn(column, rowId);
+        return first.size > 0 && !first.has(memberId);
+      },
       canTake: (next, i, memberId) => {
-        const { column, rowId, only } = placed[i];
-        if (only && !only.has(memberId)) return false;
+        const { column, rowId } = placed[i];
         const cells = withSeats(next);
         const here = cells.find((c) => c.columnId === column.columnId && c.rowId === rowId)?.occupants ?? [];
         if (here.filter((o) => o.memberId === memberId).length !== 1) return false;
@@ -267,13 +279,14 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
       },
     });
     working = withSeats(seats);
-    placed = [];
+    placed = placed.map((p, i) => ({ ...p, memberId: seats[i].memberId }));
   };
   const seatedOn = (column: GridColumn, row: GridRow) =>
     working.find((c) => c.columnId === column.columnId && c.rowId === row.id)?.occupants.length ?? 0;
 
-  let previousColumnId: string | null = null;
-  for (const [index, column] of targets.entries()) {
+  /** Fill every open seat of one column; the ones nobody can take come back. */
+  const fillColumn = (column: GridColumn, previousColumnId: string | null): Seat[] => {
+    const open: Seat[] = [];
     // Declarer count per row, through `rankCandidates` (never a direct read of
     // `instruments`): Tipo filter applied, `undeclared` computed. Rows with
     // zero declarers are skipped; the rest go thinnest pool first, then `rows`
@@ -293,7 +306,7 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
           index,
           declarers: declarers.length,
           players: declarers.filter((c) => !barred.has(c.id)).length,
-          first: ruleMemberIds(rule?.first ?? [], members),
+          first: firstOn(column, row.id),
           seats: instrumentSeatsFor(config, column, row.id),
         };
       })
@@ -309,15 +322,38 @@ export function fillInstruments(input: FillInstrumentsInput): FillInstrumentsRes
     for (const { row, seats } of candidateRows) {
       while (seatedOn(column, row) < seats) {
         if (placeOne(column, row, previousColumnId)) continue;
-        for (let open = seats - seatedOn(column, row); open > 0; open--) {
-          unfilled.push({ columnId: column.columnId, rowId: row.id });
+        for (let left = seats - seatedOn(column, row); left > 0; left--) {
+          open.push({ columnId: column.columnId, rowId: row.id });
         }
         break;
       }
     }
-    previousColumnId = column.columnId;
-    const month = column.date.slice(0, 7);
-    if (byMonth && targets[index + 1]?.date.slice(0, 7) !== month) settleMonth(month);
+    return open;
+  };
+
+  const months = byMonth ? [...new Set(targets.map((c) => c.date.slice(0, 7)))] : [null];
+  let last: string | null = null;
+  for (const month of months) {
+    const mine = month === null ? targets : targets.filter((c) => c.date.slice(0, 7) === month);
+    placed = [];
+    // A trade can free somebody who plays two instruments on a service whose other seat had stayed
+    // empty for want of them. So the month is filled and evened out until nothing new is seated:
+    // every extra round fills at least one seat, and trades never empty one.
+    for (;;) {
+      const before = placed.length;
+      const open: Seat[] = [];
+      let previous = last;
+      for (const column of mine) {
+        open.push(...fillColumn(column, previous));
+        previous = column.columnId;
+      }
+      if (month === null || placed.length === before) {
+        unfilled.push(...open);
+        break;
+      }
+      settleMonth(month);
+    }
+    last = mine[mine.length - 1]?.columnId ?? last;
   }
 
   return { cells: working, unfilled };
