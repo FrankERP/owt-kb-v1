@@ -57,7 +57,7 @@ export interface BesideSong {
   at: number;
 }
 
-/** Where a song stands in its set and what is at its sides: what «‹ 2 de 5 ›» says and a swipe goes to (ADR-0113). */
+/** Where a song stands in its set and what is at its sides: what «‹ 2 de 5 ›» says and a swipe goes to (ADR-0112). */
 export interface SetSteps {
   /** 0-based. */
   index: number;

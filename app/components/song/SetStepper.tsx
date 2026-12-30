@@ -1,6 +1,6 @@
 "use client";
 
-// «‹ 2 de 5 ›» (ADR-0113): it says that there are songs at the sides, and its arrows are the way for whoever does not
+// «‹ 2 de 5 ›» (ADR-0112): it says that there are songs at the sides, and its arrows are the way for whoever does not
 // swipe. It stands still while the pages pass, so it lives outside them.
 
 import { ChevronLeftIcon, ChevronRightIcon } from "@/app/components/ui/icons";

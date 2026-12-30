@@ -60,7 +60,7 @@ const Navbar = ({ title = "", author = "", cue = true }: Props) => {
             title and the tab bar carries navigation. */}
         <div className="pointer-events-none absolute left-1/2 top-1/2 flex w-1/3 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center lg:w-auto lg:max-w-[60%]">
           {/* A song opened from a set has «‹ 2 de 5 ›» under its title, in place of the author and the next service, here
-              and at the desktop's right (ADR-0113). Nothing clips around it: it is as wide as this third of a phone. */}
+              and at the desktop's right (ADR-0112). Nothing clips around it: it is as wide as this third of a phone. */}
           <div className="lg:hidden w-full min-w-0 flex flex-col items-center">
             <p className="font-display text-lg font-semibold leading-tight text-ink truncate w-full text-center">
               {title}

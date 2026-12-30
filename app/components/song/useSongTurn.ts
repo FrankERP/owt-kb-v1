@@ -1,6 +1,6 @@
 "use client";
 
-// Changing songs inside the set they were opened from, by a finger or by the arrows of `SetStepper` (ADR-0113). The song's
+// Changing songs inside the set they were opened from, by a finger or by the arrows of `SetStepper` (ADR-0112). The song's
 // sheet and its page use the same one: what differs is how the next song is opened, and that is «Sigue»'s own way.
 //
 // TOUCH EVENTS, and only them: a mouse selects text sideways and a trackpad's two fingers are the browser's way back. The

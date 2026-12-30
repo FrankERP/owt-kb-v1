@@ -1,6 +1,6 @@
 "use client";
 
-// A song's sheet before the song is there, when the set it is in already knows its key (ADR-0113): the page coming in
+// A song's sheet before the song is there, when the set it is in already knows its key (ADR-0112): the page coming in
 // beside another one, and what is shown until it loads. The sheet's own geometry, so nothing jumps when it does.
 
 import Skeleton from "@/app/components/ui/Skeleton";
