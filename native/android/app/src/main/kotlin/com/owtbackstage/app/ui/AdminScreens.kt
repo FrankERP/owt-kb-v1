@@ -622,7 +622,7 @@ fun ApprovedHistorySection(history: ApprovedHistory, open: (AdminProposal) -> Un
 // MARK: The detail
 
 /**
- * One proposal's page, pushed on the Admin tab (or from Inicio's «Propuesta de setlist por revisar»). [review] is made
+ * One proposal's page, pushed on the Admin tab (or from «Ver propuesta» on Inicio's «Setlist propuesto»). [review] is made
  * once per page (`remember(id) { AdminProposalReview(id, store) }`); every list read of [store] lands on it, whatever
  * started it. A pull reads the list again. The decision sheet opens over it.
  */
@@ -635,14 +635,10 @@ fun AdminProposalDetail(
     covers: Map<String, String> = emptyMap(),
 ) {
     val state by review.state.collectAsState()
-    val list by store.state.collectAsState()
     var tried by remember(review) { mutableStateOf(false) }
     var sheet by remember(review) { mutableStateOf<DecisionSheet?>(null) }
 
-    LaunchedEffect(review) { runner.perform({ review.open() }) { tried = true } }
-    // Every list read lands here, whatever started it: the state decides whether the content changed under the admin.
-    LaunchedEffect(review, list) { runner.act { review.land() } }
-    HapticOn(state.decisions, Haptic.Done)
+    ProposalReviewEffects(review, store, runner) { tried = true }
 
     AdminPullToRefresh({ done -> runner.perform({ review.reload() }) { done() } }) {
         ReadingColumn {
@@ -669,39 +665,69 @@ fun AdminProposalDetail(
         }
     }
 
-    val open = sheet
-    if (open != null) {
-        var text by remember(open) { mutableStateOf(state.keptNotes[open.action].orEmpty()) }
-        var sending by remember(open) { mutableStateOf(false) }
-        var problem by remember(open) { mutableStateOf<String?>(null) }
-        val sendingNow by rememberUpdatedState(sending)
-        val sheetState = rememberModalBottomSheetState(
-            skipPartiallyExpanded = true,
-            confirmValueChange = { it != SheetValue.Hidden || !sendingNow },
-        )
-        BrandSheet(onDismissRequest = { if (!sending) sheet = null }, sheetState = sheetState) {
-            DecisionSheetContent(
-                action = open.action,
-                proposal = state.review?.proposal,
-                published = state.published,
-                text = text,
-                onText = { text = it },
-                sending = sending,
-                problem = problem,
-                confirm = {
-                    sending = true
-                    problem = null
-                    runner.perform({ review.decide(open, text) }) { next ->
-                        sending = false
-                        when (next) {
-                            DecisionNext.Close -> sheet = null
-                            is DecisionNext.Stay -> problem = next.why
-                        }
+    ProposalDecisionSheet(review, state, sheet, runner) { sheet = null }
+}
+
+/**
+ * What keeps a proposal's review in step with the list, for every screen that decides on one (the proposal's page and
+ * Inicio's «Setlist propuesto»): it opens on the row the list holds, every list read of [store] lands on it, whatever
+ * started it, and a decision that landed is felt. [opened] runs once the first look at the list is done.
+ */
+@Composable
+internal fun ProposalReviewEffects(review: AdminProposalReview, store: AdminProposalsStore, runner: AdminRunner, opened: () -> Unit = {}) {
+    val state by review.state.collectAsState()
+    val list by store.state.collectAsState()
+    LaunchedEffect(review) { runner.perform({ review.open() }) { opened() } }
+    // Every list read lands here, whatever started it: the state decides whether the content changed under the admin.
+    LaunchedEffect(review, list) { runner.act { review.land() } }
+    HapticOn(state.decisions, Haptic.Done)
+}
+
+/**
+ * The decision sheet over a proposal's review, for every screen that decides on one. [sheet] carries the revision that
+ * was on screen when it opened; the confirming tap goes to [AdminProposalReview.decide], which sends that revision or
+ * nothing. It cannot be dismissed while a decision is on its way.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ProposalDecisionSheet(
+    review: AdminProposalReview,
+    state: AdminProposalReview.State,
+    sheet: DecisionSheet?,
+    runner: AdminRunner,
+    close: () -> Unit,
+) {
+    val open = sheet ?: return
+    var text by remember(open) { mutableStateOf(state.keptNotes[open.action].orEmpty()) }
+    var sending by remember(open) { mutableStateOf(false) }
+    var problem by remember(open) { mutableStateOf<String?>(null) }
+    val sendingNow by rememberUpdatedState(sending)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden || !sendingNow },
+    )
+    BrandSheet(onDismissRequest = { if (!sending) close() }, sheetState = sheetState) {
+        DecisionSheetContent(
+            action = open.action,
+            proposal = state.review?.proposal,
+            published = state.published,
+            text = text,
+            onText = { text = it },
+            sending = sending,
+            problem = problem,
+            confirm = {
+                sending = true
+                problem = null
+                runner.perform({ review.decide(open, text) }) { next ->
+                    sending = false
+                    when (next) {
+                        DecisionNext.Close -> close()
+                        is DecisionNext.Stay -> problem = next.why
                     }
-                },
-                cancel = { if (!sending) sheet = null },
-            )
-        }
+                }
+            },
+            cancel = { if (!sending) close() },
+        )
     }
 }
 
@@ -837,7 +863,7 @@ private fun ProposalHead(proposal: AdminProposal) {
 
 /** A line in the accent on a faint accent box: a note over the songs, «ya no está en la lista». */
 @Composable
-private fun InfoBanner(text: String, icon: ImageVector) {
+internal fun InfoBanner(text: String, icon: ImageVector) {
     AdminTintBox(BS.accent, wash = 0.08f, edge = 0.25f) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             LineIcon(icon, 15.dp, BS.accent, Modifier.padding(top = 2.dp))

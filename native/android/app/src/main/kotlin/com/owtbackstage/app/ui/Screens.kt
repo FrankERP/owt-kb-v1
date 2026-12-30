@@ -359,7 +359,7 @@ val LocalServiceOpened = androidx.compose.runtime.staticCompositionLocalOf<(Stri
 
 /**
  * The admin's rows on a service's page and under Inicio's next service, for an admin only (null for everyone else):
- * the tools, the proposals queue for «Propuesta de setlist por revisar», and how a proposal opens on Inicio.
+ * the tools, the proposals queue for the card's «Setlist propuesto», and how a proposal opens on Inicio.
  */
 class ServiceAdminHost(val tools: ServiceAdminTools, val proposals: AdminProposalsStore?, val openProposal: (String) -> Unit)
 
@@ -986,7 +986,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             }
         } else null
     }
-    // The Admin tab's badge and Inicio's «Propuesta de setlist por revisar» read the queue from launch.
+    // The Admin tab's badge and Inicio's «Setlist propuesto» read the queue from launch.
     LaunchedEffect(me.id, me.reviewsProposals) {
         val store = actions.adminProposals
         if (me.reviewsProposals && store != null) actions.act { store.loadIfIdle() }
@@ -2275,6 +2275,13 @@ private fun Loaded(
             if (wait > 0) delay((wait * 1000).toLong())
             opened(next.id)
         }
+        // A lead's proposal for the day shown, for whoever reviews them: inside the card's Setlist, with «Aprobar».
+        // Keyed by the service, so the other day's tab starts clean (no line, no open sheet carried over).
+        val proposed = LocalServiceAdmin.current?.let { host ->
+            host.proposals?.let { store ->
+                key(next.id) { rememberProposedSetlist(store, host.tools.runner, next.id, next.songs.isNotEmpty(), host.openProposal) }
+            }
+        }
         // The light and the arrival are the card's, once: not again for the other day.
         Box(Modifier.arrives(arrival, 0).litOnce("service ${first.id}")) {
             ServiceFullCard(
@@ -2283,10 +2290,10 @@ private fun Loaded(
                 days = head.days,
                 pickDay = { homePick = HomePick(today, it.id) },
                 touched = if (wait > 0) ({ opened(next.id) }) else null,
+                proposed = proposed,
             )
         }
         LocalServiceAdmin.current?.let { host ->
-            host.proposals?.let { store -> NextServicePendingProposal(store, next.id, host.openProposal) }
             Box(Modifier.padding(top = 10.dp)) { NextServiceAdminFold(next, host.tools) }
         }
     }, second = {

@@ -30,14 +30,16 @@ import com.owtbackstage.app.ui.DraftServicePage
 import com.owtbackstage.app.ui.DraftServicesEntry
 import com.owtbackstage.app.ui.DraftServicesList
 import com.owtbackstage.app.ui.MonthRolesContent
-import com.owtbackstage.app.ui.NextServicePendingProposal
 import com.owtbackstage.app.ui.PublicationConfirmContent
 import com.owtbackstage.app.ui.PublishedContent
+import com.owtbackstage.app.ui.ProposedSetlistBlock
+import com.owtbackstage.app.ui.ProposedSetlistNotice
 import com.owtbackstage.app.ui.ServiceAdminActions
 import com.owtbackstage.app.ui.ServiceAdminTools
 import com.owtbackstage.app.ui.ServiceFullCard
 import com.owtbackstage.app.ui.ServiceMessagesContent
 import com.owtbackstage.app.ui.ServiceMessagesEntryRow
+import com.owtbackstage.app.ui.rememberProposedSetlist
 import com.owtbackstage.app.ui.ServiceMessagesHandlers
 import com.owtbackstage.app.ui.ServiceOptionsToggle
 import com.owtbackstage.app.ui.ServicePageAdmin
@@ -62,6 +64,7 @@ import com.owtbackstage.core.ProposalAction
 import com.owtbackstage.core.ProposalDecisionOutcome
 import com.owtbackstage.core.ProposalMessageOutcome
 import com.owtbackstage.core.ProposalReviewState
+import com.owtbackstage.core.ProposedSetlist
 import com.owtbackstage.core.Publication
 import com.owtbackstage.core.PublicationController
 import com.owtbackstage.core.PublicationState
@@ -428,18 +431,75 @@ class AdminScreenshotTest {
         Column(Modifier.fillMaxWidth().background(BS.base).padding(16.dp)) { ServiceSeenBlock(seenRead) }
     }
 
-    @Config(qualifiers = "+h1900dp")
+    // Inicio's «Setlist propuesto»: the lead's proposal inside the card's Setlist section, with «Aprobar».
+
+    /** Inicio's card for an admin, as `Loaded` draws it: the card with its proposal, then the folded options. */
+    @Composable
+    private fun HomeWithProposal(store: AdminProposalsStore, tools: ServiceAdminTools, service: com.owtbackstage.core.AppService) {
+        Column(Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp, vertical = 16.dp)) {
+            ServiceFullCard(service, SampleData.TODAY, proposed = rememberProposedSetlist(store, Inline, service.id, service.songs.isNotEmpty()) {})
+            Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { ServiceOptionsToggle(open = false) {} }
+        }
+    }
+
+    /** The service already has a setlist: the proposal goes under it and says it would replace it. */
+    @Config(qualifiers = "+h2300dp")
     @Test fun homePendingProposal() {
         val store = proposalsStore()
         val tools = tools()
-        shot("62-inicio-propuesta-por-revisar") {
-            Column(Modifier.fillMaxWidth().background(BS.base).padding(horizontal = 20.dp, vertical = 16.dp)) {
-                ServiceFullCard(SampleData.next, SampleData.TODAY)
-                NextServicePendingProposal(store, SampleData.next.id) {}
-                Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    ServiceOptionsToggle(open = true) {}
-                    ServiceAdminActions(SampleData.next, tools)
+        shot("62-inicio-propuesta-por-revisar") { HomeWithProposal(store, tools, SampleData.next) }
+    }
+
+    /** No setlist yet: the proposal stands where «Setlist pendiente» was. */
+    @Config(qualifiers = "+h1700dp")
+    @Test fun homeProposedSetlist() {
+        val store = proposalsStore()
+        val tools = tools()
+        shot("62a-inicio-setlist-propuesto") { HomeWithProposal(store, tools, SampleData.next.copy(songs = emptyList())) }
+    }
+
+    @Config(qualifiers = "+h1700dp")
+    @Test fun homeProposedSetlistLight() {
+        val store = proposalsStore()
+        val tools = tools()
+        shot("62b-inicio-setlist-propuesto-claro", dark = false) { HomeWithProposal(store, tools, SampleData.next.copy(songs = emptyList())) }
+    }
+
+    /** A phone 360 dp wide: the two buttons still fit side by side. */
+    @Config(qualifiers = "w360dp-h1700dp-xxhdpi")
+    @Test fun homeProposedSetlistNarrow() {
+        val store = proposalsStore()
+        val tools = tools()
+        shot("62c-inicio-setlist-propuesto-360") { HomeWithProposal(store, tools, SampleData.next.copy(songs = emptyList())) }
+    }
+
+    /** «Aprobar» never approves with one tap: the sheet the proposal's page opens, with the songs once more. */
+    @Config(qualifiers = "+h1100dp")
+    @Test fun homeProposedSetlistConfirm() = shot("62d-inicio-setlist-propuesto-confirmar") {
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
+            DecisionSheetContent(ProposalAction.Approve, sunday, published = true, text = "", onText = {}, sending = false, problem = null, confirm = {}, cancel = {})
+        }
+    }
+
+    /** The block's other states, one under another: large type, a change a read brought, no songs, and the line an approval leaves. */
+    @Config(qualifiers = "+h2600dp")
+    @Test fun homeProposedSetlistStates() {
+        val changed = ProposalReviewState(sunday).also { it.apply(listOf(sunday.copy(rev = "r2", songs = sunday.songs.drop(1), pastorMessage = null))) }
+        val empty = ProposalReviewState(sunday.copy(songs = emptyList(), pastorMessage = null, teamNotes = null))
+        val approved = ProposalReviewState(sunday.copy(status = "approved"))
+        shot("62e-inicio-setlist-propuesto-estados") {
+            Column(Modifier.fillMaxWidth().background(BS.base).padding(20.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.8f)) {
+                    ProposedSetlistBlock(ProposedSetlist.make(AdminProposalReview.State(ProposalReviewState(sunday)), hasSetlist = true), {}, {})
                 }
+                listOf(changed, empty).forEach { review ->
+                    val model = ProposedSetlist.make(AdminProposalReview.State(review), hasSetlist = false)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        model.notice?.let { ProposedSetlistNotice(it) }
+                        ProposedSetlistBlock(model, {}, {})
+                    }
+                }
+                ProposedSetlist.make(AdminProposalReview.State(approved, note = "Setlist publicado."), hasSetlist = true).notice?.let { ProposedSetlistNotice(it) }
             }
         }
     }

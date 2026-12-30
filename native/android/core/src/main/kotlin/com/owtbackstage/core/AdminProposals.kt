@@ -830,6 +830,16 @@ class AdminProposalReview(private val proposalId: String, private val store: Adm
         return DecisionSheet(action, current.heldRev)
     }
 
+    /**
+     * «Aprobar» on Inicio's «Setlist propuesto». The block draws the proposal this review holds and nothing else, so a
+     * change a read brought is already on screen under its notice: the tap counts as having looked, and the sheet then
+     * lists the songs once more. Everything after it is the detail's flow ([decide], with the revision held now).
+     */
+    fun openApproval(): DecisionSheet? {
+        review?.acknowledgeChange()
+        return openSheet(ProposalAction.Approve)
+    }
+
     /** The note a sheet starts with: one kept from a sheet that closed without sending. */
     fun initialNote(action: ProposalAction): String = _state.value.keptNotes[action].orEmpty()
 
