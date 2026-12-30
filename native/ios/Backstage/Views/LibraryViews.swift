@@ -804,8 +804,12 @@ struct SongView: View {
 
     /// «Editar» for a manager, once the page knows which song it shows (D7: the page's own read).
     private var editAction: PageAction? {
-        guard case .signedIn(let me) = model.phase, me.managesSongs, model.openedSong(slug: turn.front.slug) != nil else { return nil }
-        return PageAction(label: "Editar") { editing = true }
+        guard case .signedIn(let me) = model.phase, me.managesSongs, model.openedSong(slug: turn.address(of: turn.front)) != nil else { return nil }
+        return PageAction(label: "Editar") {
+            // The page that opens the editor is the one that stays.
+            turn.finish()
+            editing = true
+        }
     }
 
     var body: some View {
@@ -830,7 +834,7 @@ struct SongView: View {
         .onChange(of: reduceMotion, initial: true) { _, still in turn.still = still }
         .onChange(of: seed) { _, seed in turn.open(seed) }
         .onAppear {
-            turn.prepare = { [model] song in _ = model.keptSong(slug: song.slug) }
+            turn.prepare = { [model, unowned turn] song in _ = model.keptSong(slug: turn.address(of: song)) }
             turn.changed = { song, fromPage in
                 // What was pressed went away with the page: VoiceOver starts again from the top of the new one.
                 if fromPage { UIAccessibility.post(notification: .screenChanged, argument: nil) }
@@ -855,12 +859,11 @@ private struct SongScreen: View {
     @State private var load: AppModel.SongLoad?
     @State private var autoscroll = Autoscroll()
     @State private var places = SongPlaces()
-    /// The song's address after an edit renamed it (N-S1): the slug follows the title.
-    @State private var slug: String?
     /// The song was deleted from its editor: the page closes once the editor has.
     @State private var gone = false
 
-    private var currentSlug: String { slug ?? seed.slug }
+    /// After an edit renamed it, too (N-S1): the slug follows the title.
+    private var currentSlug: String { turn.address(of: seed) }
 
     private var read: AppModel.SongLoad? { load ?? model.openedSong(slug: currentSlug).map { .loaded($0) } }
 
@@ -918,7 +921,7 @@ private struct SongScreen: View {
                 SongEditorSheet(songId: detail.song.id) { finish in
                     switch finish {
                     case .saved(let newSlug):
-                        if !newSlug.isEmpty { slug = newSlug }
+                        if !newSlug.isEmpty { turn.rename(seed, to: newSlug) }
                         Task { await fetch() }
                     case .deleted, .missing:
                         gone = true

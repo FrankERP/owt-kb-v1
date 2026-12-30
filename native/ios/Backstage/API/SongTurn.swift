@@ -49,13 +49,25 @@ final class SongTurn {
     private(set) var offset: CGFloat = 0
     @ObservationIgnored var width: CGFloat = 0
     /// Reduce Motion: a clear swipe changes the song with a fade, and nothing slides.
-    @ObservationIgnored var still = false
+    @ObservationIgnored var still = false {
+        // Switched on under a finger: what was passing is there at once.
+        didSet { if still != oldValue { finish() } }
+    }
+    /// Songs whose title was edited from here: their address follows the title, and the set still has the old one.
+    private(set) var renamed: [String: String] = [:]
     /// Before a song comes in: its words, if the phone has them, are there from its first frame.
     @ObservationIgnored var prepare: (SongSeed) -> Void = { _ in }
     /// The song changed. `fromPage`: by something in the page itself («Sigue»), which left with it.
     @ObservationIgnored var changed: (_ song: SongSeed, _ fromPage: Bool) -> Void = { _, _ in }
 
+    /// SwiftUI's own; a test holds the end of a slide back.
+    @ObservationIgnored var animate: (Animation?, () -> Void, @escaping () -> Void) -> Void = { animation, move, done in
+        withAnimation(animation, move, completion: done)
+    }
+
     @ObservationIgnored private var landing = false
+    /// A finger has the page. An arrow takes it away: that finger moves nothing more.
+    @ObservationIgnored private var held = false
     /// Tapped, not dragged: it slides once it stands beside the other.
     @ObservationIgnored private var waits = false
     @ObservationIgnored private var fromPage = false
@@ -72,6 +84,10 @@ final class SongTurn {
         return CGFloat(coming.side) * (width + SongTurnMath.gap) + offset
     }
 
+    func address(of song: SongSeed) -> String { renamed[song.slug] ?? song.slug }
+
+    func rename(_ song: SongSeed, to slug: String) { renamed[song.slug] = slug }
+
     /// Another song altogether, from outside.
     func open(_ seed: SongSeed) {
         rest()
@@ -85,11 +101,12 @@ final class SongTurn {
         finish()
         guard song == front, front.place != nil else { return false }
         // Before the first song stands the service, and that way is the system's own.
-        return side > 0 || front.neighbour(side) != nil
+        held = side > 0 || front.neighbour(side) != nil
+        return held
     }
 
     func drag(_ travel: CGFloat) {
-        guard !still, !landing else { return }
+        guard held, !still else { return }
         let side = SongTurnMath.side(of: travel)
         let song = travel == 0 ? coming?.song : front.neighbour(side)
         guard let song else {
@@ -102,6 +119,8 @@ final class SongTurn {
     }
 
     func release(_ travel: CGFloat, velocity: CGFloat) {
+        guard held else { return }
+        held = false
         let side = SongTurnMath.side(of: travel)
         if still {
             guard abs(travel) >= SongTurnMath.clear else { return }
@@ -114,19 +133,25 @@ final class SongTurn {
     }
 
     /// The system took the finger away: nothing was chosen.
-    func cancel() { if !still { goBack() } }
+    func cancel() {
+        guard held else { return }
+        held = false
+        goBack()
+    }
 
     // MARK: The arrows and «Sigue»
 
     func go(_ side: Int, fromPage: Bool = false) {
+        let standing = pages
         finish()
         guard let song = front.neighbour(side) else { return }
         self.fromPage = fromPage
         if still {
             swap(side)
         } else {
-            waits = true
             bring(song, side)
+            // One that was still passing never left: nobody would say that it stands there.
+            if standing.contains(song) { land() } else { waits = true }
         }
     }
 
@@ -157,25 +182,22 @@ final class SongTurn {
         landing = true
         slide += 1
         let mine = slide
-        withAnimation(Motion.slide) {
-            offset = -CGFloat(coming.side) * (width + SongTurnMath.gap)
-        } completion: { [weak self] in
+        animate(Motion.slide, { offset = -CGFloat(coming.side) * (width + SongTurnMath.gap) }) { [weak self] in
             if let self, mine == self.slide { self.finish() }
         }
     }
 
     private func goBack() {
+        landing = false
         slide += 1
         let mine = slide
-        withAnimation(Motion.move) {
-            offset = 0
-        } completion: { [weak self] in
+        animate(Motion.move, { offset = 0 }) { [weak self] in
             if let self, mine == self.slide { self.rest() }
         }
     }
 
     /// Whatever was on its way is there now.
-    private func finish() {
+    func finish() {
         guard landing || waits, let coming else { return rest() }
         settle {
             front = coming.song
@@ -200,6 +222,7 @@ final class SongTurn {
 
     private func settle(_ change: () -> Void) {
         slide += 1
+        held = false
         landing = false
         waits = false
         var plain = Transaction()
