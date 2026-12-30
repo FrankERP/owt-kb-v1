@@ -188,10 +188,16 @@ internal fun rememberSongTurn(): SongTurn {
 
 /**
  * A song's page and, while they pass, the one beside it in its set. A song with no set is its page and nothing else.
- * [showing]: false on a page that is on its way out, whose songs no longer pass.
+ * [showing]: false on a page that is on its way out, whose songs no longer pass. [page] draws one song; its `next` is «Sigue».
  */
 @Composable
-internal fun SongSet(song: SongSeed, turn: SongTurn, showing: Boolean, actions: AppActions, close: () -> Unit, change: (SongSeed) -> Unit) {
+internal fun SongSet(
+    song: SongSeed,
+    turn: SongTurn,
+    showing: Boolean,
+    change: (SongSeed) -> Unit,
+    page: @Composable (song: SongSeed, next: (() -> Unit)?) -> Unit,
+) {
     val passes = song.steps != null
     SideEffect { if (showing) turn.shows(song, change) }
     val finger = rememberDraggableState { turn.drag(it) }
@@ -219,7 +225,7 @@ internal fun SongSet(song: SongSeed, turn: SongTurn, showing: Boolean, actions: 
                         // What is on its way in is not there yet for TalkBack.
                         .then(if (one == song) Modifier else Modifier.clearAndSetSemantics {}),
                 ) {
-                    SongScreen(one, actions, close, next = if (passes) ({ turn.go(1) }) else null)
+                    page(one, if (passes) ({ turn.go(1) }) else null)
                 }
             }
         }

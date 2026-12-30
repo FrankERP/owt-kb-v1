@@ -1165,7 +1165,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false }, services = loaded?.services.orEmpty())
                             }
                             page.song != null -> CompositionLocalProvider(LocalOpenSong provides songFromSong) {
-                                SongSet(page.song, songTurn, page.key == current.key, actions, close = { closeSong() }, change = songNext)
+                                SongSet(page.song, songTurn, page.key == current.key, change = songNext) { song, next ->
+                                    SongScreen(song, actions, close = { closeSong() }, next = next?.let { go -> { go() } })
+                                }
                             }
                             page.propose != null -> {
                                 val service = proposingService
