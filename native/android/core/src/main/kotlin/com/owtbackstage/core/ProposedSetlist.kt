@@ -75,6 +75,7 @@ data class ProposedSetlist(
     val isEmpty: Boolean get() = proposal == null && notice == null
 
     companion object {
+        const val TITLE = "Setlist propuesto"
         const val LABEL = "Por revisar"
         const val OPEN = "Ver propuesta"
         const val REPLACES = "Si la apruebas, reemplaza al setlist de arriba."
