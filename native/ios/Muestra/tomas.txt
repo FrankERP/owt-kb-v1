@@ -1,4 +1,3 @@
 # device look size stops name
-phone dark large inicio,propuesta,aprobar,inicio-sabado oscuro
+phone dark large propuesta,aprobar oscuro
 phone light large propuesta claro
-phone dark accessibility-large propuesta grande

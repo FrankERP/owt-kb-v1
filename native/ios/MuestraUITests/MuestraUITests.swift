@@ -58,7 +58,7 @@ final class MuestraUITests: XCTestCase {
     /// A short drag up: brings what is just under the fold into view without running past it.
     private func nudge() {
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
-        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
         from.press(forDuration: 0.05, thenDragTo: to)
         pause(0.8)
     }
@@ -68,7 +68,8 @@ final class MuestraUITests: XCTestCase {
         let button = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
         _ = button.waitForExistence(timeout: 5)
         for _ in 0..<tries {
-            if button.exists, button.isHittable { return button }
+            // Well inside the screen: over the tab bar and under the head.
+            if button.exists, button.isHittable, button.frame.midY < app.frame.height * 0.78, button.frame.midY > 160 { return button }
             nudge()
         }
         return button.exists && button.isHittable ? button : nil
@@ -81,8 +82,6 @@ final class MuestraUITests: XCTestCase {
         start(); tree("arbol-propuesta")
         if tap("Domingo 3 de enero", kind: .button, scrolls: 0, wait: 3) { pause(0.6) }
         if let approve = reach("Aprobar") {
-            // One more nudge so the two buttons are well inside the screen, over the tab bar.
-            nudge()
             if wants("propuesta") { keep("propuesta"); tree("arbol-propuesta-bloque") }
             if wants("aprobar"), approve.exists, approve.isHittable {
                 approve.tap(); pause(2); keep("aprobar"); tree("arbol-aprobar")
@@ -96,7 +95,7 @@ final class MuestraUITests: XCTestCase {
         app.swipeDown(); app.swipeDown(); pause(1)
         guard tap("Sábado 2 de enero", kind: .button, scrolls: 0) else { return }
         keep("inicio-sabado")
-        if reach("Aprobar") != nil { nudge(); keep("inicio-sabado-propuesta") }
+        if reach("Aprobar") != nil { keep("inicio-sabado-propuesta") }
     }
 
     func testInicioYServicio() {
