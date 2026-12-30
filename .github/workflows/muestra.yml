@@ -39,14 +39,15 @@ jobs:
           XT=$(ls dd/Build/Products/*.xctestrun | head -1)
           tanda() { # device udid, look, size, stops, name. One test at a time, each with a limit and two more tries: a launch that never ends no longer takes the rest with it.
             xcrun simctl ui $1 appearance $2; xcrun simctl ui $1 content_size $3
-            for T in testInicioYServicio:inicio,servicio testPropuestaEnInicio:propuesta,aprobar,inicio-sabado testCancion:cancion,biblioteca testCalendario:calendario testRoles:roles testJovenes:jovenes testKids:kids testEnsayo:ensayo testAtril:atril testAdmin:admin; do
+            for T in testInicioYServicio:inicio,servicio testPropuestaEnInicio:propuesta,aprobar,inicio-sabado testCancion:cancion,biblioteca testCalendario:calendario testRoles:roles testJovenes:jovenes testKids:kids testEnsayo:ensayo testAtril:atril testAdmin:admin testSwipe:swipe testSwipeBiblioteca:swipe; do
               N=${T%%:*}; K=${T#*:}; W=0
               for k in ${K//,/ }; do case ",$4," in *",$k,"*) W=1;; esac; done
               [ $W = 1 ] || continue
-              for try in 1 2; do
+              for try in 1; do
+                mkdir -p fotos/$5; xcrun simctl io $1 recordVideo --codec h264 --force fotos/$5/$N.mov > /dev/null 2>&1 & V=$!
                 TEST_RUNNER_SHOT_DIR="$PWD/fotos/$5" TEST_RUNNER_STOPS="$4" xcodebuild test-without-building -xctestrun "$XT" -destination "id=$1" -only-testing:MuestraUITests/MuestraUITests/$N > t-$5-$N.log 2>&1 & P=$!
-                ( sleep 240; kill -9 $P 2>/dev/null || true ) & G=$!
-                wait $P || true; kill $G 2>/dev/null || true
+                ( sleep 420; kill -9 $P 2>/dev/null || true ) & G=$!
+                wait $P || true; kill -INT $V 2>/dev/null || true; wait $V 2>/dev/null || true; grep "== SWIPE" t-$5-$N.log | sort -u | sed "s/^/$5 /" || true; kill $G 2>/dev/null || true
                 if grep -q "Test Case.*$N.*passed" t-$5-$N.log; then echo "== $5 $N passed (intento $try)"; break; fi
                 echo "== $5 $N intento $try no pasó"; grep -E "error:|no encontr" t-$5-$N.log | sort -u | head -6 || true
                 tail -n 3 t-$5-$N.log | cut -c1-220 | sed "s/^/== diag /" || true
@@ -64,5 +65,7 @@ jobs:
         run: |
           cd native/ios; [ -d fotos ] || exit 0
           find fotos -name '*.png' | while read f; do sips -s format jpeg -s formatOptions 82 "$f" --out "${f%.png}.jpg" > /dev/null; rm "$f"; done
+          brew install ffmpeg > /dev/null 2>&1 || true
+          find fotos -name '*.mov' | while read f; do case $f in fotos/oscuro/testSwipe.mov|fotos/ipad/testSwipe.mov) ffmpeg -nostdin -loglevel error -y -i "$f" -vf "scale=540:-2,fps=30" -c:v libx264 -crf 27 -an "${f%.mov}.mp4" || true;; esac; rm "$f"; done
           du -sh fotos
           echo "BEGIN-FOTOS"; COPYFILE_DISABLE=1 tar -czf - fotos | base64 -b 120; echo "END-FOTOS"

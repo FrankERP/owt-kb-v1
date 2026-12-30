@@ -175,6 +175,96 @@ final class MuestraUITests: XCTestCase {
         if tap("Atril", kind: .button) { pause(2); keep("atril"); tree("arbol-atril") }
     }
 
+    /// «Canción 2 de 4», as the bar over the page says it; empty where there is none.
+    private func place() -> String {
+        let bar = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", "Canción [0-9]+ de [0-9]+")).firstMatch
+        return bar.waitForExistence(timeout: 2) ? bar.label : ""
+    }
+
+    /// A finger that goes sideways from one point of the screen to another.
+    private func swipe(from: (CGFloat, CGFloat), to: (CGFloat, CGFloat), velocity: XCUIGestureVelocity = 700, hold: Double = 0) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: from.0, dy: from.1))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to.0, dy: to.1)), withVelocity: velocity, thenHoldForDuration: hold)
+        pause(1)
+    }
+
+    private func check(_ what: String, _ got: String, _ want: String) {
+        print("== SWIPE \(got == want ? "bien" : "MAL"): \(what): \(got.isEmpty ? "sin barra" : got)")
+        XCTAssertEqual(got, want, what)
+    }
+
+    func testSwipe() {
+        guard wants("swipe") else { return }
+        start()
+        guard tap("sábado 9 de enero", kind: .button) else { return }
+        guard tap("Alto y claro") else { return }
+        pause(1.5); keep("swipe-1"); tree("arbol-swipe")
+        let opened = place()
+        print("== SWIPE abre en \(opened)")
+        let parts = opened.split(separator: " ").compactMap { Int($0) }
+        guard parts.count == 2 else { XCTFail("sin barra"); return }
+        let (at, of) = (parts[0], parts[1])
+        func n(_ i: Int) -> String { "Canción \(i) de \(of)" }
+        var i = at
+        swipe(from: (0.8, 0.6), to: (0.25, 0.6), velocity: 300); i += 1
+        check("izquierda pasa a la siguiente", place(), n(i)); keep("swipe-2")
+        swipe(from: (0.3, 0.6), to: (0.85, 0.6), velocity: 300); i -= 1
+        check("derecha regresa a la anterior", place(), n(i))
+        swipe(from: (0.7, 0.6), to: (0.5, 0.6), velocity: 100, hold: 0.4)
+        check("un arrastre corto no cambia nada", place(), n(i))
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Canción siguiente")).firstMatch.tap(); pause(1); i += 1
+        check("la flecha pasa a la siguiente", place(), n(i))
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Canción anterior")).firstMatch.tap(); pause(1); i -= 1
+        check("la flecha regresa", place(), n(i))
+        // Over a button: the song changes and the button does nothing.
+        let stage = app.buttons.matching(NSPredicate(format: "label == %@", "Atril")).firstMatch
+        if stage.exists, stage.isHittable {
+            let from = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: -220, dy: 0)), withVelocity: 500, thenHoldForDuration: 0)
+            pause(1); i += 1
+            check("empezando sobre Atril", place(), n(i))
+            let closes = app.buttons["Cerrar Atril"].exists
+            print("== SWIPE \(closes ? "MAL" : "bien"): Atril no se abrió"); XCTAssertFalse(closes)
+        } else { print("== SWIPE no vi Atril") }
+        // Down the page, with the menu held at the top.
+        app.swipeUp(velocity: .slow); pause(0.8); keep("swipe-abajo")
+        check("subir la página no cambia de canción", place(), n(i))
+        swipe(from: (0.3, 0.5), to: (0.85, 0.52), velocity: 500); i -= 1
+        check("a media letra también cambia", place(), n(i)); keep("swipe-3")
+        // To the last one, and past it.
+        for _ in 0..<(of - i) { swipe(from: (0.85, 0.6), to: (0.2, 0.6), velocity: 1500) }
+        i = of
+        check("de corrido hasta la última", place(), n(i))
+        swipe(from: (0.85, 0.6), to: (0.2, 0.6), velocity: 1500)
+        check("más allá de la última no pasa nada", place(), n(i)); keep("swipe-ultima")
+        // From the left edge: back to the service.
+        swipe(from: (0.004, 0.6), to: (0.8, 0.6), velocity: 900); pause(1)
+        check("desde la orilla regresa al servicio", place(), ""); keep("swipe-regreso"); tree("arbol-regreso")
+        // The set's first song: that way is the system's.
+        let first = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@ AND label CONTAINS %@", "Luz de la mañana", "")).firstMatch
+        print("== SWIPE la primera \(first.exists)")
+        if tap("Alto y claro", scrolls: 2) {
+            for _ in 1..<at { swipe(from: (0.3, 0.6), to: (0.85, 0.6), velocity: 1500) }
+            check("la primera", place(), n(1)); keep("swipe-primera")
+            swipe(from: (0.3, 0.6), to: (0.9, 0.6), velocity: 900); pause(1)
+            print("== SWIPE en la primera, a la derecha desde el centro: \(place().isEmpty ? "regresa al servicio" : "no pasa nada")")
+            keep("swipe-primera-derecha")
+        }
+    }
+
+    /// From the Biblioteca there is no set.
+    func testSwipeBiblioteca() {
+        guard wants("swipe") else { return }
+        start()
+        guard tap("Biblioteca", kind: .button) else { return }
+        pause(1.5)
+        guard tap("Luz de la mañana") else { return }
+        pause(1.5)
+        check("desde Biblioteca no hay barra", place(), "")
+        swipe(from: (0.8, 0.6), to: (0.25, 0.6), velocity: 300)
+        check("ni cambia", place(), ""); keep("biblioteca-sin-swipe")
+    }
+
     func testAdmin() {
         guard wants("admin") else { return }
         start()
