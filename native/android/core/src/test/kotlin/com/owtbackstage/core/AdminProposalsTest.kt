@@ -39,7 +39,7 @@ internal fun threadMessage(key: String, at: String?) =
     ThreadMessage(key = key, authorName = "A", authorRole = "admin", kind = null, body = key, at = at, editedAt = null, mine = false)
 
 class AdminProposalTest {
-    // Inicio's «Propuesta de setlist por revisar»
+    // Inicio finds the proposal that waits on a service (the card's «Setlist propuesto»)
 
     @Test fun inicioFindsTheProposalWaitingOnTheNextService() {
         val waiting = adminProposal(id = "p.sun", serviceId = "sun-6")

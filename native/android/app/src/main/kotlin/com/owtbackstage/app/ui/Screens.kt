@@ -986,7 +986,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
             }
         } else null
     }
-    // The Admin tab's badge and Inicio's «Propuesta de setlist por revisar» read the queue from launch.
+    // The Admin tab's badge and Inicio's «Setlist propuesto» read the queue from launch.
     LaunchedEffect(me.id, me.reviewsProposals) {
         val store = actions.adminProposals
         if (me.reviewsProposals && store != null) actions.act { store.loadIfIdle() }
