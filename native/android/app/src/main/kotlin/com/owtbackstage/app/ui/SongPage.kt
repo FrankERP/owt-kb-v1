@@ -6,7 +6,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -111,7 +110,7 @@ import kotlin.math.roundToInt
 
 /**
  * The page with its own scroll and its own read: what was read before shows at once, the fresh read replaces it.
- * [next] opens the set's next song in this one's place; null where the page has no set under it.
+ * [next] goes on to the set's next song ([SongSet]); null where the page has no set under it.
  */
 @Composable
 fun SongScreen(seed: SongSeed, actions: AppActions, close: () -> Unit = {}, next: ((SongSeed) -> Unit)? = null) {
@@ -601,7 +600,7 @@ internal fun ChartSection(
             ReadingHeader("Acordes", LineIcons.guitar, reading, chords = chart.chordPro, named = named, stand = stand, auto = auto)
         }
         if (charts.size > 1) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.slidesSideways(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 charts.forEachIndexed { index, option ->
                     val on = index == selected
                     SongPill(
@@ -632,7 +631,7 @@ internal fun ChartSection(
                     .clip(RoundedCornerShape(12.dp))
                     .background(BS.accent.copy(alpha = 0.05f))
                     .border(1.dp, BS.accent.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
-                    .horizontalScroll(rememberScrollState()),
+                    .slidesSideways(),
             ) {
                 SelectionContainer {
                     Text(

@@ -98,8 +98,13 @@ ADR-0102, the same on the three apps. `ui/SongPage.kt` and `ui/StageScreen.kt` d
   `C#`, read «D♭»); only the song editor shows it as written.
 - **The set travels with the song:** a song opened from a service's setlist opens in the service's key
   (`core/ServiceTone.kt`) and its `SongSeed` keeps the whole set, so «Sigue» and Atril survive a rotation and a process
-  death, with its place in the set (one song may be in it twice). It is that set's song only with the same key. «Sigue»
-  replaces the page, so Back returns to the service. A past day's «Set completo» is only read: its songs carry no set.
+  death, with its place in the set (one song may be in it twice). It is that set's song only with the same key.
+  Another song replaces the page, so Back returns to the service. A past day's «Set completo» is only read: its songs carry
+  no set.
+- **A swipe passes to the song beside it** (ADR-0112, `ui/SongSet.kt`, its numbers in `core/SongTurn.kt`): the page follows
+  the finger and its neighbour comes in beside it; «‹ 2 de 5 ›» stands in the top bar, and its arrows and «Sigue» take the
+  same step. All the songs of a set are one `Page`, so nothing else moves. A row that goes on past the edge of a song's page
+  is a `slidesSideways()`: it keeps the finger while it has somewhere to go, and leaves it to the page when it fits.
 - **Atril** covers the app in the activity's own window (not a dialog: the system's bars and the pedal's keys belong to
   that window). It reads the whole set when it opens. The right two thirds, or a pedal's Page Down, arrows, Space or
   Enter, turn the page; the left third goes back. A page starts on a whole line (`StagePages`), and the song before opens

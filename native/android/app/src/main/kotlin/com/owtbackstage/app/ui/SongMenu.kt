@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -193,7 +192,7 @@ internal fun SongMenu(labels: List<String>, parts: List<SongPart>, places: SongP
                         drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), from, size.width), Offset(from, 0f), blendMode = BlendMode.DstIn)
                     }
                 }
-                .horizontalScroll(row)
+                .slidesSideways(row)
                 .padding(horizontal = 6.dp),
         ) {
             Row {

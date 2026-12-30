@@ -122,7 +122,9 @@ import com.owtbackstage.app.ui.JovenesMeetingPage
 import com.owtbackstage.app.ui.KidsScreen
 import com.owtbackstage.app.ui.MinistryMenu
 import com.owtbackstage.app.ui.PartFormSheet
+import com.owtbackstage.app.ui.SetStepper
 import com.owtbackstage.app.ui.TopBar
+import com.owtbackstage.core.steps
 import com.owtbackstage.core.AppMinistry
 import com.owtbackstage.core.BackstageJson
 import com.owtbackstage.core.JovenesBody
@@ -777,6 +779,16 @@ class ScreenshotTest {
         }
     }
 
+    /** The bar over a set's songs: where this one stands, and the ones at its sides. */
+    @Test fun songInItsSet() = shot("54b-cancion-2-de-4") {
+        val songs = SampleData.next.songs
+        val steps = SongSeed.of(songs[1], songs, 1)!!.steps!!
+        Column(Modifier.fillMaxWidth().background(BS.base)) {
+            TopBar(SampleData.me, back = {}, profile = {}, title = { SetStepper(steps, songs[1].title) {} })
+            TopBar(SampleData.me, back = {}, profile = {}, title = { SetStepper(SongSeed.of(songs[0], songs, 0)!!.steps!!, songs[0].title) {} })
+        }
+    }
+
     /** The same with «A+» at its end and «Acordes» off, both kept from another day. */
     @Config(qualifiers = "+h2300dp")
     @Test fun songLargeText() = shot("55-cancion-letra-grande-claro", dark = false) {
@@ -981,6 +993,18 @@ class ScreenshotTest {
             BackstageTheme(dark = true) { Stand(Stage(SampleData.next.songs), SongLoad.Loaded(plain)) }
         }
         compose.onNode(hasContentDescription("Canción 1 de 4, Tono A")).assertExists()
+    }
+
+    /** The arrows name the song they go to, and the one with nowhere to go does nothing. */
+    @Test fun theArrowsGoToTheSongsBeside() {
+        val songs = SampleData.next.songs
+        val went = mutableListOf<Int>()
+        compose.setContent {
+            BackstageTheme(dark = true) { SetStepper(SongSeed.of(songs[0], songs, 0)!!.steps!!, songs[0].title) { went += it } }
+        }
+        compose.onNode(hasContentDescription("Canción siguiente: Ven a reinar, tono D")).performClick()
+        compose.onNode(hasContentDescription("Es la primera canción")).performClick()
+        assertEquals(listOf(1), went)
     }
 
     /** «Sigue» at the end of a song opened from the set, in that song's own key; never from the Biblioteca. */

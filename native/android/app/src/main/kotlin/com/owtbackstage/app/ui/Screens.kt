@@ -179,12 +179,12 @@ import com.owtbackstage.core.NoticesState
 import com.owtbackstage.core.NoticesStore
 import com.owtbackstage.core.SongSeed
 import com.owtbackstage.core.Stage
-import com.owtbackstage.core.following
 import com.owtbackstage.core.Connection
 import com.owtbackstage.core.HomeGreeting
 import com.owtbackstage.core.HomeHead
 import com.owtbackstage.core.HomePick
 import com.owtbackstage.core.Me
+import com.owtbackstage.core.steps
 import com.owtbackstage.core.Phase
 import com.owtbackstage.core.ServiceMonth
 import com.owtbackstage.core.ServicesState
@@ -824,8 +824,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
         openSong?.let { songTrails = songTrails + (tab.name to songTrails[tab.name].orEmpty() + it) }
         showSong(seed)
     }
-    /** «Sigue»: the set's next song takes this one's place, so Back still returns to the service. */
+    /** Another song of the set takes this one's place, so Back still returns to the service. */
     val songNext: (SongSeed) -> Unit = { seed -> showSong(seed) }
+    val songTurn = rememberSongTurn()
     fun select(t: MainTab) {
         if (t == tab) {
             // The tab already on screen: back to its root, as on the iPhone.
@@ -1102,10 +1103,14 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         val told = current.key == top && !librarySplit && !calendarSplit &&
                             tab != MainTab.Admin && !(tab == MainTab.Kids && kidsRoot && actions.planners)
                         val edge = with(LocalDensity.current) { 8.dp.roundToPx() }
+                        val songSteps = current.song?.steps
                         TopBar(
                             me,
                             back = if (current.key != Page(tab, false, null).key) ({ back() }) else null,
-                            title = if (ministries.size > 1) {
+                            // A song of a set says there where it stands and what is at its sides.
+                            title = if (songSteps != null) {
+                                { SetStepper(songSteps, current.song?.title.orEmpty(), songTurn::go) }
+                            } else if (ministries.size > 1) {
                                 {
                                     MinistryMenu(
                                         ministries, showing, notices.unread, ::chooseMinistry,
@@ -1140,7 +1145,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                         transitionSpec = {
                             val way = if (targetState.tab != initialState.tab) {
                                 Motion.Appear togetherWith Motion.Vanish
-                            } else if (targetState.depth > initialState.depth || targetState.follows(initialState)) {
+                            } else if (targetState.depth > initialState.depth) {
                                 (slideInHorizontally(Motion.enter(Motion.SLOW)) { it / 3 } + Motion.Appear) togetherWith Motion.Vanish
                             } else {
                                 val finger = pull
@@ -1160,7 +1165,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 MyAvailabilityScreen(availabilityState, actions, back = { availabilityOn = false }, services = loaded?.services.orEmpty())
                             }
                             page.song != null -> CompositionLocalProvider(LocalOpenSong provides songFromSong) {
-                                SongScreen(page.song, actions, close = { closeSong() }, next = songNext)
+                                SongSet(page.song, songTurn, page.key == current.key, actions, close = { closeSong() }, change = songNext)
                             }
                             page.propose != null -> {
                                 val service = proposingService
@@ -2021,12 +2026,12 @@ private data class Page(
     /** How many pages stand under this one: the deeper of two is the one on top. */
     val depth: Int = 0,
 ) {
-    /** The set's next song, opened by «Sigue» in the place of [other]: a step forward at the same depth. */
-    fun follows(other: Page): Boolean = song != null && other.song?.following == song
-
     /** A service's own page is what shows: the top bar wears its day. */
     val isServicePage: Boolean get() = service != null && !availability && song == null && propose == null
-    val key: String get() = "${tab.name}|$availability|${service?.id}|${song?.slug}|${song?.serviceKey}|${song?.setIndex}|$meeting|$meetingList|$admin|$propose|$planner"
+
+    /** One page for all the songs of a set: from one to another they pass inside it ([SongSet]). */
+    private val songKey: String? get() = song?.let { if (it.steps != null) "set${it.set.hashCode()}" else "${it.slug}|${it.serviceKey}|${it.setIndex}" }
+    val key: String get() = "${tab.name}|$availability|${service?.id}|$songKey|$meeting|$meetingList|$admin|$propose|$planner"
 }
 
 private fun MainTab.icon() = when (this) {

@@ -22,12 +22,21 @@ val SongSeed.place: Int
 
 private fun SongSeed.isThis(song: AppSong): Boolean = song.slug == slug && keysAgree(song.key, serviceKey)
 
-/** «Sigue»: the set's next song, in its key. Null at the end, with no set, or when that song left the Biblioteca. */
-val SongSeed.following: SongSeed?
-    get() {
-        val next = place.takeIf { it >= 0 }?.plus(1) ?: return null
-        return set.getOrNull(next)?.let { SongSeed.of(it, set, next) }
+/**
+ * The set's song beside this one, in its key: 1 the next, -1 the one before. One that left the Biblioteca has no page and is
+ * passed over. Null at either end and with no set.
+ */
+fun SongSeed.neighbour(side: Int): SongSeed? {
+    var at = place.takeIf { it >= 0 } ?: return null
+    while (true) {
+        at += side
+        val song = set.getOrNull(at) ?: return null
+        SongSeed.of(song, set, at)?.let { return it }
     }
+}
+
+/** «Sigue»: the set's next song. */
+val SongSeed.following: SongSeed? get() = neighbour(1)
 
 /** What «Atril» opens from a song's page: its whole set, standing on it, or the song alone. */
 fun SongSeed.stage(): Stage {
