@@ -217,15 +217,39 @@ final class MuestraUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Canción anterior")).firstMatch.tap(); pause(1); i -= 1
         check("la flecha regresa", place(), n(i))
         // Over a button: the song changes and the button does nothing.
+        let letter = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Tamaño")).firstMatch
         let stage = app.buttons.matching(NSPredicate(format: "label == %@", "Atril")).firstMatch
         if stage.exists, stage.isHittable {
-            let from = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: -220, dy: 0)), withVelocity: 500, thenHoldForDuration: 0)
-            pause(1); i += 1
+            // To the right and with the song before: from there to the other side there is room.
+            swipe(from: (0.8, 0.6), to: (0.25, 0.6), velocity: 300); i += 1
+            check("a la segunda", place(), n(i))
+            let from = app.buttons.matching(NSPredicate(format: "label == %@", "Atril")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 230, dy: 0)), withVelocity: 500, thenHoldForDuration: 0)
+            pause(1); i -= 1
             check("empezando sobre Atril", place(), n(i))
             let closes = app.buttons["Cerrar Atril"].exists
             print("== SWIPE \(closes ? "MAL" : "bien"): Atril no se abrió"); XCTAssertFalse(closes)
-        } else { print("== SWIPE no vi Atril") }
+        } else { print("== SWIPE no vi Atril, letra \(letter.exists)") }
+        // The same arrow while the song is still on its way out, and back and forth quickly.
+        func arrow(_ side: String) { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", side)).firstMatch.tap() }
+        arrow("Canción siguiente"); arrow("Canción anterior"); arrow("Canción siguiente"); pause(1); i += 1
+        check("flechas rápidas", place(), n(i))
+        arrow("Canción anterior"); pause(1); i -= 1
+        // «Sigue»: a swipe that starts and ends on it is one song, not two. Then the tap.
+        let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Sigue: ")).firstMatch
+        for _ in 0..<8 where !(next.exists && next.isHittable && next.frame.midY < app.frame.height * 0.8) { nudge() }
+        if next.exists, next.isHittable {
+            keep("swipe-sigue")
+            next.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).press(forDuration: 0.05, thenDragTo: next.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)), withVelocity: 600, thenHoldForDuration: 0)
+            pause(1); i += 1
+            check("sobre Sigue es una sola canción", place(), n(i))
+            arrow("Canción anterior"); pause(1); i -= 1
+            for _ in 0..<8 where !(next.exists && next.isHittable && next.frame.midY < app.frame.height * 0.8) { nudge() }
+            next.tap(); pause(1); i += 1
+            check("tocar Sigue", place(), n(i))
+            arrow("Canción anterior"); pause(1); i -= 1
+        } else { print("== SWIPE MAL: no vi Sigue") }
+        swipe(from: (0.8, 0.6), to: (0.25, 0.6), velocity: 300); i += 1
         // Down the page, with the menu held at the top.
         app.swipeUp(velocity: .slow); pause(0.8); keep("swipe-abajo")
         check("subir la página no cambia de canción", place(), n(i))

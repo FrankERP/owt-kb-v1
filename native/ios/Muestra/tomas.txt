@@ -1,5 +1,2 @@
-# device look size stops name
 phone dark large swipe oscuro
-phone light large swipe claro
-phone dark accessibility-large swipe grande
-pad dark large swipe ipad
+pad light large swipe ipad
