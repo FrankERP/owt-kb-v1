@@ -13,6 +13,7 @@ import AssistantPageContext from "../assistant/AssistantPageContext";
 import { useIntegrityQueue } from "./useIntegrityQueue";
 import { ServiceHandoffProvider, type ServiceHandoffApi } from "./serviceHandoffContext";
 import {
+  proposalLinkTarget,
   reduceReviewTarget,
   type AdminReviewTarget,
   type AdminTabId,
@@ -56,6 +57,7 @@ export default function AdminPanel({
   role = "super-admin",
   initialTab,
   tabNamedInUrl = false,
+  openProposalId,
   engine = "v2",
 }: {
   role?: OWTRole;
@@ -69,6 +71,8 @@ export default function AdminPanel({
   initialTab?: Tab;
   /** True only when the URL actually named that tab, rather than falling back. */
   tabNamedInUrl?: boolean;
+  /** `?proposal=` of a link that opens «Propuestas» on one proposal (Inicio's «Ver propuesta»). */
+  openProposalId?: string;
 }) {
   const { data: session } = useSession();
   const viewerId = session?.user?.sanityId ?? null;
@@ -76,9 +80,11 @@ export default function AdminPanel({
   // `{ tab, target }` in ONE reducer: a manual tab change always clears the
   // transient handoff target, and a successful focus consumes it, so a remount
   // can never resurrect an obsolete filter/highlight.
+  // A link that names a proposal arrives with the handoff already set, the same target a
+  // service card builds, so the panel focuses it through the one exact-id resolution.
   const [review, dispatchReview] = useReducer(reduceReviewTarget, {
     tab: initialTab ?? firstTab,
-    target: null,
+    target: initialTab === "proposals" && openProposalId ? proposalLinkTarget(openProposalId) : null,
   });
   const tab = review.tab;
   const setTab = useCallback(
@@ -173,8 +179,11 @@ export default function AdminPanel({
    */
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.get("tab") === tab) return;
+    // `proposal` is a one-time pointer: the panel has it as its target by now, and a reload
+    // must land on the tab, not jump to that proposal again.
+    if (url.searchParams.get("tab") === tab && !url.searchParams.has("proposal")) return;
     url.searchParams.set("tab", tab);
+    url.searchParams.delete("proposal");
     window.history.replaceState(window.history.state, "", url);
   });
   const onReviewResolved = useCallback(

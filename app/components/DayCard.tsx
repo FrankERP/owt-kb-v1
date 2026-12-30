@@ -46,9 +46,9 @@ import { songCoverUrl } from "@/app/utils/songCover";
 import CopyLinkButton from "./service/CopyLinkButton";
 import SongCover from "./service/SongCover";
 import SeatIcon from "./service/SeatIcon";
-import Link from "next/link";
-import { pendingProposalDetail, type HomePendingProposal } from "@/app/utils/homePendingProposal";
-import { ChevronRightIcon, ClockIcon, MegaphoneIcon, MessageIcon, MetronomeIcon, MusicNoteIcon } from "./ui/icons";
+import type { HomePendingProposal } from "@/app/utils/homePendingProposal";
+import ProposedSetlist from "./ProposedSetlist";
+import { ClockIcon, MegaphoneIcon, MessageIcon, MetronomeIcon, MusicNoteIcon } from "./ui/icons";
 
 export interface DayCardProps {
   day: string;
@@ -126,9 +126,10 @@ export interface DayCardProps {
   viewerIsAdmin?: boolean;
   /**
    * The service's setlist proposal that waits on an admin (Frank, 2026-12-16), as the home page
-   * read it for an admin only (`homePendingProposal`). Drawn under the head of Inicio's framed
-   * hero, as a link to «Propuestas»; hidden while the client session is not an admin's (an
-   * admin viewing as a member).
+   * read it for an admin only (`homePendingProposal`). Drawn in the Setlist section of Inicio's
+   * framed hero (`ProposedSetlist`): in place of «Setlist pendiente», or under the setlist it
+   * would replace. Hidden while the client session is not an admin's (an admin viewing as a
+   * member).
    */
   pendingProposal?: HomePendingProposal | null;
 }
@@ -245,7 +246,8 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
   // The two-column rail only earns its keep when both columns have content —
   // a setlist with no team to show beside it should stack like `card`, not
   // reserve a 20rem rail for nothing.
-  const wide = layout === "wide" && hasSetlist && hasRole;
+  // A proposal that waits on the admin fills the setlist's column the same way.
+  const wide = layout === "wide" && (hasSetlist || showPendingProposal) && hasRole;
 
   // Group songs into medley runs
   const runs = hasSetlist ? buildRuns(setlist!.songs) : [];
@@ -376,7 +378,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
           straight on «Equipo» and read as if the service had no music. Every sheet,
           framed or not: an open «Después» card has just folded away the
           `ServiceFacts` that said it. */}
-      {setlistPending && (
+      {setlistPending && !showPendingProposal && (
         <section>
           <h4 className={SHEET_TITLE}>Setlist</h4>
           <p className="mt-2 flex items-center gap-3 rounded-2xl border border-dashed border-ink/[0.14] px-3.5 py-3 font-body text-[15px] text-ink-muted">
@@ -386,6 +388,13 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
             Setlist pendiente
           </p>
         </section>
+      )}
+
+      {/* «Setlist propuesto» (Frank, 2026-12-30): what waits on this admin, where the setlist
+          goes. With no setlist it takes the place of «Setlist pendiente»; with one it sits
+          under it and says that approving replaces it. */}
+      {showPendingProposal && pendingProposal && (
+        <ProposedSetlist proposal={pendingProposal} serviceLabel={`${day}${shortDate ? ` ${shortDate}` : ""}`} replaces={hasSetlist} />
       )}
     </>
   );
@@ -513,7 +522,7 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                 className="pointer-events-none absolute inset-x-0 h-56"
                 style={{ background: `radial-gradient(120% 100% at 0% 0%, ${blockStyle.glow}, transparent 70%)` }}
               />
-              {(((isNext && days !== null) || myServiceSeats.length > 0) || showPendingProposal || heroActions) && (
+              {(((isNext && days !== null) || myServiceSeats.length > 0) || heroActions) && (
                 <div className="relative space-y-4 px-5 pt-4 md:px-6 md:pt-5">
                   {((isNext && days !== null) || myServiceSeats.length > 0) && (
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -528,7 +537,6 @@ export function DayCard({ day, date, time, setlist, pastorMessage, leads, myLead
                       )}
                     </div>
                   )}
-                  {showPendingProposal && pendingProposal && <PendingProposalLink proposal={pendingProposal} />}
                   {heroActions}
                 </div>
               )}
@@ -771,30 +779,6 @@ function TeamNote({
         )}
       </div>
     </section>
-  );
-}
-
-/**
- * «Propuesta de setlist por revisar» under the hero's head (Frank, 2026-12-16): one row that
- * names who sent it and how many songs it has, and opens «Propuestas», which lists the pending
- * ones first. Cyan because it is pressed (ADR-0059), the same box as «Setlist pendiente».
- */
-function PendingProposalLink({ proposal }: { proposal: HomePendingProposal }) {
-  const detail = pendingProposalDetail(proposal);
-  return (
-    <Link
-      href="/admin?tab=proposals"
-      className="press-wide flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 px-3.5 py-2.5 font-body text-[15px] leading-snug text-ink transition-colors hover:bg-accent/[0.16] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent md:max-w-md"
-    >
-      <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent">
-        <MusicNoteIcon size={16} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold">Propuesta de setlist por revisar</span>
-        {detail && <span className="block text-[13px] text-ink-muted">{detail}</span>}
-      </span>
-      <ChevronRightIcon size={16} className="shrink-0 text-accent" />
-    </Link>
   );
 }
 

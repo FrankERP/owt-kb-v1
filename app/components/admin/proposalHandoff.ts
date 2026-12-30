@@ -216,6 +216,24 @@ export function buildProposalHandoff(
   }
 }
 
+/**
+ * The target of a LINK that names one proposal (`/admin?tab=proposals&proposal=<id>`, Inicio's
+ * «Ver propuesta»). The link is only ever offered for a proposal that waits on the admin, so the
+ * status it was seen at is `pending`: if it moved since, the panel says so (`HANDOFF_NOTICE`).
+ * Resolution reads only the id and that status; the service fields are unknown to a link.
+ */
+export function proposalLinkTarget(proposalId: string): ProposalReviewTarget {
+  return {
+    kind: "proposal_review",
+    serviceRef: "",
+    serviceDate: null,
+    serviceType: "sunday_role",
+    proposalIds: [proposalId],
+    conflict: null,
+    status: "pending",
+  };
+}
+
 // ── Resolving the target inside `ProposalsPanel` ──────────────────────────────
 
 export type ProposalLoadState = "loading" | "ready" | "error";
