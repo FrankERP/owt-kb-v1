@@ -13,7 +13,7 @@ type OWTRole = "super-admin" | "admin" | "content-editor" | "member";
 export default async function AdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string | string[] }>;
+  searchParams: Promise<{ tab?: string | string[]; proposal?: string | string[] }>;
 }) {
   const session = await requireActiveManager();
   if (!session) redirect("/");
@@ -26,7 +26,7 @@ export default async function AdminPage({
   // client render agree, and so the role filter runs where the role is known
   // for certain. `resolveAdminTab` lives in a neutral module for the same
   // reason `paintsDayCard` does (ADR-0028).
-  const tabParam = (await searchParams).tab;
+  const { tab: tabParam, proposal: proposalParam } = await searchParams;
   // Miembros moved to the super-admin page (people span every ministry, ADR-0075);
   // an old link or bookmark to it follows it there rather than landing on Servicios.
   if (tabParam === "members" && role === "super-admin") redirect("/super-admin");
@@ -34,6 +34,9 @@ export default async function AdminPage({
   // Whether the URL NAMED this tab or merely fell back to it. The panel follows
   // the URL only in the first case; see the re-sync in AdminPanel.
   const tabNamedInUrl = typeof tabParam === "string" && tabParam === initialTab;
+  // «Ver propuesta» on Inicio's card names ONE proposal (`proposalReviewHref`): «Propuestas» opens
+  // on it. Only an id, matched exactly against what the panel loads; anything else is ignored.
+  const openProposalId = initialTab === "proposals" && typeof proposalParam === "string" && proposalParam ? proposalParam : undefined;
 
   return (
     <>
@@ -58,7 +61,7 @@ export default async function AdminPage({
               (`AdminRail`), never two titles stacked. The navbar keeps the name. */}
           <p className={`${SHEET_TITLE} lg:hidden`}>Control Room</p>
         </header>
-        <AdminPanel role={role} initialTab={initialTab} tabNamedInUrl={tabNamedInUrl} engine={engine} />
+        <AdminPanel role={role} initialTab={initialTab} tabNamedInUrl={tabNamedInUrl} openProposalId={openProposalId} engine={engine} />
       </div>
     </>
   );

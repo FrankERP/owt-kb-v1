@@ -29,6 +29,15 @@ import { PROPOSAL_STATUS_WORD, dayBlock, proposalSublineMiddle } from "./adminRo
 import { formatKey } from "@/app/utils/formatKey";
 import QuietState from "@/app/components/ui/QuietState";
 import { MusicNoteIcon } from "@/app/components/ui/icons";
+import {
+  DRAFT_SERVICE_NOTE,
+  REVIEW_OFFLINE,
+  REVIEW_REFUSED,
+  approvedToast,
+  reviewToastTone,
+  sendProposalReview,
+  type ProposalReviewAction,
+} from "./proposalReviewRequest";
 
 /** The four stored statuses, from the shared handoff contract. */
 type ProposalStatus = ProposalReviewStatus;
@@ -67,10 +76,7 @@ interface Proposal {
   service_published?: boolean | null;
 }
 
-type ProposalAction = "approve" | "request_changes" | "reopen";
-
-/** An approval writes the setlist; publishing the service is a separate step, and the team sees neither before it. */
-const DRAFT_SERVICE_NOTE = "Setlist guardado. El servicio sigue en borrador: todavía no lo ve el equipo.";
+type ProposalAction = ProposalReviewAction;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -566,21 +572,6 @@ export default function ProposalsPanel({ target = null, onResolved, viewerId = n
     el.focus({ preventScroll: true });
   }, [highlightIds, filter, proposals, windowSteps]);
 
-  // What the approval did with the leads' «Mensaje del pastor» (ADR-0087), said
-  // after what it did with the setlist.
-  const PASTOR_MESSAGE_TOAST: Record<string, string> = {
-    copied: "El mensaje del pastor quedó en el servicio.",
-    kept_existing: "El servicio ya tenía otro mensaje del pastor; no se cambió (revísalo en Mensajes).",
-    failed: "Pero no se pudo pasar el mensaje del pastor. Pásalo desde Mensajes.",
-  };
-  /** The approval's own words: a draft service is not published by it, and «se avisó» only when it was. */
-  const approvedToast = (data: { servicePublished?: boolean; teamNotified?: boolean; teamToNotify?: boolean; pastorMessage?: string }) =>
-    [
-      data.servicePublished === false
-        ? DRAFT_SERVICE_NOTE
-        : `Setlist publicado.${data.teamNotified ? " Se avisó al equipo." : data.teamToNotify ? " En unos minutos se avisa al equipo qué cambió." : ""}`,
-      PASTOR_MESSAGE_TOAST[data.pastorMessage ?? ""],
-    ].filter(Boolean).join(" ");
   const ACTION_TOAST: Record<Exclude<ProposalAction, "approve">, string> = {
     request_changes: "Cambios solicitados",
     reopen: "Propuesta reabierta",
@@ -659,59 +650,46 @@ export default function ProposalsPanel({ target = null, onResolved, viewerId = n
     action: ProposalAction,
     notes?: string
   ): Promise<{ ok: boolean; conflict: boolean }> => {
-    try {
-      const res = await fetch(`/api/admin/proposals/${proposal._id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        // `rev` is the revision this card was REVIEWED at — not a fresh server
-        // read — so a concurrent lead edit is rejected instead of published.
-        body: JSON.stringify({ action, rev: proposal._rev, adminNotes: notes }),
+    // `rev` is the revision this card was REVIEWED at — not a fresh server
+    // read — so a concurrent lead edit is rejected instead of published. The
+    // call itself is shared with Inicio's card (`proposalReviewRequest`).
+    const result = await sendProposalReview(proposal._id, action, proposal._rev, notes);
+    if (result.kind === "ok") {
+      // Branch on `idempotent`, which means the route matched an existing
+      // receipt and wrote NOTHING. Both `approve` and `request_changes`/
+      // `reopen` can return it: a repeat with the same note is a no-write
+      // retry, and a success toast would tell the admin a message was
+      // delivered that was not.
+      const data = result.data;
+      toast({
+        message: data.idempotent ? "Sin cambios" : action === "approve" ? approvedToast(data) : ACTION_TOAST[action],
+        tone: reviewToastTone(data),
+        ...(action === "approve" && !data.idempotent && data.servicePublished === false
+          ? { action: { label: "Ir a Servicios", onClick: openServices } }
+          : {}),
       });
-      if (res.ok) {
-        // Branch on `idempotent`, which means the route matched an existing
-        // receipt and wrote NOTHING. Both `approve` and `request_changes`/
-        // `reopen` can return it. Reading the body at all is new — this handler
-        // used to check only `res.ok` — and it matters now that the transition
-        // also appends a thread message: a repeat with the same note is a
-        // no-write retry, and a success toast would tell the admin a message
-        // was delivered that was not.
-        const data: { idempotent?: boolean; pastorMessage?: string; servicePublished?: boolean; teamNotified?: boolean; teamToNotify?: boolean } =
-          await res.json().catch(() => ({}));
-        toast({
-          message: data.idempotent ? "Sin cambios" : action === "approve" ? approvedToast(data) : ACTION_TOAST[action],
-          tone: data.pastorMessage === "failed" ? "error" : data.idempotent ? "info" : "ok",
-          ...(action === "approve" && !data.idempotent && data.servicePublished === false
-            ? { action: { label: "Ir a Servicios", onClick: openServices } }
-            : {}),
-        });
-        // Approving a PAST-dated proposal moves it into a windowed status whose
-        // month may already be behind the window start — the card would vanish
-        // from under the admin right after the toast. Widen to keep it on
-        // screen, through the same mechanism the handoff uses.
-        setWindowSteps((steps) =>
-          widenStepsForTargets(
-            todayIso,
-            steps,
-            [{ _id: proposal._id, status: ACTION_STATUS[action], service_date: proposal.service_date }],
-            [proposal._id],
-          ),
-        );
-        await load();
-        return { ok: true, conflict: false };
-      }
-      if (res.status === 409) {
-        // The reviewed view is stale: keep the card as-is and require a reload.
-        showToast("La propuesta cambió — recarga", false);
-        return { ok: false, conflict: true };
-      }
-      showToast("Error al procesar", false);
-      return { ok: false, conflict: false };
-    } catch {
-      // Never reject: the caller (ProposalCard) resets its submitting flag after
-      // this resolves, so a thrown network error must not strand the button.
-      showToast("Error de conexión", false);
-      return { ok: false, conflict: false };
+      // Approving a PAST-dated proposal moves it into a windowed status whose
+      // month may already be behind the window start — the card would vanish
+      // from under the admin right after the toast. Widen to keep it on
+      // screen, through the same mechanism the handoff uses.
+      setWindowSteps((steps) =>
+        widenStepsForTargets(
+          todayIso,
+          steps,
+          [{ _id: proposal._id, status: ACTION_STATUS[action], service_date: proposal.service_date }],
+          [proposal._id],
+        ),
+      );
+      await load();
+      return { ok: true, conflict: false };
     }
+    if (result.kind === "conflict") {
+      // The reviewed view is stale: keep the card as-is and require a reload.
+      showToast("La propuesta cambió — recarga", false);
+      return { ok: false, conflict: true };
+    }
+    showToast(result.kind === "offline" ? REVIEW_OFFLINE : REVIEW_REFUSED, false);
+    return { ok: false, conflict: false };
   };
 
   const FILTER_TABS: { id: ProposalFilter; label: string }[] = [
