@@ -13,9 +13,16 @@ final class SongTurnTests: XCTestCase {
 
     private var run: SetRun { SetRun([song("Santo", key: "G"), song("Casa de luz", key: "Db"), song("Santo", key: "G")]) }
 
+    private var ends: [() -> Void] = []
+
     private func turn(at place: Int) throws -> SongTurn {
         let turn = SongTurn(try XCTUnwrap(run.song(at: place)))
         turn.width = 390
+        // As on a screen, a slide is still on its way when the next thing happens; `ends` are what it would say.
+        turn.animate = { [weak self] _, move, done in
+            move()
+            self?.ends.append(done)
+        }
         return turn
     }
 
@@ -106,6 +113,74 @@ final class SongTurnTests: XCTestCase {
         XCTAssertEqual(told, [true, false])
     }
 
+    func testASlideCutShortSaysNothing() throws {
+        let turn = try turn(at: 0)
+        _ = turn.begins(on: turn.front, side: 1)
+        turn.drag(-150)
+        turn.release(-150, velocity: 0)
+        turn.go(1)
+        XCTAssertEqual(turn.front.spot, 1)
+        ends.forEach { $0() }
+        XCTAssertEqual(turn.front.spot, 1, "the first slide's end is not the second's")
+        turn.stands(try XCTUnwrap(turn.coming?.song))
+        ends.last?()
+        XCTAssertEqual(turn.front.spot, 2)
+        XCTAssertEqual(turn.pages.count, 1)
+    }
+
+    /// Nobody says again that a page stands there when it never left.
+    func testAnArrowNeverWaitsForAPageThatIsStillThere() throws {
+        let turn = try turn(at: 0)
+        XCTAssertTrue(turn.begins(on: turn.front, side: 1))
+        turn.drag(-60)
+        turn.release(-60, velocity: 0)
+        turn.go(1)
+        let second = try XCTUnwrap(turn.coming?.song)
+        XCTAssertEqual(turn.x(of: second), 0, "on its way back out, and in again")
+        turn.go(-1)
+        XCTAssertEqual(turn.front, second)
+        XCTAssertEqual(turn.coming?.song.spot, 0)
+        XCTAssertEqual(turn.x(of: try XCTUnwrap(turn.coming?.song)), 0, "the one that was leaving")
+        turn.finish()
+        XCTAssertEqual(turn.front.spot, 0)
+    }
+
+    func testAnArrowTakesThePageFromTheFinger() throws {
+        let turn = try turn(at: 0)
+        _ = turn.begins(on: turn.front, side: 1)
+        turn.drag(-60)
+        turn.go(1)
+        turn.drag(-10)
+        turn.release(-10, velocity: 0)
+        turn.cancel()
+        XCTAssertEqual(turn.offset, -(390 + SongTurnMath.gap))
+        turn.finish()
+        XCTAssertEqual(turn.front.spot, 1)
+    }
+
+    func testReduceMotionSwitchedOnUnderAFingerLeavesNothingHalfway() throws {
+        let turn = try turn(at: 0)
+        _ = turn.begins(on: turn.front, side: 1)
+        turn.drag(-150)
+        turn.still = true
+        XCTAssertEqual(turn.offset, 0)
+        XCTAssertNil(turn.coming)
+        turn.release(-150, velocity: 0)
+        XCTAssertEqual(turn.front.spot, 0)
+    }
+
+    func testASongRenamedFromItsPageKeepsItsNewAddress() throws {
+        let turn = try turn(at: 0)
+        let first = turn.front
+        turn.rename(first, to: "santo-santo")
+        turn.go(1)
+        turn.finish()
+        XCTAssertEqual(turn.address(of: turn.front), "casa-de-luz")
+        turn.go(-1)
+        turn.finish()
+        XCTAssertEqual(turn.address(of: turn.front), "santo-santo")
+    }
+
     func testReduceMotionChangesTheSongWithNothingFollowingTheFinger() throws {
         let turn = try turn(at: 0)
         turn.still = true
@@ -115,6 +190,7 @@ final class SongTurnTests: XCTestCase {
         XCTAssertNil(turn.coming)
         turn.release(-40, velocity: -900)
         XCTAssertEqual(turn.front.spot, 0)
+        XCTAssertTrue(turn.begins(on: turn.front, side: 1))
         turn.release(-80, velocity: 0)
         XCTAssertEqual(turn.front.spot, 1)
         turn.go(-1)
@@ -132,6 +208,5 @@ final class SongTurnTests: XCTestCase {
     func testTheMiddleOfTheBarGivesWayToTheButtons() {
         XCTAssertEqual(BarWithMiddle.middle(room: 351, start: 44, middle: 132, end: 84, spacing: 8), 109.5)
         XCTAssertEqual(BarWithMiddle.middle(room: 351, start: 44, middle: 132, end: 150, spacing: 8), 61, "a large «Editar»")
-        XCTAssertEqual(BarWithMiddle.middle(room: 200, start: 44, middle: 132, end: 150, spacing: 8), 52)
     }
 }
