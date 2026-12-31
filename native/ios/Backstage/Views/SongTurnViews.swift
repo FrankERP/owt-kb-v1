@@ -272,7 +272,12 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
 
     private func move(to there: CGFloat) {
         target = there
-        UIView.performWithoutAnimation { strip.transform = CGAffineTransform(translationX: there, y: 0) }
+        // The layer's and not the view's: told that a view moved, UIKit works out the safe area of everything inside it, on
+        // every step of the finger.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        strip.layer.transform = CATransform3DMakeTranslation(there, 0, 0)
+        CATransaction.commit()
     }
 
     func slide(to offset: CGFloat, velocity: CGFloat, seconds: Double, done: @escaping () -> Void) {
