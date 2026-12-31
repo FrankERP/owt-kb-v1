@@ -10,6 +10,10 @@ permissions:
   contents: read
 jobs:
   fotos:
+    strategy:
+      fail-fast: false
+      matrix:
+        aparato: [phone, pad]
     runs-on: xcode-27
     timeout-minutes: 80
     steps:
@@ -34,8 +38,9 @@ jobs:
         run: |
           cd native/ios; cat Muestra/tomas.txt
           nohup python3 Muestra/servidor.py > servidor.log 2>&1 &
-          for u in $PHONE $PAD; do xcrun simctl boot $u || true; done
-          sleep 60; for u in $PHONE $PAD; do xcrun simctl bootstatus $u -b > /dev/null; xcrun simctl status_bar $u override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true; done
+          [ '${{ matrix.aparato }}' = phone ] && MIO=$PHONE || MIO=$PAD
+          for u in $MIO; do xcrun simctl boot $u || true; done
+          sleep 60; for u in $MIO; do xcrun simctl bootstatus $u -b > /dev/null; xcrun simctl status_bar $u override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true; done
           XT=$(ls dd/Build/Products/*.xctestrun | head -1)
           tanda() { # device udid, look, size, stops, name. One test at a time, each with a limit and two more tries: a launch that never ends no longer takes the rest with it.
             xcrun simctl ui $1 appearance $2; xcrun simctl ui $1 content_size $3
@@ -56,8 +61,8 @@ jobs:
               done
             done; }
           # The iPhone and the iPad each on their own, side by side.
-          ( grep -v '^#' Muestra/tomas.txt | grep '^phone' | while read d look size stops name; do tanda $PHONE $look $size "$stops" $name < /dev/null; done )
-          ( grep -v '^#' Muestra/tomas.txt | grep '^pad' | while read d look size stops name; do tanda $PAD $look $size "$stops" $name < /dev/null; done )
+          ( grep -v '^#' Muestra/tomas.txt | grep '^phone' | grep '^${{ matrix.aparato }}' | while read d look size stops name; do tanda $PHONE $look $size "$stops" $name < /dev/null; done )
+          ( grep -v '^#' Muestra/tomas.txt | grep '^pad' | grep '^${{ matrix.aparato }}' | while read d look size stops name; do tanda $PAD $look $size "$stops" $name < /dev/null; done )
           sort servidor.log | uniq -c | sort -rn | head -30; find fotos | head -80
       - name: Print
         if: always()
