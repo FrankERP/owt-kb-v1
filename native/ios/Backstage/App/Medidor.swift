@@ -48,6 +48,19 @@ final class Medidor {
         label = what; on = true; after = false; wall = []; cpu = []; ticks = []; startedAt = Self.now()
     }
 
+    /// The page scrolled down: the floor to compare with.
+    func scrolled() {
+        guard file != nil else { return }
+        if !on { begin("vertical") }
+        guard label == "vertical" else { return }
+        lastScroll = Self.now()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.on, self.label == "vertical", Self.now() - self.lastScroll > 350 else { return }
+            self.report()
+        }
+    }
+    private var lastScroll = 0.0
+
     /// The slide ended: what is done right after it counts apart.
     func end() {
         guard on, !after else { return }

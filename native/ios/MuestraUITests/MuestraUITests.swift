@@ -226,6 +226,10 @@ final class MuestraUITests: XCTestCase {
             for _ in 1..<of { swipe(from: (0.25, 0.6), to: (0.85, 0.6), velocity: 500); pause(1.5) }
         }
         for _ in 1..<of { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Canción siguiente")).firstMatch.tap(); pause(2) }
+        for i in 0..<4 {
+            let (a, z): (CGFloat, CGFloat) = i % 2 == 0 ? (0.8, 0.35) : (0.35, 0.8)
+            swipe(from: (0.5, a), to: (0.5, z), velocity: 500, hold: 0.3); pause(1)
+        }
         print("== MEDIR termina en \(place())")
     }
 

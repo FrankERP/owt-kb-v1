@@ -69,6 +69,7 @@ final class SongPlaces {
     }
 
     func moved(to offset: CGFloat) {
+        if handle.scroll?.isDragging == true { Medidor.shared.scrolled() }
         self.offset = offset
         if var pick = picked {
             let there = abs(offset - pick.target) < 2
