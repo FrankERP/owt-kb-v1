@@ -26,11 +26,15 @@ object SongTurns {
     /** The neighbour a drag asks for: 1 the next song (the finger goes left), -1 the one before. */
     fun side(travel: Float): Int = if (travel < 0) 1 else -1
 
-    fun lands(travel: Float, velocity: Float, width: Float): Boolean {
-        if (travel == 0f || width <= 0f) return false
-        val along = if (travel < 0) -velocity else velocity
-        if (along <= -FLICK) return false
-        return along >= FLICK || abs(travel) >= minOf(width * SHARE, FARTHEST)
+    /**
+     * Where the finger leaves the pages: 1 the next song, -1 the one before, 0 back to the one on screen. [travel] is the
+     * finger's, [total] the pages': they part when it caught them still sliding. A flick goes the way it was thrown, and
+     * one against the finger's own way takes it back.
+     */
+    fun turns(travel: Float, total: Float, velocity: Float, width: Float): Int = when {
+        width <= 0f -> 0
+        abs(velocity) >= FLICK -> if (travel != 0f && side(travel) == side(velocity)) side(velocity) else 0
+        else -> if (total != 0f && abs(total) >= minOf(width * SHARE, FARTHEST)) side(total) else 0
     }
 
     fun isClear(travel: Float): Boolean = abs(travel) >= CLEAR

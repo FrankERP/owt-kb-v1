@@ -116,14 +116,26 @@ import kotlin.math.roundToInt
 fun SongScreen(seed: SongSeed, actions: AppActions, close: () -> Unit = {}, next: ((SongSeed) -> Unit)? = null) {
     var load by remember(seed.slug) { mutableStateOf(actions.library.openedSong(seed.slug)?.let { SongLoad.Loaded(it) } as SongLoad?) }
     var attempt by remember(seed.slug) { mutableIntStateOf(0) }
-    LaunchedEffect(seed.slug, attempt) {
+    val inFront = LocalSongInFront.current
+    LaunchedEffect(seed.slug, attempt, inFront) {
         // The copy kept on the phone draws at once, and stays when there is no signal; the fresh read replaces it.
         if (load == null) actions.perform({ actions.library.keptSong(seed.slug) }) { kept -> if (load == null && kept != null) load = SongLoad.Loaded(kept) }
-        actions.perform({ actions.library.loadSong(seed.slug) }) { load = it }
+        // Beside the song on screen the phone's copy is enough; with none, its words are asked for now.
+        actions.perform({
+            val kept = if (inFront) null else actions.library.keptSong(seed.slug)
+            kept?.let { SongLoad.Loaded(it) } ?: actions.library.loadSong(seed.slug)
+        }) { load = it }
     }
     KeepScreenOn()
     val scroll = rememberScrollState()
     val auto = remember(scroll) { Autoscroll(scroll) }
+    // Another song took its place: coming back to it is opening it again, from the top.
+    LaunchedEffect(inFront) {
+        if (!inFront) {
+            auto.stop()
+            scroll.scrollTo(0)
+        }
+    }
     // A manager's «Editar», once the page has read its song: a fresh editor each time it opens.
     val songId = (load as? SongLoad.Loaded)?.detail?.song?.id
     var editing by remember(seed.slug) { mutableStateOf(false) }

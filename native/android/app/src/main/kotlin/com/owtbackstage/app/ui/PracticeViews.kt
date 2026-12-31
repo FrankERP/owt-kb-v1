@@ -63,7 +63,7 @@ import com.owtbackstage.core.Practice
 internal fun TempoPill(bpm: Int, timeSig: String?) {
     var mine by remember(bpm, timeSig) { mutableStateOf<MetronomeSound?>(null) }
     val sound = mine?.takeIf { it === Metronome.sounding }
-    DisposableEffect(bpm, timeSig) { onDispose { mine?.let(Metronome::stop) } }
+    DisposableEffect(bpm, timeSig, LocalSongInFront.current) { onDispose { mine?.let(Metronome::stop) } }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { mine?.let(Metronome::stop) }
 
     // 1 on the beat, fading until the next. Read off the sound itself, so the light never leaves the click.

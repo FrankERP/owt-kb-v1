@@ -1,9 +1,7 @@
 package com.owtbackstage.core
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A set's songs passing from one to another (ADR-0113), in the iPhone's own cases. */
@@ -16,12 +14,14 @@ class SongTurnTest {
     )
 
     @Test fun aThirdOfThePageOrAFlickLands() {
-        assertFalse(SongTurns.lands(-100f, 0f, 390f))
-        assertTrue(SongTurns.lands(-131f, 0f, 390f))
-        assertTrue(SongTurns.lands(-20f, -600f, 390f))
-        assertFalse("thrown back", SongTurns.lands(-200f, 600f, 390f))
-        assertTrue("a tablet does not ask for half its screen", SongTurns.lands(210f, 0f, 1_194f))
-        assertFalse(SongTurns.lands(0f, 900f, 390f))
+        fun turns(travel: Float, velocity: Float, width: Float = 390f) = SongTurns.turns(travel, travel, velocity, width)
+        assertEquals(0, turns(-100f, 0f))
+        assertEquals(1, turns(-131f, 0f))
+        assertEquals(1, turns(-20f, -600f))
+        assertEquals("thrown back", 0, turns(-200f, 600f))
+        assertEquals("a tablet does not ask for half its screen", -1, turns(210f, 0f, 1_194f))
+        assertEquals(0, turns(0f, 900f))
+        assertEquals("caught on its way and thrown on", 1, SongTurns.turns(-60f, 30f, -900f, 390f))
         assertEquals(1, SongTurns.side(-1f))
         assertEquals(-30f, SongTurns.resisted(-100f), 0.01f)
         assertEquals(56f, SongTurns.resisted(900f), 0.01f)
