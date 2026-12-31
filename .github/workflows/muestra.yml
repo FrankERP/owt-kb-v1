@@ -36,11 +36,7 @@ jobs:
           LARGA=1 nohup python3 Muestra/servidor.py > servidor.log 2>&1 &
           xcrun simctl boot $PHONE || true; xcrun simctl bootstatus $PHONE -b > /dev/null; xcrun simctl ui $PHONE appearance dark; xcrun simctl ui $PHONE content_size large; sleep 20
           cd native/ios 2>/dev/null || true; XT=$(ls dd/Build/Products/*.xctestrun | head -1)
-          rm -f /tmp/marca-*
-          ( for m in arrastre:5 armar:9; do n=${m%%:*}; for i in $(seq 1 600); do [ -e /tmp/marca-$n ] && break; sleep 0.2; done; P=$(pgrep -f "Backstage.app/Backstage" | head -1); echo "== muestreo $n pid $P"; sudo sample $P ${m#*:} 1 -mayDie -file /tmp/perfil-$n.txt 2>&1 | tail -2; done ) & MU=$!
-          TEST_RUNNER_SHOT_DIR="$PWD/fotos" xcodebuild test-without-building -xctestrun "$XT" -destination "id=$PHONE" -only-testing:MuestraUITests/MuestraUITests/testPerfil > tp.log 2>&1 || tail -5 tp.log
-          for i in $(seq 1 90); do kill -0 $MU 2>/dev/null || break; sleep 2; done; sudo chmod a+r /tmp/perfil-* || true; ls -la /tmp/perfil-* /tmp/marca-* || true; echo "BEGIN-PERFIL"; COPYFILE_DISABLE=1 tar -czf - -C /tmp perfil-arrastre.txt perfil-armar.txt | base64 -b 120 || true; echo "END-PERFIL"
-          for n in 1; do
+          for n in 1 2; do
             rm -f /tmp/medir-$n.jsonl
             TEST_RUNNER_MEDIR=/tmp/medir-$n.jsonl TEST_RUNNER_SHOT_DIR="$PWD/fotos" xcodebuild test-without-building -xctestrun "$XT" -destination "id=$PHONE" -only-testing:MuestraUITests/MuestraUITests/testMedir > t.log 2>&1 || true
             grep -E "== MEDIR|error:|passed|failed" t.log | sort -u | head
