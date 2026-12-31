@@ -427,9 +427,9 @@ struct LibraryScreen: View {
                     .accessibilityLabel("Nueva canción")
                 }
             }
-            // A lazy list only guesses how tall it is: the title never pays for the guess by shrinking.
-            .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 28)
+            // A lazy list only guesses how tall it is: the title never pays for the guess by shrinking.
+            .layoutPriority(1)
             switch catalogue {
             case .idle, .loading:
                 VStack(spacing: 10) {

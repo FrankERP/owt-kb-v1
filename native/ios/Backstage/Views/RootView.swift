@@ -879,7 +879,7 @@ struct HomeScreen: View {
     var invitesPush = false
     let retry: () -> Void
     /// Saturday or Sunday on the big card, when a weekend has both (`HomeHead`): kept while the app stays open.
-    @State private var pick: HomePick?
+    @State private var choice = NextServiceChoice()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -941,39 +941,13 @@ struct HomeScreen: View {
         // it would come and go, and move the card, each time the day changes.
         greetingBlock(greeting, hideLead: false, showSub: !head.holds(greeting.serviceID))
         availabilityRow
-        if let first = list.first, let next = head.shown(pick, today: today) {
+        if !list.isEmpty {
             // One under another on a phone; on a wide screen what comes after sits beside the next one.
             PageColumns(gap: 40, lead: 28) {
-                VStack(alignment: .leading, spacing: 0) {
-                    SheetTitle(text: "Próximo servicio", hairline: true)
-                        .padding(.top, 28)
-                        .padding(.bottom, 12)
-                    ServiceFullCard(
-                        service: next, today: today, days: head.days, pickDay: { pick = HomePick(today: today, id: $0.id) },
-                        // A lead's proposal for this service that waits on the admin shows inside the card (2026-12-30).
-                        openProposal: adminActions ? openProposal : nil
-                    )
-                        // MA1 D4: the next service shown whole counts as opened, as the web's hero card. The other day
-                        // of its weekend only once the person stays on it.
-                        .recordsServiceOpen(next.id, after: head.seenAfter(next.id))
-                        .contextMenu {
-                            if let addToCalendar, ServiceEvent.make(next) != nil {
-                                Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
-                            }
-                        }
-                        // The light and the arrival are the card's, once: not again for the other day.
-                        .litOnce(key: first.id)
-                        // Never wider than a page.
-                        .columnWide()
-                        .arrives(0, key: first.id, on: "inicio")
-                    if adminActions {
-                        // This card opens no page, so its admin rows live here (the same as on its page),
-                        // folded behind «Opciones del servicio»; keyed on the service so a new one starts closed.
-                        NextServiceAdminFold(service: next, today: today)
-                            .id(next.id)
-                            .columnWide()
-                    }
-                }
+                NextServiceColumn(
+                    list: list, today: today, choice: choice, adminActions: adminActions,
+                    openProposal: openProposal, addToCalendar: addToCalendar
+                )
                 VStack(alignment: .leading, spacing: 0) {
                     let rest = head.after(list).filter { !onlyMine || $0.isMine }
                     // One line; at the biggest text the filter goes under the name, which stays whole.
@@ -1048,6 +1022,59 @@ struct HomeScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .besidePageTools()
         .padding(.top, 28)
+    }
+}
+
+/// The day of the weekend chosen on Inicio's card. Read by `NextServiceColumn` alone.
+@MainActor @Observable
+final class NextServiceChoice {
+    var pick: HomePick?
+}
+
+/// «Próximo servicio»: the next service whole and, for an admin, its rows. A view of its own so that changing the day of
+/// the weekend draws this column and not the page with every card after it.
+private struct NextServiceColumn: View {
+    let list: [AppService]
+    let today: String
+    let choice: NextServiceChoice
+    let adminActions: Bool
+    let openProposal: ((String) -> Void)?
+    let addToCalendar: ((AppService) -> Void)?
+
+    var body: some View {
+        let head = HomeHead.make(list)
+        VStack(alignment: .leading, spacing: 0) {
+            SheetTitle(text: "Próximo servicio", hairline: true)
+                .padding(.top, 28)
+                .padding(.bottom, 12)
+            if let first = list.first, let next = head.shown(choice.pick, today: today) {
+                ServiceFullCard(
+                    service: next, today: today, days: head.days, pickDay: { choice.pick = HomePick(today: today, id: $0.id) },
+                    // A lead's proposal for this service that waits on the admin shows inside the card (2026-12-30).
+                    openProposal: adminActions ? openProposal : nil
+                )
+                    // MA1 D4: the next service shown whole counts as opened, as the web's hero card. The other day
+                    // of its weekend only once the person stays on it.
+                    .recordsServiceOpen(next.id, after: head.seenAfter(next.id))
+                    .contextMenu {
+                        if let addToCalendar, ServiceEvent.make(next) != nil {
+                            Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
+                        }
+                    }
+                    // The light and the arrival are the card's, once: not again for the other day.
+                    .litOnce(key: first.id)
+                    // Never wider than a page.
+                    .columnWide()
+                    .arrives(0, key: first.id, on: "inicio")
+                if adminActions {
+                    // This card opens no page, so its admin rows live here (the same as on its page),
+                    // folded behind «Opciones del servicio»; keyed on the service so a new one starts closed.
+                    NextServiceAdminFold(service: next, today: today)
+                        .id(next.id)
+                        .columnWide()
+                }
+            }
+        }
     }
 }
 
