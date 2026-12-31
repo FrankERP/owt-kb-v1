@@ -28,12 +28,26 @@ on recent iOS), the section menu and a chart in plain text slide inside it, and 
   brush of the hand must not change the song.
 - **Reduced motion**: nothing follows the finger; a clear swipe (60) changes the song with a fade.
 
-On the iPhone the pan is UIKit's (`SongSwipe`) and only the page that is coming is built, while it is needed.
+On the iPhone the pan is UIKit's (`SongSwipe`).
+
+**Amended 2026-12-31.** Frank, on an iPhone 18 Pro Max: «Se ve bien, pero no se siente nada fluido». Measured in the
+simulator with a chart of 68 lines: building the page that comes, as the finger started, held the main thread for some
+480 ms, and moving the pages through SwiftUI's `.offset` cost 11 ms a frame. So:
+
+- **The songs beside the one on screen are built before anybody asks for them**, one at a time and only while nothing
+  moves. They wait: nothing of them runs, answers the keyboard or is read aloud, and one that is left goes back to its top.
+- **The strip of pages is Core Animation's** (`SongStrip`): a drag moves one layer, and a slide runs outside the app, at
+  the finger's own speed when it let go. A finger that catches the pages on their way takes them from where they are seen.
+- **A chart's line is drawn in one piece** (`ChordRow`), not as a stack of texts for each word.
+- **The app asks for the screen's 120 frames** (`CADisableMinimumFrameDurationOnPhone`), which an iPhone gives no app
+  that does not ask.
+
+Android builds the neighbours ahead too, and lets go at the finger's speed.
 
 ## Rejected
 
-- **A paged scroll with every song in it.** It gives the slide for free, but keeps several songs built, each with its own
-  scroll, click and buttons, and takes the finger from what slides inside the page.
+- **A paged scroll with every song in it.** It gives the slide for free, but builds the whole set, each song with its own
+  buttons, and takes the finger from what slides inside the page.
 - **SwiftUI's `DragGesture`.** It cannot say no before it starts, so it held the page's own scroll and the way back.
 - **Dots, or the neighbour's edge showing.** Dots do not say which song; an edge takes width from the chords.
 - **Going round from the last song to the first.** A set has an order.
