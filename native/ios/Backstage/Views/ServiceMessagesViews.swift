@@ -13,6 +13,7 @@ struct ServiceMessagesEntry: View {
     @State private var open = false
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceMessagesEntry")
         Button { open = true } label: {
             HStack(spacing: 12) {
                 Image(systemName: "bubble.left.and.text.bubble.right")
@@ -97,6 +98,7 @@ struct ServiceMessagesSheet: View {
     private var dirty: Bool { phase == .ready && !unsaved.isEmpty }
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceMessagesSheet")
         NavigationStack {
             ScrollView {
                 content
@@ -429,6 +431,7 @@ struct ServiceMessagesContent: View {
     private var data: ServiceMessages { state.data }
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceMessagesContent")
         VStack(alignment: .leading, spacing: 16) {
             head
             VStack(alignment: .leading, spacing: 24) {
@@ -553,6 +556,7 @@ private struct PastorMessageSection: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("PastorMessageSection")
         VStack(alignment: .leading, spacing: 10) {
             SheetTitle(text: "Mensaje del pastor")
             if stale {
@@ -710,6 +714,7 @@ private struct TeamNotesSection: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("TeamNotesSection")
         VStack(alignment: .leading, spacing: 10) {
             SheetTitle(text: "Mensaje para el equipo")
             switch notes {
@@ -818,6 +823,7 @@ private struct NoteEditor: View {
     let disabled: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("NoteEditor")
         TextField(placeholder, text: $text, axis: .vertical)
             .lineLimit(4...10)
             .font(.bsBody(16))
@@ -837,6 +843,7 @@ private struct SectionAction: View {
     let run: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("SectionAction")
         Button(action: run) {
             HStack(spacing: 6) {
                 if busy { ProgressView().controlSize(.mini) }
@@ -857,6 +864,7 @@ private struct StaleBanner: View {
     let reload: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("StaleBanner")
         VStack(alignment: .leading, spacing: 8) {
             Text(text).font(.bsBody(14)).foregroundStyle(BS.ink)
             Button("Recargar", action: reload)
@@ -875,6 +883,7 @@ private struct ProblemLine: View {
     let text: String
 
     var body: some View {
+        let _ = Fluidez.hit("ProblemLine")
         Label(text, systemImage: "exclamationmark.circle")
             .font(.bsBody(13))
             .foregroundStyle(BS.warning)
@@ -886,6 +895,7 @@ private struct Hint: View {
     let text: String
 
     var body: some View {
+        let _ = Fluidez.hit("Hint")
         Text(text).font(.bsBody(12)).foregroundStyle(BS.inkDim)
     }
 }
@@ -916,6 +926,7 @@ struct EditServiceMessageSheet: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("EditServiceMessageSheet")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {

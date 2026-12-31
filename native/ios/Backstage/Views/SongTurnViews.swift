@@ -57,6 +57,7 @@ private struct SongStripPage<Content: View>: View {
     let content: Content
 
     var body: some View {
+        let _ = Fluidez.hit("SongStripPage")
         content
             .safeAreaPadding(around.room)
             .environment(\.songInFront, around.front)
@@ -510,6 +511,7 @@ struct SetStepper: View {
     let steps: SetSteps
 
     var body: some View {
+        let _ = Fluidez.hit("SetStepper")
         HStack(spacing: 0) {
             arrow(-1, "chevron.left")
             Text(typeSize.isAccessibilitySize ? "\(steps.index + 1)/\(steps.songs.count)" : "\(steps.index + 1) de \(steps.songs.count)")

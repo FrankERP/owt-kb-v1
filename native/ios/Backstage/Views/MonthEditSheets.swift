@@ -13,6 +13,7 @@ struct MiniLeaf: View {
     var selected = false
 
     var body: some View {
+        let _ = Fluidez.hit("MiniLeaf")
         let leaf = ServiceDay.leaf(date)
         VStack(spacing: 0) {
             LeafHead(weekday: leaf.weekday, color: tone.fill, size: 9, pad: 2)
@@ -37,6 +38,7 @@ struct MonthSheetHeading: View {
     let title: String
 
     var body: some View {
+        let _ = Fluidez.hit("MonthSheetHeading")
         VStack(alignment: .leading, spacing: 4) {
             if let eyebrow { TeamEyebrow(text: eyebrow) }
             Text(title.uppercased())
@@ -59,6 +61,7 @@ struct MonthActionRow: View {
     let action: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("MonthActionRow")
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
@@ -100,6 +103,7 @@ struct HoldButton: View {
     @State private var asking = false
 
     var body: some View {
+        let _ = Fluidez.hit("HoldButton")
         Text(title)
             .font(.bsBody(17, .semibold))
             .foregroundStyle(BS.negative)
@@ -149,6 +153,7 @@ struct MonthSheetView: View {
     let photos: [String: String]
 
     var body: some View {
+        let _ = Fluidez.hit("MonthSheetView")
         switch sheet {
         case .candidates(let open, let number):
             TeamCandidateSheet(
@@ -265,6 +270,7 @@ struct MonthAskSheet: View {
     let answer: (Bool) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("MonthAskSheet")
         ScrollView {
             VStack(spacing: 16) {
                 Image(systemName: "exclamationmark.triangle")
@@ -332,6 +338,7 @@ struct MonthServicePage: View {
     private var state: MonthEditState { controller.state }
 
     var body: some View {
+        let _ = Fluidez.hit("MonthServicePage")
         let service = state.shown?.board.service(serviceId)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -522,6 +529,7 @@ struct MonthPersonSheet: View {
     let photos: [String: String]
 
     var body: some View {
+        let _ = Fluidez.hit("MonthPersonSheet")
         let section = TeamSection.of(row: open.seat.row)
         let member = open.member
         let entering = controller.state.entering.contains(MonthSeatRef(service: open.service.service, row: open.seat.row, member: member.token))
@@ -624,6 +632,7 @@ struct MonthTargetsSheet: View {
     let open: MonthPersonOpen
 
     var body: some View {
+        let _ = Fluidez.hit("MonthTargetsSheet")
         let member = open.member
         VStack(spacing: 0) {
             MonthSheetHeading(eyebrow: "\(open.seat.label) · \(open.service.label)", title: "¿A dónde va \(member.name)?")
@@ -736,6 +745,7 @@ struct MonthHeaderSheet: View {
     @State private var shownCounts = true
 
     var body: some View {
+        let _ = Fluidez.hit("MonthHeaderSheet")
         let state = controller.state
         if let service = state.board?.service(serviceId) {
             let blocker = state.dateBlocker(service: serviceId, label: service.label)
@@ -911,6 +921,7 @@ struct MonthConfirmSheet: View {
     @Bindable var controller: MonthEditController
 
     var body: some View {
+        let _ = Fluidez.hit("MonthConfirmSheet")
         let state = controller.state
         let groups = state.confirmationGroups
         let lines = groups.reduce(0) { $0 + $1.lines.count }
@@ -1003,6 +1014,7 @@ struct MonthActionsSheet: View {
     @Bindable var controller: MonthEditController
 
     var body: some View {
+        let _ = Fluidez.hit("MonthActionsSheet")
         let state = controller.state
         let now = state.canWriteNow
         let wait: (String) -> String? = { action in now ? nil : MonthEditCopy.finishFirst(state.steps.count, before: action) }
@@ -1051,6 +1063,7 @@ struct MonthCreateSheet: View {
     @State private var line: String?
 
     var body: some View {
+        let _ = Fluidez.hit("MonthCreateSheet")
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 MonthSheetHeading(eyebrow: controller.monthLabel(controller.month), title: "Nuevo servicio")
@@ -1221,6 +1234,7 @@ struct MonthSwapSheet: View {
     @State private var settled = false
 
     var body: some View {
+        let _ = Fluidez.hit("MonthSwapSheet")
         let services = (controller.state.board?.services ?? []).filter { $0.editable && !$0.past(today: controller.today) }
         let sa = a.flatMap { id in services.first { $0.service == id } }
         let sb = b.flatMap { id in services.first { $0.service == id } }
@@ -1367,6 +1381,7 @@ struct MonthDeletesSheet: View {
     @State private var touched = false
 
     var body: some View {
+        let _ = Fluidez.hit("MonthDeletesSheet")
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 MonthSheetHeading(eyebrow: nil, title: "Limpiar \(controller.monthLabel(controller.month))")
@@ -1501,6 +1516,7 @@ struct MonthFairnessSheet: View {
     @State private var lines: [String] = []
 
     var body: some View {
+        let _ = Fluidez.hit("MonthFairnessSheet")
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 MonthSheetHeading(eyebrow: "Según lo guardado", title: "Equidad · \(controller.monthLabel(controller.month))")
@@ -1635,6 +1651,7 @@ private struct BalanceRow: View {
     let photo: String?
 
     var body: some View {
+        let _ = Fluidez.hit("BalanceRow")
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 FaceView(name: row.name, photo: photo, size: 30)
@@ -1673,6 +1690,7 @@ struct MonthNewRowSheet: View {
     @State private var label = ""
 
     var body: some View {
+        let _ = Fluidez.hit("MonthNewRowSheet")
         VStack(alignment: .leading, spacing: 16) {
             MonthSheetHeading(eyebrow: controller.monthLabel(controller.month), title: "Nuevo lugar")
             BrandSegments(
@@ -1707,6 +1725,7 @@ struct MonthFillSheet: View {
     @State private var chosen: Set<String> = []
 
     var body: some View {
+        let _ = Fluidez.hit("MonthFillSheet")
         let specials = (controller.state.board?.services ?? []).filter { $0.kind == .special && $0.editable && !$0.past(today: controller.today) }
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
@@ -1761,6 +1780,7 @@ struct MonthCopySheet: View {
     let open: MonthCopyOpen
 
     var body: some View {
+        let _ = Fluidez.hit("MonthCopySheet")
         let board = controller.state.board
         let places = open.edits.compactMap { edit -> (MonthBoard.Service, String, String?)? in
             guard case .place(let service, let row, let member, _) = edit, let s = board?.service(service) else { return nil }
@@ -1809,6 +1829,7 @@ struct MonthRulesSheet: View {
     @Bindable var controller: MonthEditController
 
     var body: some View {
+        let _ = Fluidez.hit("MonthRulesSheet")
         let answer = controller.state.answer
         let findings = answer?.seatFindings ?? []
         let open = findings.filter { !$0.waived }
@@ -1867,6 +1888,7 @@ struct MonthPersonMonthSheet: View {
     let photos: [String: String]
 
     var body: some View {
+        let _ = Fluidez.hit("MonthPersonMonthSheet")
         let board = controller.state.shown?.board
         let places: [(MonthBoard.Service, MonthBoard.Seat)] = (board?.services ?? []).flatMap { service in
             service.seats.filter { $0.members.contains { $0.token == token } }.map { (service, $0) }
@@ -1932,6 +1954,7 @@ struct MonthMoveSheet: View {
     @State private var dest: MonthEditState?
 
     var body: some View {
+        let _ = Fluidez.hit("MonthMoveSheet")
         let label = controller.label(of: serviceId)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {

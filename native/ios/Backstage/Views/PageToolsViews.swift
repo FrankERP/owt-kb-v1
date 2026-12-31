@@ -27,6 +27,7 @@ private struct BesidePageTools: ViewModifier {
     @Environment(\.pageTools) private var tools
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("BesidePageTools")
         if let tools {
             HStack(alignment: .top, spacing: 12) {
                 content
@@ -46,6 +47,7 @@ struct PageToolsRow: View {
     @Environment(\.pageTools) private var tools
 
     var body: some View {
+        let _ = Fluidez.hit("PageToolsRow")
         if let tools {
             PageToolButtons(tools: tools, spread: true)
                 .padding(.horizontal, 20)
@@ -63,6 +65,7 @@ private struct PageToolButtons: View {
     var spread = false
 
     var body: some View {
+        let _ = Fluidez.hit("PageToolButtons")
         HStack(spacing: 4) {
             if let ministrySwitch {
                 MinistryMenu(control: ministrySwitch)
@@ -85,6 +88,7 @@ struct ProfileButton: View {
     let action: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("ProfileButton")
         Button(action: action) {
             FaceView(name: me.displayName, photo: me.photoUrl, size: 36)
                 .reach(4)

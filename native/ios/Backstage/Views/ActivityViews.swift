@@ -11,6 +11,7 @@ struct ActivityEntry: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("ActivityEntry")
         Button(action: open) {
             AdminEntryRow(
                 icon: "clock.arrow.circlepath",
@@ -36,6 +37,7 @@ struct ActivityScreen: View {
     @State private var clock = ActivityClock()
 
     var body: some View {
+        let _ = Fluidez.hit("ActivityScreen")
         ScrollView {
             content
                 .padding(.horizontal, 16)
@@ -147,6 +149,7 @@ struct ActivityRow: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("ActivityRow")
         if person.hasDetail {
             Button(action: open) { line(chevron: true) }
                 .buttonStyle(PressStyle())
@@ -200,6 +203,7 @@ struct ActivityStatusTag: View {
     let status: ActivityStatus
 
     var body: some View {
+        let _ = Fluidez.hit("ActivityStatusTag")
         HStack(spacing: 6) {
             Circle().fill(tint).frame(width: 8, height: 8)
             Text(ActivityCopy.status(status))
@@ -230,6 +234,7 @@ struct ActivityDetailSheet: View {
     @State private var showAllNotices = false
 
     var body: some View {
+        let _ = Fluidez.hit("ActivityDetailSheet")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {

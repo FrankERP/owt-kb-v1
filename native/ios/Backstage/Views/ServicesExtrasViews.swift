@@ -16,6 +16,7 @@ struct BandCopyEntry: View {
     @State private var open = false
 
     var body: some View {
+        let _ = Fluidez.hit("BandCopyEntry")
         Button { open = true } label: {
             AdminEntryRow(
                 icon: "square.on.square",
@@ -40,6 +41,7 @@ struct AdminEntryRow: View {
     let subtitle: String
 
     var body: some View {
+        let _ = Fluidez.hit("AdminEntryRow")
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 15))
@@ -88,6 +90,7 @@ struct BandCopySheet: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("BandCopySheet")
         NavigationStack {
             content
                 .background(BS.base.ignoresSafeArea())
@@ -219,6 +222,7 @@ struct BandCopyContent: View {
     let retry: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("BandCopyContent")
         VStack(alignment: .leading, spacing: 18) {
             Text(BandCopyCopy.lede)
                 .font(.bsBody(14))
@@ -316,6 +320,7 @@ struct BandSeatLine: View {
     let seat: BandSeat
 
     var body: some View {
+        let _ = Fluidez.hit("BandSeatLine")
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(seat.instrument)
                 .font(.bsBody(14, .semibold))
@@ -337,6 +342,7 @@ struct BandSeatLine: View {
 
 struct DraftBadge: View {
     var body: some View {
+        let _ = Fluidez.hit("DraftBadge")
         Text(BandCopyCopy.draft)
             .font(.bsLabel(12))
             .foregroundStyle(BS.warning)
@@ -352,6 +358,7 @@ struct BandCopyRow: View {
     let sending: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("BandCopyRow")
         HStack(alignment: .top, spacing: 14) {
             DateLeaf(date: row.date, tone: ServiceTone(row.kind))
             VStack(alignment: .leading, spacing: 6) {
@@ -404,6 +411,7 @@ struct BandCopyBanner: View {
     let retry: (() -> Void)?
 
     var body: some View {
+        let _ = Fluidez.hit("BandCopyBanner")
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: icon)
@@ -452,6 +460,7 @@ struct ServiceIntegrityEntry: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceIntegrityEntry")
         Button(action: open) {
             AdminEntryRow(icon: "checklist", tint: tint, title: IntegrityCopy.title, subtitle: IntegrityCopy.subtitle(load))
         }
@@ -474,6 +483,7 @@ struct ServiceIntegrityScreen: View {
     let reload: () async -> Bool
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceIntegrityScreen")
         ScrollView {
             ServiceIntegrityList(load: load, retry: { Task { _ = await reload() } })
         }
@@ -494,6 +504,7 @@ struct ServiceIntegrityList: View {
     let retry: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceIntegrityList")
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("ADMIN")
@@ -582,6 +593,7 @@ struct IntegrityEntryCard: View {
     let copy: ([String]) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("IntegrityEntryCard")
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: entry.blocking ? "exclamationmark.octagon" : "exclamationmark.circle")
