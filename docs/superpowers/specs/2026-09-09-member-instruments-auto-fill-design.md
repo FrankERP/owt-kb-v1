@@ -43,7 +43,8 @@ seat, each member of Tipo `instrumento` declares the instrument(s) they play.
   silent for it — a warning naming a remedy the member form cannot perform is the defect
   class ADR-0029 records. Growing the vocabulary is a one-line change to
   `DEFAULT_INSTRUMENT_SEATS` plus a schema deploy, not a runtime feature.
-- **D2 — Fairness unit and window:** per **service** (Saturday and Sunday are two
+- **D2 — Fairness unit and window** (amended by ADR-0112, 2026-12-30: the Saturdays and Sundays are
+  shared out too, and the three months before break ties)**:** per **service** (Saturday and Sunday are two
   participations), counting **only inside the month being generated**, as a per-MEMBER
   total across instruments (§6.2 states exactly what that guarantees and what it does
   not; **the per-person reading was confirmed by Frank 2026-09-09 14:42 CST**). Not the

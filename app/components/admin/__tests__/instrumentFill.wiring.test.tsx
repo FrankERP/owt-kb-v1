@@ -149,10 +149,10 @@ const refusal = () => ({
 });
 
 describe("Auto fills instrument seats on every exit", () => {
-  function setup(solve: () => unknown) {
+  function setup(solve: () => unknown, allRoles?: React.ComponentProps<typeof MonthGenerator>["allRoles"]) {
     const { fetchMock } = stubFetch(solve);
     const view = render(
-      <Gen members={[ANEL, LILI, NAYE, BETO, RODRI, PACO, ZOE]} existingRoles={[]} onClose={vi.fn()} onCreated={vi.fn()} />,
+      <Gen members={[ANEL, LILI, NAYE, BETO, RODRI, PACO, ZOE]} existingRoles={[]} allRoles={allRoles} onClose={vi.fn()} onCreated={vi.fn()} />,
     );
     setMonthYear(view.container, 3, 2026);
     deselectAll(view.container, "saturday");
@@ -170,6 +170,19 @@ describe("Auto fills instrument seats on every exit", () => {
     expect(screen.getByText(/El solver no encontró solución/)).toBeTruthy();
     expect(cellAt(container, "instrumento:Drums", SUNDAYS[1]).textContent).toContain("Rodri");
     expect(cellAt(container, "instrumento:Drums", SUNDAYS[2]).textContent).toContain("Paco");
+  });
+
+  it("reads the saved services: the odd Sunday goes to whoever has played less (ADR-0112)", async () => {
+    // Five Sundays for two drummers. By name Paco would get three; he already played in February.
+    const february = [{
+      _type: "sunday_role" as const, date: "2026-02-15", leads: [], bgvs: [], chorus: [], foh: [],
+      instruments: [{ person: { _id: "paco" } }],
+    }];
+    const drums = (container: HTMLElement) => SUNDAYS.map((d) => cellAt(container, "instrumento:Drums", d).textContent ?? "");
+    const { container } = setup(refusal, february);
+    runAuto();
+    await waitFor(() => expect(drums(container).every((t) => /Paco|Rodri/.test(t))).toBe(true));
+    expect(drums(container).filter((t) => t.includes("Rodri"))).toHaveLength(3);
   });
 
   it("reports the empty Keys seats once, and does not double-count them when Auto runs twice", async () => {
