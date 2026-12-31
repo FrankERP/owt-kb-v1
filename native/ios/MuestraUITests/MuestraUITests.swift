@@ -261,6 +261,11 @@ final class MuestraUITests: XCTestCase {
         check("de corrido hasta la última", place(), n(i))
         swipe(from: (0.85, 0.6), to: (0.2, 0.6), velocity: 1500)
         check("más allá de la última no pasa nada", place(), n(i)); keep("swipe-ultima")
+        // In a hurry: each flick catches the page before the last one has stopped.
+        for _ in 1..<of { app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.6)).press(forDuration: 0.01, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)), withVelocity: 2500, thenHoldForDuration: 0) }
+        pause(1.5); i = 1
+        check("tres tirones seguidos, hasta la primera", place(), n(1)); keep("swipe-tirones")
+        app.swipeUp(velocity: .fast); app.swipeUp(velocity: .fast); keep("swipe-al-fondo")
         // From the left edge: back to the service.
         swipe(from: (0.004, 0.6), to: (0.8, 0.6), velocity: 900); pause(1)
         check("desde la orilla regresa al servicio", place(), ""); keep("swipe-regreso"); tree("arbol-regreso")
