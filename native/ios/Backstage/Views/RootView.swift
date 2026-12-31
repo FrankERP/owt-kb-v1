@@ -465,32 +465,54 @@ extension MainTabs {
         }
     }
 
-    /// A tab's screens. On a regular width each keeps a centred column (`readableColumn`), Inicio and the Calendario a
-    /// wider one for their two sides; the Biblioteca uses the whole width for its list and song.
-    @ViewBuilder
     fileprivate func tabContent(_ destination: MainTab, in set: [MainTab], showing: Bool) -> some View {
-        let owner = MainDestinations.availabilityTab(in: set)
+        TabPage(
+            destination: destination, me: me, ownsAvailability: MainDestinations.availabilityTab(in: set) == destination,
+            showing: showing, jovenes: jovenes, kids: kids, calendar: calendar
+        ) { showingProfile = true }
+            .equatable()
+    }
+}
+
+/// A tab's screens. On a regular width each keeps a centred column (`readableColumn`), Inicio and the Calendario a
+/// wider one for their two sides; the Biblioteca uses the whole width for its list and song.
+///
+/// A view of its own that says when it changed: a tap on the tab bar makes `MainTabs` again, and without this every tab
+/// already opened was made again with it, whole, in the very frame the new one has to appear. `profile` stays out of the
+/// comparison: it always opens the same sheet.
+private struct TabPage: View, Equatable {
+    let destination: MainTab
+    let me: Me
+    let ownsAvailability: Bool
+    let showing: Bool
+    let jovenes: JovenesController
+    let kids: KidsController
+    let calendar: CalendarController
+    let profile: () -> Void
+
+    nonisolated static func == (a: TabPage, b: TabPage) -> Bool {
+        a.destination == b.destination && a.me == b.me && a.ownsAvailability == b.ownsAvailability && a.showing == b.showing
+            && a.jovenes === b.jovenes && a.kids === b.kids && a.calendar === b.calendar
+    }
+
+    var body: some View {
         switch destination {
         case .home:
-            HomeView(me: me, ownsAvailability: owner == .home) { showingProfile = true }
+            HomeView(me: me, ownsAvailability: ownsAvailability, profile: profile)
                 .readableColumn(AdaptiveLayout.wide)
         case .calendar:
-            CalendarTab(me: me, controller: calendar, ownsAvailability: owner == .calendar) {
-                showingProfile = true
-            }
+            CalendarTab(me: me, controller: calendar, ownsAvailability: ownsAvailability, profile: profile)
                 .readableColumn(AdaptiveLayout.wide)
         case .jovenes:
-            JovenesTab(me: me, controller: jovenes, opensAvailability: showing && owner == .jovenes) {
-                showingProfile = true
-            }
+            JovenesTab(me: me, controller: jovenes, opensAvailability: showing && ownsAvailability, profile: profile)
                 .readableColumn()
         case .kids:
-            KidsTab(me: me, controller: kids, opensAvailability: showing && owner == .kids) { showingProfile = true }
+            KidsTab(me: me, controller: kids, opensAvailability: showing && ownsAvailability, profile: profile)
                 .readableColumn()
         case .library:
-            LibraryView(me: me) { showingProfile = true }
+            LibraryView(me: me, profile: profile)
         case .admin:
-            AdminTab(me: me) { showingProfile = true }
+            AdminTab(me: me, profile: profile)
                 .readableColumn()
         }
     }
@@ -635,7 +657,7 @@ struct HomeView: View {
 }
 
 /// The top bar's ministry switch (Frank 2026-12-11), handed down by `MainTabs` to every tab's `TopBar`.
-struct MinistrySwitch {
+struct MinistrySwitch: Equatable {
     let current: AppMinistry
     let options: [AppMinistry]
     /// Unread avisos per ministry (N-N1 D8); a ministry with none is absent.
@@ -667,13 +689,21 @@ struct MinistrySwitch {
     var othersPending: Bool {
         options.contains { $0 != current && waits($0) }
     }
+
+    /// What it shows: the choice always goes to the same place.
+    static func == (a: MinistrySwitch, b: MinistrySwitch) -> Bool {
+        a.current == b.current && a.options == b.options && a.avisos == b.avisos && a.proposals == b.proposals
+    }
 }
 
 /// The top bar's bell (N-N1 D8), handed down by `MainTabs` like the switch: none outside it (a test draws the bar
 /// without one).
-struct NoticesBell {
+struct NoticesBell: Equatable {
     let unread: Int
     let open: () -> Void
+
+    /// What it shows: it always opens the same sheet, and a bar is not drawn again for that.
+    static func == (a: NoticesBell, b: NoticesBell) -> Bool { a.unread == b.unread }
 }
 
 extension EnvironmentValues {
@@ -849,7 +879,7 @@ struct HomeScreen: View {
     var invitesPush = false
     let retry: () -> Void
     /// Saturday or Sunday on the big card, when a weekend has both (`HomeHead`): kept while the app stays open.
-    @State private var pick: HomePick?
+    @State private var choice = NextServiceChoice()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -911,39 +941,13 @@ struct HomeScreen: View {
         // it would come and go, and move the card, each time the day changes.
         greetingBlock(greeting, hideLead: false, showSub: !head.holds(greeting.serviceID))
         availabilityRow
-        if let first = list.first, let next = head.shown(pick, today: today) {
+        if !list.isEmpty {
             // One under another on a phone; on a wide screen what comes after sits beside the next one.
             PageColumns(gap: 40, lead: 28) {
-                VStack(alignment: .leading, spacing: 0) {
-                    SheetTitle(text: "Próximo servicio", hairline: true)
-                        .padding(.top, 28)
-                        .padding(.bottom, 12)
-                    ServiceFullCard(
-                        service: next, today: today, days: head.days, pickDay: { pick = HomePick(today: today, id: $0.id) },
-                        // A lead's proposal for this service that waits on the admin shows inside the card (2026-12-30).
-                        openProposal: adminActions ? openProposal : nil
-                    )
-                        // MA1 D4: the next service shown whole counts as opened, as the web's hero card. The other day
-                        // of its weekend only once the person stays on it.
-                        .recordsServiceOpen(next.id, after: head.seenAfter(next.id))
-                        .contextMenu {
-                            if let addToCalendar, ServiceEvent.make(next) != nil {
-                                Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
-                            }
-                        }
-                        // The light and the arrival are the card's, once: not again for the other day.
-                        .litOnce(key: first.id)
-                        // Never wider than a page.
-                        .columnWide()
-                        .arrives(0, key: first.id, on: "inicio")
-                    if adminActions {
-                        // This card opens no page, so its admin rows live here (the same as on its page),
-                        // folded behind «Opciones del servicio»; keyed on the service so a new one starts closed.
-                        NextServiceAdminFold(service: next, today: today)
-                            .id(next.id)
-                            .columnWide()
-                    }
-                }
+                NextServiceColumn(
+                    list: list, today: today, choice: choice, adminActions: adminActions,
+                    openProposal: openProposal, addToCalendar: addToCalendar
+                )
                 VStack(alignment: .leading, spacing: 0) {
                     let rest = head.after(list).filter { !onlyMine || $0.isMine }
                     // One line; at the biggest text the filter goes under the name, which stays whole.
@@ -1018,6 +1022,59 @@ struct HomeScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .besidePageTools()
         .padding(.top, 28)
+    }
+}
+
+/// The day of the weekend chosen on Inicio's card. Read by `NextServiceColumn` alone.
+@MainActor @Observable
+final class NextServiceChoice {
+    var pick: HomePick?
+}
+
+/// «Próximo servicio»: the next service whole and, for an admin, its rows. A view of its own so that changing the day of
+/// the weekend draws this column and not the page with every card after it.
+private struct NextServiceColumn: View {
+    let list: [AppService]
+    let today: String
+    let choice: NextServiceChoice
+    let adminActions: Bool
+    let openProposal: ((String) -> Void)?
+    let addToCalendar: ((AppService) -> Void)?
+
+    var body: some View {
+        let head = HomeHead.make(list)
+        VStack(alignment: .leading, spacing: 0) {
+            SheetTitle(text: "Próximo servicio", hairline: true)
+                .padding(.top, 28)
+                .padding(.bottom, 12)
+            if let first = list.first, let next = head.shown(choice.pick, today: today) {
+                ServiceFullCard(
+                    service: next, today: today, days: head.days, pickDay: { choice.pick = HomePick(today: today, id: $0.id) },
+                    // A lead's proposal for this service that waits on the admin shows inside the card (2026-12-30).
+                    openProposal: adminActions ? openProposal : nil
+                )
+                    // MA1 D4: the next service shown whole counts as opened, as the web's hero card. The other day
+                    // of its weekend only once the person stays on it.
+                    .recordsServiceOpen(next.id, after: head.seenAfter(next.id))
+                    .contextMenu {
+                        if let addToCalendar, ServiceEvent.make(next) != nil {
+                            Button { addToCalendar(next) } label: { Label("Agregar al calendario", systemImage: "calendar.badge.plus") }
+                        }
+                    }
+                    // The light and the arrival are the card's, once: not again for the other day.
+                    .litOnce(key: first.id)
+                    // Never wider than a page.
+                    .columnWide()
+                    .arrives(0, key: first.id, on: "inicio")
+                if adminActions {
+                    // This card opens no page, so its admin rows live here (the same as on its page),
+                    // folded behind «Opciones del servicio»; keyed on the service so a new one starts closed.
+                    NextServiceAdminFold(service: next, today: today)
+                        .id(next.id)
+                        .columnWide()
+                }
+            }
+        }
     }
 }
 

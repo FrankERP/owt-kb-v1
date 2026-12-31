@@ -53,17 +53,25 @@ struct RemoteImage<Placeholder: View>: View {
     private let url: URL?
     private let placeholder: Placeholder
     @State private var image: UIImage?
+    /// The address `image` came from.
+    @State private var shown: URL?
+    /// The picture was kept and hides all that is under it: then the initials or the note behind it are not even built. In
+    /// a list of songs or faces that is half of each row's work, done while the finger is moving.
+    @State private var covers: Bool
 
     init(_ address: String?, @ViewBuilder placeholder: () -> Placeholder) {
         let url = address.flatMap(URL.init(string:))
         self.url = url
         self.placeholder = placeholder()
-        _image = State(initialValue: url.flatMap(ImageStore.shared.cached))
+        let kept = url.flatMap(ImageStore.shared.cached)
+        _image = State(initialValue: kept)
+        _shown = State(initialValue: kept == nil ? nil : url)
+        _covers = State(initialValue: kept?.isOpaque ?? false)
     }
 
     var body: some View {
         ZStack {
-            placeholder
+            if !covers || image == nil { placeholder }
             if let image {
                 Image(uiImage: image)
                     .resizable()
@@ -72,16 +80,27 @@ struct RemoteImage<Placeholder: View>: View {
             }
         }
         .task(id: url) {
-            guard let url else {
-                image = nil
-                return
-            }
+            // This runs each time a page comes back: the picture already there stays, and is not written again, which would
+            // draw every face of the page again.
+            if image != nil, shown == url { return }
             // A reused cell drops the last person's picture before it fetches this one's.
-            image = ImageStore.shared.cached(url)
-            if image != nil { return }
+            covers = false
+            image = url.flatMap(ImageStore.shared.cached)
+            shown = url
+            guard let url, image == nil else { return }
             let loaded = await ImageStore.shared.image(for: url)
             if Task.isCancelled { return }
             withAnimation(Motion.fade) { image = loaded }
+        }
+    }
+}
+
+extension UIImage {
+    /// Nothing under it can be seen through it.
+    var isOpaque: Bool {
+        switch cgImage?.alphaInfo {
+        case .some(.none), .noneSkipFirst, .noneSkipLast: true
+        default: false
         }
     }
 }

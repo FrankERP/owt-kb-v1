@@ -93,14 +93,18 @@ private struct PressSink: GeometryEffect {
 }
 
 /// A pointer over something that can be pressed (an iPad with a trackpad, the Mac): the system's own highlight on the
-/// iPad, a light wash on the Mac, where that one does nothing. Never on what is disabled.
+/// iPad, a light wash on the Mac, where that one does nothing. Never on what is disabled. An iPhone has no pointer, and
+/// there the highlight is left out: it cost every row of a list its share of work while scrolling.
 private struct HoverFeel: ViewModifier {
     @Environment(\.isEnabled) private var isEnabled
     let depth: PressFeel.Depth
     #if targetEnvironment(macCatalyst)
     @State private var over = false
+    #else
+    private static let pointer = UIDevice.current.userInterfaceIdiom != .phone
     #endif
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         #if targetEnvironment(macCatalyst)
         content
@@ -112,9 +116,13 @@ private struct HoverFeel: ViewModifier {
             }
             .onHover { over = $0 }
         #else
-        content
-            .contentShape(.hoverEffect, HoverShape(depth: depth))
-            .hoverEffect(.highlight, isEnabled: isEnabled)
+        if Self.pointer {
+            content
+                .contentShape(.hoverEffect, HoverShape(depth: depth))
+                .hoverEffect(.highlight, isEnabled: isEnabled)
+        } else {
+            content
+        }
         #endif
     }
 }
