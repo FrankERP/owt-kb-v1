@@ -194,6 +194,26 @@ final class MuestraUITests: XCTestCase {
         XCTAssertEqual(got, want, what)
     }
 
+    private func mark(_ name: String) { try? Data().write(to: URL(fileURLWithPath: "/tmp/marca-\(name)")) }
+
+    /// One slow drag, and then songs built one after another, for whoever samples the app from outside.
+    func testPerfil() {
+        start()
+        guard tap("sábado 9 de enero", kind: .button) else { return }
+        guard tap("Alto y claro") else { return }
+        pause(4)
+        mark("arrastre")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.6)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6)), withVelocity: 40, thenHoldForDuration: 0)
+        pause(6)
+        mark("armar")
+        for i in 0..<8 {
+            let side = i % 4 < 2 ? "Canción anterior" : "Canción siguiente"
+            let arrow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", side)).firstMatch
+            if arrow.exists, arrow.isEnabled { arrow.tap() }
+            pause(1.2)
+        }
+    }
+
     /// How long the main thread works while the songs pass: the ones seen for the first time, and then again.
     func testMedir() {
         start()
