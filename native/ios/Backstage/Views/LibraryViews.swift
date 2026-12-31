@@ -427,6 +427,8 @@ struct LibraryScreen: View {
                     .accessibilityLabel("Nueva canción")
                 }
             }
+            // A lazy list only guesses how tall it is: the title never pays for the guess by shrinking.
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.top, 28)
             switch catalogue {
             case .idle, .loading:
@@ -544,11 +546,16 @@ struct LibraryScreen: View {
             }
             .padding(.horizontal, -20)
         }
-        ForEach(Library.byLetter(songs)) { group in
-            SheetTitle(text: group.letter, hairline: true, count: group.songs.count)
-                .padding(.top, 28)
-                .padding(.bottom, 6)
-            rows(group.songs)
+        // Every letter in one lazy stack, and not a stack to each: each one worked out what it shows again on every frame of
+        // a scroll, the twenty off screen too.
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(Library.byLetter(songs)) { group in
+                SheetTitle(text: group.letter, hairline: true, count: group.songs.count)
+                    .padding(.top, 28)
+                    .padding(.bottom, 6)
+                let first = group.songs.first?.id
+                ForEach(group.songs) { row($0, ruled: $0.id != first) }
+            }
         }
     }
 
