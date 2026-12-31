@@ -204,7 +204,7 @@ final class MuestraUITests: XCTestCase {
         pause(4)
         mark("arrastre")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.6)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6)), withVelocity: 40, thenHoldForDuration: 0)
-        pause(6)
+        pause(45)
         mark("armar")
         for i in 0..<8 {
             let side = i % 4 < 2 ? "Canción anterior" : "Canción siguiente"
@@ -212,6 +212,8 @@ final class MuestraUITests: XCTestCase {
             if arrow.exists, arrow.isEnabled { arrow.tap() }
             pause(1.2)
         }
+        // Until whoever samples has read the app: it has to be alive for its names.
+        pause(60)
     }
 
     /// How long the main thread works while the songs pass: the ones seen for the first time, and then again.
