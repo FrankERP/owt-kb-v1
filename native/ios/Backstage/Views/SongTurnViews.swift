@@ -113,6 +113,8 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
     private var preparing: Task<Void, Never>?
     /// Where the strip was left, or is sliding to.
     private var target: CGFloat = 0
+    /// Where UIKit knows the strip to stand: its last place at rest.
+    private var stand: CGFloat = 0
     /// The page has arrived: while it still opens nothing else is built.
     private var arrived = false
 
@@ -160,7 +162,7 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
         guard view.bounds.width > 0, strip.bounds.size != view.bounds.size else { return }
         turn.width = view.bounds.width
         strip.bounds = CGRect(origin: .zero, size: view.bounds.size)
-        strip.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        strip.center = CGPoint(x: view.bounds.midX + stand, y: view.bounds.midY)
         // Its first size, or the screen turned: whatever was passing is there, and only the song on screen is laid out for
         // every size on the way.
         turn.finish()
@@ -233,6 +235,7 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
         // Before it has a size there is nothing to lay out.
         guard isViewLoaded, turn.width > 0 else { return }
         build(turn.front, drawn: SongDrawn.whole)
+        stop()
         turned()
         for page in pages.values {
             let front = page.song == turn.front
@@ -316,7 +319,7 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
 
     var seen: CGFloat {
         guard strip.layer.animation(forKey: "slide") != nil, let now = strip.layer.presentation() else { return target - rest }
-        let left = now.affineTransform().tx - rest
+        let left = now.position.x - view.bounds.midX + now.affineTransform().tx - rest
         // What is left of a slide that nobody can see any more.
         return abs(left) < 0.5 ? 0 : left
     }
@@ -334,12 +337,21 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
 
     private func move(to there: CGFloat) {
         target = there
-        // The layer's and not the view's: told that a view moved, UIKit works out the safe area of everything inside it, on
+        // The layer's and not the view's: told that a view moved, UIKit works out the place of everything inside it, on
         // every step of the finger.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        strip.layer.transform = CATransform3DMakeTranslation(there, 0, 0)
+        strip.layer.transform = CATransform3DMakeTranslation(there - stand, 0, 0)
         CATransaction.commit()
+    }
+
+    /// The strip stays here: now UIKit is told, once. What a page holds has to know its place on the screen, for a finger,
+    /// for a menu that opens from it and for VoiceOver.
+    private func stop() {
+        guard turn.atRest, stand != target else { return }
+        stand = target
+        UIView.performWithoutAnimation { strip.center.x = view.bounds.midX + stand }
+        move(to: target)
     }
 
     func slide(to offset: CGFloat, velocity: CGFloat, seconds: Double, done: @escaping () -> Void) {
@@ -351,8 +363,10 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
         // With no bounce, and at the finger's pace: a page thrown fast arrives fast.
         let spring = CASpringAnimation(perceptualDuration: seconds, bounce: 0)
         spring.keyPath = "transform.translation.x"
-        spring.fromValue = from
-        spring.toValue = there
+        // On top of where the strip already stands, so `stop` does not disturb the last of it.
+        spring.isAdditive = true
+        spring.fromValue = from - there
+        spring.toValue = 0
         // Faster than this it would run past its place.
         spring.initialVelocity = max(0, min(velocity / (there - from), 2 * .pi / seconds * 0.95))
         spring.duration = spring.settlingDuration
