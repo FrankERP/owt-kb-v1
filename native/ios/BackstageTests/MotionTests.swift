@@ -208,6 +208,16 @@ final class MotionTests: XCTestCase {
         try assertNone(#"Rectangle\(\)\.fill\(.*\)\.frame\(width: [2-4]\)"#, except: [], "a rail on an edge: use noticeWash or the card's own edge")
     }
 
+    /// ADR-0114: a shadow over a whole view makes the system draw the view apart on every frame a list moves. A card's is
+    /// its shape's (`cardGround`); the ones left are single things that float: a bar, a toast, a cover.
+    func testACardsShadowIsItsShapes() throws {
+        try assertNone(
+            #"^\s*\.shadow\("#,
+            except: ["ToastViews.swift", "SongPracticeViews.swift", "MixViews.swift", "LibraryViews.swift", "Theme.swift", "SongTurnViews.swift"],
+            "use cardGround, or a shadow in the shape's own fill"
+        )
+    }
+
     private func contrast(_ a: Color, _ b: Color, _ style: UIUserInterfaceStyle) -> Double {
         let x = luminance(a, style), y = luminance(b, style)
         return (max(x, y) + 0.05) / (min(x, y) + 0.05)

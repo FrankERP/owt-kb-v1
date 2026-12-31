@@ -488,7 +488,7 @@ struct LibraryScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             switch listing {
             case .filtered:
-                matches("Filtradas", songs.sorted(by: Library.byTitle), none: "Ninguna canción tiene esos filtros.")
+                matches("Filtradas", Library.byTitle(songs), none: "Ninguna canción tiene esos filtros.")
             case .found:
                 matches(
                     "Resultados", Library.search(songs, query),

@@ -114,6 +114,11 @@ What a screen does by itself (`Views/Entrances.swift`: `arrives`, `litOnce`, `le
 default is «already there», so nothing can stay hidden. The light has two sites and no third (`MotionTests`). `FloatingField`
 is for a form where every field is words; one with dates, menus or chips keeps `ProfileField`.
 
+What a screen costs ([ADR-0114](../../docs/adr/0114-a-page-is-drawn-again-only-for-its-own-change.md)): a tab is drawn
+again only when something of its own changed (`TabPage`'s `==` in `RootView.swift`; a new input of a tab goes there too), a
+card's shadow is its shape's (`cardGround`, never `.shadow` over the whole card: `MotionTests`), and `RemoteImage` writes a
+picture only when it is another.
+
 One way for each, so a new screen reuses it:
 
 - **A colour has one job** ([ADR-0111](../../docs/adr/0111-a-day-is-a-solid-block-with-its-light-and-inicio-shows-one-service.md),
