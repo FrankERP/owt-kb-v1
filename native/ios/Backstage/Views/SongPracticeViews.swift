@@ -11,6 +11,7 @@ import UIKit
 struct TempoPill: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.songInFront) private var inFront
     let bpm: Int
     let timeSig: String?
     @State private var id = UUID()
@@ -35,6 +36,7 @@ struct TempoPill: View {
         .accessibilityLabel(beat == nil ? "Marcar el tempo con clic, \(bpm) BPM" : "Detener el clic, \(bpm) BPM")
         .accessibilityAddTraits(beat == nil ? [] : .isSelected)
         .onDisappear { Metronome.shared.stop(owner: id) }
+        .onChange(of: inFront) { _, inFront in if !inFront { Metronome.shared.stop(owner: id) } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { Metronome.shared.stop(owner: id) }
         }

@@ -47,6 +47,7 @@ import {
   orderForFill,
   seatCounts,
 } from "@/app/components/admin/instrumentFill";
+import { gridTurns, turnCounts } from "@/app/components/admin/instrumentBalance";
 import { instrumentRuleFor, ruleMemberIds } from "@/app/components/admin/instrumentRules";
 import type { V3Role } from "@/app/components/admin/v3Wire";
 import { serverPickCandidates, withCells, type EditorBoard, type Finding } from "@/app/mcp/monthProposals/editorBoard";
@@ -185,7 +186,8 @@ function orderedPool(input: {
     const weekend = board.columns.filter(isInstrumentFillColumn).sort((a, b) => a.date.localeCompare(b.date));
     const i = weekend.findIndex((c) => c.columnId === columnId);
     const previous = i > 0 ? instrumentalistsOn(board.cells, weekend[i - 1].columnId) : new Set<string>();
-    const ordered = orderForFill(pool, seatCounts(board.cells), previous);
+    const sameDay = turnCounts(gridTurns(board.cells, board.columns), column.type);
+    const ordered = orderForFill(pool, seatCounts(board.cells), previous, sameDay);
     // Whoever the row's instrument rule puts first goes first here too (ADR-0103); its `never` is
     // already out of the pool, refused by the gate the candidates went through.
     const first = ruleMemberIds(instrumentRuleFor(input.config, column, rowId)?.rule.first ?? [], input.members);

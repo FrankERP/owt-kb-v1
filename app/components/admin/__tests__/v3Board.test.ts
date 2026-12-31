@@ -3,7 +3,7 @@
 // the component still behaves as it did with the code inline.
 import { describe, expect, it } from "vitest";
 
-import { buildColumns, buildRows, cellsToDrafts, draftTargetKey, type GridCell } from "../plannerModel";
+import { buildColumns, buildRows, cellsToDrafts, draftTargetKey, type GridCell, type SavedRole } from "../plannerModel";
 import type { ServiceRole } from "../serviceCardModel";
 import type { StoredRoleInventory, StoredRoleObservation } from "../storedRoleReadModel";
 import {
@@ -115,6 +115,17 @@ describe("runLocalFills", () => {
     const base: GridCell[] = [{ columnId: sunday.columnId, rowId: "lead", occupants: [{ memberId: "m-anel" }], origin: "auto" }];
     const out = runLocalFills({ config: POOLS, baseCells: base, columns, rows, members: MEMBERS, savedWindow: [] });
     expect(out.cells.find((c) => c.columnId === sunday.columnId && c.rowId === "lead")).toEqual(base[0]);
+  });
+
+  it("hands the saved services to the instruments: the odd seat goes to whoever has played less (ADR-0112)", () => {
+    const sunday = columns.find((c) => c.type === "sunday_role")!;
+    const players = ["a", "b"].map((id) => ({ _id: id, member_name: id, memberType: ["instrumento"], instruments: ["Keys"] }));
+    const played = (id: string): SavedRole =>
+      ({ _type: "sunday_role", date: "2026-10-25", leads: [], bgvs: [], chorus: [], foh: [], instruments: [{ person: { _id: id } }] });
+    const who = (instrumentHistory: SavedRole[]) =>
+      runLocalFills({ config: POOLS, baseCells: [], columns, rows, members: players, savedWindow: [], instrumentHistory })
+        .cells.find((c) => c.columnId === sunday.columnId && c.rowId === "instrumento:Keys")!.occupants[0].memberId;
+    expect([who([played("a")]), who([played("b")])]).toEqual(["b", "a"]);
   });
 });
 

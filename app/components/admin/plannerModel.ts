@@ -2302,7 +2302,11 @@ export function cellsToParticipantRoles(
  * actually holds and hands down — already declares `service_name?: string`, so
  * the real path gains the field with no new plumbing.
  */
-export type SavedRole = ParticipantRole & { service_name?: string };
+export type SavedRole = ParticipantRole & {
+  service_name?: string;
+  /** «Cuenta para equidad»; read it through `countsForFairness(row)`, never directly. */
+  countsForFairness?: boolean;
+};
 
 /**
  * What the participation panel beside the grid counts: everything already SAVED
