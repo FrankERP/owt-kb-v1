@@ -95,6 +95,7 @@ struct SearchSecondKey: View {
     let shortcuts: AppShortcuts
 
     var body: some View {
+        let _ = Fluidez.hit("SearchSecondKey")
         Button("Buscar en la Biblioteca") { shortcuts.ask(.search) }
             .buttonStyle(PressStyle())
             .keyboardShortcut("k", modifiers: .command)

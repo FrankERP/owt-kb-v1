@@ -1,0 +1,74 @@
+# Muestra only (claude/colores-ios-*), never merged: measures the real app over invented data.
+name: Muestra
+on:
+  push:
+    branches: ["claude/colores-ios-*"]
+concurrency:
+  group: muestra-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  armar:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)"
+      - run: brew install xcodegen > /dev/null 2>&1; cd native/ios && xcodegen generate
+      - uses: actions/cache@v4
+        with:
+          path: native/ios/spm
+          key: muestra-spm-firebase-13.3.0
+      - name: Build
+        run: |
+          cd native/ios; set +e
+          time xcodebuild build-for-testing -project Backstage.xcodeproj -scheme Muestra -configuration Release -destination "generic/platform=iOS Simulator" -derivedDataPath dd -clonedSourcePackagesDirPath spm CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 > b.log 2>&1; r=$?
+          grep -E "error:|\*\* " b.log | sort -u | head -60; [ $r -eq 0 ] || exit $r
+          tar -czf productos.tgz -C dd/Build/Products .; ls -lh productos.tgz
+      - uses: actions/upload-artifact@v4
+        with: { name: productos, path: native/ios/productos.tgz, retention-days: 1 }
+  fluidez:
+    needs: armar
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { parte: [Inicio, Pestanas, Biblioteca] }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)"
+      - uses: actions/download-artifact@v4
+        with: { name: productos, path: native/ios }
+      - name: Medir
+        timeout-minutes: 38
+        run: |
+          pick() { xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; w=sys.argv[1:]; a=[(k,x) for k in sorted(d, reverse=True) if "iOS" in k for x in d[k]]; print(next(x["udid"] for n in w for k,x in a if x["name"]==n or x["name"].startswith(n+"-")))' "$@"; }
+          PHONE=$(pick 'iPhone 18 Pro Max' 'iPhone 18 Pro' 'iPhone 17 Pro Max' 'iPhone 17')
+          cd native/ios; chmod +x Muestra/render.sh; mkdir -p pr sale; tar -xzf productos.tgz -C pr
+          REAL=1 LARGA=1 nohup python3 Muestra/servidor.py > servidor.log 2>&1 &
+          xcrun simctl boot $PHONE || true; xcrun simctl bootstatus $PHONE -b > /dev/null; xcrun simctl ui $PHONE appearance dark; xcrun simctl ui $PHONE content_size large; sleep 25
+          XT=$(ls pr/*.xctestrun | head -1)
+          xcrun simctl list devices | grep "$PHONE"; ps -axo comm | grep -E "backboardd|SimRender|SimMetal" | sort | uniq -c
+          walk() { # name, extra env
+            rm -f /tmp/f-$1.jsonl /tmp/m-$1.txt /tmp/r-$1.txt; ( exec Muestra/render.sh /tmp/r-$1.txt ) & R=$!
+            date +%T
+            env TEST_RUNNER_FLUIDEZ=/tmp/f-$1.jsonl TEST_RUNNER_MARCAS=/tmp/m-$1.txt "${@:2}" xcodebuild test-without-building -xctestrun "$XT" -destination "id=$PHONE" -only-testing:MuestraUITests/FluidezUITests/test${{ matrix.parte }} > t.log 2>&1 || true
+            date +%T; kill $R; grep -E "== NO VI|error:|passed|failed|Failed" t.log | sort -u | head; }
+          for n in 1 2; do
+            walk $n X=1
+            echo "BEGIN-FLUIDEZ $n"; python3 Muestra/sumar.py /tmp/f-$n.jsonl /tmp/m-$n.txt /tmp/r-$n.txt; echo "END-FLUIDEZ"
+          done
+          # Once more for the layers and the pictures, and with the app sampled: what the time goes on.
+          ( while true; do P=$(pgrep -f 'Backstage.app/Backstage$' | head -1); [ -n "$P" ] && sample $P 15 2 -mayDie -file /tmp/sample-$(date +%s).txt > /dev/null 2>&1; sleep 0.5; done ) & S=$!
+          walk capas TEST_RUNNER_CAPAS=1 TEST_RUNNER_FOTOS="$PWD/fotos"
+          kill $S
+          echo "BEGIN-CAPAS"; python3 Muestra/sumar.py /tmp/f-capas.jsonl /tmp/m-capas.txt | sed -n '/-- capas/,$p'; echo "END-CAPAS"
+          grep MISS servidor.log | sort | uniq -c | sort -rn | head -12
+          sysctl -n machdep.cpu.brand_string; uptime
+      - name: Dejar en la bitacora
+        if: always()
+        run: |
+          cd native/ios; mkdir -p sale/fotos; sips -s format jpeg -s formatOptions 55 -Z 1100 fotos/*.png --out sale/fotos > /dev/null 2>&1 || true
+          cp /tmp/m-*.txt sale/ || true; for f in /tmp/sample-*.txt; do gzip -c "$f" > sale/$(basename $f).gz; done || true
+          echo BEGIN-SALE; tar -czf - sale | base64 -b 120; echo END-SALE

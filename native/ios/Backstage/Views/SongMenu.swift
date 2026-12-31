@@ -148,6 +148,7 @@ struct SongMenu: View {
     private static let inset: CGFloat = 14
 
     var body: some View {
+        let _ = Fluidez.hit("SongMenu")
         let now = min(places?.section ?? 0, outline.sections.count - 1)
         ScrollViewReader { row in
             ScrollView(.horizontal, showsIndicators: false) {
@@ -290,6 +291,7 @@ struct SongMenuInPage: View {
     let places: SongPlaces?
 
     var body: some View {
+        let _ = Fluidez.hit("SongMenuInPage")
         SongMenu(outline: outline, places: places)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SongPlaces.space)) } action: { places?.menuStands($0) }
             .accessibilityHidden(places?.stuck ?? false)
@@ -304,6 +306,7 @@ struct PinnedSongMenu: View {
     let places: SongPlaces
 
     var body: some View {
+        let _ = Fluidez.hit("PinnedSongMenu")
         if places.stuck, outline.hasMenu {
             SongMenu(outline: outline, places: places)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -361,6 +364,7 @@ struct SongPartHeading: ViewModifier {
     let part: Int?
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("SongPartHeading")
         let lit = part != nil && places?.lit == part
         content
             .foregroundStyle(lit ? BS.accent : BS.inkMuted)

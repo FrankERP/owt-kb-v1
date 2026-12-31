@@ -13,6 +13,7 @@ struct MonthRolesEntry: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("MonthRolesEntry")
         Button(action: open) {
             HStack(spacing: 12) {
                 Image(systemName: "person.3")
@@ -58,6 +59,7 @@ struct MonthRolesScreen: View {
     init(month: String) { _controller = State(initialValue: MonthRolesController(month: month)) }
 
     var body: some View {
+        let _ = Fluidez.hit("MonthRolesScreen")
         ScrollView {
             MonthRolesContent(
                 month: controller.month,
@@ -130,6 +132,7 @@ struct MonthRolesContent: View {
     private var wide: Bool { sizeClass == .regular }
 
     var body: some View {
+        let _ = Fluidez.hit("MonthRolesContent")
         VStack(alignment: .leading, spacing: 12) {
             header
             switch load {
@@ -247,6 +250,7 @@ struct MonthRolesCard: View {
     private var tone: ServiceTone { ServiceTone(service.kind) }
 
     var body: some View {
+        let _ = Fluidez.hit("MonthRolesCard")
         VStack(alignment: .leading, spacing: 10) {
             if stacked {
                 day
@@ -424,6 +428,7 @@ private struct MonthRolesPill: View {
     private var framed: Bool { person.mine || person.away }
 
     var body: some View {
+        let _ = Fluidez.hit("MonthRolesPill")
         HStack(spacing: 4) {
             Text(person.name).font(.bsBody(kind == .lead ? 17 : 15, kind == .lead ? .extrabold : .regular))
             if person.away {

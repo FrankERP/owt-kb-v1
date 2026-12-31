@@ -15,6 +15,7 @@ struct MyAvailabilityEntry: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("MyAvailabilityEntry")
         let line = Self.subtitle(model.myAvailability.summary)
         Button(action: open) {
             HStack(spacing: 12) {
@@ -107,6 +108,7 @@ struct MyAvailabilityScreen: View {
     private var store: MyAvailabilityStore { model.myAvailability }
 
     var body: some View {
+        let _ = Fluidez.hit("MyAvailabilityScreen")
         content
             .background(BS.base.ignoresSafeArea())
             .safeAreaInset(edge: .top, spacing: 0) { topBar }
@@ -701,6 +703,7 @@ private struct MyDayCell: View {
     let tones: [String]
 
     var body: some View {
+        let _ = Fluidez.hit("MyDayCell")
         VStack(spacing: 3) {
             ZStack(alignment: .topTrailing) {
                 Circle()
@@ -766,6 +769,7 @@ struct MyAvailabilityLegend: View {
     let showsJovenes: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("MyAvailabilityLegend")
         VStack(alignment: .leading, spacing: 10) {
             row("No puedo") { Circle().fill(BS.availability.opacity(0.18)).overlay(Circle().strokeBorder(BS.availability.opacity(0.6), lineWidth: 1)) }
             row("Con razón") {
@@ -815,6 +819,7 @@ struct MyAvailabilitySaveBar: View {
     private var done: Bool { said != nil && store.pendingCount == 0 }
 
     var body: some View {
+        let _ = Fluidez.hit("MyAvailabilitySaveBar")
         VStack(spacing: 6) {
             ForEach(store.notes, id: \.self) { line in
                 Text(line)
@@ -963,6 +968,7 @@ struct MyAvailabilityDaySheet: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("MyAvailabilityDaySheet")
         // A reason past the limit is not written; the sheet cannot be swiped away over it (review LOW 6).
         sheetBody.interactiveDismissDisabled(tooLong)
     }
@@ -1145,6 +1151,7 @@ struct MyAvailabilityRangeSheet: View {
     private var tooLong: Bool { JSTrim.length(reason) > DayMath.maxNote }
 
     var body: some View {
+        let _ = Fluidez.hit("MyAvailabilityRangeSheet")
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 MonthSheetHeading(eyebrow: nil, title: "Marcar fechas")
@@ -1236,6 +1243,7 @@ struct MyAvailabilityRepeatSheet: View {
     private var tooLong: Bool { JSTrim.length(reason) > DayMath.maxNote }
 
     var body: some View {
+        let _ = Fluidez.hit("MyAvailabilityRepeatSheet")
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 MonthSheetHeading(eyebrow: nil, title: "Repetir")
@@ -1415,6 +1423,7 @@ struct MyAvailabilityListLens: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("MyAvailabilityListLens")
         if store.upcomingMarked.isEmpty {
             QuietState("No tienes días marcados.", .icon("calendar"), action: "Ir al calendario", run: toCalendar)
                 .frame(maxHeight: .infinity, alignment: .top)
