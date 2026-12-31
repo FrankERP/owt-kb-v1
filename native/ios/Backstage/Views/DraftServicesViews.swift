@@ -15,6 +15,7 @@ struct DraftServicesEntry: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("DraftServicesEntry")
         Button(action: open) {
             HStack(spacing: 12) {
                 Image(systemName: "eye.slash")
@@ -69,6 +70,7 @@ struct DraftServicesScreen: View {
     @State private var showRoles = false
 
     var body: some View {
+        let _ = Fluidez.hit("DraftServicesScreen")
         ScrollView {
             DraftServicesList(
                 drafts: drafts, open: { opened = $0 }, retry: { Task { _ = await reload() } }, openMonth: { showRoles = true }
@@ -104,6 +106,7 @@ struct DraftServicesList: View {
     var openMonth: () -> Void = {}
 
     var body: some View {
+        let _ = Fluidez.hit("DraftServicesList")
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("ADMIN")
@@ -148,6 +151,7 @@ struct DraftServiceRow: View {
     let service: DraftService
 
     var body: some View {
+        let _ = Fluidez.hit("DraftServiceRow")
         HStack(alignment: .top, spacing: 14) {
             DateLeaf(date: service.date, tone: ServiceTone(service.kind))
             VStack(alignment: .leading, spacing: 6) {

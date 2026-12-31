@@ -149,7 +149,28 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.owtBackstage.app.tests
         GENERATE_INFOPLIST_FILE: YES
+  MuestraUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: MuestraUITests
+    dependencies:
+      - target: Backstage
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.owtBackstage.app.muestra
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
 schemes:
+  Muestra:
+    build:
+      targets:
+        Backstage: all
+        MuestraUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - MuestraUITests
   Backstage:
     build:
       targets:

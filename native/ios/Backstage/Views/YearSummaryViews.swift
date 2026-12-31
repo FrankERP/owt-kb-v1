@@ -11,6 +11,7 @@ struct YearSummaryEntry: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("YearSummaryEntry")
         Button(action: open) {
             AdminEntryRow(
                 icon: "sparkles",
@@ -33,6 +34,7 @@ struct YearSummaryScreen: View {
     @State private var load: YearSummaryLoad?
 
     var body: some View {
+        let _ = Fluidez.hit("YearSummaryScreen")
         ScrollView {
             content
                 .padding(.horizontal, 16)
@@ -115,6 +117,7 @@ struct YearSummaryScreen: View {
 private struct YearCardTitle: View {
     let text: String
     var body: some View {
+        let _ = Fluidez.hit("YearCardTitle")
         Text(text.uppercased())
             .font(.bsLabel(11))
             .tracking(11 * 0.22)
@@ -126,6 +129,7 @@ private struct YearStats: View {
     let year: YearSummary
 
     var body: some View {
+        let _ = Fluidez.hit("YearStats")
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 8) {
                 stat(year.services, YearSummaryCopy.services(year.services))
@@ -173,6 +177,7 @@ private struct YearSongsCard: View {
     @State private var all = false
 
     var body: some View {
+        let _ = Fluidez.hit("YearSongsCard")
         VStack(alignment: .leading, spacing: 12) {
             YearCardTitle(text: YearSummaryCopy.songsTitle)
             if songs.isEmpty {
@@ -216,6 +221,7 @@ private struct YearSeatsCard: View {
     @State private var opened: String?
 
     var body: some View {
+        let _ = Fluidez.hit("YearSeatsCard")
         let most = max(seats.map(\.people.count).max() ?? 0, 1)
         VStack(alignment: .leading, spacing: 12) {
             YearCardTitle(text: YearSummaryCopy.seatsTitle)
@@ -300,6 +306,7 @@ private struct YearMonthsCard: View {
     let months: [Int]
 
     var body: some View {
+        let _ = Fluidez.hit("YearMonthsCard")
         let most = max(months.max() ?? 0, 1)
         VStack(alignment: .leading, spacing: 12) {
             YearCardTitle(text: YearSummaryCopy.monthsTitle)
@@ -337,6 +344,7 @@ private struct YearAppCard: View {
     let app: YearAppUse?
 
     var body: some View {
+        let _ = Fluidez.hit("YearAppCard")
         VStack(alignment: .leading, spacing: 10) {
             YearCardTitle(text: YearSummaryCopy.appTitle)
             if let app {

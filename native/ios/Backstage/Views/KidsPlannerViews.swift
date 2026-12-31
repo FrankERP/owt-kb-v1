@@ -66,6 +66,7 @@ struct KidsPlannerScreen: View {
     private var awayDirty: Bool { away?.isDirty ?? false }
 
     var body: some View {
+        let _ = Fluidez.hit("KidsPlannerScreen")
         ScrollView {
             if root { PageToolsRow() }
             KidsPlannerContent(
@@ -304,6 +305,7 @@ struct KidsPlannerContent: View {
     private var busy: Bool { moving || generating || saving || publishing != nil }
 
     var body: some View {
+        let _ = Fluidez.hit("KidsPlannerContent")
         VStack(alignment: .leading, spacing: 0) {
             switch phase {
             case .loading:
@@ -503,6 +505,7 @@ struct KidsBenchChip: View {
     var nextUp = false
 
     var body: some View {
+        let _ = Fluidez.hit("KidsBenchChip")
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Text(name).font(.bsBody(14, .semibold)).foregroundStyle(blocked ? BS.inkDim : BS.ink)
@@ -544,6 +547,7 @@ private struct KidsPublishSheet: View {
     private var waits: Bool { controller.publishing != nil }
 
     var body: some View {
+        let _ = Fluidez.hit("KidsPublishSheet")
         Group {
             if let end {
                 PublishedEndView(end: end) { dismiss() }
@@ -633,6 +637,7 @@ private struct KidsTakeBackDialog: ViewModifier {
     let confirm: (String) -> Void
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("KidsTakeBackDialog")
         content.confirmationDialog(
             date.map { KidsCopy.askPublish($0, next: false) } ?? "",
             isPresented: Binding(get: { date != nil }, set: { if !$0 { date = nil } }),
@@ -658,6 +663,7 @@ struct KidsPlannerSundayCard: View {
     let publish: (Bool) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("KidsPlannerSundayCard")
         let published = board.published(date)
         let filled = board.seats(date).count
         VStack(alignment: .leading, spacing: 12) {
@@ -764,6 +770,7 @@ struct KidsSeatPickerSheet: View {
     let choose: (String?) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("KidsSeatPickerSheet")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
@@ -866,6 +873,7 @@ struct KidsPairsList: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("KidsPairsList")
         VStack(alignment: .leading, spacing: 0) {
             Button(action: newPair) { Label("Nueva pareja", systemImage: "plus") }
                 .buttonStyle(JovenesQuietStyle())
@@ -924,6 +932,7 @@ struct KidsMenuField<Value: Hashable>: View {
     let pick: (Value) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("KidsMenuField")
         VStack(alignment: .leading, spacing: 6) {
             Text(label.uppercased()).font(.bsLabel(11)).tracking(1.4).foregroundStyle(BS.inkDim)
             Menu {
@@ -1018,6 +1027,7 @@ struct KidsPairSheet: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("KidsPairSheet")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -1154,6 +1164,7 @@ struct KidsAvailabilitySection: View {
     private static let weekdays = ["L", "M", "M", "J", "V", "S", "D"]
 
     var body: some View {
+        let _ = Fluidez.hit("KidsAvailabilitySection")
         VStack(alignment: .leading, spacing: 16) {
             KidsMenuField(
                 label: "Voluntario",

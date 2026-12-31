@@ -36,6 +36,7 @@ struct TeamEditEntry: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("TeamEditEntry")
         Button { open = true } label: {
             HStack(spacing: 12) {
                 Image(systemName: "person.2.badge.gearshape")
@@ -220,6 +221,7 @@ struct TeamEditSheet: View {
     private var canEdit: Bool { state.canEdit && !state.checking }
 
     var body: some View {
+        let _ = Fluidez.hit("TeamEditSheet")
         VStack(spacing: 0) {
             TeamEditHeader(context: context, canClose: !state.saving) { dismiss() }
             ScrollView {
@@ -631,6 +633,7 @@ private struct TeamEditHeader: View {
     let close: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("TeamEditHeader")
         HStack(alignment: .center, spacing: 14) {
             DateLeaf(date: context.date, tone: context.tone)
             VStack(alignment: .leading, spacing: 3) {
@@ -664,6 +667,7 @@ struct TeamEyebrow: View {
     var tone: Color = BS.sheetTitle
 
     var body: some View {
+        let _ = Fluidez.hit("TeamEyebrow")
         Text(text.uppercased())
             .font(.bsLabel(11))
             .tracking(11 * 0.22)
@@ -678,6 +682,7 @@ struct TeamStrip: View {
     let tone: Color
 
     var body: some View {
+        let _ = Fluidez.hit("TeamStrip")
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.system(size: 13, weight: .semibold))
@@ -718,6 +723,7 @@ struct TeamFace: View {
     var unavailable = false
 
     var body: some View {
+        let _ = Fluidez.hit("TeamFace")
         FaceView(name: name, photo: photo, size: size, badge: badge)
             .overlay {
                 if let ring {
@@ -778,6 +784,7 @@ struct TeamEditBoardView: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("TeamEditBoardView")
         if let shown {
             let board = shown.service
             VStack(alignment: .leading, spacing: 20) {
@@ -843,6 +850,7 @@ private struct TeamSectionView: View {
     let open: (TeamCheckAnswer.Seat, TeamCheckAnswer.Member) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("TeamSectionView")
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 LineIcon(name: SeatGlyph.section(section.rawValue), size: 16)
@@ -937,6 +945,7 @@ private enum TeamGrid {
 
 private struct RevisingLabel: View {
     var body: some View {
+        let _ = Fluidez.hit("RevisingLabel")
         Text("Revisando…")
             .font(.bsBody(12))
             .foregroundStyle(BS.inkDim)
@@ -956,6 +965,7 @@ private struct TeamVoiceRow: View {
     let open: (TeamCheckAnswer.Member) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("TeamVoiceRow")
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text(seat.label)
@@ -1043,6 +1053,7 @@ private struct TeamMemberCell: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("TeamMemberCell")
         Button(action: open) {
             HStack(spacing: 10) {
                 TeamFace(name: member.name, photo: photo, size: 44, badge: badge, entering: entering, unavailable: member.unavailable)
@@ -1094,6 +1105,7 @@ private struct TeamEmptyCell: View {
     let add: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("TeamEmptyCell")
         Button(action: add) {
             HStack(spacing: 10) {
                 Image(systemName: "plus")
@@ -1138,6 +1150,7 @@ struct TeamEditBar: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("TeamEditBar")
         let answer = state.landed?.answer
         let label = state.board?.label ?? ""
         let lines = (answer?.changes?.first?.lines ?? []).map { Self.trim($0, label: label) }
@@ -1302,6 +1315,7 @@ struct TeamPersonSheet: View {
     let act: (TeamEditSheet.PersonAction) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("TeamPersonSheet")
         let section = TeamSection.of(row: seat.row)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -1419,6 +1433,7 @@ struct TeamRuleSheet: View {
     let answer: (Bool) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("TeamRuleSheet")
         ScrollView {
             VStack(spacing: 16) {
                 top
@@ -1578,6 +1593,7 @@ struct TeamCandidateSheet: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("TeamCandidateSheet")
         VStack(spacing: 0) {
             header
             if let candidates = seat.candidates {
@@ -1696,6 +1712,7 @@ private struct CandidateLine: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("CandidateLine")
         let blocked = group == .blocked
         HStack(spacing: 14) {
             TeamFace(name: candidate.name, photo: candidate.photo, size: 44, unavailable: group == .warned)
@@ -1753,6 +1770,7 @@ private struct CandidateLine: View {
 /// The board's shape while the first check is on its way: the page does not jump when it lands.
 private struct TeamEditSkeleton: View {
     var body: some View {
+        let _ = Fluidez.hit("TeamEditSkeleton")
         VStack(alignment: .leading, spacing: 20) {
             ForEach(0..<2, id: \.self) { section in
                 VStack(alignment: .leading, spacing: 10) {
@@ -1790,6 +1808,7 @@ private struct TeamEditSkeleton: View {
 /// The candidate list's shape while its check is on its way.
 private struct CandidateSkeleton: View {
     var body: some View {
+        let _ = Fluidez.hit("CandidateSkeleton")
         VStack(alignment: .leading, spacing: 18) {
             SkeletonBlock(width: 160, height: 14)
             ForEach(0..<5, id: \.self) { i in

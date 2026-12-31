@@ -18,6 +18,7 @@ struct RehearseButton: View {
     @State private var chosen: VideoList?
 
     var body: some View {
+        let _ = Fluidez.hit("RehearseButton")
         Button { showing = true } label: {
             Label(RehearsalCopy.title, systemImage: "headphones")
         }
@@ -74,6 +75,7 @@ struct RehearsalSheet: View {
     @State private var height: CGFloat = 420
 
     var body: some View {
+        let _ = Fluidez.hit("RehearsalSheet")
         ScrollView {
             RehearsalContent(service: service, load: load, play: play, openList: openList) { attempt += 1 }
                 .padding(.horizontal, 20)
@@ -103,6 +105,7 @@ struct RehearsalContent: View {
     let retry: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("RehearsalContent")
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(RehearsalCopy.title)
@@ -172,6 +175,7 @@ private struct RehearsalChoice: View {
     let act: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("RehearsalChoice")
         Button(action: act) {
             HStack(spacing: 12) {
                 Image(systemName: symbol)
@@ -210,6 +214,7 @@ struct RunList: View {
     @State private var taps = 0
 
     var body: some View {
+        let _ = Fluidez.hit("RunList")
         VStack(alignment: .leading, spacing: 4) {
             SheetTitle(text: "Setlist", hairline: true, count: run.tracks.count)
                 .padding(.bottom, 4)

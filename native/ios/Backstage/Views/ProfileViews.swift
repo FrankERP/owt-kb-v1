@@ -17,6 +17,7 @@ struct ProfileSheet: View {
     private var profile: ProfileStore { model.profile }
 
     var body: some View {
+        let _ = Fluidez.hit("ProfileSheet")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
@@ -176,6 +177,7 @@ private struct LegalBlock: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
+        let _ = Fluidez.hit("LegalBlock")
         VStack(spacing: 0) {
             ProfileRow(title: LegalCopy.privacy, value: LegalCopy.privacyDetail, icon: "hand.raised") {
                 openURL(model.config.privacyURL)
@@ -207,6 +209,7 @@ private struct ProfileHeader: View {
     private var profile: ProfileStore { model.profile }
 
     var body: some View {
+        let _ = Fluidez.hit("ProfileHeader")
         HStack(spacing: 16) {
             Button {
                 choosing = true
@@ -350,6 +353,7 @@ private struct PushPrefsBlock: View {
     private var profile: ProfileStore { model.profile }
 
     var body: some View {
+        let _ = Fluidez.hit("PushPrefsBlock")
         VStack(alignment: .leading, spacing: 8) {
             Text("Push")
                 .font(.bsBody(16, .semibold))
@@ -416,6 +420,7 @@ private struct EmailPrefsBlock: View {
     private var profile: ProfileStore { model.profile }
 
     var body: some View {
+        let _ = Fluidez.hit("EmailPrefsBlock")
         VStack(alignment: .leading, spacing: 8) {
             Text("Correos")
                 .font(.bsBody(16, .semibold))
@@ -481,6 +486,7 @@ private struct CalendarBlock: View {
     private var profile: ProfileStore { model.profile }
 
     var body: some View {
+        let _ = Fluidez.hit("CalendarBlock")
         switch profile.settings?.calendar {
         case .ready(let urls, let preview, let intro)?:
             ready(urls: urls, preview: preview, intro: intro ?? ProfileCopy.calendarIntro)
@@ -646,6 +652,7 @@ private struct AppearanceBlock: View {
     private var profile: ProfileStore { model.profile }
 
     var body: some View {
+        let _ = Fluidez.hit("AppearanceBlock")
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Tema")
@@ -700,6 +707,7 @@ private struct DevicesBlock: View {
     private var profile: ProfileStore { model.profile }
 
     var body: some View {
+        let _ = Fluidez.hit("DevicesBlock")
         VStack(alignment: .leading, spacing: 8) {
             Text("Dispositivos conectados")
                 .font(.bsBody(16, .semibold))
@@ -812,6 +820,7 @@ struct ReauthCard: View {
     @State private var busy = false
 
     var body: some View {
+        let _ = Fluidez.hit("ReauthCard")
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "lock.shield")
@@ -869,6 +878,7 @@ private struct AliasSheet: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("AliasSheet")
         ProfileEditScaffold(title: "Alias", saving: saving, canSave: !saving, save: { Task { await save() } }) {
             FloatingField("Alias", hint: "Cómo te ve el equipo. Vacío usa tu nombre.", example: "Tu alias", text: alias) { prompt in
                 TextField("Tu alias", text: $alias, prompt: prompt)
@@ -915,6 +925,7 @@ private struct EmailSheet: View {
     private var unchanged: Bool { trimmed.lowercased() == (model.profile.settings?.email ?? "").lowercased() }
 
     var body: some View {
+        let _ = Fluidez.hit("EmailSheet")
         ProfileEditScaffold(title: "Correo", saving: saving, canSave: !saving && !trimmed.isEmpty && !unchanged, save: { Task { await save() } }) {
             if needsReauth {
                 ReauthCard(reason: ProfileCopy.reauthEmail, renewed: { needsReauth = false }, line: $line)
@@ -972,6 +983,7 @@ private struct PasswordSheet: View {
     private var filled: Bool { !next.isEmpty && !confirm.isEmpty && (!hasPassword || !current.isEmpty) }
 
     var body: some View {
+        let _ = Fluidez.hit("PasswordSheet")
         ProfileEditScaffold(
             title: hasPassword ? "Cambiar contraseña" : "Establecer contraseña",
             saving: saving,
@@ -1054,6 +1066,7 @@ private struct DeleteAccountSheet: View {
     private var profile: ProfileStore { model.profile }
 
     var body: some View {
+        let _ = Fluidez.hit("DeleteAccountSheet")
         NavigationStack {
             ScrollView {
                 AccountDeletionContent(state: profile.deletion, ask: { profile.askToDelete() }) {
@@ -1103,6 +1116,7 @@ struct AccountDeletionContent<Reauth: View>: View {
     @ViewBuilder let reauth: Reauth
 
     var body: some View {
+        let _ = Fluidez.hit("AccountDeletionContent")
         VStack(alignment: .leading, spacing: 18) {
             Text(AccountDeletionCopy.explanation)
                 .font(.bsBody(16))
@@ -1141,6 +1155,7 @@ struct ProfileEditScaffold<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
+        let _ = Fluidez.hit("ProfileEditScaffold")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) { content }
@@ -1200,6 +1215,7 @@ struct FloatingField<Field: View>: View {
     private let prompt = Text(verbatim: " ")
 
     var body: some View {
+        let _ = Fluidez.hit("FloatingField")
         VStack(alignment: .leading, spacing: 6) {
             // The box is always as tall as with the label up, so nothing below moves when it does.
             ZStack(alignment: .topLeading) {
@@ -1266,6 +1282,7 @@ struct ProfileField<Field: View>: View {
     @ViewBuilder let field: Field
 
     var body: some View {
+        let _ = Fluidez.hit("ProfileField")
         VStack(alignment: .leading, spacing: 6) {
             Text(label.uppercased())
                 .font(.bsLabel(12))
@@ -1293,6 +1310,7 @@ private struct ProfileSection<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
+        let _ = Fluidez.hit("ProfileSection")
         VStack(alignment: .leading, spacing: 12) {
             SheetTitle(text: title, hairline: true)
             content
@@ -1319,6 +1337,7 @@ private struct ProfileRow: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("ProfileRow")
         if let action {
             Button(action: action) { content(tappable: true) }
                 .buttonStyle(CardPressStyle())
@@ -1378,6 +1397,7 @@ private struct ProfileDestructiveRow: View {
     let action: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("ProfileDestructiveRow")
         Button(role: .destructive, action: action) {
             HStack(spacing: 12) {
                 Text(title)
@@ -1399,6 +1419,7 @@ private struct ProfileDestructiveRow: View {
 
 private struct ProfileDivider: View {
     var body: some View {
+        let _ = Fluidez.hit("ProfileDivider")
         Rectangle()
             .fill(BS.ink.opacity(0.08))
             .frame(height: 1)
@@ -1411,6 +1432,7 @@ struct ProfileLine: View {
     let tone: Color
 
     var body: some View {
+        let _ = Fluidez.hit("ProfileLine")
         Text(text)
             .font(.bsBody(13))
             .foregroundStyle(tone)
@@ -1422,6 +1444,7 @@ private struct ProfileSkeletonRows: View {
     let count: Int
 
     var body: some View {
+        let _ = Fluidez.hit("ProfileSkeletonRows")
         VStack(alignment: .leading, spacing: 14) {
             ForEach(0..<count, id: \.self) { index in
                 VStack(alignment: .leading, spacing: 6) {
@@ -1440,6 +1463,7 @@ private struct ProfileLoadFailed: View {
     let retry: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("ProfileLoadFailed")
         VStack(alignment: .leading, spacing: 10) {
             ProfileLine(text: line, tone: BS.warning)
             Button(ProfileCopy.retry, action: retry)
