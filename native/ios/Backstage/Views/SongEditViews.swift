@@ -41,6 +41,7 @@ struct SongEditorSheet: View {
     @State private var saves = 0
 
     var body: some View {
+        let _ = Fluidez.hit("SongEditorSheet")
         NavigationStack {
             content
                 .background(BS.base.ignoresSafeArea())
@@ -568,6 +569,7 @@ struct SongTextField: View {
     var keyboard: UIKeyboardType = .default
 
     var body: some View {
+        let _ = Fluidez.hit("SongTextField")
         TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(BS.inkDim))
             .font(.bsBody(17))
             .foregroundStyle(BS.ink)
@@ -591,6 +593,7 @@ struct SongChip: View {
     let tap: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("SongChip")
         Button(action: tap) {
             HStack(spacing: 6) {
                 Text(text)
@@ -626,6 +629,7 @@ struct SongKeyMenu: View {
     @State private var typed = ""
 
     var body: some View {
+        let _ = Fluidez.hit("SongKeyMenu")
         Menu {
             Menu("Mayor") {
                 ForEach(SongKeys.roots, id: \.self) { root in Button(Transpose.typed(root)) { key = root } }
@@ -678,6 +682,7 @@ struct SongTimeSigMenu: View {
     @State private var typed = ""
 
     var body: some View {
+        let _ = Fluidez.hit("SongTimeSigMenu")
         Menu {
             ForEach(SongKeys.timeSigs, id: \.self) { sig in Button(sig) { value = sig } }
             if !stored.isEmpty, !SongKeys.timeSigs.contains(stored) {
@@ -720,6 +725,7 @@ struct SongLinkRows: View {
     let add: String
 
     var body: some View {
+        let _ = Fluidez.hit("SongLinkRows")
         VStack(alignment: .leading, spacing: 12) {
             ForEach($rows) { $row in
                 HStack(alignment: .top, spacing: 8) {
@@ -764,6 +770,7 @@ struct SongTagPicker: View {
     @State private var creating = false
 
     var body: some View {
+        let _ = Fluidez.hit("SongTagPicker")
         let q = Library.fold(query.trimmingCharacters(in: .whitespaces))
         let byId = Dictionary(tags.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let selected = chosen.compactMap { byId[$0] }
@@ -818,6 +825,7 @@ struct SongArtistPicker: View {
     @State private var query = ""
 
     var body: some View {
+        let _ = Fluidez.hit("SongArtistPicker")
         let q = Library.fold(query.trimmingCharacters(in: .whitespaces))
         let taken = Set(chosen.map { Library.fold($0.name) })
         let shown = authors.filter { !taken.contains(Library.fold($0.name)) && (q.isEmpty || Library.fold($0.name).contains(q)) }
@@ -958,6 +966,7 @@ struct SongLyricsEditor: View {
     private static let sections = ["Intro", "Verso", "Pre-Coro", "Coro", "Puente", "Outro"]
 
     var body: some View {
+        let _ = Fluidez.hit("SongLyricsEditor")
         NavigationStack {
             VStack(spacing: 0) {
                 BrandSegments(
@@ -1046,6 +1055,7 @@ struct SongChartEditor: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("SongChartEditor")
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {

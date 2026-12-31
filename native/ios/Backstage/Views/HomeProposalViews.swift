@@ -154,6 +154,7 @@ struct HomeSetlist: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("HomeSetlist")
         let block = block
         VStack(alignment: .leading, spacing: 16) {
             if block?.place != .insteadOfEmpty {
@@ -235,6 +236,7 @@ struct ProposedSetlistBlock: View {
     var reload: () -> Void = {}
 
     var body: some View {
+        let _ = Fluidez.hit("ProposedSetlistBlock")
         VStack(alignment: .leading, spacing: 10) {
             if block.titlesSection {
                 Text("SETLIST")

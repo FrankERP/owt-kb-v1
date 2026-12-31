@@ -12,6 +12,7 @@ struct TurningPage: ViewModifier {
     let song: SongSeed
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("TurningPage")
         content
             .offset(x: turn.x(of: song))
             .accessibilityHidden(turn.front != song)
@@ -205,6 +206,7 @@ struct SetStepper: View {
     let steps: SetSteps
 
     var body: some View {
+        let _ = Fluidez.hit("SetStepper")
         HStack(spacing: 0) {
             arrow(-1, "chevron.left")
             Text(typeSize.isAccessibilitySize ? "\(steps.index + 1)/\(steps.songs.count)" : "\(steps.index + 1) de \(steps.songs.count)")

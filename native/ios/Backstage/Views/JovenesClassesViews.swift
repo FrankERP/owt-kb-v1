@@ -62,6 +62,7 @@ private struct ClassesGroupChip: View {
     let action: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("ClassesGroupChip")
         let tone = JovenesTone.color(group.id)
         Button(action: action) {
             HStack(spacing: 7) {
@@ -87,6 +88,7 @@ private struct ClassTrackChip: View {
     let tone: Color
 
     var body: some View {
+        let _ = Fluidez.hit("ClassTrackChip")
         let accent = track == .corazon
         Text(track.label)
             .font(.bsBody(12, .semibold))
@@ -107,6 +109,7 @@ private struct ClassDoneButton: View {
     let action: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("ClassDoneButton")
         Button(action: action) {
             HStack(spacing: 10) {
                 ZStack {
@@ -147,6 +150,7 @@ struct ClassCardView: View {
     let act: (JovenesClassesContent.Action) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("ClassCardView")
         let tone = JovenesTone.color(card.form.group)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
@@ -242,6 +246,7 @@ struct JovenesClassesContent: View {
     let act: (Action) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("JovenesClassesContent")
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 SheetTitle(text: "Clases del grupo", hairline: true)
@@ -420,6 +425,7 @@ struct JovenesClassesSection: View {
     @State private var sheet: ClassesSheet?
 
     var body: some View {
+        let _ = Fluidez.hit("JovenesClassesSection")
         JovenesClassesContent(
             phase: controller.phase,
             reloadFailed: controller.reloadFailed,
@@ -528,6 +534,7 @@ private struct ClassTrackPicker: View {
     var disabled = false
 
     var body: some View {
+        let _ = Fluidez.hit("ClassTrackPicker")
         VStack(alignment: .leading, spacing: 10) {
             Text("TIPO").font(.bsLabel(11)).tracking(1.4).foregroundStyle(BS.inkDim)
             FlowLayout(spacing: 8, lineSpacing: 8) {
@@ -564,6 +571,7 @@ private struct ClassesNumberRow: View {
     var disabled = false
 
     var body: some View {
+        let _ = Fluidez.hit("ClassesNumberRow")
         HStack(spacing: 12) {
             Text(label).font(.bsBody(17)).foregroundStyle(BS.ink)
             Spacer(minLength: 8)
@@ -622,6 +630,7 @@ struct ClassSheet: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("ClassSheet")
         if let published { PublishedEndView(end: published) { dismiss() } } else { editor }
     }
 
@@ -803,6 +812,7 @@ struct BookFormContent: View {
     private var locked: Bool { frozen || sending }
 
     var body: some View {
+        let _ = Fluidez.hit("BookFormContent")
         VStack(alignment: .leading, spacing: 20) {
             PlannerField(label: "Libro", placeholder: "Por ejemplo, El Caos Dentro de Mi", text: $form.series, limit: 80, disabled: locked)
             VStack(spacing: 14) {
@@ -938,6 +948,7 @@ struct BookSheet: View {
     private var dirty: Bool { form != opened }
 
     var body: some View {
+        let _ = Fluidez.hit("BookSheet")
         NavigationStack {
             ScrollView {
                 BookFormContent(
@@ -1039,6 +1050,7 @@ struct ShiftSheet: View {
     @State private var sending = false
 
     var body: some View {
+        let _ = Fluidez.hit("ShiftSheet")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -1154,6 +1166,7 @@ struct SwapSheet: View {
     @State private var sending = false
 
     var body: some View {
+        let _ = Fluidez.hit("SwapSheet")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {

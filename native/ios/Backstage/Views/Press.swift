@@ -42,6 +42,7 @@ struct PressFeel: ViewModifier {
     @State private var release: Task<Void, Never>?
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("PressFeel")
         let sunk = pressed || held
         content
             .modifier(HoverFeel(depth: depth))
@@ -102,6 +103,7 @@ private struct HoverFeel: ViewModifier {
     #endif
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("HoverFeel")
         #if targetEnvironment(macCatalyst)
         content
             .overlay {

@@ -15,6 +15,7 @@ struct DateLeaf: View {
     let tone: ServiceTone
 
     var body: some View {
+        let _ = Fluidez.hit("DateLeaf")
         let leaf = ServiceDay.leaf(date)
         VStack(spacing: 0) {
             LeafHead(weekday: leaf.weekday, color: tone.fill)
@@ -77,6 +78,7 @@ struct LineIcon: View {
     var size: CGFloat = 14
 
     var body: some View {
+        let _ = Fluidez.hit("LineIcon")
         Image(name)
             .renderingMode(.template)
             .resizable()
@@ -93,6 +95,7 @@ struct CountdownChip: View {
     var look: ServiceCountdown.Look = .quiet
 
     var body: some View {
+        let _ = Fluidez.hit("CountdownChip")
         HStack(spacing: 5) {
             if look == .running {
                 Circle().fill(BS.positive).frame(width: 6, height: 6)
@@ -126,6 +129,7 @@ struct CountdownReader<Content: View>: View {
     @ViewBuilder let content: (String?, ServiceCountdown.Look) -> Content
 
     var body: some View {
+        let _ = Fluidez.hit("CountdownReader")
         if ServiceCountdown.ticks(today: today, date: date, time: time, now: Date()) {
             TimelineView(.everyMinute) { context in
                 content(
@@ -145,6 +149,7 @@ struct MineChip: View {
     let seats: [String]
 
     var body: some View {
+        let _ = Fluidez.hit("MineChip")
         HStack(spacing: 6) {
             LineIcon(name: SeatGlyph.asset(for: seats.first ?? ""), size: 11)
             Text(seats.isEmpty ? "Te toca" : "Tú · \(seats.joined(separator: ", "))")
@@ -163,6 +168,7 @@ struct ClockLine: View {
     let time: String
 
     var body: some View {
+        let _ = Fluidez.hit("ClockLine")
         HStack(spacing: 6) {
             Image(systemName: "clock")
                 .font(.system(size: 13))
@@ -184,6 +190,7 @@ struct FaceView: View {
     var badge: String?
 
     var body: some View {
+        let _ = Fluidez.hit("FaceView")
         ZStack(alignment: .bottomTrailing) {
             RemoteImage(photo) {
                 Text(String(name.trimmingCharacters(in: .whitespaces).prefix(2)).uppercased())
@@ -215,6 +222,7 @@ struct FaceStack: View {
     var size: CGFloat = 28
 
     var body: some View {
+        let _ = Fluidez.hit("FaceStack")
         let unique = Self.unique(people)
         HStack(spacing: -8) {
             ForEach(Array(unique.prefix(max).enumerated()), id: \.offset) { _, person in
@@ -251,6 +259,7 @@ struct CoverView: View {
     var number: Int?
 
     var body: some View {
+        let _ = Fluidez.hit("CoverView")
         let radius = size >= 52 ? 10.0 : (size >= 40 ? 8.0 : 6.0)
         ZStack(alignment: .topLeading) {
             RemoteImage(url) {
@@ -286,6 +295,7 @@ struct ServiceFacts: View {
     let service: AppService
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceFacts")
         let leads = FaceStack.unique(service.leads)
         VStack(alignment: .leading, spacing: 8) {
             if !leads.isEmpty {
@@ -328,6 +338,7 @@ struct ServiceHead: View {
     var trailing: AnyView?
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceHead")
         HStack(alignment: .top, spacing: 14) {
             DateLeaf(date: service.date, tone: ServiceTone(service.kind))
             VStack(alignment: .leading, spacing: 8) {
@@ -379,6 +390,7 @@ struct ChipRow<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
+        let _ = Fluidez.hit("ChipRow")
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) { content }
             VStack(alignment: .leading, spacing: 6) { content }
@@ -401,6 +413,7 @@ struct ServiceBand: View {
     private var tone: ServiceTone { ServiceTone(service.kind) }
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceBand")
         VStack(alignment: .leading, spacing: 0) {
             block
                 .foregroundStyle(BS.onDay)
@@ -537,6 +550,7 @@ struct ServiceFoldedCard: View {
     let today: String
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceFoldedCard")
         VStack(alignment: .leading, spacing: 12) {
             ServiceHead(service: service, today: today, trailing: AnyView(
                 Image(systemName: "chevron.right")
@@ -583,6 +597,7 @@ struct WeekendTabs: View {
     private var index: Int { days.firstIndex { $0.id == shown } ?? 0 }
 
     var body: some View {
+        let _ = Fluidez.hit("WeekendTabs")
         HStack(spacing: 0) {
             ForEach(days) { day in
                 tab(day, on: day.id == shown)
@@ -671,6 +686,7 @@ struct ServiceFullCard: View {
     var openProposal: ((String) -> Void)?
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceFullCard")
         if page {
             content
         } else {
@@ -761,6 +777,7 @@ struct NoteBox: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("NoteBox")
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 14))
@@ -827,6 +844,7 @@ struct SetlistSection: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("SetlistSection")
         let set = live ? SetRun(songs) : nil
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 0) {
@@ -925,6 +943,7 @@ struct SongRowView: View {
 
     /// A row opens its song where something navigates and the setlist still points at one.
     var body: some View {
+        let _ = Fluidez.hit("SongRowView")
         let origin = "setlist-\(number)-\(song.slug ?? "")"
         if !isCurrent, let openSong, let seed = SongSeed(song, origin: zoom == nil ? nil : origin, set: set, spot: spot) {
             Button { openSong(seed) } label: { row.contentShape(Rectangle()) }
@@ -1019,6 +1038,7 @@ private struct TeamSectionView: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("TeamSectionView")
         VStack(alignment: .leading, spacing: 10) {
             Button {
                 withAnimation(Motion.slide) { choice = !isOpen }
@@ -1085,6 +1105,7 @@ private struct TeamBox<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
+        let _ = Fluidez.hit("TeamBox")
         VStack(alignment: .leading, spacing: 10) {
             if let title {
                 Text(title)
@@ -1107,6 +1128,7 @@ private struct PeopleGrid: View {
     let showSeat: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("PeopleGrid")
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 14) {
             ForEach(Array(people.enumerated()), id: \.offset) { _, person in
                 PersonCell(person: person, section: section, showSeat: showSeat)
@@ -1121,6 +1143,7 @@ private struct PersonCell: View {
     let showSeat: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("PersonCell")
         HStack(spacing: 10) {
             FaceView(
                 name: person.name,
@@ -1164,6 +1187,7 @@ struct ServiceAdminActions: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceAdminActions")
         if Self.shown(model) {
             VStack(spacing: 14) {
                 // A-W4 D9: only for today or later; a save reloads the list this page reads.
@@ -1198,6 +1222,7 @@ struct NextServiceAdminFold: View {
     @State private var open = false
 
     var body: some View {
+        let _ = Fluidez.hit("NextServiceAdminFold")
         if ServiceAdminActions.shown(model) {
             VStack(spacing: 14) {
                 ServiceOptionsToggle(open: $open)
@@ -1216,6 +1241,7 @@ struct ServiceOptionsToggle: View {
     @Binding var open: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceOptionsToggle")
         Button {
             withAnimation(Motion.slide) { open.toggle() }
         } label: {
@@ -1254,6 +1280,7 @@ struct ServiceDetailView: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceDetailView")
         ScrollViewReader { reader in
             ScrollView {
                 VStack(spacing: 14) {
