@@ -66,7 +66,9 @@ final class SnapshotTests: XCTestCase {
             try render(
                 VStack(spacing: 0) {
                     TopBar(me: me) {}
+                    // As its scroll view gives it: all the height it asks for. A lazy list only guesses how tall it is.
                     LibraryScreen(catalogue: .loaded(Fixture.catalogue), query: .constant(""), open: { _ in }, retry: {})
+                        .fixedSize(horizontal: false, vertical: true)
                 },
                 scheme: scheme, to: "\(dir)/4-biblioteca-\(suffix).png"
             )
