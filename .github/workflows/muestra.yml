@@ -28,6 +28,7 @@ jobs:
       - name: Medir
         timeout-minutes: 25
         run: |
+          set +e +o pipefail
           pick() { xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; w=sys.argv[1:]; a=[(k,x) for k in sorted(d, reverse=True) if "iOS" in k for x in d[k]]; print(next(x["udid"] for n in w for k,x in a if x["name"]==n or x["name"].startswith(n+"-")))' "$@"; }
           PHONE=$(pick 'iPhone 18 Pro Max' 'iPhone 18 Pro' 'iPhone 17 Pro Max' 'iPhone 17')
           cd native/ios; chmod +x Muestra/render.sh
@@ -57,6 +58,7 @@ jobs:
       - name: Dejar en la bitacora
         if: always()
         run: |
+          set +e
           cd native/ios; mkdir -p sale/fotos; sips -s format jpeg -s formatOptions 45 -Z 900 fotos-*.png --out sale/fotos > /dev/null 2>&1 || true
           cp /tmp/f-*.jsonl sale/; for f in /tmp/sample-*.txt; do gzip -c "$f" > sale/$(basename $f).gz; done || true
           echo BEGIN-SALE; tar -czf - sale | base64 -b 120; echo END-SALE
