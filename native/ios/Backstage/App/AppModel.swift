@@ -558,6 +558,15 @@ final class AppModel {
         return kept
     }
 
+    /// The phone's copy of a song that may be asked for next, read away from the screen. Nobody opened it yet.
+    func readAhead(slug: String) async {
+        guard openedSongs[slug] == nil, let songCache, let memberId = signedInMemberId else { return }
+        let generation = sessionGeneration
+        let kept = await Task.detached(priority: .userInitiated) { songCache.load(slug: slug, memberId: memberId) }.value
+        guard let kept, generation == sessionGeneration, openedSongs[slug] == nil else { return }
+        openedSongs[slug] = kept
+    }
+
     /// The song left the catalogue (or the person may no longer read it): no copy of it stays.
     private func forgetSong(slug: String) {
         openedSongs[slug] = nil
@@ -611,7 +620,7 @@ final class AppModel {
         do {
             let (answer, bytes) = try await api.song(slug: slug)
             guard generation == sessionGeneration else { return .failed("") }
-            openedSongs[slug] = answer.song
+            if openedSongs[slug] != answer.song { openedSongs[slug] = answer.song }
             if let memberId = signedInMemberId {
                 songCache?.save(bytes, slug: slug, memberId: memberId, at: Date(), opened: true)
             }
