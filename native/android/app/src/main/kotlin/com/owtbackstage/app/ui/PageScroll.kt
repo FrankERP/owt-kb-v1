@@ -2,6 +2,7 @@ package com.owtbackstage.app.ui
 
 import android.animation.ValueAnimator
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -25,9 +26,21 @@ import com.owtbackstage.core.Moves
 
 /** A tab's page and where it is scrolled to, for what is inside it ([Refreshable]). */
 @Stable
-internal class PageScroll(val state: ScrollState) {
+internal class PageScroll(private val gone: () -> Int) {
+    constructor(state: ScrollState) : this({ state.value })
+
+    /** A page of lazy rows whose first one holds its title: past that one the title is gone, however far the page went. */
+    constructor(list: LazyListState) : this({ if (list.firstVisibleItemIndex > 0) FAR else list.firstVisibleItemScrollOffset })
+
+    /** How many pixels of it have gone under the bar. */
+    val past: Int get() = gone()
+
     /** The whole page, not the part of it in view. */
     var content: LayoutCoordinates? = null
+
+    private companion object {
+        const val FAR = 1 shl 20
+    }
 }
 
 /** The page something is drawn in; null outside one (a drawing test, a page with no big title). */
@@ -47,7 +60,7 @@ internal class PageScrolls {
     }
 
     /** Whether [page] went more than [edge] pixels under the bar; one that has just opened has not. */
-    fun under(page: String, edge: Int): Boolean = (pages[page]?.state?.value ?: 0) > edge
+    fun under(page: String, edge: Int): Boolean = (pages[page]?.past ?: 0) > edge
 }
 
 internal val LocalPageScrolls = staticCompositionLocalOf<PageScrolls?> { null }
@@ -69,7 +82,7 @@ internal fun Modifier.leavesUnderBar(): Modifier {
             if (content != null && content.isAttached && title.isAttached) top = content.localPositionOf(title, Offset.Zero).y
         }
         .graphicsLayer {
-            val under = Moves.under(page.state.value - top, size.height)
+            val under = Moves.under(page.past - top, size.height)
             scaleX = 1f - 0.1f * under
             scaleY = scaleX
             transformOrigin = TransformOrigin(0f, 0.5f)

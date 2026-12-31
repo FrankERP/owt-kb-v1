@@ -77,6 +77,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -611,7 +612,7 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
     var libraryFilters by rememberSaveable(saver = FiltersSaver) { mutableStateOf(LibraryFilters()) }
     var editingFilters by rememberSaveable { mutableStateOf(false) }
     // Kept outside the page: the tablet's split and the phone's list are the same list, wherever it is drawn.
-    val libraryScroll = rememberScrollState()
+    val libraryScroll = rememberLazyListState()
     val catalogue by actions.library.catalogue.collectAsState()
     val libraryBanner by actions.library.banner.collectAsState()
     var showingProfile by rememberSaveable { mutableStateOf(false) }
@@ -1581,13 +1582,16 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                                 alone = songAlone,
                                 nothing = { LibraryEmptyDetail(Modifier.fillMaxSize()) },
                                 list = {
-                                    Refreshable(page.key, { done -> actions.perform({ actions.library.loadCatalogue(force = true) }) { done() } }, libraryScroll) {
-                                        ReadingColumn {
+                                    // Its rows are lazy (170 songs), so the list scrolls itself and the page only hears how far it went.
+                                    val here = remember(libraryScroll) { PageScroll(libraryScroll) }
+                                    RefreshBox(page.key, here, { done -> actions.perform({ actions.library.loadCatalogue(force = true) }) { done() } }) {
+                                        ReadingColumn(Modifier.fillMaxSize()) {
                                             LibraryScreen(
                                                 catalogue, libraryQuery, { libraryQuery = it }, libraryFilters,
                                                 editFilters = { editingFilters = true },
                                                 open = songOpener,
                                                 retry = { actions.act { actions.library.loadCatalogue(force = true) } },
+                                                scroll = libraryScroll,
                                                 banner = libraryBanner,
                                                 add = if (actions.managesSongs) ({ addingSong = true }) else null,
                                                 withoutLyrics = if (actions.managesSongs) songCatalog?.withoutLyrics?.toSet() else null,
@@ -2108,12 +2112,20 @@ private fun TwoColumns(two: Boolean, first: @Composable () -> Unit, second: @Com
     }
 }
 
-/** Pull to refresh: [start] begins the reload and calls its `done` when it has landed. [page]: its key, for the bar over it. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A page that is one column and pulls to refresh. [page]: its key, for the bar over it. */
 @Composable
 private fun Refreshable(page: String, start: (done: () -> Unit) -> Unit, scroll: ScrollState = rememberScrollState(), content: @Composable () -> Unit) {
-    var refreshing by remember { mutableStateOf(false) }
     val here = remember(scroll) { PageScroll(scroll) }
+    RefreshBox(page, here, start) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll).onPlaced { here.content = it }.navigationBarsPadding()) { content() }
+    }
+}
+
+/** Pull to refresh: [start] begins the reload and calls its `done` when it has landed. [here]: how far what is inside went. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RefreshBox(page: String, here: PageScroll, start: (done: () -> Unit) -> Unit, content: @Composable () -> Unit) {
+    var refreshing by remember { mutableStateOf(false) }
     val scrolls = LocalPageScrolls.current
     DisposableEffect(scrolls, page, here) {
         scrolls?.stands(page, here)
@@ -2127,9 +2139,7 @@ private fun Refreshable(page: String, start: (done: () -> Unit) -> Unit, scroll:
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).onPlaced { here.content = it }.navigationBarsPadding()) {
-            CompositionLocalProvider(LocalPageScroll provides here) { content() }
-        }
+        CompositionLocalProvider(LocalPageScroll provides here) { content() }
     }
 }
 

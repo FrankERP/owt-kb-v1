@@ -10,7 +10,7 @@ object Moves {
     /** Past this many cards the rest come in together: a page that takes longer than half a second feels slow. */
     const val ARRIVING = 6
 
-    /** A list longer than this changes at once. The Biblioteca draws every row it has, and a filter leaves far fewer. */
+    /** A list longer than this changes at once, and only what is on screen is built. A search or a filter mostly leaves fewer. */
     const val SLIDING = 40
 
     /** How far card [index] is on its own way in, 0 to 1, [millis] after its page had it: each starts [step] after the last and takes [each]. */

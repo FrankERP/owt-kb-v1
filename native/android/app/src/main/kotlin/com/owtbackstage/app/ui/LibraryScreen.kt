@@ -13,15 +13,28 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -78,6 +91,10 @@ import kotlinx.coroutines.launch
 // The Biblioteca, as the iPhone draws it (LibraryViews.swift): the title and how many songs, the search and
 // «Filtros», then «Recién agregadas» on a shelf and every song by letter. Filters apply first, then the search.
 
+/**
+ * The rows are lazy: 170 songs drawn at once took the phone's whole first moment on this page, and every letter typed
+ * drew them all again.
+ */
 @Composable
 fun LibraryScreen(
     catalogue: Catalogue,
@@ -87,126 +104,175 @@ fun LibraryScreen(
     editFilters: () -> Unit,
     open: (SongSeed) -> Unit,
     retry: () -> Unit,
+    scroll: LazyListState = rememberLazyListState(),
     banner: String? = null,
     /** A manager's «+» (Nueva canción); null for everyone else. */
     add: (() -> Unit)? = null,
     /** A manager's «sin letra» ids (the song catalogue); null for everyone else, or before it is read. */
     withoutLyrics: Set<String>? = null,
 ) {
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 48.dp)) {
-        banner?.let { Banner(it, Modifier.padding(top = 16.dp)) }
-        Row(Modifier.fillMaxWidth().padding(top = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Biblioteca", style = bsDisplay(52), color = BS.ink, modifier = Modifier.weight(1f).leavesUnderBar().semantics { heading() })
-            add?.let { LibraryAddButton(it) }
-        }
-        when (catalogue) {
-            Catalogue.Idle, Catalogue.Loading -> Column(
-                Modifier.padding(top = 28.dp).clearAndSetSemantics { contentDescription = "Cargando canciones" },
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                repeat(8) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SkeletonBlock(48.dp, 48.dp, 8.dp)
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SkeletonBlock(180.dp, 14.dp)
-                            SkeletonBlock(110.dp, 10.dp)
+    val page = LocalPageScroll.current
+    val listed = (catalogue as? Catalogue.Loaded)?.let { rememberListed(it.songs, query, filters, withoutLyrics) }
+    LazyColumn(
+        state = scroll,
+        modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 48.dp),
+    ) {
+        // The title, the search and its filters are one row, so the page knows where its title is ([PageScroll]).
+        item(key = "head", contentType = "head") {
+            Column(Modifier.fillMaxWidth().onPlaced { page?.content = it }) {
+                banner?.let { Banner(it, Modifier.padding(top = 16.dp)) }
+                Row(Modifier.fillMaxWidth().padding(top = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Biblioteca", style = bsDisplay(52), color = BS.ink, modifier = Modifier.weight(1f).leavesUnderBar().semantics { heading() })
+                    add?.let { LibraryAddButton(it) }
+                }
+                when (catalogue) {
+                    Catalogue.Idle, Catalogue.Loading -> Column(
+                        Modifier.padding(top = 28.dp).clearAndSetSemantics { contentDescription = "Cargando canciones" },
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        repeat(8) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                SkeletonBlock(48.dp, 48.dp, 8.dp)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SkeletonBlock(180.dp, 14.dp)
+                                    SkeletonBlock(110.dp, 10.dp)
+                                }
+                            }
+                        }
+                    }
+                    Catalogue.NotInWorship -> QuietState("La Biblioteca aparece aquí cuando formas parte del equipo de Alabanza.", QuietIcon.Closed)
+                    is Catalogue.Failed -> QuietState(catalogue.message, QuietIcon.Failed, run = retry)
+                    is Catalogue.Loaded -> {
+                        LibraryLedeLine(catalogue.songs, withoutLyrics)
+                        Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SearchLine(query, setQuery, Modifier.weight(1f))
+                            FiltersPill(filters.count, editFilters)
                         }
                     }
                 }
             }
-            Catalogue.NotInWorship -> QuietState("La Biblioteca aparece aquí cuando formas parte del equipo de Alabanza.", QuietIcon.Closed)
-            is Catalogue.Failed -> QuietState(catalogue.message, QuietIcon.Failed, run = retry)
-            is Catalogue.Loaded -> Loaded(catalogue.songs, query, setQuery, filters, editFilters, open, withoutLyrics)
         }
+        when (listed) {
+            null -> {}
+            is Listed.Matches -> matches(listed, open)
+            is Listed.Letters -> letters(listed, open)
+        }
+        // Under the phone's own buttons, where nothing else already stands on them (the tab bar does).
+        item(key = "foot", contentType = "foot") { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
     }
 }
 
-@Composable
-private fun Loaded(
-    all: List<LibrarySong>,
-    query: String,
-    setQuery: (String) -> Unit,
-    filters: LibraryFilters,
-    editFilters: () -> Unit,
-    open: (SongSeed) -> Unit,
-    withoutLyrics: Set<String>?,
-) {
-    LibraryLedeLine(all, withoutLyrics)
-    Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SearchLine(query, setQuery, Modifier.weight(1f))
-        FiltersPill(filters.count, editFilters)
+/** What the page lists, worked out once for what is typed and filtered, never while it scrolls. */
+private sealed interface Listed {
+    /**
+     * One list for the search and the filters, so a song already found stays the same row, and moves, when a word joins
+     * them. [before]: the songs of this same list a moment ago; null when the page opens with it.
+     */
+    data class Matches(val typed: String, val songs: List<LibrarySong>, val before: Set<String>?) : Listed {
+        /** Its rows were drawn: scrolled away and back, none of them comes in again. */
+        var arrived = false
     }
-    val songs = filters.apply(all, withoutLyricsIds = withoutLyrics.orEmpty())
-    val typed = query.trim()
-    val changes = remember { Changes() }
-    SideEffect { changes.drawn = true }
-    when {
-        // One list for both, so a song already found stays the same row, and moves, when a word joins the filters.
-        !filters.isEmpty || typed.isNotEmpty() -> {
-            val searching = typed.isNotEmpty()
-            val found = if (searching) Library.search(songs, query) else songs.sortedWith(Library.byTitle)
+
+    data class Letters(val recent: List<LibrarySong>, val groups: List<Library.LetterGroup>) : Listed
+}
+
+@Composable
+private fun rememberListed(all: List<LibrarySong>, query: String, filters: LibraryFilters, withoutLyrics: Set<String>?): Listed {
+    val last = remember { LastListed() }
+    return remember(all, query, filters, withoutLyrics) {
+        val songs = filters.apply(all, withoutLyricsIds = withoutLyrics.orEmpty())
+        val typed = query.trim()
+        val before = last.songs
+        val now = when {
+            typed.isNotEmpty() -> Listed.Matches(typed, Library.search(songs, query), before)
+            !filters.isEmpty -> Listed.Matches(typed, songs.sortedWith(Library.byTitle), before)
+            else -> Listed.Letters(Library.recent(songs), Library.byLetter(songs))
+        }
+        last.songs = (now as? Listed.Matches)?.songs?.mapTo(mutableSetOf()) { it.id }.orEmpty()
+        now
+    }
+}
+
+/** The songs of the last search or filter; null before the page has listed anything. No state: only the next list asks. */
+private class LastListed {
+    var songs: Set<String>? = null
+}
+
+private fun LazyListScope.matches(listed: Listed.Matches, open: (SongSeed) -> Unit) {
+    val searching = listed.typed.isNotEmpty()
+    val found = listed.songs
+    item(key = "found", contentType = "title") {
+        Column {
             SheetTitle(if (searching) "Resultados" else "Filtradas", Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = found.size)
             if (found.isEmpty()) {
-                QuietState(if (searching) "Ninguna canción coincide con «$typed»." else "Ninguna canción tiene esos filtros.", QuietIcon.NoMatch)
+                QuietState(if (searching) "Ninguna canción coincide con «${listed.typed}»." else "Ninguna canción tiene esos filtros.", QuietIcon.NoMatch)
             }
-            Rows(found, open, changes)
         }
-        else -> {
-            val recent = Library.recent(songs)
-            if (recent.isNotEmpty()) {
+    }
+    // Few enough to slide to their new place: together, since each one has to know where it was. A long list is lazy.
+    if (Moves.slides(found.size)) item(key = "rows", contentType = "rows") { Rows(listed, open) } else songRows(found, open)
+}
+
+private fun LazyListScope.letters(listed: Listed.Letters, open: (SongSeed) -> Unit) {
+    if (listed.recent.isNotEmpty()) {
+        item(key = "recent", contentType = "shelf") {
+            Column {
                 SheetTitle("Recién agregadas", Modifier.padding(top = 28.dp, bottom = 12.dp), hairline = true)
                 Row(
                     // Out to the screen's edges, so the shelf scrolls under them.
                     Modifier.fillMaxWidth().padding(horizontal = 0.dp).horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    recent.forEach { song -> ShelfTile(song) { open(SongSeed.of(song)) } }
+                    listed.recent.forEach { song -> ShelfTile(song) { open(SongSeed.of(song)) } }
                 }
-            }
-            Library.byLetter(songs).forEach { group ->
-                SheetTitle(group.letter, Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = group.songs.size)
-                Rows(group.songs, open)
             }
         }
     }
+    listed.groups.forEach { group ->
+        item(key = "letter ${group.letter}", contentType = "title") {
+            SheetTitle(group.letter, Modifier.padding(top = 28.dp, bottom = 6.dp), hairline = true, count = group.songs.size)
+        }
+        songRows(group.songs, open)
+    }
 }
 
-/** The rows of one letter ([changes] null), or of a list that the search and the filters change: there they make room for each other. */
+private fun LazyListScope.songRows(songs: List<LibrarySong>, open: (SongSeed) -> Unit) {
+    itemsIndexed(songs, key = { _, song -> "song ${song.id}" }, contentType = { _, _ -> "song" }) { index, song ->
+        Column { SongRow(song, index > 0, open) }
+    }
+}
+
 @Composable
-private fun Rows(songs: List<LibrarySong>, open: (SongSeed) -> Unit, changes: Changes? = null) {
-    val slides = changes != null && Moves.slides(songs.size)
+private fun SongRow(song: LibrarySong, ruled: Boolean, open: (SongSeed) -> Unit) {
+    if (ruled) Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.06f)))
+    LibraryRow(song) { open(SongSeed.of(song)) }
+}
+
+/** The rows of a short list that the search and the filters change: they make room for each other. */
+@Composable
+private fun Rows(listed: Listed.Matches, open: (SongSeed) -> Unit) {
+    SideEffect { listed.arrived = true }
     Column {
-        songs.forEachIndexed { index, song ->
+        listed.songs.forEachIndexed { index, song ->
             key(song.id) {
-                Column(if (changes != null) Modifier.makesRoom(changes, slides) else Modifier) {
-                    if (index > 0) Box(Modifier.padding(start = 62.dp).fillMaxWidth().height(1.dp).background(BS.ink.copy(alpha = 0.06f)))
-                    LibraryRow(song) { open(SongSeed.of(song)) }
-                }
+                Column(Modifier.makesRoom(joins = !listed.arrived && listed.before != null && song.id !in listed.before)) { SongRow(song, index > 0, open) }
             }
         }
     }
-}
-
-/** Whether the page has been drawn already: what it opens with does not come in. No state, it only answers the rows made later. */
-private class Changes {
-    var drawn = false
 }
 
 /**
  * A row of a list that a filter changes: the ones that stay slide from where they were to their new place, the ones that
  * join it appear, and the ones that leave are gone at once. The layout says its place, once per change; the slide only
- * draws. A letter typed halfway goes on from where the row is. With [slides] false (a long list) or the phone's animations
- * off, the list is simply the new one.
+ * draws. A letter typed halfway goes on from where the row is. With the phone's animations off, the list is simply the new
+ * one.
  */
 @Composable
-private fun Modifier.makesRoom(changes: Changes, slides: Boolean): Modifier {
-    val row = remember { SlidingRow(joins = changes.drawn) }
-    SideEffect {
-        row.joins = false
-        // Too long to slide now, maybe not after the next letter: it starts again from wherever it is then, whole.
-        if (!slides) row.rest()
-    }
-    if (!slides || !ValueAnimator.areAnimatorsEnabled()) return this
+private fun Modifier.makesRoom(joins: Boolean): Modifier {
+    val row = remember { SlidingRow(joins) }
+    SideEffect { row.joins = false }
+    if (!ValueAnimator.areAnimatorsEnabled()) return this
     val scope = rememberCoroutineScope()
     val shown = remember { Animatable(if (row.joins) 0f else 1f) }
     LaunchedEffect(shown) { if (shown.value < 1f) shown.animateTo(1f, Motion.enter()) }
@@ -233,12 +299,6 @@ private class SlidingRow(var joins: Boolean) {
     var top: Float? = null
     var away by mutableFloatStateOf(0f)
     var going: Job? = null
-
-    fun rest() {
-        going?.cancel()
-        top = null
-        away = 0f
-    }
 }
 
 /** A song in the list: its cover, its title, who it is by, its tempo and its key in rose. */
