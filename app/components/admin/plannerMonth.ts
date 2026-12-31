@@ -8,6 +8,8 @@
 //
 // Neutral: no React, no "use client", nothing that reads a session or the network.
 
+import { shiftMonth } from "@/app/utils/fairnessVocabulary";
+import { HISTORY_MONTHS } from "./instrumentBalance";
 import type { SavedRole } from "./plannerModel";
 
 /** The member fields `buildUnavailabilityNotices` reads (a subset of the planner's `MemberOption`). */
@@ -80,4 +82,18 @@ export function savedWindowFor(year: number, month: number, allRoles: SavedRole[
     const t = noon(r.date);
     return t >= start && t <= anchor;
   });
+}
+
+/**
+ * What the instruments' balance reads besides the grid (ADR-0112): every service saved in the
+ * planned months, in the `HISTORY_MONTHS` whole months before the first of them, and in the one
+ * after the last (a Saturday 31st has its Sunday there; its totals are not read). Not
+ * `savedWindowFor`, which stops at the first Sunday: a service already saved later in the month
+ * is a turn somebody has this month.
+ */
+export function instrumentHistoryFor(months: readonly string[], allRoles: readonly SavedRole[]): SavedRole[] {
+  if (months.length === 0) return [];
+  const first = shiftMonth(months[0], -HISTORY_MONTHS);
+  const last = shiftMonth(months[months.length - 1], 1);
+  return allRoles.filter((r) => r.date.slice(0, 7) >= first && r.date.slice(0, 7) <= last);
 }

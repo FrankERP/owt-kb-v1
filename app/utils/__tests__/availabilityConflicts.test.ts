@@ -127,6 +127,18 @@ describe("proposeReplacement", () => {
     expect(out).toMatchObject({ kind: "replace", seats: [{ rowId: "instrumento:Bass", from: "m-tomas", to: "m-ramon" }] });
   });
 
+  it("between two players with the same turns, the one with fewer of that day goes in (ADR-0112)", () => {
+    const player = (id: string) => ({ ...RAMON, _id: id, member_name: id, alias: id });
+    const rows = [
+      storedRow("sun1", "sunday_role", "2026-11-08", { instruments: [["Bass", "m-tomas"]] }),
+      storedRow("sun2", "sunday_role", "2026-11-15", { instruments: [["Bass", "m-abel"]] }),
+      storedRow("sat3", "saturday_role", "2026-11-21", { instruments: [["Bass", "m-berta"]] }),
+    ];
+    const members = [...MEMBERS, player("m-abel"), player("m-berta")] as EditorMember[];
+    const out = proposeReplacement(inputFor({ rows, members, absent: { roleId: "sun1", memberId: "m-tomas" } }));
+    expect(out).toMatchObject({ kind: "replace", seats: [{ rowId: "instrumento:Bass", from: "m-tomas", to: "m-berta" }] });
+  });
+
   it("a person in Lead and Bass with no bassist: Lead gets a replacement and Bass is left empty", () => {
     const rows = [storedRow("sun1", "sunday_role", "2026-11-01", { leads: ["m-tomas2"], instruments: [["Bass", "m-tomas2"]] })];
     const both = { _id: "m-tomas2", member_name: "Teo Gil", alias: "Teo", memberType: ["voz", "sunday_lead", "instrumento"], instruments: ["Bass"], ministries: ["worship"] };

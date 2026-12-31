@@ -26,7 +26,7 @@ import { normalizeMinistries } from "@/app/ministries";
 import { serviceDayKey } from "@/app/utils/serviceReadSelect";
 import { newCreationRequestId } from "@/app/utils/monthDraftCreate";
 import { monthDays, refuseSpecialOn } from "@/app/components/admin/plannerCalendar";
-import { MAX_YEAR, MIN_YEAR, buildUnavailabilityNotices, savedWindowFor } from "@/app/components/admin/plannerMonth";
+import { MAX_YEAR, MIN_YEAR, buildUnavailabilityNotices, instrumentHistoryFor, savedWindowFor } from "@/app/components/admin/plannerMonth";
 import { integrityQueueFor } from "@/app/components/admin/monthPreflight";
 import {
   countedSpecialIdsOf,
@@ -323,6 +323,7 @@ export async function planV3Month(input: V3MonthPlanInput, deps: V3MonthPlanDeps
     rows,
     members,
     savedWindow,
+    instrumentHistory: instrumentHistoryFor(horizon, adminRoles),
     fillEmpty: false,
     skipSpecialIds: countedSpecialIdsOf(columns),
   });
