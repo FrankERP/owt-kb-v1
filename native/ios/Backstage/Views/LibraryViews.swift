@@ -964,6 +964,7 @@ struct SongPage: View {
     /// Set on the Biblioteca's song beside its list (iPad): there the page starts under the list's bar, not at the top
     /// of the screen, and the cover's colours stay inside its head.
     @Environment(\.closePage) private var closesBesideList
+    @Environment(\.songDrawn) private var drawn
     let seed: SongSeed
     let load: AppModel.SongLoad?
     /// Where the key picked on this song is kept while the app is open; nil in a test.
@@ -1044,17 +1045,17 @@ struct SongPage: View {
                     }
                 }
                 // Whatever this song's own read said: on Sunday there is one right answer to «what now».
-                if load != nil, let next = seed.next, let openNext {
+                if load != nil, SongDrawn.mixes(drawn), let next = seed.next, let openNext {
                     NextInSet(song: next) { openNext(next) }
                         .columnWide()
                 }
                 if let detail {
-                    if !detail.mixes.isEmpty {
+                    if SongDrawn.mixes(drawn), !detail.mixes.isEmpty {
                         MixSection(detail: detail, playKey: seed.playKey)
                             .columnWide()
                             .songSection(outline.sections.firstIndex(of: SongOutline.mixes), of: places)
                     }
-                    if !detail.links.isEmpty {
+                    if SongDrawn.rest(drawn), !detail.links.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             SongSectionTitle(text: "Para escuchar y aprender", symbol: "headphones")
                                 .padding(.bottom, 6)
@@ -1065,7 +1066,7 @@ struct SongPage: View {
                         .columnWide()
                         .songSection(outline.sections.firstIndex(of: SongOutline.links), of: places)
                     }
-                    if !detail.history.isEmpty {
+                    if SongDrawn.rest(drawn), !detail.history.isEmpty {
                         SongHistorySection(plays: detail.history, slug: detail.song.slug)
                             .songSection(outline.sections.firstIndex(of: SongOutline.history), of: places)
                     }
@@ -1312,6 +1313,7 @@ struct LyricsView: View {
 
 /// A lyric's lines one under another: a column of the page, or all of Atril.
 struct LyricLines: View {
+    @Environment(\.songDrawn) private var drawn
     let lines: [ChartLine]
     let scale: Double
     /// The words' parts in an earlier column.
@@ -1319,7 +1321,7 @@ struct LyricLines: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+            ForEach(Array(lines.prefix(SongDrawn.lines(drawn)).enumerated()), id: \.offset) { index, line in
                 switch line {
                 case .heading(let heading):
                     LyricEyebrow(text: heading, scale: scale, part: SongPartIndex.at(index, in: lines, before: partsBefore))
@@ -1514,6 +1516,7 @@ struct ChordProView: View {
 /// A chart's lines one under another: a column of the page, or all of Atril. When the key changes only the chords move,
 /// each with a short step in the direction of the change; the words stay where the eye left them.
 struct ChartLines: View {
+    @Environment(\.songDrawn) private var drawn
     let lines: [ChartLine]
     let semitones: Int
     let sounding: String?
@@ -1524,7 +1527,7 @@ struct ChartLines: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+            ForEach(Array(lines.prefix(SongDrawn.lines(drawn)).enumerated()), id: \.offset) { index, line in
                 switch line {
                 case .heading(let text):
                     LyricEyebrow(text: text, scale: scale, part: SongPartIndex.at(index, in: lines, before: partsBefore))
