@@ -10,6 +10,7 @@ struct LibraryFiltersPill: View {
     let action: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("LibraryFiltersPill")
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: "line.3.horizontal.decrease")
@@ -53,6 +54,7 @@ struct LibraryFiltersSheet: View {
     @State private var artistQuery = ""
 
     var body: some View {
+        let _ = Fluidez.hit("LibraryFiltersSheet")
         let shown = filters.apply(songs, withoutLyricsIds: withoutLyrics ?? [])
         return NavigationStack {
             ScrollView {

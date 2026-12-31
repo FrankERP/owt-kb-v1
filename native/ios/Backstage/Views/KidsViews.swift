@@ -21,6 +21,7 @@ struct KidsTab: View {
     @State private var path: [KidsRoute] = []
 
     var body: some View {
+        let _ = Fluidez.hit("KidsTab")
         NavigationStack(path: $path) {
             Group {
                 if MainDestinations.kidsOpensPlanner(me) {
@@ -92,6 +93,7 @@ struct KidsHomeScreen: View {
     let retry: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("KidsHomeScreen")
         VStack(alignment: .leading, spacing: 0) {
             if reloadFailed {
                 HStack(spacing: 10) {
@@ -175,6 +177,7 @@ struct KidsMemberSundayCard: View {
     let today: String
 
     var body: some View {
+        let _ = Fluidez.hit("KidsMemberSundayCard")
         HStack(alignment: .top, spacing: 14) {
             JovenesDateLeaf(date: sunday.date, color: BS.dayFillKids)
             VStack(alignment: .leading, spacing: 10) {

@@ -34,6 +34,7 @@ struct QuietState: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("QuietState")
         VStack(spacing: 12) {
             Image(systemName: kind.symbol)
                 .font(.system(size: 24))

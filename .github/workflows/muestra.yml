@@ -1,0 +1,58 @@
+# Muestra only (claude/colores-ios-*), never merged: measures the real app over invented data, walked from inside.
+name: Muestra
+on:
+  push:
+    branches: ["claude/colores-ios-*"]
+concurrency:
+  group: muestra-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  fluidez:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)"
+      - run: brew install xcodegen > /dev/null 2>&1; cd native/ios && xcodegen generate
+      - uses: actions/cache@v4
+        with:
+          path: native/ios/spm
+          key: muestra-spm-firebase-13.3.0
+      # The same machine builds both apps and walks them in turns: from one machine to another the same app costs twice.
+      - name: Build
+        run: |
+          cd native/ios; set +e
+          hacer() { xcodebuild build -project Backstage.xcodeproj -scheme Backstage -configuration Release -destination "generic/platform=iOS Simulator" -derivedDataPath dd -clonedSourcePackagesDirPath spm CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 > b.log 2>&1; r=$?; grep -E "error:|\*\* " b.log | sort -u | head -40; [ $r = 0 ] || exit $r; rm -rf $1; cp -R dd/Build/Products/Release-iphonesimulator/Backstage.app $1; }
+          mkdir -p apps/B; hacer apps/B/Backstage.app
+      - name: Medir
+        timeout-minutes: 40
+        run: |
+          set +e +o pipefail
+          pick() { xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; w=sys.argv[1:]; a=[(k,x) for k in sorted(d, reverse=True) if "iOS" in k for x in d[k]]; print(next(x["udid"] for n in w for k,x in a if x["name"]==n or x["name"].startswith(n+"-")))' "$@"; }
+          PHONE=$(pick 'iPhone 18 Pro Max' 'iPhone 18 Pro' 'iPhone 17 Pro Max' 'iPhone 17')
+          cd native/ios; chmod +x Muestra/render.sh
+          REAL=1 LARGA=1 nohup python3 Muestra/servidor.py > servidor.log 2>&1 &
+          xcrun simctl boot $PHONE || true; xcrun simctl bootstatus $PHONE -b > /dev/null; xcrun simctl ui $PHONE appearance dark; xcrun simctl ui $PHONE content_size large
+          for i in $(seq 1 16); do sleep 15; l=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ $l -lt 25 ] && break; done; uptime
+          xcrun simctl install $PHONE apps/B/Backstage.app
+          walk() { # name, part, taken out, env
+            rm -f /tmp/f-$1.jsonl
+            env SIMCTL_CHILD_MUESTRA=1 SIMCTL_CHILD_FLUIDEZ=/tmp/f-$1.jsonl SIMCTL_CHILD_AUTO=$2 SIMCTL_CHILD_SIN=$3 $4 xcrun simctl launch $PHONE com.owtBackstage.app -AppleLanguages "(es-MX)" -AppleLocale es_MX -main.ministry.m0 worship > /dev/null
+            sleep 6; for i in $(seq 1 150); do pgrep -f 'Backstage.app/Backstage' > /dev/null || break; sleep 1; done; xcrun simctl terminate $PHONE com.owtBackstage.app 2> /dev/null; }
+          walk calienta corto nada
+          walk dibuja dibuja nada SIMCTL_CHILD_DIBUJA=1; echo BEGIN-DIBUJOS; grep '"de"' /tmp/f-dibuja.jsonl; echo END-DIBUJOS
+          for p in bucle-arriba bucle-abrir bucle-dia; do
+            ( sleep 5; P=$(pgrep -f 'Backstage.app/Backstage' | head -1); sample $P 22 1 -mayDie -file /tmp/sample-$p.txt > /dev/null 2>&1 ) & S=$!
+            walk $p $p nada; wait $S; echo "BEGIN-PILA $p"; python3 Muestra/pila.py /tmp/sample-$p.txt | cut -c1-190 | head -90; echo "END-PILA"; done
+          V="nada sombraV grupo borde"
+          for n in 1 2 3; do for v in $([ $n = 2 ] && echo $V | tr ' ' '\n' | tail -r || echo $V); do walk $v-corto-$n corto $v; done; uptime; done
+          sysctl -n machdep.cpu.brand_string
+      - name: Dejar en la bitacora
+        if: always()
+        run: |
+          set +e
+          cd native/ios; mkdir -p sale/fotos; sips -s format jpeg -s formatOptions 45 -Z 900 fotos-*.png --out sale/fotos > /dev/null 2>&1 || true
+          cp /tmp/f-*.jsonl sale/; for f in /tmp/sample-*.txt; do gzip -c $f > sale/$(basename $f).gz; done
+          echo BEGIN-SALE; tar -czf - sale | base64 -b 120; echo END-SALE

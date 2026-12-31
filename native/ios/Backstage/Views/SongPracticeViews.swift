@@ -17,6 +17,7 @@ struct TempoPill: View {
     @State private var id = UUID()
 
     var body: some View {
+        let _ = Fluidez.hit("TempoPill")
         let beat = Metronome.shared.beat.flatMap { $0.owner == id ? $0 : nil }
         Button {
             if beat == nil {
@@ -51,6 +52,7 @@ private struct BeatRing: View {
     let beat: Metronome.Beat
 
     var body: some View {
+        let _ = Fluidez.hit("BeatRing")
         TimelineView(.animation) { context in
             let gone = Practice.beatProgress(at: context.date.timeIntervalSince(beat.since), bpm: beat.bpm)
             Capsule()
@@ -239,6 +241,7 @@ struct AutoscrollRow: View {
     let bpm: Int?
 
     var body: some View {
+        let _ = Fluidez.hit("AutoscrollRow")
         if autoscroll.isOffered {
             let on = autoscroll.mode != .off
             HStack(spacing: 16) {
@@ -273,6 +276,7 @@ struct AutoscrollBar: View {
     let autoscroll: Autoscroll
 
     var body: some View {
+        let _ = Fluidez.hit("AutoscrollBar")
         let running = autoscroll.mode == .running
         HStack(spacing: 0) {
             button("minus", label: "Más lento", to: autoscroll.slower)
@@ -330,6 +334,7 @@ private struct ScrolledWords: ViewModifier {
     @State private var twoColumns = false
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("ScrolledWords")
         content
             .background(ScrollAnchor(handle: autoscroll.handle))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { autoscroll.wordsHeight = $0 }

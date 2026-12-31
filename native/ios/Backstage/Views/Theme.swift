@@ -216,6 +216,7 @@ struct SheetTitle: View {
     var count: Int?
 
     var body: some View {
+        let _ = Fluidez.hit("SheetTitle")
         HStack(spacing: 12) {
             Text(text.uppercased())
                 .font(.bsLabel(12))
@@ -261,6 +262,7 @@ struct BrandSegments<Value: Hashable>: View {
     @Namespace private var indicator
 
     var body: some View {
+        let _ = Fluidez.hit("BrandSegments")
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -330,6 +332,7 @@ struct DayLight: View {
     var lead: CGFloat = 0
 
     var body: some View {
+        let _ = Fluidez.hit("DayLight")
         GeometryReader { box in
             let width = max(box.size.width + lead, 1)
             RadialGradient(
@@ -362,13 +365,14 @@ struct CardSurface: ViewModifier {
     var glow: Color?
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("CardSurface")
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(alignment: .top) { if let lit = tone?.glow ?? glow { DayLight(color: lit, strength: light) } }
             .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                    .strokeBorder(BS.ink.opacity(0.08), lineWidth: 1)
+                    .strokeBorder(BS.ink.opacity(0.08), lineWidth: 1).opacity(Sin.de("borde") ? 0 : 1)
             )
             .cardGround()
     }
@@ -379,15 +383,14 @@ extension View {
     /// shape and never by the whole view: a `.shadow` there made the system draw every card apart to find its outline,
     /// twice, on every frame a list moves, and a shape already knows its outline (ADR-0114). The only fill of the card, so
     /// one that is dimmed whole shows through as much as it did.
+    @ViewBuilder
     func cardGround() -> some View {
-        background {
-            RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
-                .fill(
-                    BS.card
-                        .shadow(.drop(color: .black.opacity(0.06), radius: 1, y: 1))
-                        .shadow(.drop(color: .black.opacity(0.05), radius: 6, y: 4))
-                )
-        }
+        let shape = RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
+        if Sin.de("grupo") { compositingGroup().background { shape.fill(BS.card.shadow(.drop(color: .black.opacity(0.06), radius: 1, y: 1)).shadow(.drop(color: .black.opacity(0.05), radius: 6, y: 4))) } }
+        else if Sin.de("sombra") { background { shape.fill(BS.card) } }
+        else if Sin.de("sombraM") { background { shape.fill(BS.card).shadow(color: .black.opacity(0.06), radius: 1, y: 1).shadow(color: .black.opacity(0.05), radius: 6, y: 4) } }
+        else if Sin.de("sombraV") { background { shape.fill(BS.card) }.shadow(color: .black.opacity(0.06), radius: 1, y: 1).shadow(color: .black.opacity(0.05), radius: 6, y: 4) }
+        else { background { shape.fill(BS.card.shadow(.drop(color: .black.opacity(0.06), radius: 1, y: 1)).shadow(.drop(color: .black.opacity(0.05), radius: 6, y: 4))) } }
     }
 }
 
@@ -398,6 +401,7 @@ struct FloatingGlass<S: Shape>: ViewModifier {
     let shape: S
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("FloatingGlass")
         if #available(iOS 26.0, *) {
             content.glassEffect(.regular.interactive(), in: shape)
         } else {
@@ -420,6 +424,7 @@ struct LeafHead: View {
     var pad: CGFloat = 3
 
     var body: some View {
+        let _ = Fluidez.hit("LeafHead")
         Text(weekday.uppercased())
             .font(.bsLabel(size))
             .tracking(size * 0.16)
@@ -497,6 +502,7 @@ struct BrandToggleStyle: ToggleStyle {
         private var ink: Double { isEnabled || staysBright ? 1 : PressFeel.off }
 
         var body: some View {
+        let _ = Fluidez.hit("BrandToggle")
             HStack(spacing: 12) {
                 configuration.label.opacity(ink)
                 Spacer(minLength: 0)

@@ -56,9 +56,14 @@ private struct Arrives: ViewModifier {
     let page: String
     @State private var here = false
 
+    @ViewBuilder
     func body(content: Content) -> some View {
+        if Sin.de("llegada") { content } else { cuerpo(content) }
+    }
+
+    private func cuerpo(_ content: Content) -> some View {
         let there = here || !plays
-        content
+        return content
             .opacity(there ? 1 : 0)
             .offset(y: there ? 0 : Motion.rise)
             .onAppear { arrive() }
@@ -75,13 +80,22 @@ private struct Arrives: ViewModifier {
 private struct LeavesUnderBar: ViewModifier {
     @Environment(\.entrancesPlay) private var plays
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         let still = !plays || Motion.reduced
-        content.scrollTransition(.interactive, axis: .vertical) { title, phase in
-            // Never all the way to nothing: VoiceOver skips what is at zero, and this is the page's heading.
-            title
-                .scaleEffect(!still && phase == .topLeading ? 0.9 : 1, anchor: .leading)
-                .opacity(!still && phase == .topLeading ? 0.05 : 1)
+        if Sin.de("titulo") { content }
+        else if Sin.de("tituloV") {
+            content.visualEffect { title, place in
+                let box = place.frame(in: .scrollView(axis: .vertical))
+                let gone = still ? 0 : UnitCurve.easeInOut.value(at: min(1, max(0, -box.minY / max(box.height, 1))))
+                return title.scaleEffect(1 - 0.1 * gone, anchor: .leading).opacity(1 - 0.95 * gone)
+            }
+        } else {
+            content.scrollTransition(.interactive, axis: .vertical) { title, phase in
+                title
+                    .scaleEffect(!still && phase == .topLeading ? 0.9 : 1, anchor: .leading)
+                    .opacity(!still && phase == .topLeading ? 0.05 : 1)
+            }
         }
     }
 }
@@ -96,6 +110,7 @@ private struct LitOnce: ViewModifier {
     @State private var light: Double = 0
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("LitOnce")
         content
             .overlay {
                 if running {
@@ -145,6 +160,7 @@ struct LitEdge: View, Animatable {
     ]
 
     var body: some View {
+        let _ = Fluidez.hit("LitEdge")
         RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
             .strokeBorder(
                 AngularGradient(stops: Self.stops, center: .center, angle: .degrees(360 * turn - 90)),

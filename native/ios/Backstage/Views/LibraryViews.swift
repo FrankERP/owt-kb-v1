@@ -185,6 +185,7 @@ struct LibraryView: View {
     private var split: Bool { drawnWide ?? (sizeClass == .regular) }
 
     var body: some View {
+        let _ = Fluidez.hit("LibraryView")
         Group {
             if split { splitView } else { stackView }
         }
@@ -360,6 +361,7 @@ struct RouteDestination: View {
     // Each page keeps a page's width on Inicio's wider screen (`readableColumn`, a no-op on a phone), inside its
     // zoom so the transition still lands on the page itself.
     var body: some View {
+        let _ = Fluidez.hit("RouteDestination")
         switch route {
         case .service(let service):
             ServiceDetailView(service: service, today: today)
@@ -404,6 +406,7 @@ struct LibraryScreen: View {
     var searchFocus = 0
 
     var body: some View {
+        let _ = Fluidez.hit("LibraryScreen")
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .lastTextBaseline) {
                 Text("Biblioteca")
@@ -605,6 +608,7 @@ struct SearchLine: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("SearchLine")
         VStack(spacing: 8) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass")
@@ -645,6 +649,7 @@ private struct SweptLine: View {
     let on: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("SweptLine")
         Rectangle()
             .fill(BS.accent)
             .scaleEffect(x: on ? 1 : 0, anchor: .leading)
@@ -659,6 +664,7 @@ struct LibraryRow: View {
     let song: LibrarySong
 
     var body: some View {
+        let _ = Fluidez.hit("LibraryRow")
         HStack(spacing: 14) {
             CoverView(url: song.cover, size: 48)
             VStack(alignment: .leading, spacing: 2) {
@@ -703,6 +709,7 @@ struct KeyPill: View {
     var typed = false
 
     var body: some View {
+        let _ = Fluidez.hit("KeyPill")
         HStack(spacing: 4) {
             if back {
                 Image(systemName: "arrow.counterclockwise")
@@ -732,6 +739,7 @@ struct HeadKeyPill: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("HeadKeyPill")
         HStack(spacing: 8) {
             KeyPill(key: key, large: true)
             if let original {
@@ -751,6 +759,7 @@ private struct ShelfTile: View {
     let song: LibrarySong
 
     var body: some View {
+        let _ = Fluidez.hit("ShelfTile")
         VStack(alignment: .leading, spacing: 8) {
             CoverView(url: song.coverLarge ?? song.cover, size: 132)
                 .shadow(color: .black.opacity(0.18), radius: 8, y: 5)
@@ -818,6 +827,7 @@ struct SongView: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("SongView")
         GeometryReader { room in
             SongStrip(turn: turn, room: room.safeAreaInsets) { [model, turn] song in
                 await model.readAhead(slug: turn.address(of: song))
@@ -881,6 +891,7 @@ private struct SongScreen: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("SongScreen")
         ScrollView {
             SongPage(
                 seed: seed,
@@ -1003,6 +1014,7 @@ struct SongPage: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("SongPage")
         let outline = detail.map { Self.outline($0, seed: seed, keys: keys) } ?? SongOutline()
         let named = outline.hasMenu
         VStack(alignment: .leading, spacing: 0) {
@@ -1221,6 +1233,7 @@ struct FactPill: View {
     var tint: Color?
 
     var body: some View {
+        let _ = Fluidez.hit("FactPill")
         HStack(spacing: 5) {
             if let symbol {
                 Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(on ? BS.accent : tint ?? BS.inkMuted)
@@ -1243,6 +1256,7 @@ struct SongSectionTitle: View {
     let symbol: String
 
     var body: some View {
+        let _ = Fluidez.hit("SongSectionTitle")
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
@@ -1277,6 +1291,7 @@ struct LyricSection: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("LyricSection")
         VStack(alignment: .leading, spacing: 14) {
             SongReadingHeader(title: "Letra", symbol: "text.alignleft", named: named) {
                 StageButton(place: stage) { autoscroll?.stop() }
@@ -1299,6 +1314,7 @@ struct LyricsView: View {
     var scale: Double = 1
 
     var body: some View {
+        let _ = Fluidez.hit("LyricsView")
         SongColumns(lines: Self.lines(text), scale: scale) { LyricLines(lines: $0, scale: scale, partsBefore: $1) }
             .textSelection(.enabled)
     }
@@ -1327,6 +1343,7 @@ struct LyricLines: View {
     var partsBefore = 0
 
     var body: some View {
+        let _ = Fluidez.hit("LyricLines")
         VStack(alignment: .leading, spacing: 5) {
             ForEach(Array(lines.prefix(SongDrawn.lines(drawn)).enumerated()), id: \.offset) { index, line in
                 switch line {
@@ -1356,6 +1373,7 @@ private struct LyricEyebrow: View {
     var part: Int?
 
     var body: some View {
+        let _ = Fluidez.hit("LyricEyebrow")
         Text(text.uppercased())
             .font(.bsLabel(12 * CGFloat(scale)))
             .tracking(12 * 0.22)
@@ -1428,6 +1446,7 @@ struct ChartSection: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("ChartSection")
         let shown = self.shown
         let selected = shown.chart
         let semitones = shown.semitones
@@ -1514,6 +1533,7 @@ struct ChordProView: View {
     var rising = true
 
     var body: some View {
+        let _ = Fluidez.hit("ChordProView")
         SongColumns(lines: ChordPro.lines(content, chords: showChords), scale: scale) {
             ChartLines(lines: $0, semitones: semitones, sounding: sounding, scale: scale, rising: rising, partsBefore: $1)
         }
@@ -1533,6 +1553,7 @@ struct ChartLines: View {
     var partsBefore = 0
 
     var body: some View {
+        let _ = Fluidez.hit("ChartLines")
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(lines.prefix(SongDrawn.lines(drawn)).enumerated()), id: \.offset) { index, line in
                 switch line {
@@ -1652,6 +1673,7 @@ private struct SongLinkRow: View {
     let link: SongLink
 
     var body: some View {
+        let _ = Fluidez.hit("SongLinkRow")
         Button {
             if let url = URL(string: link.url), url.scheme == "https" { openURL(url) }
         } label: {

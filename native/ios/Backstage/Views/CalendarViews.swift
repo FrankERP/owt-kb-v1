@@ -44,7 +44,9 @@ struct ServiceEventEditor: UIViewControllerRepresentable {
 
 extension View {
     /// A long press on a service: a look at it without opening it, and what can be done with it.
+    @ViewBuilder
     func serviceMenu(_ service: AppService, today: String, open: (() -> Void)?, addToCalendar: ((AppService) -> Void)?) -> some View {
+        if Sin.de("menu") { self } else {
         contextMenu {
             if let open {
                 Button(action: open) { Label("Abrir", systemImage: "arrow.up.forward.square") }
@@ -59,6 +61,7 @@ extension View {
                 // A look only: its song rows neither navigate nor join the page's zoom.
                 .environment(\.openSong, nil)
                 .environment(\.songZoom, nil)
+        }
         }
     }
 }

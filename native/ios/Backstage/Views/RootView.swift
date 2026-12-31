@@ -6,6 +6,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let _ = Fluidez.hit("RootView")
         ZStack {
             phaseContent
                 // Under «Actualiza Backstage», nothing is read aloud or touched (Fable review 2026-12-23).
@@ -57,6 +58,7 @@ struct LaunchView: View {
     @State private var waited = false
 
     var body: some View {
+        let _ = Fluidez.hit("LaunchView")
         ZStack {
             if waited {
                 VStack(alignment: .leading, spacing: 10) {
@@ -101,6 +103,7 @@ struct UpgradeRequiredView: View {
     let message: String
 
     var body: some View {
+        let _ = Fluidez.hit("UpgradeRequiredView")
         VStack(spacing: 24) {
             Spacer()
             Image("BackstageMark")
@@ -144,6 +147,7 @@ struct SignInView: View {
     let busy: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("SignInView")
         VStack(spacing: 24) {
             Spacer()
             VStack(spacing: 14) {
@@ -269,6 +273,7 @@ struct MainTabs: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("MainTabs")
         ZStack {
             // Every opened ministry stays built; only the one showing is seen, touched and read aloud.
             ForEach(pages, id: \.self) { page in
@@ -338,6 +343,7 @@ private struct TabShortcuts: ViewModifier {
     let answer: (AppShortcuts.Request) -> Void
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("TabShortcuts")
         content
             .onChange(of: tabs, initial: true) { _, now in shortcuts?.tabs = now }
             .onChange(of: shortcuts?.requests) { _, _ in
@@ -496,6 +502,7 @@ private struct TabPage: View, Equatable {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("TabPage")
         switch destination {
         case .home:
             HomeView(me: me, ownsAvailability: ownsAvailability, profile: profile)
@@ -566,6 +573,7 @@ struct HomeView: View {
     @Namespace private var zoom
 
     var body: some View {
+        let _ = Fluidez.hit("HomeView")
         NavigationStack(path: $path) {
             ScrollView {
                 HomeScreen(
@@ -728,6 +736,7 @@ struct TopBar: View {
     private static let titleInset: CGFloat = 92
 
     var body: some View {
+        let _ = Fluidez.hit("TopBar")
         if pageTools == nil {
             bar.background(veil)
         } else {
@@ -794,6 +803,7 @@ struct MinistryMenu: View {
     let control: MinistrySwitch
 
     var body: some View {
+        let _ = Fluidez.hit("MinistryMenu")
         Menu {
             Picker("Ministerio", selection: Binding(get: { control.current }, set: { control.select($0) })) {
                 ForEach(control.options, id: \.self) { ministry in
@@ -829,6 +839,7 @@ struct MinistryMenuLabel: View {
     let othersPending: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("MinistryMenuLabel")
         HStack(spacing: 6) {
             Text(current.label)
                 .font(.bsLabel(17))
@@ -882,6 +893,7 @@ struct HomeScreen: View {
     @State private var choice = NextServiceChoice()
 
     var body: some View {
+        let _ = Fluidez.hit("HomeScreen")
         VStack(alignment: .leading, spacing: 0) {
             if let banner {
                 HStack(spacing: 10) {
@@ -914,6 +926,11 @@ struct HomeScreen: View {
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 48)
+        .onReceive(NotificationCenter.default.publisher(for: .init("fluidez.dia"))) { _ in
+            guard case .loaded(let today, let list) = services else { return }
+            let head = HomeHead.make(list)
+            if let other = head.days.first(where: { $0.id != head.shown(choice.pick, today: today)?.id }) { withAnimation(Motion.slide) { choice.pick = HomePick(today: today, id: other.id) } }
+        }
     }
 
     @ViewBuilder
@@ -1042,6 +1059,7 @@ private struct NextServiceColumn: View {
     let addToCalendar: ((AppService) -> Void)?
 
     var body: some View {
+        let _ = Fluidez.hit("NextServiceColumn")
         let head = HomeHead.make(list)
         VStack(alignment: .leading, spacing: 0) {
             SheetTitle(text: "Próximo servicio", hairline: true)
@@ -1083,6 +1101,7 @@ private struct MineFilter: View {
     @Binding var onlyMine: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("MineFilter")
         HStack(spacing: 4) {
             pill("Todos", selected: !onlyMine) { onlyMine = false }
             pill("Los míos", selected: onlyMine) { onlyMine = true }
@@ -1113,7 +1132,7 @@ private struct MineFilter: View {
 extension View {
     @ViewBuilder
     func zoomSource(id: String, in namespace: Namespace.ID?) -> some View {
-        if #available(iOS 18.0, *), let namespace {
+        if #available(iOS 18.0, *), let namespace, !Sin.de("zoom") {
             matchedTransitionSource(id: id, in: namespace)
         } else {
             self
@@ -1151,6 +1170,7 @@ struct PageCornerButton: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("PageCornerButton")
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .bold))
@@ -1186,6 +1206,7 @@ private struct ClosablePage: ViewModifier {
     var column: CGFloat?
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("ClosablePage")
         if besideList {
             content
         } else {
@@ -1281,6 +1302,7 @@ private struct BackCommand: ViewModifier {
     @State private var onScreen = false
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("BackCommand")
         content
             .environment(\.pageID, page)
             .onAppear { onScreen = true }
@@ -1341,6 +1363,7 @@ struct ServicesSkeleton: View {
     var whole = true
 
     var body: some View {
+        let _ = Fluidez.hit("ServicesSkeleton")
         Group {
             if whole {
                 // In Inicio's own two blocks, so the page stays put when it lands.
@@ -1440,6 +1463,7 @@ struct SkeletonBlock: View {
     var radius: CGFloat = 6
 
     var body: some View {
+        let _ = Fluidez.hit("SkeletonBlock")
         RoundedRectangle(cornerRadius: radius, style: .continuous)
             .fill(BS.skeleton)
             .frame(width: width, height: height)
@@ -1450,6 +1474,7 @@ struct SkeletonBlock: View {
 
 private struct SkeletonLight: View {
     var body: some View {
+        let _ = Fluidez.hit("SkeletonLight")
         // Half the screen's own rate is plenty for something this soft.
         TimelineView(.animation(minimumInterval: 1 / 30)) { context in
             let turn = context.date.timeIntervalSinceReferenceDate / Motion.shimmer
@@ -1479,6 +1504,7 @@ struct OfflineView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let _ = Fluidez.hit("OfflineView")
         QuietState(model.banner ?? "No pudimos conectar con Backstage.", .offline) { Task { await model.reconnect() } }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(BS.base.ignoresSafeArea())
