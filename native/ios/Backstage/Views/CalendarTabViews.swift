@@ -442,15 +442,18 @@ struct CalendarScreen: View {
             QuietState(emptyLine(window), .icon("calendar"))
         }
         let shown = Set(beside(entries, today: window.today).map(\.id))
-        ForEach(months) { month in
-            SheetTitle(text: month.title, hairline: true, count: month.entries.count)
-                .padding(.top, 28)
-                .padding(.bottom, 12)
-            VStack(spacing: 12) {
-                ForEach(month.entries) { entry in
-                    row(entry, today: window.today)
-                        .opacity(entry.date < window.today ? 0.6 : 1)
-                        .shownBeside(shown.contains(entry.id))
+        // Three months of cards in one piece kept the page from appearing: the ones on screen first, the rest right behind.
+        Gradually(total: months.reduce(0) { $0 + $1.entries.count }) { limit in
+            ForEach(CalendarMath.first(limit, of: months)) { month in
+                SheetTitle(text: month.title, hairline: true, count: month.count)
+                    .padding(.top, 28)
+                    .padding(.bottom, 12)
+                VStack(spacing: 12) {
+                    ForEach(month.entries) { entry in
+                        row(entry, today: window.today)
+                            .opacity(entry.date < window.today ? 0.6 : 1)
+                            .shownBeside(shown.contains(entry.id))
+                    }
                 }
             }
         }
