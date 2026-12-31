@@ -1,3 +1,2 @@
 phone dark large swipe oscuro
-phone light accessibility-large cancion grande
 pad light large swipe ipad
