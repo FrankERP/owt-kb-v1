@@ -16,6 +16,7 @@ struct SongHistorySection: View {
     @State private var picked: SongSeed?
 
     var body: some View {
+        let _ = Fluidez.hit("SongHistorySection")
         VStack(alignment: .leading, spacing: 12) {
             SongSectionTitle(text: "Últimas veces tocada", symbol: "clock.arrow.circlepath")
             AdaptiveCardStack {
@@ -66,6 +67,7 @@ struct SongPlayCard: View {
     let play: SongPlay
 
     var body: some View {
+        let _ = Fluidez.hit("SongPlayCard")
         SongPlayHead(play: play, opens: !play.songs.isEmpty) {
             if !play.songs.isEmpty {
                 ViewThatFits(in: .horizontal) {
@@ -105,6 +107,7 @@ private struct SongPlayHead<More: View>: View {
     @ViewBuilder var more: More
 
     var body: some View {
+        let _ = Fluidez.hit("SongPlayHead")
         HStack(alignment: .top, spacing: 14) {
             DateLeaf(date: play.date, tone: ServiceTone(play.kind))
             VStack(alignment: .leading, spacing: 6) {
@@ -155,6 +158,7 @@ private struct SongPlayLeaders: View {
     let play: SongPlay
 
     var body: some View {
+        let _ = Fluidez.hit("SongPlayLeaders")
         if let line = play.leadersLine {
             HStack(spacing: 8) {
                 FaceStack(people: play.faces, max: 3, size: 24)
@@ -177,6 +181,7 @@ struct PlayedSetSheet: View {
     let pick: ((SongSeed) -> Void)?
 
     var body: some View {
+        let _ = Fluidez.hit("PlayedSetSheet")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {

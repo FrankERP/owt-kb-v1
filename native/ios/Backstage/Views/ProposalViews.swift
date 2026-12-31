@@ -16,6 +16,7 @@ struct ProposeEntry: View {
     let service: AppService
 
     var body: some View {
+        let _ = Fluidez.hit("ProposeEntry")
         if service.mayPropose {
             NavigationLink(value: Route.proposal(service)) {
                 HStack(spacing: 12) {
@@ -121,6 +122,7 @@ struct ProposalEditorView: View {
     private struct KeysTarget: Identifiable { let id: UUID }
 
     var body: some View {
+        let _ = Fluidez.hit("ProposalEditorView")
         content
             .background(BS.base.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
@@ -503,6 +505,7 @@ struct ProposalEditorContent: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("ProposalEditorContent")
         let review = ReviewComment.of(
             status: draft.status, conversation: messages,
             service: editor.serviceThread.messages, reviewedAt: editor.proposal?.reviewedAt,
@@ -834,6 +837,7 @@ struct StatusChip: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("StatusChip")
         let look = look
         Label(look.text, systemImage: look.symbol)
             .font(.bsLabel(12))
@@ -851,6 +855,7 @@ struct ReviewCommentBox: View {
     let comment: ReviewComment
 
     var body: some View {
+        let _ = Fluidez.hit("ReviewCommentBox")
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: "arrow.uturn.backward")
                 .font(.system(size: 14, weight: .semibold))
@@ -899,6 +904,7 @@ private struct ShineOnce: ViewModifier {
     @State private var swept = false
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("ShineOnce")
         content
             .overlay {
                 if running {
@@ -965,6 +971,7 @@ struct ProposalSongRow: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("ProposalSongRow")
         HStack(spacing: 12) {
             CoverView(url: cover, size: 52, number: number)
             VStack(alignment: .leading, spacing: 3) {
@@ -1065,6 +1072,7 @@ struct MedleyLink: View {
     let toggle: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("MedleyLink")
         HStack(spacing: 10) {
             // Under the covers' centre (row padding 12 + half a 52 pt cover).
             Capsule()
@@ -1107,6 +1115,7 @@ struct SongReorder<ID: Hashable, Preview: View>: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("SongReorder")
         if enabled {
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -1160,6 +1169,7 @@ private struct NoteField: View {
     let disabled: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("NoteField")
         VStack(alignment: .leading, spacing: 8) {
             Label(title.uppercased(), systemImage: symbol)
                 .font(.bsLabel(11))
@@ -1191,6 +1201,7 @@ struct MessageBubble: View {
     var sent = false
 
     var body: some View {
+        let _ = Fluidez.hit("MessageBubble")
         HStack {
             if message.mine { Spacer(minLength: 40) }
             VStack(alignment: message.mine ? .trailing : .leading, spacing: 4) {
@@ -1265,6 +1276,7 @@ struct SongPicker: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("SongPicker")
         NavigationStack {
             Group {
                 switch model.catalogue {

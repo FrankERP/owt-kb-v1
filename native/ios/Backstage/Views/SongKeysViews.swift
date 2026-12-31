@@ -11,6 +11,7 @@ struct SongKeysButton: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("SongKeysButton")
         if history.total == 0 {
             Text(SongKeyHistoryCopy.never)
                 .font(.bsBody(13))
@@ -51,6 +52,7 @@ struct SongKeysSheet: View {
     let pick: (String) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("SongKeysSheet")
         NavigationStack {
             VStack(spacing: 0) {
                 // The head stays while the keys scroll, so «Listo» is always there.
@@ -86,6 +88,7 @@ struct SongKeysHead: View {
     let done: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("SongKeysHead")
         HStack(spacing: 14) {
             CoverView(url: cover, size: 52)
             VStack(alignment: .leading, spacing: 2) {
@@ -126,6 +129,7 @@ struct SongKeysContent: View {
     let pick: (String) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("SongKeysContent")
         VStack(alignment: .leading, spacing: 24) {
             VStack(alignment: .leading, spacing: 10) {
                 SheetTitle(text: SongKeyHistoryCopy.title(history))
@@ -294,6 +298,7 @@ private struct SongPlaysPage: View {
     @State private var load: AppModel.SongLoad?
 
     var body: some View {
+        let _ = Fluidez.hit("SongPlaysPage")
         Group {
             switch load {
             case .none:
