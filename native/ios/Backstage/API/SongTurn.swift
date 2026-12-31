@@ -118,6 +118,7 @@ final class SongTurn {
 
     /// Whether a drag may take the pages. What was still sliding is the finger's from where it is seen.
     func begins(side: Int) -> Bool {
+        Medidor.shared.begin("dedo")
         let seen = take()
         // Before the first song stands the service, and that way is the system's own.
         guard front.place != nil, side > 0 || front.neighbour(side) != nil || seen != 0 else {
@@ -175,6 +176,7 @@ final class SongTurn {
     // MARK: The arrows and «Sigue»
 
     func go(_ side: Int, fromPage: Bool = false) {
+        Medidor.shared.begin("flecha")
         let seen = take()
         guard let song = front.neighbour(side) else {
             goBack(0)
@@ -236,7 +238,7 @@ final class SongTurn {
         slide += 1
         let mine = slide
         stage?.slide(to: offset, velocity: velocity, seconds: seconds) { [weak self] in
-            if let self, mine == self.slide { done(self) }
+            if let self, mine == self.slide { done(self); Medidor.shared.end() }
         }
     }
 
