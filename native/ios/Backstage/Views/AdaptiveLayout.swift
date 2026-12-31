@@ -25,6 +25,7 @@ private struct ReadableColumn: ViewModifier {
     // One view on both widths, whose modifiers do nothing on a compact one: with a branch for each, changing the width
     // made the whole screen again and threw away what was being written on it.
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("ReadableColumn")
         let wide = sizeClass == .regular
         content
             .frame(maxWidth: wide ? maxWidth : nil)
@@ -64,6 +65,7 @@ private struct ColumnWide: ViewModifier {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("ColumnWide")
         content.frame(maxWidth: sizeClass == .regular ? AdaptiveLayout.column : nil, alignment: .leading)
     }
 }
@@ -95,6 +97,7 @@ private struct FollowsWidth: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("FollowsWidth")
         content
             .onChange(of: sizeClass, initial: true) { _, now in
                 let target = now == .regular
@@ -133,6 +136,7 @@ struct AdaptiveCardStack<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+        let _ = Fluidez.hit("AdaptiveCardStack")
         if sizeClass == .regular {
             LazyVGrid(
                 columns: [GridItem(.adaptive(minimum: AdaptiveLayout.gridCardMinimum), spacing: spacing, alignment: .top)],
@@ -152,6 +156,7 @@ struct AdaptiveCardStack<Content: View>: View {
 /// What the Biblioteca's right side shows before a song is chosen (iPad).
 struct LibraryEmptyDetail: View {
     var body: some View {
+        let _ = Fluidez.hit("LibraryEmptyDetail")
         QuietState("Elige una canción para ver aquí su letra, acordes y mezclas.", .icon("music.note.list"))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(BS.base.ignoresSafeArea())

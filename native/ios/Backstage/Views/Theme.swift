@@ -216,6 +216,7 @@ struct SheetTitle: View {
     var count: Int?
 
     var body: some View {
+        let _ = Fluidez.hit("SheetTitle")
         HStack(spacing: 12) {
             Text(text.uppercased())
                 .font(.bsLabel(12))
@@ -261,6 +262,7 @@ struct BrandSegments<Value: Hashable>: View {
     @Namespace private var indicator
 
     var body: some View {
+        let _ = Fluidez.hit("BrandSegments")
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -330,6 +332,7 @@ struct DayLight: View {
     var lead: CGFloat = 0
 
     var body: some View {
+        let _ = Fluidez.hit("DayLight")
         GeometryReader { box in
             let width = max(box.size.width + lead, 1)
             RadialGradient(
@@ -362,6 +365,7 @@ struct CardSurface: ViewModifier {
     var glow: Color?
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("CardSurface")
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(alignment: .top) { if let lit = tone?.glow ?? glow { DayLight(color: lit, strength: light) } }
@@ -398,6 +402,7 @@ struct FloatingGlass<S: Shape>: ViewModifier {
     let shape: S
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("FloatingGlass")
         if #available(iOS 26.0, *) {
             content.glassEffect(.regular.interactive(), in: shape)
         } else {
@@ -420,6 +425,7 @@ struct LeafHead: View {
     var pad: CGFloat = 3
 
     var body: some View {
+        let _ = Fluidez.hit("LeafHead")
         Text(weekday.uppercased())
             .font(.bsLabel(size))
             .tracking(size * 0.16)
@@ -497,6 +503,7 @@ struct BrandToggleStyle: ToggleStyle {
         private var ink: Double { isEnabled || staysBright ? 1 : PressFeel.off }
 
         var body: some View {
+        let _ = Fluidez.hit("BrandToggle")
             HStack(spacing: 12) {
                 configuration.label.opacity(ink)
                 Spacer(minLength: 0)

@@ -16,6 +16,7 @@ struct ToastView: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("ToastView")
         HStack(spacing: 10) {
             Image(systemName: toast.symbol)
                 .foregroundStyle(tint)
@@ -53,6 +54,7 @@ struct ToastSlot: View {
     var action: ToastAction?
 
     var body: some View {
+        let _ = Fluidez.hit("ToastSlot")
         ZStack(alignment: .bottom) {
             if let toast {
                 ToastView(toast: toast, action: action)
@@ -103,6 +105,7 @@ private struct ToastLine: ViewModifier {
     @State private var room = ToastRoom()
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("ToastLine")
         content
             .environment(room)
             .overlay(alignment: .bottom) {
@@ -123,6 +126,7 @@ private struct ToastLift: ViewModifier {
     @State private var showing = false
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("ToastLift")
         // One view whatever the bar changes into, so it appears once and goes once.
         VStack(spacing: 0) { content }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { now in

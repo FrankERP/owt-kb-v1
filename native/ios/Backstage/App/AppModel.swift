@@ -212,7 +212,16 @@ final class AppModel {
     }
 
     static func live() -> AppModel {
-        AppModel(
+        // Muestra only, never merged: an invented person against the invented server, with the same copies on disk.
+        if ProcessInfo.processInfo.environment["MUESTRA"] == "1" {
+            Fluidez.shared.start()
+            return AppModel(
+                config: AppConfig(origin: AppConfig.localOrigin),
+                store: MemoryTokenStore(TokenSet(accessToken: "muestra", refreshToken: "muestra", accessExpiresAt: .distantFuture)),
+                transport: URLSessionTransport(), launchCache: FileLaunchCache(), songCache: FileSongCache(), connectivity: NetworkConnectivity(), nextService: .live
+            )
+        }
+        return AppModel(
             config: .current,
             store: KeychainTokenStore(),
             transport: URLSessionTransport(),

@@ -10,6 +10,7 @@ struct AvailabilitySheetView: View {
     let sheet: AvailabilitySheet
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilitySheetView")
         switch sheet {
         case .options(let conflict):
             AvailabilityOptionsSheet(controller: controller, conflict: conflict)
@@ -47,6 +48,7 @@ private struct AvailabilitySheetFrame<Content: View, Foot: View>: View {
     @ViewBuilder let foot: () -> Foot
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilitySheetFrame")
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 MonthSheetHeading(eyebrow: eyebrow, title: title)
@@ -75,6 +77,7 @@ private struct AvailabilityOptionsSheet: View {
     let conflict: AvailabilityOpen
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityOptionsSheet")
         let answer = controller.answer
         let name = answer?.name(conflict.key.person) ?? AvailabilityCopy.nobody
         let others = Array(conflict.options.dropFirst())
@@ -137,6 +140,7 @@ private struct AvailabilityConfirmSheet: View {
     private var strip: AvailabilityController.Strip? { controller.strips[confirm.conflictId] }
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityConfirmSheet")
         AvailabilitySheetFrame(eyebrow: "\(confirm.person) · \(confirm.service)", title: "Aplicar de todos modos") {
             VStack(alignment: .leading, spacing: 10) {
                 SheetTitle(text: "Así queda", hairline: true)
@@ -192,6 +196,7 @@ private struct AvailabilityServiceSheet: View {
     let roleId: String
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityServiceSheet")
         if let answer = controller.answer, let service = answer.overview.services.first(where: { $0.roleId == roleId }) {
             content(answer, service)
         } else {
@@ -300,6 +305,7 @@ private struct AvailabilityPersonSheet: View {
     let token: String
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityPersonSheet")
         if let answer = controller.answer {
             let person = answer.people[token]
             let row = answer.overview.people.first { $0.person == token }
@@ -376,6 +382,7 @@ private struct AvailabilityTeamEditor: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityTeamEditor")
         TeamEditSheet(state: $state, context: TeamEditContext(date: date), onSaved: onSaved)
     }
 }
@@ -386,6 +393,7 @@ private struct AvailabilityMoreSheet: View {
     @Bindable var controller: AvailabilityController
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityMoreSheet")
         AvailabilitySheetFrame(eyebrow: nil, title: AvailabilityCopy.title) {
             MonthActionRow(icon: "arrow.clockwise", title: AvailabilityCopy.sweepTitle, detail: AvailabilityCopy.sweepHint, enabled: controller.canSweep) {
                 controller.sheet = nil

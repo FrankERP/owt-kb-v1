@@ -57,6 +57,7 @@ private struct Arrives: ViewModifier {
     @State private var here = false
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("Arrives")
         let there = here || !plays
         content
             .opacity(there ? 1 : 0)
@@ -76,6 +77,7 @@ private struct LeavesUnderBar: ViewModifier {
     @Environment(\.entrancesPlay) private var plays
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("LeavesUnderBar")
         let still = !plays || Motion.reduced
         content.scrollTransition(.interactive, axis: .vertical) { title, phase in
             // Never all the way to nothing: VoiceOver skips what is at zero, and this is the page's heading.
@@ -96,6 +98,7 @@ private struct LitOnce: ViewModifier {
     @State private var light: Double = 0
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("LitOnce")
         content
             .overlay {
                 if running {
@@ -145,6 +148,7 @@ struct LitEdge: View, Animatable {
     ]
 
     var body: some View {
+        let _ = Fluidez.hit("LitEdge")
         RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
             .strokeBorder(
                 AngularGradient(stops: Self.stops, center: .center, angle: .degrees(360 * turn - 90)),

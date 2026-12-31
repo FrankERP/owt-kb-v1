@@ -1,0 +1,389 @@
+diff --git a/Backstage/API/Songs.swift b/Backstage/API/Songs.swift
+index d6be72a..a53d1a2 100644
+--- a/Backstage/API/Songs.swift
++++ b/Backstage/API/Songs.swift
+@@ -298,26 +298,14 @@ enum Mixes {
+ enum Library {
+     /// The web's `normalizeText`: case and accents folded, so «Él» files under E.
+     static func fold(_ text: String) -> String {
+-        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: spanish).lowercased()
++        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es_MX")).lowercased()
+     }
+ 
+-    private static let spanish = Locale(identifier: "es_MX")
+-
+     static func byTitle(_ a: LibrarySong, _ b: LibrarySong) -> Bool {
+         let (x, y) = (fold(a.title), fold(b.title))
+         return x == y ? a.id < b.id : x < y
+     }
+ 
+-    /// A to Z. Each title is folded once and not at every comparison: this runs at each letter typed in the search.
+-    static func byTitle(_ songs: [LibrarySong]) -> [LibrarySong] {
+-        let filed: [(title: String, song: LibrarySong)] = songs.map { (fold($0.title), $0) }
+-        let sorted = filed.sorted { a, b -> Bool in
+-            if a.title == b.title { return a.song.id < b.song.id }
+-            return a.title < b.title
+-        }
+-        return sorted.map { $0.song }
+-    }
+-
+     struct LetterGroup: Identifiable, Equatable {
+         let letter: String
+         let songs: [LibrarySong]
+@@ -334,7 +322,7 @@ enum Library {
+         }
+         var letters = groups.keys.filter { $0 != "#" }.sorted()
+         if groups["#"] != nil { letters.append("#") }
+-        return letters.map { LetterGroup(letter: $0, songs: byTitle(groups[$0] ?? [])) }
++        return letters.map { LetterGroup(letter: $0, songs: (groups[$0] ?? []).sorted(by: byTitle)) }
+     }
+ 
+     /// «Recién agregadas»: the last songs to join, newest first; one with no date is never new.
+@@ -356,7 +344,7 @@ enum Library {
+     /// search forgives.
+     static func search(_ songs: [LibrarySong], _ query: String) -> [LibrarySong] {
+         let q = fold(query.trimmingCharacters(in: .whitespaces))
+-        guard !q.isEmpty else { return byTitle(songs) }
++        guard !q.isEmpty else { return songs.sorted(by: byTitle) }
+         // A near miss needs enough letters to mean something: «gran» is one letter from «grac».
+         let typed = words(q).filter { $0.count >= 5 }.map(sound)
+         func rank(_ song: LibrarySong) -> Int? {
+diff --git a/Backstage/Views/JovenesViews.swift b/Backstage/Views/JovenesViews.swift
+index dc5c5a4..7256bce 100644
+--- a/Backstage/Views/JovenesViews.swift
++++ b/Backstage/Views/JovenesViews.swift
+@@ -102,12 +102,14 @@ struct JovenesCardSurface: ViewModifier {
+         content
+             .frame(maxWidth: .infinity, alignment: .leading)
+             .background(alignment: .top) { if let glow { DayLight(color: glow, strength: muted ? 0.4 : 1) } }
++            .background(BS.card)
+             .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
+             .overlay(
+                 RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
+                     .strokeBorder(BS.ink.opacity(0.08), lineWidth: 1)
+             )
+-            .cardGround()
++            .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
++            .shadow(color: .black.opacity(0.05), radius: 6, y: 4)
+     }
+ }
+ 
+diff --git a/Backstage/Views/LibraryViews.swift b/Backstage/Views/LibraryViews.swift
+index 989ed7f..3aaaaf3 100644
+--- a/Backstage/Views/LibraryViews.swift
++++ b/Backstage/Views/LibraryViews.swift
+@@ -491,7 +491,7 @@ struct LibraryScreen: View {
+         VStack(alignment: .leading, spacing: 0) {
+             switch listing {
+             case .filtered:
+-                matches("Filtradas", Library.byTitle(songs), none: "Ninguna canción tiene esos filtros.")
++                matches("Filtradas", songs.sorted(by: Library.byTitle), none: "Ninguna canción tiene esos filtros.")
+             case .found:
+                 matches(
+                     "Resultados", Library.search(songs, query),
+@@ -547,16 +547,11 @@ struct LibraryScreen: View {
+             }
+             .padding(.horizontal, -20)
+         }
+-        // Every letter in one lazy stack, and not a stack to each: each one worked out what it shows again on every frame of
+-        // a scroll, the twenty off screen too.
+-        LazyVStack(alignment: .leading, spacing: 0) {
+-            ForEach(Library.byLetter(songs)) { group in
+-                SheetTitle(text: group.letter, hairline: true, count: group.songs.count)
+-                    .padding(.top, 28)
+-                    .padding(.bottom, 6)
+-                let first = group.songs.first?.id
+-                ForEach(group.songs) { row($0, ruled: $0.id != first) }
+-            }
++        ForEach(Library.byLetter(songs)) { group in
++            SheetTitle(text: group.letter, hairline: true, count: group.songs.count)
++                .padding(.top, 28)
++                .padding(.bottom, 6)
++            rows(group.songs)
+         }
+     }
+ 
+diff --git a/Backstage/Views/PageToolsViews.swift b/Backstage/Views/PageToolsViews.swift
+index 38f14de..eb23016 100644
+--- a/Backstage/Views/PageToolsViews.swift
++++ b/Backstage/Views/PageToolsViews.swift
+@@ -6,11 +6,9 @@ import SwiftUI
+ // an iPad on iOS 17 (its tabs are at the bottom), keep `TopBar`; so does someone whose one screen has no tabs.
+ 
+ /// What a page carries at the end of its title, and whose it is.
+-struct PageTools: Equatable {
++struct PageTools {
+     let me: Me
+     let profile: () -> Void
+-
+-    static func == (a: PageTools, b: PageTools) -> Bool { a.me == b.me }
+ }
+ 
+ extension EnvironmentValues {
+diff --git a/Backstage/Views/Press.swift b/Backstage/Views/Press.swift
+index cde41e4..5d473e7 100644
+--- a/Backstage/Views/Press.swift
++++ b/Backstage/Views/Press.swift
+@@ -94,18 +94,14 @@ private struct PressSink: GeometryEffect {
+ }
+ 
+ /// A pointer over something that can be pressed (an iPad with a trackpad, the Mac): the system's own highlight on the
+-/// iPad, a light wash on the Mac, where that one does nothing. Never on what is disabled. An iPhone has no pointer, and
+-/// there the highlight is left out: it cost every row of a list its share of work while scrolling.
++/// iPad, a light wash on the Mac, where that one does nothing. Never on what is disabled.
+ private struct HoverFeel: ViewModifier {
+     @Environment(\.isEnabled) private var isEnabled
+     let depth: PressFeel.Depth
+     #if targetEnvironment(macCatalyst)
+     @State private var over = false
+-    #else
+-    private static let pointer = UIDevice.current.userInterfaceIdiom != .phone
+     #endif
+ 
+-    @ViewBuilder
+     func body(content: Content) -> some View {
+         let _ = Fluidez.hit("HoverFeel")
+         #if targetEnvironment(macCatalyst)
+@@ -118,13 +114,9 @@ private struct HoverFeel: ViewModifier {
+             }
+             .onHover { over = $0 }
+         #else
+-        if Self.pointer {
+-            content
+-                .contentShape(.hoverEffect, HoverShape(depth: depth))
+-                .hoverEffect(.highlight, isEnabled: isEnabled)
+-        } else {
+-            content
+-        }
++        content
++            .contentShape(.hoverEffect, HoverShape(depth: depth))
++            .hoverEffect(.highlight, isEnabled: isEnabled)
+         #endif
+     }
+ }
+diff --git a/Backstage/Views/ProposalViews.swift b/Backstage/Views/ProposalViews.swift
+index 2118603..df6b1ac 100644
+--- a/Backstage/Views/ProposalViews.swift
++++ b/Backstage/Views/ProposalViews.swift
+@@ -1024,9 +1024,9 @@ struct ProposalSongRow: View {
+         }
+         .padding(.horizontal, 12)
+         .padding(.vertical, 10)
+-        // The shape throws the shadow, not all that is on it (`cardGround`).
+-        .background(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).fill(BS.card.shadow(.drop(color: .black.opacity(0.05), radius: 4, y: 2))))
++        .background(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).fill(BS.card))
+         .overlay(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
++        .shadow(color: .black.opacity(0.05), radius: 4, y: 2)
+         .contentShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
+     }
+ 
+diff --git a/Backstage/Views/RemoteImage.swift b/Backstage/Views/RemoteImage.swift
+index 9125125..75d1c19 100644
+--- a/Backstage/Views/RemoteImage.swift
++++ b/Backstage/Views/RemoteImage.swift
+@@ -53,26 +53,18 @@ struct RemoteImage<Placeholder: View>: View {
+     private let url: URL?
+     private let placeholder: Placeholder
+     @State private var image: UIImage?
+-    /// The address `image` came from.
+-    @State private var shown: URL?
+-    /// The picture was kept and hides all that is under it: then the initials or the note behind it are not even built. In
+-    /// a list of songs or faces that is half of each row's work, done while the finger is moving.
+-    @State private var covers: Bool
+ 
+     init(_ address: String?, @ViewBuilder placeholder: () -> Placeholder) {
+         let url = address.flatMap(URL.init(string:))
+         self.url = url
+         self.placeholder = placeholder()
+-        let kept = url.flatMap(ImageStore.shared.cached)
+-        _image = State(initialValue: kept)
+-        _shown = State(initialValue: kept == nil ? nil : url)
+-        _covers = State(initialValue: kept?.isOpaque ?? false)
++        _image = State(initialValue: url.flatMap(ImageStore.shared.cached))
+     }
+ 
+     var body: some View {
+         let _ = Fluidez.hit("RemoteImage")
+         ZStack {
+-            if !covers || image == nil { placeholder }
++            placeholder
+             if let image {
+                 Image(uiImage: image)
+                     .resizable()
+@@ -81,27 +73,16 @@ struct RemoteImage<Placeholder: View>: View {
+             }
+         }
+         .task(id: url) {
+-            // This runs each time a page comes back: the picture already there stays, and is not written again, which would
+-            // draw every face of the page again.
+-            if image != nil, shown == url { return }
++            guard let url else {
++                image = nil
++                return
++            }
+             // A reused cell drops the last person's picture before it fetches this one's.
+-            covers = false
+-            image = url.flatMap(ImageStore.shared.cached)
+-            shown = url
+-            guard let url, image == nil else { return }
++            image = ImageStore.shared.cached(url)
++            if image != nil { return }
+             let loaded = await ImageStore.shared.image(for: url)
+             if Task.isCancelled { return }
+             withAnimation(Motion.fade) { image = loaded }
+         }
+     }
+ }
+-
+-extension UIImage {
+-    /// Nothing under it can be seen through it.
+-    var isOpaque: Bool {
+-        switch cgImage?.alphaInfo {
+-        case .some(.none), .noneSkipFirst, .noneSkipLast: true
+-        default: false
+-        }
+-    }
+-}
+diff --git a/Backstage/Views/RootView.swift b/Backstage/Views/RootView.swift
+index 0d45464..7c8e2bb 100644
+--- a/Backstage/Views/RootView.swift
++++ b/Backstage/Views/RootView.swift
+@@ -471,55 +471,32 @@ extension MainTabs {
+         }
+     }
+ 
++    /// A tab's screens. On a regular width each keeps a centred column (`readableColumn`), Inicio and the Calendario a
++    /// wider one for their two sides; the Biblioteca uses the whole width for its list and song.
++    @ViewBuilder
+     fileprivate func tabContent(_ destination: MainTab, in set: [MainTab], showing: Bool) -> some View {
+-        TabPage(
+-            destination: destination, me: me, ownsAvailability: MainDestinations.availabilityTab(in: set) == destination,
+-            showing: showing, jovenes: jovenes, kids: kids, calendar: calendar
+-        ) { showingProfile = true }
+-            .equatable()
+-    }
+-}
+-
+-/// A tab's screens. On a regular width each keeps a centred column (`readableColumn`), Inicio and the Calendario a
+-/// wider one for their two sides; the Biblioteca uses the whole width for its list and song.
+-///
+-/// A view of its own that says when it changed: a tap on the tab bar makes `MainTabs` again, and without this every tab
+-/// already opened was made again with it, whole, in the very frame the new one has to appear. `profile` stays out of the
+-/// comparison: it always opens the same sheet.
+-private struct TabPage: View, Equatable {
+-    let destination: MainTab
+-    let me: Me
+-    let ownsAvailability: Bool
+-    let showing: Bool
+-    let jovenes: JovenesController
+-    let kids: KidsController
+-    let calendar: CalendarController
+-    let profile: () -> Void
+-
+-    nonisolated static func == (a: TabPage, b: TabPage) -> Bool {
+-        a.destination == b.destination && a.me == b.me && a.ownsAvailability == b.ownsAvailability && a.showing == b.showing
+-            && a.jovenes === b.jovenes && a.kids === b.kids && a.calendar === b.calendar
+-    }
+-
+-    var body: some View {
+-        let _ = Fluidez.hit("TabPage")
++        let owner = MainDestinations.availabilityTab(in: set)
+         switch destination {
+         case .home:
+-            HomeView(me: me, ownsAvailability: ownsAvailability, profile: profile)
++            HomeView(me: me, ownsAvailability: owner == .home) { showingProfile = true }
+                 .readableColumn(AdaptiveLayout.wide)
+         case .calendar:
+-            CalendarTab(me: me, controller: calendar, ownsAvailability: ownsAvailability, profile: profile)
++            CalendarTab(me: me, controller: calendar, ownsAvailability: owner == .calendar) {
++                showingProfile = true
++            }
+                 .readableColumn(AdaptiveLayout.wide)
+         case .jovenes:
+-            JovenesTab(me: me, controller: jovenes, opensAvailability: showing && ownsAvailability, profile: profile)
++            JovenesTab(me: me, controller: jovenes, opensAvailability: showing && owner == .jovenes) {
++                showingProfile = true
++            }
+                 .readableColumn()
+         case .kids:
+-            KidsTab(me: me, controller: kids, opensAvailability: showing && ownsAvailability, profile: profile)
++            KidsTab(me: me, controller: kids, opensAvailability: showing && owner == .kids) { showingProfile = true }
+                 .readableColumn()
+         case .library:
+-            LibraryView(me: me, profile: profile)
++            LibraryView(me: me) { showingProfile = true }
+         case .admin:
+-            AdminTab(me: me, profile: profile)
++            AdminTab(me: me) { showingProfile = true }
+                 .readableColumn()
+         }
+     }
+@@ -665,7 +642,7 @@ struct HomeView: View {
+ }
+ 
+ /// The top bar's ministry switch (Frank 2026-12-11), handed down by `MainTabs` to every tab's `TopBar`.
+-struct MinistrySwitch: Equatable {
++struct MinistrySwitch {
+     let current: AppMinistry
+     let options: [AppMinistry]
+     /// Unread avisos per ministry (N-N1 D8); a ministry with none is absent.
+@@ -697,21 +674,13 @@ struct MinistrySwitch: Equatable {
+     var othersPending: Bool {
+         options.contains { $0 != current && waits($0) }
+     }
+-
+-    /// What it shows: the choice always goes to the same place.
+-    static func == (a: MinistrySwitch, b: MinistrySwitch) -> Bool {
+-        a.current == b.current && a.options == b.options && a.avisos == b.avisos && a.proposals == b.proposals
+-    }
+ }
+ 
+ /// The top bar's bell (N-N1 D8), handed down by `MainTabs` like the switch: none outside it (a test draws the bar
+ /// without one).
+-struct NoticesBell: Equatable {
++struct NoticesBell {
+     let unread: Int
+     let open: () -> Void
+-
+-    /// What it shows: it always opens the same sheet, and a bar is not drawn again for that.
+-    static func == (a: NoticesBell, b: NoticesBell) -> Bool { a.unread == b.unread }
+ }
+ 
+ extension EnvironmentValues {
+diff --git a/Backstage/Views/Theme.swift b/Backstage/Views/Theme.swift
+index 3d2df34..ec6b0ad 100644
+--- a/Backstage/Views/Theme.swift
++++ b/Backstage/Views/Theme.swift
+@@ -369,29 +369,14 @@ struct CardSurface: ViewModifier {
+         content
+             .frame(maxWidth: .infinity, alignment: .leading)
+             .background(alignment: .top) { if let lit = tone?.glow ?? glow { DayLight(color: lit, strength: light) } }
++            .background(BS.card)
+             .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
+             .overlay(
+                 RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
+                     .strokeBorder(BS.ink.opacity(0.08), lineWidth: 1)
+             )
+-            .cardGround()
+-    }
+-}
+-
+-extension View {
+-    /// The card itself, under what is on it: the opaque shape with the panel's corners, and its soft shadow. Thrown by the
+-    /// shape and never by the whole view: a `.shadow` there made the system draw every card apart to find its outline,
+-    /// twice, on every frame a list moves, and a shape already knows its outline (ADR-0114). The only fill of the card, so
+-    /// one that is dimmed whole shows through as much as it did.
+-    func cardGround() -> some View {
+-        background {
+-            RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
+-                .fill(
+-                    BS.card
+-                        .shadow(.drop(color: .black.opacity(0.06), radius: 1, y: 1))
+-                        .shadow(.drop(color: .black.opacity(0.05), radius: 6, y: 4))
+-                )
+-        }
++            .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
++            .shadow(color: .black.opacity(0.05), radius: 6, y: 4)
+     }
+ }
+ 

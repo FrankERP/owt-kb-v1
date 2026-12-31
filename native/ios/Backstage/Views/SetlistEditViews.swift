@@ -13,6 +13,7 @@ struct SetlistEditEntry: View {
     @State private var open = false
 
     var body: some View {
+        let _ = Fluidez.hit("SetlistEditEntry")
         Button { open = true } label: {
             HStack(spacing: 12) {
                 Image(systemName: "music.note.list")
@@ -71,6 +72,7 @@ struct SetlistEditSheet: View {
     @State private var reloading = false
 
     var body: some View {
+        let _ = Fluidez.hit("SetlistEditSheet")
         NavigationStack {
             content
                 .background(BS.base.ignoresSafeArea())
@@ -265,6 +267,7 @@ struct SetlistEditContent: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        let _ = Fluidez.hit("SetlistEditContent")
         VStack(alignment: .leading, spacing: 18) {
             head
             if !state.editable {
