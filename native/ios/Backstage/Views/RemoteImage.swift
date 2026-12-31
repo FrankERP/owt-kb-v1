@@ -70,6 +70,7 @@ struct RemoteImage<Placeholder: View>: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("RemoteImage")
         ZStack {
             if !covers || image == nil { placeholder }
             if let image {

@@ -12,6 +12,7 @@ struct AvailabilityEntry: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityEntry")
         Button(action: open) {
             HStack(spacing: 12) {
                 Image(systemName: "calendar.badge.exclamationmark")
@@ -50,6 +51,7 @@ struct AvailabilityScreenHost: View {
     @State private var controller: AvailabilityController?
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityScreenHost")
         Group {
             if let controller {
                 AvailabilityScreen(controller: controller)
@@ -71,6 +73,7 @@ struct AvailabilityScreen: View {
     @Bindable var controller: AvailabilityController
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityScreen")
         content
             .background(BS.base.ignoresSafeArea())
             .navigationTitle(AvailabilityCopy.title)
@@ -150,6 +153,7 @@ private struct AvailabilityHeader: View {
     let answer: AvailabilityAnswer
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityHeader")
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 status
@@ -221,6 +225,7 @@ private struct AvailabilityConflictsLens: View {
     @State private var allApplied = false
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityConflictsLens")
         if let top = controller.strips[AvailabilityController.top] {
             AvailabilityLine(strip: top) { controller.dismissTop() }
         }
@@ -407,6 +412,7 @@ struct AvailabilityConflictCard: View {
     private var busy: Bool { controller.busy == conflict.id }
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityConflictCard")
         VStack(alignment: .leading, spacing: 12) {
             head
             if let note = conflict.note { AvailabilityNote(text: note, lines: 3) }
@@ -531,6 +537,7 @@ struct AvailabilityUnknown: View {
     let id: String
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityUnknown")
         HStack(alignment: .center, spacing: 10) {
             Text(AvailabilityCopy.unknown).font(.bsBody(14, .semibold)).foregroundStyle(BS.warning)
             Spacer(minLength: 4)
@@ -555,6 +562,7 @@ private struct AvailabilityLine: View {
     let close: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityLine")
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             switch strip {
             case .refused(let text): TeamStrip(text: text, tone: BS.negative)
@@ -580,6 +588,7 @@ struct AvailabilitySeatRows: View {
     var emphasize: Set<String>?
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilitySeatRows")
         VStack(alignment: .leading, spacing: 8) {
             ForEach(seats) { seat in
                 HStack(spacing: 8) {
@@ -629,6 +638,7 @@ struct AvailabilityNote: View {
     var lines: Int?
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityNote")
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "text.bubble").font(.system(size: 12))
             Text("«\(text)»").font(.bsBody(14)).lineLimit(lines).fixedSize(horizontal: false, vertical: true)
@@ -643,6 +653,7 @@ struct AvailabilityStatePill: View {
     let published: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityStatePill")
         Text(AvailabilityCopy.state(published))
             .font(.bsBody(12, .semibold))
             .foregroundStyle(published ? BS.accent : BS.inkDim)
@@ -661,6 +672,7 @@ struct AvailabilityWriteButton: View {
     let action: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityWriteButton")
         Button(action: action) {
             HStack(spacing: 8) {
                 if busy { ProgressView().controlSize(.small) }
@@ -677,6 +689,7 @@ private struct AvailabilityButtonLook: ViewModifier {
     let primary: Bool
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("AvailabilityButtonLook")
         if primary {
             content.buttonStyle(BrandButtonStyle())
         } else {
@@ -691,6 +704,7 @@ struct AvailabilityMarkView: View {
     var size: CGFloat = 22
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityMarkView")
         ZStack {
             switch mark {
             case .conflict:
@@ -714,6 +728,7 @@ struct AvailabilityMarkView: View {
 /// The legend: the four marks with their words.
 struct AvailabilityLegend: View {
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityLegend")
         VStack(alignment: .leading, spacing: 10) {
             ForEach(AvailabilityMark.allCases, id: \.self) { mark in
                 HStack(spacing: 10) {
@@ -744,6 +759,7 @@ private struct AvailabilityDatesLens: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityDatesLens")
         if answer.overview.services.isEmpty {
             QuietState(AvailabilityCopy.noServices, .icon("calendar"))
         } else {
@@ -790,6 +806,7 @@ private struct AvailabilityServiceCard: View {
     let service: AvailabilityOverview.Service
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityServiceCard")
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 12) {
                 MiniLeaf(date: service.date, tone: service.tone)
@@ -877,6 +894,7 @@ private struct AvailabilityPeopleLens: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityPeopleLens")
         if answer.overview.people.isEmpty {
             QuietState(answer.overview.services.isEmpty ? AvailabilityCopy.noServices : AvailabilityCopy.noPeople, .icon("calendar"))
         } else {
@@ -927,6 +945,7 @@ private struct AvailabilityPersonRow: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("AvailabilityPersonRow")
         let person = answer.people[row.person]
         HStack(alignment: .top, spacing: 12) {
             FaceView(name: person?.name ?? "", photo: person?.photo, size: 36)
