@@ -913,15 +913,19 @@ private struct SongScreen: View {
         .task(id: inFront) {
             // Beside the song on screen the phone's copy is enough; with none, its words are asked for now.
             if !inFront, read != nil { return }
+            if inFront { model.songOpened(slug: currentSlug) }
             // The phone's copy at once (the only one with no signal), then what the server says now.
             if load == nil, let kept = model.keptSong(slug: currentSlug) { load = .loaded(kept) }
             await fetch()
         }
         .onChange(of: inFront) { _, inFront in
             guard !inFront else { return }
-            // Another song took its place: coming back to it is opening it again, from the top.
+            // Another song took its place: coming back to it is opening it again, from the top. Once nobody sees it.
             autoscroll.stop()
-            places.handle.move(to: 0, animated: false)
+            Task {
+                while !turn.atRest { try? await Task.sleep(for: .milliseconds(50)) }
+                if turn.front != seed { places.handle.move(to: 0, animated: false) }
+            }
         }
         .fullScreenCover(isPresented: editing, onDismiss: { if gone { if let closePage { closePage() } else { dismiss() } } }) {
             if case .loaded(let detail) = read {
@@ -941,7 +945,7 @@ private struct SongScreen: View {
     }
 
     private func fetch() async {
-        let answer = await model.loadSong(slug: currentSlug)
+        let answer = await model.loadSong(slug: currentSlug, opened: inFront)
         // Drawing the whole page again takes a moment: not under a finger that is passing songs.
         while !turn.atRest, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         if Task.isCancelled { return }

@@ -135,19 +135,23 @@ struct ChordRow: View {
         func updateUIView(_ view: RowView, context: Context) { view.show(pieces, names: names, step: step) }
 
         func sizeThatFits(_ proposal: ProposedViewSize, uiView: RowView, context: Context) -> CGSize? {
-            pieces.rows(in: proposal.width ?? .infinity).size
+            let room = proposal.width ?? .infinity
+            // The rows are drawn as they were measured, also while the view itself is still growing to them.
+            if room.isFinite { uiView.measured(for: room) }
+            return pieces.rows(in: room).size
         }
     }
 
     final class RowView: UIView {
-        private let words = PartView(.words)
-        private let chords = PartView(.chords)
+        private let line = PartView([.words, .chords])
+        /// The chords apart, only while they move.
+        private var moving: PartView?
         private var names: [String?]?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
-            for view in [words, chords] { addSubview(view) }
+            addSubview(line)
         }
 
         @available(*, unavailable)
@@ -156,15 +160,32 @@ struct ChordRow: View {
         override func layoutSubviews() {
             super.layoutSubviews()
             let frame = bounds.insetBy(dx: -ChordPieces.slack, dy: -ChordPieces.slack)
-            for view in [words, chords] where view.frame != frame { view.frame = frame }
+            for view in [line, moving].compactMap({ $0 }) where view.frame != frame { view.frame = frame }
+        }
+
+        func measured(for room: CGFloat) {
+            line.room = room
+            moving?.room = room
         }
 
         func show(_ pieces: ChordPieces, names: [String?], step: CGFloat) {
             let moved = self.names.map { $0 != names } ?? false
             self.names = names
-            words.pieces = pieces
-            chords.pieces = pieces
+            line.pieces = pieces
+            settle()
             guard moved, step != 0 else { return }
+            let chords = PartView([.chords])
+            chords.pieces = pieces
+            chords.room = line.room
+            chords.frame = line.frame
+            addSubview(chords)
+            moving = chords
+            line.parts = [.words]
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { [weak self, weak chords] in
+                // A newer change has its own.
+                if let self, let chords, self.moving === chords { self.settle() }
+            }
             let lift = CABasicAnimation(keyPath: "transform.translation.y")
             lift.fromValue = step
             lift.toValue = 0
@@ -176,15 +197,25 @@ struct ChordRow: View {
                 animation.duration = Motion.base
                 chords.layer.add(animation, forKey: key)
             }
+            CATransaction.commit()
+        }
+
+        /// Back to one drawing.
+        private func settle() {
+            moving?.removeFromSuperview()
+            moving = nil
+            line.parts = [.words, .chords]
         }
     }
 
     private final class PartView: UIView {
-        private let part: ChordPieces.Part
+        var parts: [ChordPieces.Part] { didSet { if parts != oldValue { setNeedsDisplay() } } }
         var pieces: ChordPieces? { didSet { if pieces !== oldValue { setNeedsDisplay() } } }
+        /// The width its rows were measured in.
+        var room: CGFloat? { didSet { if room != oldValue { setNeedsDisplay() } } }
 
-        init(_ part: ChordPieces.Part) {
-            self.part = part
+        init(_ parts: [ChordPieces.Part]) {
+            self.parts = parts
             super.init(frame: .zero)
             isOpaque = false
             backgroundColor = .clear
@@ -201,8 +232,13 @@ struct ChordRow: View {
 
         override func draw(_ rect: CGRect) {
             guard let pieces, let context = UIGraphicsGetCurrentContext() else { return }
-            context.setFillColor(UIColor(part == .chords ? BS.chord : BS.ink).resolvedColor(with: traitCollection).cgColor)
-            pieces.draw(part, in: context, width: bounds.width - 2 * ChordPieces.slack)
+            let width = room ?? bounds.width - 2 * ChordPieces.slack
+            for part in parts {
+                context.saveGState()
+                context.setFillColor(UIColor(part == .chords ? BS.chord : BS.ink).resolvedColor(with: traitCollection).cgColor)
+                pieces.draw(part, in: context, width: width)
+                context.restoreGState()
+            }
         }
     }
 }
