@@ -81,6 +81,9 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         ITSAppUsesNonExemptEncryption: false
+        # A ProMotion iPhone gives an app's own animations 60 frames a second at most unless this says otherwise (an iPad
+        # needs nothing). With it every slide, fade and drag of the app may run at the screen's 120.
+        CADisableMinimumFrameDurationOnPhone: true
         # The Mac App Store files every Mac app under a category (Mac Catalyst, IP2).
         LSApplicationCategoryType: public.app-category.music
         # A song row dragged inside the proposal editor (ProposalViews.swift): its own type, so no
