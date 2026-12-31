@@ -108,6 +108,7 @@ struct ChordRow: View {
     let rising: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("ChordRow")
         // `Font.bsBody`'s two faces, as UIKit names them.
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
         let pieces = ChordPieces(

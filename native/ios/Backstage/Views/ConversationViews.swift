@@ -36,6 +36,7 @@ struct ConversationThread: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("ConversationThread")
         VStack(alignment: .leading, spacing: 12) {
             SheetTitle(text: title, count: messages.count)
             ForEach(messages) { message in
@@ -212,6 +213,7 @@ private struct OutgoingBubble: View {
     let remove: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("OutgoingBubble")
         HStack {
             Spacer(minLength: 40)
             VStack(alignment: .trailing, spacing: 6) {
@@ -356,6 +358,7 @@ struct MessageAction: Identifiable {
 /// «✓ Enviado» under a message sent from this screen.
 struct SentMark: View {
     var body: some View {
+        let _ = Fluidez.hit("SentMark")
         Label("Enviado", systemImage: "checkmark")
             .font(.bsBody(11))
             .foregroundStyle(BS.inkDim)

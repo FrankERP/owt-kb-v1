@@ -12,6 +12,7 @@ struct PeopleEntry: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("PeopleEntry")
         Button(action: open) {
             AdminEntryRow(icon: "person.2", tint: BS.accent, title: PeopleCopy.title, subtitle: PeopleCopy.entrySubtitle)
         }
@@ -85,6 +86,7 @@ struct PeopleScreen: View {
     @State private var showFilters = false
 
     var body: some View {
+        let _ = Fluidez.hit("PeopleScreen")
         ScrollView {
             content
                 .padding(.horizontal, 16)
@@ -225,6 +227,7 @@ struct PeopleScreen: View {
 private struct PasswordDot: View {
     let on: Bool
     var body: some View {
+        let _ = Fluidez.hit("PasswordDot")
         Circle()
             .fill(on ? BS.positive : BS.inkDim.opacity(0.45))
             .frame(width: 8, height: 8)
@@ -239,6 +242,7 @@ struct PersonRow: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("PersonRow")
         Button(action: open) {
             HStack(spacing: 12) {
                 FaceView(name: person.shownName, photo: person.photoUrl, size: 44)
@@ -298,6 +302,7 @@ struct PeopleFiltersSheet: View {
     let count: (PeopleFilters) -> Int
 
     var body: some View {
+        let _ = Fluidez.hit("PeopleFiltersSheet")
         let shown = count(filters)
         NavigationStack {
             ScrollView {
@@ -385,6 +390,7 @@ struct PersonSheet: View {
     private var person: TeamPerson? { controller.person(token) }
 
     var body: some View {
+        let _ = Fluidez.hit("PersonSheet")
         NavigationStack {
             ScrollView {
                 if let person {
@@ -768,6 +774,7 @@ struct PersonFormSheet: View {
     private var dirty: Bool { original == nil ? draft != PersonDraft() : !pendingBody.isEmpty }
 
     var body: some View {
+        let _ = Fluidez.hit("PersonFormSheet")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) { fields }
@@ -1024,6 +1031,7 @@ struct PersonPasswordSheet: View {
     @State private var line: ProfileLineText?
 
     var body: some View {
+        let _ = Fluidez.hit("PersonPasswordSheet")
         ProfileEditScaffold(
             title: "Establecer contraseña",
             saving: saving,

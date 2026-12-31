@@ -47,6 +47,7 @@ struct SongTextSizeControl: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("SongTextSizeControl")
         let now = stored ?? standard
         HStack(spacing: 6) {
             step("A−", size: 14, label: "Letra más chica", to: SongTextSize.smaller(than: now, on: ladder))
@@ -97,6 +98,7 @@ struct SongReadingHeader<Tools: View, Folded: View>: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("SongReadingHeader")
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 // `tools` keeps its one place in both: Atril hangs from its button, and moving it would close it.
@@ -148,6 +150,7 @@ struct HiddenChords: View {
     init() {}
 
     var body: some View {
+        let _ = Fluidez.hit("HiddenChords")
         Button {
             withAnimation(Motion.move) { showChords = true }
         } label: {
@@ -189,6 +192,7 @@ struct KeyStepper: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("KeyStepper")
         HStack(spacing: 4) {
             half("minus", label: "Bajar medio tono") { step(-1) }
             Button { reset(home) } label: {
@@ -294,6 +298,7 @@ struct SongColumns<Column: View>: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("SongColumns")
         if sizeClass == .regular, let cut = SongColumnRule.split(lines) {
             let width = phoneWidth * CGFloat(scale)
             ViewThatFits(in: .horizontal) {

@@ -28,6 +28,7 @@ struct PushInviteRow: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let _ = Fluidez.hit("PushInviteRow")
         if model.push.showsInvite {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 12) {
@@ -77,6 +78,7 @@ struct PushProfileRows: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
+        let _ = Fluidez.hit("PushProfileRows")
         switch model.push.authorization {
         case nil:
             EmptyView()

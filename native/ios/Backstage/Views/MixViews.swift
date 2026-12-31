@@ -19,6 +19,7 @@ struct MixSection: View {
     @State private var showingAll = false
 
     var body: some View {
+        let _ = Fluidez.hit("MixSection")
         let tones = Mixes.tones(detail.mixes)
         let wantedKey = pickedTone ?? Mixes.openingKey(detail.mixes, playKey: playKey, songKey: detail.song.key)
         let selection = Mixes.forKey(detail.mixes, key: wantedKey)
@@ -121,6 +122,7 @@ struct SongPlayButton: View {
     @State private var taps = 0
 
     var body: some View {
+        let _ = Fluidez.hit("SongPlayButton")
         let loaded = player?.track?.slug == detail.song.slug ? player?.track : nil
         if let track = loaded ?? detail.offeredMix(playKey: playKey).map({ detail.track(for: $0) }) {
             let status = loaded == nil ? nil : player?.status
@@ -147,6 +149,7 @@ private struct TonePicker: View {
     let pick: (String) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("TonePicker")
         VStack(alignment: .leading, spacing: 10) {
             Text(missing.map { "No hay mezcla en \(Transpose.shown($0)). Se muestra \(Transpose.shown(tone))." } ?? "Mezclas en")
                 .font(.bsBody(14))
@@ -187,6 +190,7 @@ struct MixRow: View {
     @State private var taps = 0
 
     var body: some View {
+        let _ = Fluidez.hit("MixRow")
         let status: MixPlayer.Status? = track.isSameMix(as: player?.track) ? player?.status : nil
         let playing = status == .playing
         VStack(alignment: .leading, spacing: 10) {
@@ -251,6 +255,7 @@ private struct MixClock: View {
     let player: MixPlayer
 
     var body: some View {
+        let _ = Fluidez.hit("MixClock")
         let clock = player.duration > 0
             ? "\(Mixes.clock(player.elapsed)) / \(Mixes.clock(player.duration))"
             : Mixes.clock(player.elapsed)
@@ -268,6 +273,7 @@ private struct PlayGlyph: View {
     var size: CGFloat = 44
 
     var body: some View {
+        let _ = Fluidez.hit("PlayGlyph")
         ZStack {
             Circle().fill(status == nil ? BS.ink.opacity(0.08) : BS.brand)
                 .overlay(Circle().strokeBorder(status == nil ? .clear : BS.brandEdge, lineWidth: 1))
@@ -294,6 +300,7 @@ struct MixPractice: View {
     let player: MixPlayer
 
     var body: some View {
+        let _ = Fluidez.hit("MixPractice")
         let speed = player.speed
         let loop = player.loop
         let repeating = loop?.end != nil
@@ -363,6 +370,7 @@ struct MixScrubber: View {
     @State private var dragging: Double?
 
     var body: some View {
+        let _ = Fluidez.hit("MixScrubber")
         let progress = dragging ?? player.progress
         let loop = player.loop
         let duration = player.duration
@@ -450,6 +458,7 @@ struct MiniPlayerBar: View {
     var expand: (() -> Void)?
 
     var body: some View {
+        let _ = Fluidez.hit("MiniPlayerBar")
         HStack(spacing: style == .card ? 12 : 10) {
             // The cover and the words open the full player, where the mix moves to any moment.
             Button {
@@ -561,6 +570,7 @@ private struct MiniToggle: View {
     let player: MixPlayer
 
     var body: some View {
+        let _ = Fluidez.hit("MiniToggle")
         ZStack {
             Circle().stroke(BS.ink.opacity(0.14), lineWidth: 2)
             MiniRing(player: player)
@@ -586,6 +596,7 @@ private struct MiniRing: View {
     let player: MixPlayer
 
     var body: some View {
+        let _ = Fluidez.hit("MiniRing")
         Circle()
             .trim(from: 0, to: CGFloat(player.progress))
             .stroke(BS.accent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
@@ -605,6 +616,7 @@ struct MixPlayerSheet: View {
     @State private var taps = 0
 
     var body: some View {
+        let _ = Fluidez.hit("MixPlayerSheet")
         Group {
             // A run lists its songs under the controls, and a long set is taller than the phone.
             if player.run == nil {
@@ -726,6 +738,7 @@ private struct SheetClock: View {
     let player: MixPlayer
 
     var body: some View {
+        let _ = Fluidez.hit("SheetClock")
         HStack {
             Text(Mixes.clock(player.elapsed))
             Spacer()
@@ -753,6 +766,7 @@ private struct MiniPlayerAccessory: View {
     let expand: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("MiniPlayerAccessory")
         if let track = player.track {
             MiniPlayerBar(player: player, track: track, style: placement == .inline ? .inline : .accessory, expand: expand)
         }
@@ -764,6 +778,7 @@ private struct MiniPlayerTabAccessory: ViewModifier {
     @State private var showingPlayer = false
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("MiniPlayerTabAccessory")
         // 26.1, not 26.0: only there can the accessory be absent while nothing is loaded.
         // A phone only: there the tab bar sits at the bottom with the accessory on it. An iPad
         // keeps the card until the accessory has been seen on one.
@@ -789,6 +804,7 @@ private struct MiniPlayerInset: ViewModifier {
     @State private var showingPlayer = false
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("MiniPlayerInset")
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !inTabBar, let player, let track = player.track {
