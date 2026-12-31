@@ -243,6 +243,20 @@ enum CalendarMath {
         let id: String
         let title: String
         let entries: [CalendarEntry]
+        /// How many the month has when only its first ones are here (`first(_:of:)`).
+        var whole: Int?
+        var count: Int { whole ?? entries.count }
+    }
+
+    /// The agenda's first `limit` rows, each month still saying how many it has.
+    static func first(_ limit: Int, of months: [AgendaMonth]) -> [AgendaMonth] {
+        var left = limit
+        return months.compactMap { month in
+            guard left > 0 else { return nil }
+            defer { left -= month.entries.count }
+            guard month.entries.count > left else { return month }
+            return AgendaMonth(id: month.id, title: month.title, entries: Array(month.entries.prefix(left)), whole: month.entries.count)
+        }
     }
 
     static func agenda(_ entries: [CalendarEntry], today: String, showPast: Bool) -> (months: [AgendaMonth], past: Int) {

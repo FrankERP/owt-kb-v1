@@ -160,6 +160,19 @@ final class CalendarTests: XCTestCase {
         XCTAssertEqual(CalendarMath.agenda(all, today: "2026-12-10", showPast: true).months.first?.entries.count, 6)
     }
 
+    /// The page is built a few cards at a time (`Gradually`): a month cut short still says how many it has.
+    func testTheFirstRowsOfTheAgendaKeepTheirMonthsWholeCount() throws {
+        let months = CalendarMath.agenda(try window().entries(.all), today: "2026-12-10", showPast: true).months
+        let total = months.reduce(0) { $0 + $1.entries.count }
+        let first = CalendarMath.first(4, of: months)
+        XCTAssertEqual(first.map(\.id), ["2026-12"])
+        XCTAssertEqual(first.first?.entries, Array(months[0].entries.prefix(4)))
+        XCTAssertEqual(first.first?.count, 6)
+        XCTAssertEqual(CalendarMath.first(total, of: months), months)
+        XCTAssertEqual(CalendarMath.first(.max, of: months), months)
+        XCTAssertEqual(CalendarMath.first(total - 1, of: months).reduce(0) { $0 + $1.entries.count }, total - 1)
+    }
+
     func testMarksLegendAndMonths() throws {
         let all = try window().entries(.all)
         let marks = CalendarMath.dayMarks(all)
