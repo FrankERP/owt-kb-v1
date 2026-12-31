@@ -27,6 +27,7 @@ final class SongTurnTests: XCTestCase {
             ends.append(done)
         }
         func fade(_ change: @escaping () -> Void) { change() }
+        func turned() {}
         func rested() {}
     }
 
@@ -68,6 +69,16 @@ final class SongTurnTests: XCTestCase {
         XCTAssertEqual(turn.front, next)
         XCTAssertEqual(stage.seen, 0)
         XCTAssertTrue(turn.atRest)
+    }
+
+    /// Opened from its row, a song is still the one its neighbours know: its page is not built twice.
+    func testTheSongOpenedIsTheOneBeforeTheNext() throws {
+        let seed = try XCTUnwrap(SongSeed(song("Santo", key: "G"), origin: "setlist-0", set: run, spot: 0))
+        XCTAssertNotNil(seed.origin)
+        let turn = SongTurn(seed)
+        XCTAssertEqual(turn.front.neighbour(1)?.neighbour(-1), turn.front)
+        turn.open(seed)
+        XCTAssertEqual(turn.front.neighbour(1)?.neighbour(-1), turn.front)
     }
 
     /// The next finger does not wait for the slide to end, and the pages do not jump under it.

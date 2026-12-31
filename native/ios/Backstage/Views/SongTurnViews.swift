@@ -83,6 +83,8 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
     private var preparing: Task<Void, Never>?
     /// Where the strip was left, or is sliding to.
     private var target: CGFloat = 0
+    /// The page has arrived: while it still opens nothing else is built.
+    private var arrived = false
 
     init(turn: SongTurn, room: EdgeInsets, values: EnvironmentValues, read: @escaping (SongSeed) async -> Void, page: @escaping (SongSeed) -> Content) {
         self.turn = turn
@@ -113,11 +115,13 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        arrived = true
         rested()
     }
 
-    override func viewDidDisappear(_ animated: Bool) {
-        super.viewDidDisappear(animated)
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        arrived = false
         preparing?.cancel()
     }
 
@@ -127,9 +131,11 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
         turn.width = view.bounds.width
         strip.bounds = CGRect(origin: .zero, size: view.bounds.size)
         strip.center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
-        for (place, page) in pages { page.host.view.frame = frame(at: place) }
-        // Its first size, or the screen turned: whatever was passing is there.
+        // Its first size, or the screen turned: whatever was passing is there, and only the song on screen is laid out for
+        // every size on the way.
         turn.finish()
+        clear(but: [turn.front])
+        for (place, page) in pages { page.host.view.frame = frame(at: place) }
     }
 
     func take(room: EdgeInsets, values: EnvironmentValues) {
@@ -178,15 +184,22 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
         page.host.removeFromParent()
     }
 
-    /// The song on screen is there and says so; the others only wait.
-    func rested() {
-        // Before it has a size there is nothing to lay out.
-        guard isViewLoaded, turn.width > 0 else { return }
-        build(turn.front)
+    /// The song in front says so; the others only wait.
+    func turned() {
         for page in pages.values {
             let front = page.song == turn.front
             if page.around.front != front { page.around.front = front }
             page.host.view.accessibilityElementsHidden = !front
+        }
+    }
+
+    func rested() {
+        // Before it has a size there is nothing to lay out.
+        guard isViewLoaded, turn.width > 0 else { return }
+        build(turn.front)
+        turned()
+        for page in pages.values {
+            let front = page.song == turn.front
             let scroll = Self.scroll(in: page.host.view)
             // A tap on the clock is for the one on screen.
             scroll?.scrollsToTop = front
@@ -219,6 +232,7 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
     /// goes. So a swipe finds its page there.
     private func prepare(after wait: Duration) {
         preparing?.cancel()
+        guard arrived else { return }
         preparing = Task { [weak self] in
             try? await Task.sleep(for: wait)
             while !Task.isCancelled {
@@ -362,7 +376,7 @@ final class SongSwipe: NSObject, UIGestureRecognizerDelegate {
             if let inner = current as? UIScrollView {
                 let left = -inner.adjustedContentInset.left
                 let right = inner.contentSize.width + inner.adjustedContentInset.right - inner.bounds.width
-                if right > left + 1, side > 0 ? inner.contentOffset.x < right - 1 : inner.contentOffset.x > left + 1 { return true }
+                if inner.contentSize.width > inner.bounds.width + 1, right > left + 1, side > 0 ? inner.contentOffset.x < right - 1 : inner.contentOffset.x > left + 1 { return true }
             }
             view = current.superview
         }
