@@ -2,7 +2,6 @@ package com.owtbackstage.app.ui
 
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -174,12 +173,11 @@ internal class SongTurn(private val scope: CoroutineScope, private val density: 
 
     /** With no bounce, and at the finger's pace: a page thrown fast arrives fast. */
     private fun slide(to: Float, velocity: Float, millis: Int, there: () -> Unit) {
-        val pace = (2 * Math.PI / (millis / 1_000.0)).toFloat()
         val left = to - offset
-        // Faster than this it would run past its place, and the other way it would first go back.
-        val start = if (left == 0f) 0f else (velocity / left).coerceIn(0f, pace * 0.95f) * left
+        // The other way it would first go back.
+        val start = if (left == 0f) 0f else (velocity / left).coerceIn(0f, Motion.pace(millis) * 0.95f) * left
         job = scope.launch {
-            animate(offset, to, start, spring(stiffness = pace * pace, visibilityThreshold = 0.5f)) { value, _ -> offset = value }
+            animate(offset, to, start, Motion.thrown(millis)) { value, _ -> offset = value }
             // Not from inside this same job, which [rest] cancels.
             job = null
             there()

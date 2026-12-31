@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -75,6 +76,12 @@ object Motion {
     fun <T> enter(millis: Int = BASE): TweenSpec<T> = tween(millis, easing = Out)
     fun <T> leave(): TweenSpec<T> = tween(FAST, easing = In)
 
+    /** How fast a page that was thrown may start: any more and it would run past its place. */
+    fun pace(millis: Int): Float = (2 * Math.PI / (millis / 1_000.0)).toFloat()
+
+    /** What a finger let go of goes on at its speed and stops with no bounce, as good as there in [millis]. In pixels. */
+    fun thrown(millis: Int): SpringSpec<Float> = spring(stiffness = pace(millis) * pace(millis), visibilityThreshold = 0.5f)
+
     /** Something that is simply there, or not. */
     val Appear: EnterTransition = fadeIn(enter())
     val Vanish: ExitTransition = fadeOut(leave())
@@ -91,7 +98,7 @@ object Motion {
     val Unfold: EnterTransition = expandVertically(enter(SLOW), expandFrom = Alignment.Top) + Appear
     val Fold: ExitTransition = shrinkVertically(enter(), shrinkTowards = Alignment.Top) + Vanish
 
-    /** The app's one spring, the web's `SPRINGS.pop` (stiffness 520, damping 30): a count that comes up because something arrived. */
+    /** The app's one spring that bounces, the web's `SPRINGS.pop` (stiffness 520, damping 30): a count that comes up because something arrived. */
     private val Pop = spring<Float>(dampingRatio = 0.66f, stiffness = 520f)
     val PopIn: EnterTransition = scaleIn(Pop, initialScale = 0.6f) + fadeIn(enter(FAST))
     val PopOut: ExitTransition = scaleOut(leave(), targetScale = 0.8f) + Vanish
