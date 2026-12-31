@@ -29,6 +29,7 @@ struct DraftServiceDetail: View {
     @State private var endShown = false
 
     var body: some View {
+        let _ = Fluidez.hit("DraftServiceDetail")
         ScrollView {
             VStack(spacing: 14) {
                 if gone {
@@ -204,6 +205,7 @@ struct DraftServiceContent: View {
     let recheck: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("DraftServiceContent")
         VStack(alignment: .leading, spacing: 14) {
             PublicationHeader(read: read)
             PublicationCard(read: read, phase: phase, notice: notice, open: open, recheck: recheck)
@@ -217,6 +219,7 @@ struct PublicationHeader: View {
     let read: Publication
 
     var body: some View {
+        let _ = Fluidez.hit("PublicationHeader")
         HStack(alignment: .top, spacing: 14) {
             if !read.service.date.isEmpty {
                 DateLeaf(date: read.service.date, tone: ServiceTone(read.service.kind))
@@ -253,6 +256,7 @@ struct PublicationCard: View {
     let recheck: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("PublicationCard")
         VStack(alignment: .leading, spacing: 12) {
             Text("PUBLICACIÓN")
                 .font(.bsLabel(11))
@@ -327,6 +331,7 @@ struct PublicationTeam: View {
     let setlist: String
 
     var body: some View {
+        let _ = Fluidez.hit("PublicationTeam")
         VStack(alignment: .leading, spacing: 10) {
             Text("EQUIPO")
                 .font(.bsLabel(11))
@@ -380,6 +385,7 @@ struct PublicationConfirmView: View {
     let recheck: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("PublicationConfirmView")
         ScrollView {
             PublicationConfirmContent(
                 confirmation: confirmation, phase: phase, notice: notice,
@@ -403,6 +409,7 @@ struct PublicationConfirmContent: View {
     private var read: Publication { confirmation.read }
 
     var body: some View {
+        let _ = Fluidez.hit("PublicationConfirmContent")
         VStack(alignment: .leading, spacing: 16) {
             Text(question)
                 .font(.bsDisplay(26))
@@ -524,6 +531,7 @@ struct UnpublishRow: View {
     @State private var lastConfirmation: PublicationState.Confirmation?
 
     var body: some View {
+        let _ = Fluidez.hit("UnpublishRow")
         Button { Task { await tap() } } label: {
             HStack(spacing: 12) {
                 Image(systemName: "eye.slash")

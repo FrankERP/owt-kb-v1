@@ -58,6 +58,7 @@ struct AdminTab: View {
     @State private var archived: ArchivedOpen?
 
     var body: some View {
+        let _ = Fluidez.hit("AdminTab")
         NavigationStack(path: $path) {
             ScrollView {
                 AdminProposalList(
@@ -428,6 +429,7 @@ struct AdminNextStepCard: View {
     let act: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("AdminNextStepCard")
         if let action = step.action {
             VStack(alignment: .leading, spacing: 14) {
                 Text(step.sentence)
@@ -475,6 +477,7 @@ struct AdminOptionsFold<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
     var body: some View {
+        let _ = Fluidez.hit("AdminOptionsFold")
         VStack(spacing: 12) {
             Button {
                 withAnimation(Motion.slide) { open.toggle() }
@@ -535,6 +538,7 @@ struct AdminProposalList<Accessory: View>: View {
     @ViewBuilder var accessory: () -> Accessory
 
     var body: some View {
+        let _ = Fluidez.hit("AdminProposalList")
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("ADMIN")
@@ -601,6 +605,7 @@ struct AdminProposalRow: View {
     let proposal: AdminProposal
 
     var body: some View {
+        let _ = Fluidez.hit("AdminProposalRow")
         HStack(alignment: .top, spacing: 14) {
             DateLeaf(date: proposal.service.date, tone: ServiceTone(proposal.service.kind))
             VStack(alignment: .leading, spacing: 6) {
@@ -648,6 +653,7 @@ struct AdminProposalDetail: View {
     private var reloading: Bool { review.reloading }
 
     var body: some View {
+        let _ = Fluidez.hit("AdminProposalDetail")
         ScrollView {
             if let current = review.state {
                 let binding = Binding<ProposalReviewState>(
@@ -773,6 +779,7 @@ struct AdminProposalContent: View {
     private var proposal: AdminProposal { state.proposal }
 
     var body: some View {
+        let _ = Fluidez.hit("AdminProposalContent")
         VStack(alignment: .leading, spacing: 20) {
             headCard
             if state.gone {
@@ -1045,6 +1052,7 @@ struct DecisionSheetView: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("DecisionSheetView")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -1151,6 +1159,7 @@ struct ApprovedHistorySection: View {
     let loadOlder: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("ApprovedHistorySection")
         VStack(alignment: .leading, spacing: 14) {
             Text("ANTERIORES")
                 .font(.bsLabel(11))
@@ -1212,6 +1221,7 @@ struct ArchivedProposalDetail: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("ArchivedProposalDetail")
         ScrollView {
             AdminProposalContent(
                 state: $state,

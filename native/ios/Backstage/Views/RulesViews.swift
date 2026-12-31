@@ -13,6 +13,7 @@ struct RulesEntry: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("RulesEntry")
         Button(action: open) {
             HStack(spacing: 12) {
                 Image(systemName: "slider.horizontal.3")
@@ -50,6 +51,7 @@ struct RulesScreenHost: View {
     @State private var controller: RulesController?
 
     var body: some View {
+        let _ = Fluidez.hit("RulesScreenHost")
         Group {
             if let controller {
                 RulesScreen(controller: controller)
@@ -76,6 +78,7 @@ struct RulesScreen: View {
     @State private var askReload = false
 
     var body: some View {
+        let _ = Fluidez.hit("RulesScreen")
         content
             .background(BS.base.ignoresSafeArea())
             .navigationTitle(RulesCopy.title)
@@ -546,6 +549,7 @@ private struct RulesListRow: View {
     let changed: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("RulesListRow")
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
@@ -581,6 +585,7 @@ struct RulesFaces: View {
     var size: CGFloat = 28
 
     var body: some View {
+        let _ = Fluidez.hit("RulesFaces")
         HStack(spacing: -8) {
             ForEach(Array(people.prefix(max).enumerated()), id: \.offset) { _, person in
                 FaceView(name: person.name, photo: person.photo, size: size)
@@ -622,6 +627,7 @@ struct RulesCardRow: View {
     let undo: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("RulesCardRow")
         Button(action: open) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
@@ -697,6 +703,7 @@ struct RulesChipView: View {
     var removing = false
 
     var body: some View {
+        let _ = Fluidez.hit("RulesChipView")
         let stale = chip.tone == "stale" || removing
         VStack(alignment: .leading, spacing: 2) {
             Text(chip.text)
@@ -742,6 +749,7 @@ struct RulesSentenceText: View {
     var struck = false
 
     var body: some View {
+        let _ = Fluidez.hit("RulesSentenceText")
         parts.enumerated().reduce(Text("")) { text, item in
             let part = Text((item.offset == 0 ? "" : " ") + item.element.text)
                 .foregroundStyle(item.element.dim == true ? BS.inkDim : BS.ink)
@@ -764,6 +772,7 @@ private struct RulesRuleRow: View {
     let remove: (() -> Void)?
 
     var body: some View {
+        let _ = Fluidez.hit("RulesRuleRow")
         Button(action: open) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .top, spacing: 12) {
@@ -831,6 +840,7 @@ private struct RulesPendingRow: View {
     let undo: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("RulesPendingRow")
         VStack(alignment: .leading, spacing: 8) {
             Text("\(names.joined(separator: ", ")) · \(place)")
                 .font(.bsBody(15))
@@ -854,6 +864,7 @@ struct RulesPill: View {
     let tone: Color
 
     var body: some View {
+        let _ = Fluidez.hit("RulesPill")
         Text(text)
             .font(.bsBody(12, .semibold))
             .foregroundStyle(tone)
@@ -868,6 +879,7 @@ struct RulesStrip: View {
     let tone: Color
 
     var body: some View {
+        let _ = Fluidez.hit("RulesStrip")
         Text(text)
             .font(.bsBody(14))
             .foregroundStyle(BS.ink)
@@ -882,6 +894,7 @@ private struct RulesEmpty: View {
     let text: String
 
     var body: some View {
+        let _ = Fluidez.hit("RulesEmpty")
         Text(text)
             .font(.bsBody(15))
             .foregroundStyle(BS.inkMuted)
@@ -919,6 +932,7 @@ struct RulesCheckRow: View {
     let toggle: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("RulesCheckRow")
         Button(action: toggle) {
             HStack(spacing: 12) {
                 TeamFace(name: name, photo: photo, size: 40, entering: mark != nil && on)
@@ -954,6 +968,7 @@ struct RulesBar: View {
     @State private var notesOpen = false
 
     var body: some View {
+        let _ = Fluidez.hit("RulesBar")
         VStack(alignment: .leading, spacing: 10) {
             strip
             if controller.strip == nil, !controller.derivation.blocked.isEmpty {

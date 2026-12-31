@@ -9,6 +9,7 @@ struct PublishedEndView: View {
     @State private var shown = false
 
     var body: some View {
+        let _ = Fluidez.hit("PublishedEndView")
         ScrollView {
             PublishedEndContent(end: end, checked: shown || reduceMotion)
                 .opacity(shown || reduceMotion ? 1 : 0)
@@ -37,6 +38,7 @@ struct PublishedEndContent: View {
     var checked = true
 
     var body: some View {
+        let _ = Fluidez.hit("PublishedEndContent")
         VStack(spacing: 14) {
             Image(systemName: "checkmark")
                 .font(.system(size: 24, weight: .bold))

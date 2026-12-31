@@ -16,6 +16,7 @@ struct BackstageApp: App {
                 .background(MacWindowFloor())
                 .background(SearchSecondKey(shortcuts: shortcuts))
                 .task { await delegate.model.start() }
+                .task { await Fluidez.shared.walk(shortcuts, delegate.model) }
                 // A tap on the widget: its service opens as a tapped push does. Any other address is nobody's here.
                 .onOpenURL { url in
                     if let path = NextServiceLink.path(url) { delegate.model.pushTapped(path: path) }

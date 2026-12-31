@@ -35,6 +35,7 @@ struct CalendarTab: View {
     private var today: String { controller.window?.today ?? CalendarController.cdmxToday(Date()) }
 
     var body: some View {
+        let _ = Fluidez.hit("CalendarTab")
         NavigationStack(path: $path) {
             Group {
                 if wide {
@@ -238,6 +239,7 @@ struct CalendarScreen: View {
     @State private var picking = false
 
     var body: some View {
+        let _ = Fluidez.hit("CalendarScreen")
         VStack(alignment: .leading, spacing: 0) {
             header
             if let myAvailability {
@@ -514,6 +516,7 @@ struct CalendarMonthGrid: View {
     let pick: (String) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("CalendarMonthGrid")
         VStack(alignment: .leading, spacing: 10) {
             Text("\(CalendarMath.monthName(month)) \(month.prefix(4))")
                 .font(.bsDisplay(24))
@@ -594,6 +597,7 @@ struct CalendarDot: View {
     var size: CGFloat = 6
 
     var body: some View {
+        let _ = Fluidez.hit("CalendarDot")
         switch tone {
         case .none:
             Capsule().fill(BS.positive).frame(width: size * 1.8, height: size * 0.6)
@@ -609,6 +613,7 @@ struct CalendarLegend: View {
     let entries: [CalendarEntry]
 
     var body: some View {
+        let _ = Fluidez.hit("CalendarLegend")
         let legend = CalendarMath.legend(entries)
         FlowLayout(spacing: 14) {
             ForEach(legend.tones, id: \.self) { tone in item(tone, tone.label) }
@@ -636,6 +641,7 @@ struct CalendarDaySheet: View {
     let openMeeting: (CalendarMeetingTarget) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("CalendarDaySheet")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -680,6 +686,7 @@ struct CalendarDayEntries: View {
     let openMeeting: (CalendarMeetingTarget) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("CalendarDayEntries")
         ForEach(entries) { entry in
             switch entry {
             case .service(let service):
@@ -715,6 +722,7 @@ struct CalendarBeside: View {
     @AppStorage("calendar.ministry") private var ministryRaw = CalendarMinistry.all.rawValue
 
     var body: some View {
+        let _ = Fluidez.hit("CalendarBeside")
         if let window = controller.window {
             let filter = CalendarMinistry.valid(ministryRaw, in: controller.ministries)
             let shown = CalendarMath.beside(pick, in: window.entries(filter), today: window.today)
@@ -745,6 +753,7 @@ struct CalendarBesideContent: View {
     let addPhoto: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("CalendarBesideContent")
         if entries.count == 1, case .service(let service)? = entries.first {
             ServiceDetailView(service: service, today: today).id(service.id)
         } else if entries.count == 1, case .jovenes(let meeting)? = entries.first {
@@ -788,6 +797,7 @@ struct CalendarMonthSheet: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("CalendarMonthSheet")
         VStack(alignment: .leading, spacing: 18) {
             HStack {
                 Button { year -= 1 } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }

@@ -30,6 +30,7 @@ private struct ArrivalOutline: ViewModifier {
     let part: ArrivalPart
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("ArrivalOutline")
         content.overlay {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(BS.accent, lineWidth: 2)
@@ -58,6 +59,7 @@ private struct ArrivalLanding: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("ArrivalLanding")
         content
             .environment(\.arrivalShown, shown)
             .onAppear { onScreen = true }
