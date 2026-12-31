@@ -371,9 +371,31 @@ struct CardSurface: ViewModifier {
                 RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
                     .strokeBorder(BS.ink.opacity(0.08), lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
-            .shadow(color: .black.opacity(0.05), radius: 6, y: 4)
+            .cardShadow()
     }
+}
+
+/// The soft shadow of a card, thrown by the card's own shape drawn behind it and never by what is on the card. On the
+/// whole view, as it was, the system had to draw every card apart to find its outline, twice, on every frame a list
+/// moves; a shape already knows its outline, and a card is opaque, so it looks the same.
+private struct CardShadow: ViewModifier {
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        content.background {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(
+                    BS.card
+                        .shadow(.drop(color: .black.opacity(0.06), radius: 1, y: 1))
+                        .shadow(.drop(color: .black.opacity(0.05), radius: 6, y: 4))
+                )
+        }
+    }
+}
+
+extension View {
+    /// Last, after the clip and the edge: only on something opaque with these corners.
+    func cardShadow(radius: CGFloat = BS.panelRadius) -> some View { modifier(CardShadow(radius: radius)) }
 }
 
 /// What floats over a page (the way back, the bell, the ministry's name): the system's Liquid Glass from iOS 26, which

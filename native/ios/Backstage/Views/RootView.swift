@@ -465,32 +465,54 @@ extension MainTabs {
         }
     }
 
-    /// A tab's screens. On a regular width each keeps a centred column (`readableColumn`), Inicio and the Calendario a
-    /// wider one for their two sides; the Biblioteca uses the whole width for its list and song.
-    @ViewBuilder
     fileprivate func tabContent(_ destination: MainTab, in set: [MainTab], showing: Bool) -> some View {
-        let owner = MainDestinations.availabilityTab(in: set)
+        TabPage(
+            destination: destination, me: me, ownsAvailability: MainDestinations.availabilityTab(in: set) == destination,
+            showing: showing, jovenes: jovenes, kids: kids, calendar: calendar
+        ) { showingProfile = true }
+            .equatable()
+    }
+}
+
+/// A tab's screens. On a regular width each keeps a centred column (`readableColumn`), Inicio and the Calendario a
+/// wider one for their two sides; the Biblioteca uses the whole width for its list and song.
+///
+/// A view of its own that says when it changed: a tap on the tab bar makes `MainTabs` again, and without this every tab
+/// already opened was made again with it, whole, in the very frame the new one has to appear. `profile` stays out of the
+/// comparison: it always opens the same sheet.
+private struct TabPage: View, Equatable {
+    let destination: MainTab
+    let me: Me
+    let ownsAvailability: Bool
+    let showing: Bool
+    let jovenes: JovenesController
+    let kids: KidsController
+    let calendar: CalendarController
+    let profile: () -> Void
+
+    nonisolated static func == (a: TabPage, b: TabPage) -> Bool {
+        a.destination == b.destination && a.me == b.me && a.ownsAvailability == b.ownsAvailability && a.showing == b.showing
+            && a.jovenes === b.jovenes && a.kids === b.kids && a.calendar === b.calendar
+    }
+
+    var body: some View {
         switch destination {
         case .home:
-            HomeView(me: me, ownsAvailability: owner == .home) { showingProfile = true }
+            HomeView(me: me, ownsAvailability: ownsAvailability, profile: profile)
                 .readableColumn(AdaptiveLayout.wide)
         case .calendar:
-            CalendarTab(me: me, controller: calendar, ownsAvailability: owner == .calendar) {
-                showingProfile = true
-            }
+            CalendarTab(me: me, controller: calendar, ownsAvailability: ownsAvailability, profile: profile)
                 .readableColumn(AdaptiveLayout.wide)
         case .jovenes:
-            JovenesTab(me: me, controller: jovenes, opensAvailability: showing && owner == .jovenes) {
-                showingProfile = true
-            }
+            JovenesTab(me: me, controller: jovenes, opensAvailability: showing && ownsAvailability, profile: profile)
                 .readableColumn()
         case .kids:
-            KidsTab(me: me, controller: kids, opensAvailability: showing && owner == .kids) { showingProfile = true }
+            KidsTab(me: me, controller: kids, opensAvailability: showing && ownsAvailability, profile: profile)
                 .readableColumn()
         case .library:
-            LibraryView(me: me) { showingProfile = true }
+            LibraryView(me: me, profile: profile)
         case .admin:
-            AdminTab(me: me) { showingProfile = true }
+            AdminTab(me: me, profile: profile)
                 .readableColumn()
         }
     }
@@ -635,7 +657,7 @@ struct HomeView: View {
 }
 
 /// The top bar's ministry switch (Frank 2026-12-11), handed down by `MainTabs` to every tab's `TopBar`.
-struct MinistrySwitch {
+struct MinistrySwitch: Equatable {
     let current: AppMinistry
     let options: [AppMinistry]
     /// Unread avisos per ministry (N-N1 D8); a ministry with none is absent.
@@ -667,13 +689,21 @@ struct MinistrySwitch {
     var othersPending: Bool {
         options.contains { $0 != current && waits($0) }
     }
+
+    /// What it shows: the choice always goes to the same place.
+    static func == (a: MinistrySwitch, b: MinistrySwitch) -> Bool {
+        a.current == b.current && a.options == b.options && a.avisos == b.avisos && a.proposals == b.proposals
+    }
 }
 
 /// The top bar's bell (N-N1 D8), handed down by `MainTabs` like the switch: none outside it (a test draws the bar
 /// without one).
-struct NoticesBell {
+struct NoticesBell: Equatable {
     let unread: Int
     let open: () -> Void
+
+    /// What it shows: it always opens the same sheet, and a bar is not drawn again for that.
+    static func == (a: NoticesBell, b: NoticesBell) -> Bool { a.unread == b.unread }
 }
 
 extension EnvironmentValues {

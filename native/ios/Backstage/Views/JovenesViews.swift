@@ -106,8 +106,7 @@ struct JovenesCardSurface: ViewModifier {
                 RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
                     .strokeBorder(BS.ink.opacity(0.08), lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
-            .shadow(color: .black.opacity(0.05), radius: 6, y: 4)
+            .cardShadow()
     }
 }
 
