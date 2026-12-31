@@ -49,6 +49,33 @@ extension View {
     func leavesUnderBar() -> some View { modifier(LeavesUnderBar()) }
 }
 
+/// A long page built a few cards at a time, from the top: what is on screen in the first frame, the rest in the ones that
+/// follow, so the page is there when the tab is touched. Not lazy: once built, a card is there and scrolling costs nothing
+/// (ADR-0114). `content` is given how many of its `total` cards to build. Outside the app it is all there at once.
+struct Gradually<Content: View>: View {
+    /// What fills the screen: a phone's, or a taller and wider one's.
+    static var step: Int { UIDevice.current.userInterfaceIdiom == .phone ? 4 : 10 }
+    @Environment(\.entrancesPlay) private var plays
+    let total: Int
+    @ViewBuilder let content: (Int) -> Content
+    @State private var built = Self.step
+
+    var body: some View {
+        // One view, whatever it holds, so there is one task and not one for each card.
+        VStack(alignment: .leading, spacing: 0) { content(plays ? built : .max) }
+            .task(id: total) {
+                while built < total {
+                    // A frame or two between one piece and the next, for the finger and for what is moving.
+                    try? await Task.sleep(for: .milliseconds(24))
+                    if Task.isCancelled { return }
+                    built += Self.step
+                }
+                // Whole from here on: a card that comes later is simply there.
+                if total > 0 { built = .max }
+            }
+    }
+}
+
 private struct Arrives: ViewModifier {
     @Environment(\.entrancesPlay) private var plays
     let index: Int

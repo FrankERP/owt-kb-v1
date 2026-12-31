@@ -298,12 +298,24 @@ enum Mixes {
 enum Library {
     /// The web's `normalizeText`: case and accents folded, so «Él» files under E.
     static func fold(_ text: String) -> String {
-        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es_MX")).lowercased()
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: spanish).lowercased()
     }
+
+    private static let spanish = Locale(identifier: "es_MX")
 
     static func byTitle(_ a: LibrarySong, _ b: LibrarySong) -> Bool {
         let (x, y) = (fold(a.title), fold(b.title))
         return x == y ? a.id < b.id : x < y
+    }
+
+    /// A to Z. Each title is folded once and not at every comparison: this runs at each letter typed in the search.
+    static func byTitle(_ songs: [LibrarySong]) -> [LibrarySong] {
+        let filed: [(title: String, song: LibrarySong)] = songs.map { (fold($0.title), $0) }
+        let sorted = filed.sorted { a, b -> Bool in
+            if a.title == b.title { return a.song.id < b.song.id }
+            return a.title < b.title
+        }
+        return sorted.map { $0.song }
     }
 
     struct LetterGroup: Identifiable, Equatable {
@@ -322,7 +334,7 @@ enum Library {
         }
         var letters = groups.keys.filter { $0 != "#" }.sorted()
         if groups["#"] != nil { letters.append("#") }
-        return letters.map { LetterGroup(letter: $0, songs: (groups[$0] ?? []).sorted(by: byTitle)) }
+        return letters.map { LetterGroup(letter: $0, songs: byTitle(groups[$0] ?? [])) }
     }
 
     /// «Recién agregadas»: the last songs to join, newest first; one with no date is never new.
@@ -344,7 +356,7 @@ enum Library {
     /// search forgives.
     static func search(_ songs: [LibrarySong], _ query: String) -> [LibrarySong] {
         let q = fold(query.trimmingCharacters(in: .whitespaces))
-        guard !q.isEmpty else { return songs.sorted(by: byTitle) }
+        guard !q.isEmpty else { return byTitle(songs) }
         // A near miss needs enough letters to mean something: «gran» is one letter from «grac».
         let typed = words(q).filter { $0.count >= 5 }.map(sound)
         func rank(_ song: LibrarySong) -> Int? {

@@ -186,6 +186,23 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(groups[2].songs.map(\.title), ["Él vive", "eres"])
     }
 
+    func testTheWholeListAndTwoSongsAgreeOnTheOrder() {
+        let all = [song("Él vive"), song("eres"), song("Ábrenos"), song("abrenos"), song("10,000 razones")]
+        XCTAssertEqual(Library.byTitle(all).map(\.id), all.sorted(by: Library.byTitle).map(\.id))
+        XCTAssertEqual(Library.byTitle(all).map(\.title), ["10,000 razones", "abrenos", "Ábrenos", "Él vive", "eres"])
+    }
+
+    /// Behind a picture that hides it, the placeholder is not built; behind one with holes it still has to be.
+    func testOnlyAPictureWithNoHolesHidesWhatIsUnderIt() {
+        func picture(opaque: Bool) -> UIImage {
+            let format = UIGraphicsImageRendererFormat()
+            format.opaque = opaque
+            return UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4), format: format).image { _ in }
+        }
+        XCTAssertTrue(picture(opaque: true).isOpaque)
+        XCTAssertFalse(picture(opaque: false).isOpaque)
+    }
+
     func testRecentIsNewestFirstAndSkipsUndated() {
         let recent = Library.recent([song("a", added: "2026-01-01T00:00:00Z"), song("b"), song("c", added: "2026-03-01T00:00:00Z")], count: 8)
         XCTAssertEqual(recent.map(\.title), ["c", "a"])
