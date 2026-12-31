@@ -428,6 +428,8 @@ struct LibraryScreen: View {
                 }
             }
             .padding(.top, 28)
+            // A lazy list only guesses how tall it is: the title and the line under it never pay for the guess.
+            .layoutPriority(1)
             switch catalogue {
             case .idle, .loading:
                 VStack(spacing: 10) {
@@ -476,6 +478,7 @@ struct LibraryScreen: View {
             .font(.bsBody(17))
             .foregroundStyle(BS.inkMuted)
             .padding(.top, 4)
+            .layoutPriority(1)
         HStack(alignment: .center, spacing: 12) {
             SearchLine(query: $query, focusRequest: searchFocus)
             if let editFilters {
@@ -488,7 +491,7 @@ struct LibraryScreen: View {
         VStack(alignment: .leading, spacing: 0) {
             switch listing {
             case .filtered:
-                matches("Filtradas", songs.sorted(by: Library.byTitle), none: "Ninguna canción tiene esos filtros.")
+                matches("Filtradas", Library.byTitle(songs), none: "Ninguna canción tiene esos filtros.")
             case .found:
                 matches(
                     "Resultados", Library.search(songs, query),
@@ -544,11 +547,23 @@ struct LibraryScreen: View {
             }
             .padding(.horizontal, -20)
         }
-        ForEach(Library.byLetter(songs)) { group in
-            SheetTitle(text: group.letter, hairline: true, count: group.songs.count)
-                .padding(.top, 28)
-                .padding(.bottom, 6)
-            rows(group.songs)
+        let letters = Library.byLetter(songs)
+        // Every letter in one lazy stack, and not a stack to each: each one worked out what it shows again on every frame of
+        // a scroll, the twenty off screen too.
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(letters) { group in
+                SheetTitle(text: group.letter, hairline: true, count: group.songs.count)
+                    .padding(.top, 28)
+                    .padding(.bottom, 6)
+                let first = group.songs.first?.id
+                ForEach(group.songs) { row($0, ruled: $0.id != first).transition(Motion.row) }
+            }
+        }
+        .animation(Motion.move, value: songs.map(\.id))
+        // The letters off screen are not there for VoiceOver's headings: this is its way to jump to one.
+        .accessibilityElement(children: .contain)
+        .accessibilityRotor("Letras") {
+            ForEach(letters) { AccessibilityRotorEntry($0.letter, id: $0.id) }
         }
     }
 
