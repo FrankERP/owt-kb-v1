@@ -226,6 +226,7 @@ final class MuestraUITests: XCTestCase {
             let from = app.buttons.matching(NSPredicate(format: "label == %@", "Atril")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 230, dy: 0)), withVelocity: 500, thenHoldForDuration: 0)
             pause(1); i -= 1
+            print("== SWIPE Atril estaba en \(from.screenPoint)")
             check("empezando sobre Atril", place(), n(i))
             let closes = app.buttons["Cerrar Atril"].exists
             print("== SWIPE \(closes ? "MAL" : "bien"): Atril no se abrió"); XCTAssertFalse(closes)
