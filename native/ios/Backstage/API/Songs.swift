@@ -310,9 +310,12 @@ enum Library {
 
     /// A to Z. Each title is folded once and not at every comparison: this runs at each letter typed in the search.
     static func byTitle(_ songs: [LibrarySong]) -> [LibrarySong] {
-        songs.map { (song: $0, title: fold($0.title)) }
-            .sorted { a, b in a.title == b.title ? a.song.id < b.song.id : a.title < b.title }
-            .map(\.song)
+        let filed: [(title: String, song: LibrarySong)] = songs.map { (fold($0.title), $0) }
+        let sorted = filed.sorted { a, b -> Bool in
+            if a.title == b.title { return a.song.id < b.song.id }
+            return a.title < b.title
+        }
+        return sorted.map { $0.song }
     }
 
     struct LetterGroup: Identifiable, Equatable {
