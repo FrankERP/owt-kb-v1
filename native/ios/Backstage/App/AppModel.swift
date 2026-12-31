@@ -214,6 +214,7 @@ final class AppModel {
     static func live() -> AppModel {
         // Muestra only, never merged: signed in as an invented person against the invented server.
         if ProcessInfo.processInfo.environment["MUESTRA"] == "1" {
+            _ = Medidor.shared
             return AppModel(
                 config: AppConfig(origin: AppConfig.localOrigin),
                 store: MemoryTokenStore(TokenSet(accessToken: "muestra", refreshToken: "muestra", accessExpiresAt: .distantFuture)),

@@ -102,6 +102,7 @@ final class SongTurn {
         guard song == front, front.place != nil else { return false }
         // Before the first song stands the service, and that way is the system's own.
         held = side > 0 || front.neighbour(side) != nil
+        if held { Medidor.shared.begin("dedo") }
         return held
     }
 
@@ -145,6 +146,7 @@ final class SongTurn {
         let standing = pages
         finish()
         guard let song = front.neighbour(side) else { return }
+        Medidor.shared.begin("flecha")
         self.fromPage = fromPage
         if still {
             swap(side)
@@ -183,7 +185,7 @@ final class SongTurn {
         slide += 1
         let mine = slide
         animate(Motion.slide, { offset = -CGFloat(coming.side) * (width + SongTurnMath.gap) }) { [weak self] in
-            if let self, mine == self.slide { self.finish() }
+            if let self, mine == self.slide { self.finish(); Medidor.shared.end() }
         }
     }
 
@@ -192,7 +194,7 @@ final class SongTurn {
         slide += 1
         let mine = slide
         animate(Motion.move, { offset = 0 }) { [weak self] in
-            if let self, mine == self.slide { self.rest() }
+            if let self, mine == self.slide { self.rest(); Medidor.shared.end() }
         }
     }
 

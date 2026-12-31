@@ -3,6 +3,11 @@ import json, os, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 here = os.path.dirname(os.path.abspath(__file__))
 data = json.load(open(os.path.join(here, "fixtures.json")))
+if os.environ.get("LARGA"):
+    # A real song's length: about seventy lines with their chords.
+    for k, v in data.items():
+        if k.startswith("/api/app/v1/songs/") and v["s"] == 200:
+            for c in v["b"]["song"].get("charts") or []: c["content"] = "\n\n".join([c["content"], c["content"].replace("# ", "# Otra vez ")])
 class H(BaseHTTPRequestHandler):
     def answer(self, status, body, kind="application/json"):
         self.send_response(status); self.send_header("content-type", kind); self.send_header("content-length", str(len(body))); self.end_headers(); self.wfile.write(body)

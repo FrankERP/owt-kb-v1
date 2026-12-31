@@ -21,6 +21,7 @@ final class MuestraUITests: XCTestCase {
     private func start(_ ministry: String? = "worship") {
         app = XCUIApplication()
         app.launchEnvironment["MUESTRA"] = "1"
+        if let medir = ProcessInfo.processInfo.environment["MEDIR"] { app.launchEnvironment["MEDIR"] = medir }
         // nil: no ministry forced, so the menu can change it (launched straight into Jóvenes the run never ended).
         app.launchArguments = ["-AppleLanguages", "(es-MX)", "-AppleLocale", "es_MX"] + (ministry.map { ["-main.ministry.m0", $0] } ?? [])
         app.launch()
@@ -191,6 +192,21 @@ final class MuestraUITests: XCTestCase {
     private func check(_ what: String, _ got: String, _ want: String) {
         print("== SWIPE \(got == want ? "bien" : "MAL"): \(what): \(got.isEmpty ? "sin barra" : got)")
         XCTAssertEqual(got, want, what)
+    }
+
+    /// How long the main thread works while the songs pass: the ones seen for the first time, and then again.
+    func testMedir() {
+        start()
+        guard tap("sábado 9 de enero", kind: .button) else { return }
+        guard tap("Alto y claro") else { return }
+        pause(3)
+        let of = place().split(separator: " ").compactMap { Int($0) }.last ?? 4
+        for _ in 0..<3 {
+            for _ in 1..<of { swipe(from: (0.85, 0.6), to: (0.25, 0.6), velocity: 500); pause(1.5) }
+            for _ in 1..<of { swipe(from: (0.25, 0.6), to: (0.85, 0.6), velocity: 500); pause(1.5) }
+        }
+        for _ in 1..<of { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Canción siguiente")).firstMatch.tap(); pause(2) }
+        print("== MEDIR termina en \(place())")
     }
 
     func testSwipe() {
