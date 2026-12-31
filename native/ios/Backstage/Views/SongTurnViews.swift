@@ -10,11 +10,14 @@ import UIKit
 @Observable
 final class SongPageSurroundings {
     var front: Bool
+    /// How much of it is there (`SongDrawn`).
+    var drawn: Int
     var room: EdgeInsets
     var values: EnvironmentValues
 
-    init(front: Bool, room: EdgeInsets, values: EnvironmentValues) {
+    init(front: Bool, drawn: Int, room: EdgeInsets, values: EnvironmentValues) {
         self.front = front
+        self.drawn = drawn
         self.room = room
         self.values = values
     }
@@ -23,6 +26,30 @@ final class SongPageSurroundings {
 extension EnvironmentValues {
     /// False on a song that waits beside the one on screen: it is drawn, and nothing of it runs or answers.
     @Entry var songInFront = true
+    /// How much of a song's page is there: a page that waits is built a piece at a time (`SongDrawn`).
+    @Entry var songDrawn = SongDrawn.whole
+}
+
+/// A long song built in one go holds the phone for longer than a finger forgives. Its page is born with what a screen
+/// shows, and what is farther down joins it step by step.
+enum SongDrawn {
+    /// The page as it is born beside another.
+    static let first = 0
+    /// Everything: a page opened by itself starts there.
+    static let whole = 4
+
+    /// How many of the words' lines are there.
+    static func lines(_ drawn: Int) -> Int {
+        switch drawn {
+        case ..<1: 16
+        case 1: 40
+        default: .max
+        }
+    }
+
+    /// What comes after the words: the mixes first, then the links and the days it was sung.
+    static func mixes(_ drawn: Int) -> Bool { drawn >= 3 }
+    static func rest(_ drawn: Int) -> Bool { drawn >= whole }
 }
 
 private struct SongStripPage<Content: View>: View {
@@ -33,6 +60,7 @@ private struct SongStripPage<Content: View>: View {
         content
             .safeAreaPadding(around.room)
             .environment(\.songInFront, around.front)
+            .environment(\.songDrawn, around.drawn)
             // The keyboard asks for a page by this: a waiting one is nobody's.
             .environment(\.pageID, around.front ? around.values.pageID : nil)
             .environment(\.self, around.values)
@@ -69,6 +97,8 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
         let song: SongSeed
         let host: UIHostingController<SongStripPage<Content>>
         let around: SongPageSurroundings
+
+        @MainActor var isWhole: Bool { around.drawn >= SongDrawn.whole }
     }
 
     private let turn: SongTurn
@@ -157,13 +187,13 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
     }
 
     /// The page of a song, built if it was not. The same place in another set is another song.
-    private func build(_ song: SongSeed) {
+    private func build(_ song: SongSeed, drawn: Int) {
         let place = place(of: song)
         if let page = pages[place] {
             if page.song == song { return }
             remove(place)
         }
-        let around = SongPageSurroundings(front: song == turn.front, room: room, values: values)
+        let around = SongPageSurroundings(front: song == turn.front, drawn: drawn, room: room, values: values)
         let host = UIHostingController(rootView: SongStripPage(around: around, content: page(song)))
         // The page's own bars and the screen's are `room`: UIKit's count would add them twice, and change as it moves.
         host.safeAreaRegions = []
@@ -175,6 +205,12 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
         host.view.layoutIfNeeded()
         host.view.accessibilityElementsHidden = !around.front
         pages[place] = Page(song: song, host: host, around: around)
+    }
+
+    /// The next piece of a page that is still being built.
+    private func grow(_ page: Page) {
+        page.around.drawn += 1
+        page.host.view.layoutIfNeeded()
     }
 
     private func remove(_ place: Int) {
@@ -196,7 +232,7 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
     func rested() {
         // Before it has a size there is nothing to lay out.
         guard isViewLoaded, turn.width > 0 else { return }
-        build(turn.front)
+        build(turn.front, drawn: SongDrawn.whole)
         turned()
         for page in pages.values {
             let front = page.song == turn.front
@@ -228,8 +264,8 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
         }
     }
 
-    /// Builds what stands beside the song on screen, one page at a time and never under a finger; whatever is farther
-    /// goes. So a swipe finds its page there.
+    /// Finishes the song on screen, then builds what stands beside it, a piece at a time and never under a finger;
+    /// whatever is farther goes. So a swipe finds its page there.
     private func prepare(after wait: Duration) {
         preparing?.cancel()
         guard arrived else { return }
@@ -239,22 +275,33 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
                 guard let self, self.view.window != nil else { return }
                 let heading = self.turn.heading
                 let wanted = [heading.neighbour(1), heading.neighbour(-1)].compactMap { $0 }
-                if let song = wanted.first(where: { self.pages[self.place(of: $0)]?.song != $0 }) {
-                    await self.read(song)
+                if let page = self.page(of: heading), !page.isWhole {
+                    // Somebody is about to read it: only a finger that passes songs goes first.
+                    if !self.turn.held { self.grow(page) }
+                } else if let song = wanted.first(where: { self.page(of: $0)?.isWhole != true }) {
+                    let page = self.page(of: song)
+                    if page == nil { await self.read(song) }
                     if Task.isCancelled { return }
-                    if self.isQuiet, heading == self.turn.heading { self.build(song) }
+                    if self.isQuiet, heading == self.turn.heading {
+                        if let page { self.grow(page) } else { self.build(song, drawn: SongDrawn.first) }
+                    }
                 } else if self.turn.atRest {
                     self.clear(but: [heading] + wanted)
                     return
                 }
-                try? await Task.sleep(for: .milliseconds(80))
+                // A few frames for whoever touches the screen meanwhile.
+                try? await Task.sleep(for: .milliseconds(50))
             }
         }
     }
 
+    private func page(of song: SongSeed) -> Page? {
+        pages[place(of: song)].flatMap { $0.song == song ? $0 : nil }
+    }
+
     /// A slide goes on by itself while a page is built; a finger, or words still moving, would feel it.
     private var isQuiet: Bool {
-        guard !turn.held, let page = pages[place(of: turn.heading)] else { return false }
+        guard !turn.held, let page = page(of: turn.heading) else { return false }
         return Self.scroll(in: page.host.view).map { !($0.isTracking || $0.isDragging || $0.isDecelerating) } ?? true
     }
 
@@ -274,7 +321,8 @@ final class SongStripController<Content: View>: UIViewController, SongTurnStage 
         return abs(left) < 0.5 ? 0 : left
     }
 
-    func ready(_ song: SongSeed) { build(song) }
+    /// Nobody had time to build it: what a screen shows is enough to start.
+    func ready(_ song: SongSeed) { build(song, drawn: SongDrawn.first) }
 
     func place(_ offset: CGFloat) {
         let there = rest + offset

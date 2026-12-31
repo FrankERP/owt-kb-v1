@@ -35,8 +35,10 @@ simulator with a chart of 68 lines: building the page that comes, as the finger 
 480 ms, and moving the pages through SwiftUI's `.offset` cost 11 ms a frame. So:
 
 - **The songs beside the one on screen are built before anybody asks for them**, one at a time and only while nothing
-  moves. They wait: nothing of them runs, answers the keyboard or is read aloud, and one that is left goes back to its top.
-- **The strip of pages is Core Animation's** (`SongStrip`): a drag moves one layer, and a slide runs outside the app, at
+  moves, and each a piece at a time: what a screen shows first, then what is farther down (`SongDrawn`). Whole, a long
+  page still took some 400 ms. They wait: nothing of them runs, answers the keyboard or is read aloud, and one that is left goes back to its top.
+- **The strip of pages is Core Animation's** (`SongStrip`): a drag moves one layer (moving the *view* made UIKit work out every
+  safe area inside it, 10 ms a frame), and a slide runs outside the app, at
   the finger's own speed when it let go. A finger that catches the pages on their way takes them from where they are seen.
 - **A chart's line is drawn in one piece** (`ChordRow`), not as a stack of texts for each word.
 - **The app asks for the screen's 120 frames** (`CADisableMinimumFrameDurationOnPhone`), which an iPhone gives no app
