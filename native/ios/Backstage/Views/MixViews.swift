@@ -411,6 +411,7 @@ struct MixScrubber: View {
             )
         }
         .frame(height: height)
+        .keepsSwipes()
         .accessibilityElement()
         .accessibilityLabel("Posición")
         .accessibilityValue("\(Mixes.clock(player.elapsed)) de \(Mixes.clock(player.duration))")

@@ -55,8 +55,12 @@ Backstage «B» mark, resized from `public/backstage-mark-v2.png`, the same mark
   service.
 - **Only the chords move** when the key changes (`ChordName`), by the shorter way round (`Transpose.rises`).
 - **The set travels inside the seed** (`SongSeed.set`, a `SetRun`, `API/Stage.swift`): it lives as long as the page.
-  «Sigue» swaps the song inside `SongView`, so the stack keeps one page and Back returns to the service. The seed also
+  Another song takes this one's place inside `SongView`, so the stack keeps one page and Back returns to the service. The seed also
   keeps its place there (`spot`), for a set that sings a song twice. A past day's «Set completo» gives its songs no set.
+- **A swipe passes to the song beside it** ([ADR-0113](../../docs/adr/0113-a-sets-songs-pass-beside-each-other-under-a-bar-that-stays.md)):
+  `SongTurn` (`API/SongTurn.swift`) knows the song in front and the one coming in, `SongSwipe` (`Views/SongTurnViews.swift`)
+  is the pan and decides whose the finger is. «Sigue» and the arrows of «‹ 2 de 5 ›» take the same step. A control that is
+  dragged sideways inside a song's page wears `.keepsSwipes()`; a horizontal `ScrollView` needs nothing.
 - **Atril** (`Views/StageViews.swift`) measures every line it draws and `StagePages` cuts the pages on whole lines,
   leaving blank under the last one so its page starts on a line too. Going back past a song's first page opens the one
   before on its last. Pedals arrive as key presses of a view that holds the keyboard (`KeyCatcher`), once per press.
@@ -91,6 +95,7 @@ The web, the iPhone and Android answer the same way (the web's side is in [`docs
 | A tab's big title | shrinks to 0.9 and fades as it goes under the bar, tied to the finger | the page went on |
 | A toast | rises 8 with a fade, 200 ms; goes with a fade, 120 | it happened, or it did not |
 | A song held to be moved | the system's own lift, as wide as its row | it is in your hand |
+| A song of a set passing to the next | follows the finger; lands in 320 ms, goes back in 200 | another song of the same set |
 | A panel, a fold, a segment's highlight | 320 ms | another part of the same screen |
 | A light tick (`.pick`) | one per value | one value among several |
 | A light tap (`.toggle`) | one | switched on or off, or lifted |

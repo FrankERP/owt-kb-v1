@@ -303,7 +303,6 @@ struct LibraryView: View {
                         // Only the chosen song closes by clearing the choice; what it opens pops as usual.
                         SongView(seed: chosen)
                             .environment(\.closePage) { self.chosen = nil }
-                            .readableColumn(AdaptiveLayout.wide)
                             .id(chosen.slug)
                     } else {
                         LibraryEmptyDetail()
@@ -379,9 +378,9 @@ struct RouteDestination: View {
             // The page grows from the very row or tile that was tapped and returns to it;
             // opened from somewhere that names no origin, it slides in like any page.
             if let origin = seed.origin {
-                SongView(seed: seed).readableColumn(AdaptiveLayout.wide).zoomDestination(id: origin, in: zoom)
+                SongView(seed: seed).zoomDestination(id: origin, in: zoom)
             } else {
-                SongView(seed: seed).readableColumn(AdaptiveLayout.wide)
+                SongView(seed: seed)
             }
         }
     }
@@ -785,21 +784,66 @@ enum ScreenAwake {
     }
 }
 
-/// A song's page. «Sigue» puts the set's next song in this one's place, not on top of it: Back still returns to the
-/// service, and the song's own state (its key, its scroll, its click) goes with it.
+/// A song's page. The set's next song, or the one before, takes this one's place and is not put on top of it: Back still
+/// returns to the service, and the song's own state (its scroll, its click) goes with it. The buttons over the page are
+/// this view's own, so they stay still while two songs pass (ADR-0113).
 struct SongView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.songAlone) private var songAlone
     let seed: SongSeed
-    /// The song that took this page's place.
-    @State private var following: SongSeed?
+    @State private var turn: SongTurn
+    @State private var sides = EdgeInsets()
+    @State private var editing = false
+
+    init(seed: SongSeed) {
+        self.seed = seed
+        _turn = State(initialValue: SongTurn(seed))
+    }
+
+    /// «Editar» for a manager, once the page knows which song it shows (D7: the page's own read).
+    private var editAction: PageAction? {
+        guard case .signedIn(let me) = model.phase, me.managesSongs, model.openedSong(slug: turn.address(of: turn.front)) != nil else { return nil }
+        return PageAction(label: "Editar") {
+            // The page that opens the editor is the one that stays.
+            turn.finish()
+            editing = true
+        }
+    }
 
     var body: some View {
-        let shown = following ?? seed
-        SongScreen(seed: shown) { next in
-            following = next
-            // The whole page changed: VoiceOver starts again from its top.
-            UIAccessibility.post(notification: .screenChanged, argument: nil)
+        let front = turn.front
+        ZStack {
+            // By the song: the page that came in beside the other is the same one, words and all, once it is alone.
+            ForEach(turn.pages, id: \.self) { song in
+                SongScreen(seed: song, turn: turn, editing: song == front ? $editing : .constant(false))
+                    .readableColumn(AdaptiveLayout.wide)
+                    .modifier(TurningPage(turn: turn, song: song))
+                    .transition(.opacity)
+            }
         }
-        .id(shown)
+        .clipShape(SidesOnly(insets: sides))
+        .background(BS.base.ignoresSafeArea())
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sides = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width + $0.safeAreaInsets.leading + $0.safeAreaInsets.trailing } action: { turn.width = $0 }
+        .closablePage(
+            action: editAction, songAlone: songAlone, veiled: false,
+            steps: SetSteps(front) { turn.go($0) }, column: sizeClass == .regular ? AdaptiveLayout.wide : nil
+        )
+        .onChange(of: reduceMotion, initial: true) { _, still in turn.still = still }
+        .onChange(of: seed) { _, seed in turn.open(seed) }
+        .onAppear {
+            turn.prepare = { [model, unowned turn] song in _ = model.keptSong(slug: turn.address(of: song)) }
+            turn.changed = { song, fromPage in
+                // What was pressed went away with the page: VoiceOver starts again from the top of the new one.
+                if fromPage { UIAccessibility.post(notification: .screenChanged, argument: nil) }
+                // Said when VoiceOver has finished its sentence, leaving its cursor where the person put it.
+                UIAccessibility.post(notification: .announcement, argument: NSAttributedString(
+                    string: SetSteps.said(song), attributes: [.accessibilitySpeechQueueAnnouncement: true]
+                ))
+            }
+        }
     }
 }
 
@@ -808,19 +852,18 @@ private struct SongScreen: View {
     @Environment(\.dismiss) private var dismiss
     /// The Biblioteca's chosen song on an iPad sits on no stack: a deleted song clears the choice instead.
     @Environment(\.closePage) private var closePage
-    @Environment(\.songAlone) private var songAlone
     let seed: SongSeed
-    let openNext: (SongSeed) -> Void
+    let turn: SongTurn
+    /// Asked by the page's button, which stands over every song of the set.
+    @Binding var editing: Bool
     @State private var load: AppModel.SongLoad?
     @State private var autoscroll = Autoscroll()
     @State private var places = SongPlaces()
-    /// The song's address after an edit renamed it (N-S1): the slug follows the title.
-    @State private var slug: String?
-    @State private var editing = false
     /// The song was deleted from its editor: the page closes once the editor has.
     @State private var gone = false
 
-    private var currentSlug: String { slug ?? seed.slug }
+    /// After an edit renamed it, too (N-S1): the slug follows the title.
+    private var currentSlug: String { turn.address(of: seed) }
 
     private var read: AppModel.SongLoad? { load ?? model.openedSong(slug: currentSlug).map { .loaded($0) } }
 
@@ -828,12 +871,6 @@ private struct SongScreen: View {
     private var outline: SongOutline {
         guard case .loaded(let detail) = read else { return SongOutline() }
         return SongPage.outline(detail, seed: seed, keys: model.songKeys)
-    }
-
-    /// «Editar» for a manager, once the page knows which song it shows (D7: the page's own read).
-    private var editAction: PageAction? {
-        guard case .signedIn(let me) = model.phase, me.managesSongs, case .loaded = load else { return nil }
-        return PageAction(label: "Editar") { editing = true }
     }
 
     var body: some View {
@@ -845,10 +882,11 @@ private struct SongScreen: View {
                 autoscroll: autoscroll,
                 places: places,
                 room: autoscroll.roomHeight,
-                openNext: openNext
+                openNext: { _ in turn.go(1, fromPage: true) }
             ) {
                 Task { await fetch() }
             }
+            .background(SongSwipeCatcher(turn: turn, song: seed))
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { autoscroll.roomHeight = $0 }
         .fadesUnderBars()
@@ -863,7 +901,6 @@ private struct SongScreen: View {
         }
         .animation(Motion.fade, value: autoscroll.mode == .off)
         .background(BS.base.ignoresSafeArea())
-        .closablePage(action: editAction, songAlone: songAlone, veiled: false)
         // Chords and lyrics are read on a music stand: the screen must not dim mid-song (Fable review 2026-12-23).
         // Every way to a song (the Biblioteca, a service's setlist, Inicio) opens this page, so this covers them.
         .onAppear {
@@ -880,11 +917,11 @@ private struct SongScreen: View {
             await fetch()
         }
         .fullScreenCover(isPresented: $editing, onDismiss: { if gone { if let closePage { closePage() } else { dismiss() } } }) {
-            if case .loaded(let detail) = load {
+            if case .loaded(let detail) = read {
                 SongEditorSheet(songId: detail.song.id) { finish in
                     switch finish {
                     case .saved(let newSlug):
-                        if !newSlug.isEmpty { slug = newSlug }
+                        if !newSlug.isEmpty { turn.rename(seed, to: newSlug) }
                         Task { await fetch() }
                     case .deleted, .missing:
                         gone = true

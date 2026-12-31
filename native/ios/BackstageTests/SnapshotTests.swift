@@ -727,6 +727,13 @@ final class SnapshotTests: XCTestCase {
                 SongPage(seed: inSet, load: .loaded(Fixture.played), openNext: { _ in }, retry: {}),
                 scheme: scheme, to: "\(dir)/71-cancion-sigue-\(suffix).png"
             )
+            // The bar over a set's songs: where this one stands, between Back and «Editar».
+            try render(
+                Color.clear.frame(height: 60).closablePage(
+                    action: PageAction(label: "Editar") {}, veiled: false, steps: SetSteps(inSet) { _ in }
+                ),
+                scheme: scheme, width: 375, to: "\(dir)/71b-cancion-2-de-5-\(suffix).png"
+            )
             for (index, name) in [(3, "72-atril"), (4, "73-atril-sin-cargar")] {
                 try render(
                     StageScreen(

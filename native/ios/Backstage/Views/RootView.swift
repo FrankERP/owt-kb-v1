@@ -1123,6 +1123,10 @@ private struct ClosablePage: ViewModifier {
     var songAlone: SongAlone?
     /// Off on a song, whose cover's colours reach the top edge.
     var veiled = true
+    /// Between the two ends: a song's place in its set (ADR-0113).
+    var steps: SetSteps?
+    /// The buttons keep to the page's own column where the page is wider than it.
+    var column: CGFloat?
 
     func body(content: Content) -> some View {
         if besideList {
@@ -1137,39 +1141,62 @@ private struct ClosablePage: ViewModifier {
             .toolbar(.hidden, for: .navigationBar)
             .answersBack { if let closePage { closePage() } else { dismiss() } }
             .safeAreaInset(edge: .top, spacing: 0) {
-                HStack(spacing: 8) {
-                    if closePage == nil {
-                        PageCornerButton.back { dismiss() }
-                    }
-                    if let songAlone {
-                        PageCornerButton(
-                            songAlone.on ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                            label: songAlone.on ? "Mostrar la lista" : "Ver la canción a pantalla completa",
-                            action: songAlone.toggle
-                        )
-                    }
-                    Spacer()
-                    if let action {
-                        Button(action: action.perform) {
-                            Text(action.label)
-                                .font(.bsBody(15, .semibold))
-                                .foregroundStyle(BS.ink)
-                                .padding(.horizontal, 16)
-                                .frame(height: 40)
-                                .floatingGlass(in: Capsule())
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
+                Group {
+                    if let steps {
+                        BarWithMiddle {
+                            leading
+                            SetStepper(steps: steps)
+                            trailing
                         }
-                        .buttonStyle(PressStyle())
-                    }
-                    if let closePage {
-                        PageCornerButton("xmark", label: "Cerrar", action: closePage)
+                    } else {
+                        HStack(spacing: 8) {
+                            leading
+                            Spacer()
+                            trailing
+                        }
                     }
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 2)
                 .background { if veiled { veil } }
+                .frame(maxWidth: column)
             }
+    }
+
+    private var leading: some View {
+        HStack(spacing: 8) {
+            if closePage == nil {
+                PageCornerButton.back { dismiss() }
+            }
+            if let songAlone {
+                PageCornerButton(
+                    songAlone.on ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                    label: songAlone.on ? "Mostrar la lista" : "Ver la canción a pantalla completa",
+                    action: songAlone.toggle
+                )
+            }
+        }
+    }
+
+    private var trailing: some View {
+        HStack(spacing: 8) {
+            if let action {
+                Button(action: action.perform) {
+                    Text(action.label)
+                        .font(.bsBody(15, .semibold))
+                        .foregroundStyle(BS.ink)
+                        .padding(.horizontal, 16)
+                        .frame(height: 40)
+                        .floatingGlass(in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
+            }
+            if let closePage {
+                PageCornerButton("xmark", label: "Cerrar", action: closePage)
+            }
+        }
     }
 
     /// What scrolls under the corner fades into the page's own colour first: the arrow sits where a list has its
@@ -1218,8 +1245,10 @@ struct PageAction {
 }
 
 extension View {
-    func closablePage(action: PageAction? = nil, songAlone: SongAlone? = nil, veiled: Bool = true) -> some View {
-        modifier(ClosablePage(action: action, songAlone: songAlone, veiled: veiled))
+    func closablePage(
+        action: PageAction? = nil, songAlone: SongAlone? = nil, veiled: Bool = true, steps: SetSteps? = nil, column: CGFloat? = nil
+    ) -> some View {
+        modifier(ClosablePage(action: action, songAlone: songAlone, veiled: veiled, steps: steps, column: column))
     }
 
     /// `back` is what the page's own arrow does, its question about unsaved work included.
