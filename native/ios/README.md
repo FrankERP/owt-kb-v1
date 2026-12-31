@@ -60,7 +60,9 @@ Backstage «B» mark, resized from `public/backstage-mark-v2.png`, the same mark
 - **A swipe passes to the song beside it** ([ADR-0113](../../docs/adr/0113-a-sets-songs-pass-beside-each-other-under-a-bar-that-stays.md)):
   `SongTurn` (`API/SongTurn.swift`) knows the song in front and the one coming in, `SongSwipe` (`Views/SongTurnViews.swift`)
   is the pan and decides whose the finger is. «Sigue» and the arrows of «‹ 2 de 5 ›» take the same step. A control that is
-  dragged sideways inside a song's page wears `.keepsSwipes()`; a horizontal `ScrollView` needs nothing.
+  dragged sideways inside a song's page wears `.keepsSwipes()`; a horizontal `ScrollView` needs nothing. The pages are
+  moved by `SongStrip`, which builds the songs beside the one on screen while nothing moves: what runs or answers by itself
+  in a song's page asks `songInFront` first.
 - **Atril** (`Views/StageViews.swift`) measures every line it draws and `StagePages` cuts the pages on whole lines,
   leaving blank under the last one so its page starts on a line too. Going back past a song's first page opens the one
   before on its last. Pedals arrive as key presses of a view that holds the keyboard (`KeyCatcher`), once per press.

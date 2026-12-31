@@ -558,6 +558,21 @@ final class AppModel {
         return kept
     }
 
+    /// The phone's copy of a song that may be asked for next, read away from the screen. Nobody opened it yet.
+    func readAhead(slug: String) async {
+        guard openedSongs[slug] == nil, let songCache, let memberId = signedInMemberId else { return }
+        let generation = sessionGeneration
+        let kept = await Task.detached(priority: .userInitiated) { songCache.load(slug: slug, memberId: memberId) }.value
+        guard let kept, generation == sessionGeneration, openedSongs[slug] == nil else { return }
+        openedSongs[slug] = kept
+    }
+
+    /// The person has it on screen: its copy is one of those the phone keeps. Written away from the screen.
+    func songOpened(slug: String) {
+        guard let songCache, let memberId = signedInMemberId else { return }
+        Task.detached(priority: .utility) { songCache.markOpened(slug: slug, memberId: memberId, at: Date()) }
+    }
+
     /// The song left the catalogue (or the person may no longer read it): no copy of it stays.
     private func forgetSong(slug: String) {
         openedSongs[slug] = nil
@@ -605,15 +620,16 @@ final class AppModel {
         }
     }
 
-    func loadSong(slug: String) async -> SongLoad {
+    /// `opened` false: read ahead, nobody has it on screen yet.
+    func loadSong(slug: String, opened: Bool = true) async -> SongLoad {
         // An answer that lands after the session ended is neither kept nor shown (Fable review 2026-12-23).
         let generation = sessionGeneration
         do {
             let (answer, bytes) = try await api.song(slug: slug)
             guard generation == sessionGeneration else { return .failed("") }
-            openedSongs[slug] = answer.song
+            if openedSongs[slug] != answer.song { openedSongs[slug] = answer.song }
             if let memberId = signedInMemberId {
-                songCache?.save(bytes, slug: slug, memberId: memberId, at: Date(), opened: true)
+                songCache?.save(bytes, slug: slug, memberId: memberId, at: Date(), opened: opened)
             }
             return .loaded(answer.song)
         } catch APIError.notFound {

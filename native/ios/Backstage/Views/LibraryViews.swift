@@ -794,8 +794,6 @@ struct SongView: View {
     @Environment(\.songAlone) private var songAlone
     let seed: SongSeed
     @State private var turn: SongTurn
-    @State private var sides = EdgeInsets()
-    @State private var editing = false
 
     init(seed: SongSeed) {
         self.seed = seed
@@ -808,33 +806,30 @@ struct SongView: View {
         return PageAction(label: "Editar") {
             // The page that opens the editor is the one that stays.
             turn.finish()
-            editing = true
+            turn.editing = true
         }
     }
 
     var body: some View {
-        let front = turn.front
-        ZStack {
-            // By the song: the page that came in beside the other is the same one, words and all, once it is alone.
-            ForEach(turn.pages, id: \.self) { song in
-                SongScreen(seed: song, turn: turn, editing: song == front ? $editing : .constant(false))
+        GeometryReader { room in
+            SongStrip(turn: turn, room: room.safeAreaInsets) { [model, turn] song in
+                await model.readAhead(slug: turn.address(of: song))
+            } page: { song in
+                SongScreen(seed: song, turn: turn)
                     .readableColumn(AdaptiveLayout.wide)
-                    .modifier(TurningPage(turn: turn, song: song))
-                    .transition(.opacity)
             }
+            .ignoresSafeArea()
         }
-        .clipShape(SidesOnly(insets: sides))
+        // The editor's keyboard is not this page's.
+        .ignoresSafeArea(.keyboard)
         .background(BS.base.ignoresSafeArea())
-        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sides = $0 }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width + $0.safeAreaInsets.leading + $0.safeAreaInsets.trailing } action: { turn.width = $0 }
         .closablePage(
             action: editAction, songAlone: songAlone, veiled: false,
-            steps: SetSteps(front) { turn.go($0) }, column: sizeClass == .regular ? AdaptiveLayout.wide : nil
+            steps: SetSteps(turn.front) { turn.go($0) }, column: sizeClass == .regular ? AdaptiveLayout.wide : nil
         )
         .onChange(of: reduceMotion, initial: true) { _, still in turn.still = still }
         .onChange(of: seed) { _, seed in turn.open(seed) }
         .onAppear {
-            turn.prepare = { [model, unowned turn] song in _ = model.keptSong(slug: turn.address(of: song)) }
             turn.changed = { song, fromPage in
                 // What was pressed went away with the page: VoiceOver starts again from the top of the new one.
                 if fromPage { UIAccessibility.post(notification: .screenChanged, argument: nil) }
@@ -854,8 +849,8 @@ private struct SongScreen: View {
     @Environment(\.closePage) private var closePage
     let seed: SongSeed
     let turn: SongTurn
-    /// Asked by the page's button, which stands over every song of the set.
-    @Binding var editing: Bool
+    /// False while it waits beside the song on screen.
+    @Environment(\.songInFront) private var inFront
     @State private var load: AppModel.SongLoad?
     @State private var autoscroll = Autoscroll()
     @State private var places = SongPlaces()
@@ -866,6 +861,11 @@ private struct SongScreen: View {
     private var currentSlug: String { turn.address(of: seed) }
 
     private var read: AppModel.SongLoad? { load ?? model.openedSong(slug: currentSlug).map { .loaded($0) } }
+
+    /// Asked by the page's button, which stands over every song of the set.
+    private var editing: Binding<Bool> {
+        Binding(get: { inFront && turn.editing }, set: { turn.editing = $0 })
+    }
 
     /// What the menu over the page goes to.
     private var outline: SongOutline {
@@ -886,7 +886,6 @@ private struct SongScreen: View {
             ) {
                 Task { await fetch() }
             }
-            .background(SongSwipeCatcher(turn: turn, song: seed))
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { autoscroll.roomHeight = $0 }
         .fadesUnderBars()
@@ -911,12 +910,24 @@ private struct SongScreen: View {
             ScreenAwake.release()
             autoscroll.stop()
         }
-        .task {
+        .task(id: inFront) {
+            // Beside the song on screen the phone's copy is enough; with none, its words are asked for now.
+            if !inFront, read != nil { return }
+            if inFront { model.songOpened(slug: currentSlug) }
             // The phone's copy at once (the only one with no signal), then what the server says now.
             if load == nil, let kept = model.keptSong(slug: currentSlug) { load = .loaded(kept) }
             await fetch()
         }
-        .fullScreenCover(isPresented: $editing, onDismiss: { if gone { if let closePage { closePage() } else { dismiss() } } }) {
+        .onChange(of: inFront) { _, inFront in
+            guard !inFront else { return }
+            // Another song took its place: coming back to it is opening it again, from the top. Once nobody sees it.
+            autoscroll.stop()
+            Task {
+                while !turn.atRest { try? await Task.sleep(for: .milliseconds(50)) }
+                if turn.front != seed { places.handle.move(to: 0, animated: false) }
+            }
+        }
+        .fullScreenCover(isPresented: editing, onDismiss: { if gone { if let closePage { closePage() } else { dismiss() } } }) {
             if case .loaded(let detail) = read {
                 SongEditorSheet(songId: detail.song.id) { finish in
                     switch finish {
@@ -934,9 +945,16 @@ private struct SongScreen: View {
     }
 
     private func fetch() async {
-        let answer = await model.loadSong(slug: currentSlug)
+        let answer = await model.loadSong(slug: currentSlug, opened: inFront)
+        // Drawing the whole page again takes a moment: not under a finger that is passing songs.
+        while !turn.atRest, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
         if Task.isCancelled { return }
-        withAnimation(Motion.fade) { load = answer }
+        // Almost always the server says what the phone already had: then there is nothing to draw.
+        if answer == read {
+            if load == nil { load = answer }
+        } else {
+            withAnimation(Motion.fade) { load = answer }
+        }
     }
 }
 
@@ -946,6 +964,7 @@ struct SongPage: View {
     /// Set on the Biblioteca's song beside its list (iPad): there the page starts under the list's bar, not at the top
     /// of the screen, and the cover's colours stay inside its head.
     @Environment(\.closePage) private var closesBesideList
+    @Environment(\.songDrawn) private var drawn
     let seed: SongSeed
     let load: AppModel.SongLoad?
     /// Where the key picked on this song is kept while the app is open; nil in a test.
@@ -1026,17 +1045,17 @@ struct SongPage: View {
                     }
                 }
                 // Whatever this song's own read said: on Sunday there is one right answer to «what now».
-                if load != nil, let next = seed.next, let openNext {
+                if load != nil, SongDrawn.mixes(drawn), let next = seed.next, let openNext {
                     NextInSet(song: next) { openNext(next) }
                         .columnWide()
                 }
                 if let detail {
-                    if !detail.mixes.isEmpty {
+                    if SongDrawn.mixes(drawn), !detail.mixes.isEmpty {
                         MixSection(detail: detail, playKey: seed.playKey)
                             .columnWide()
                             .songSection(outline.sections.firstIndex(of: SongOutline.mixes), of: places)
                     }
-                    if !detail.links.isEmpty {
+                    if SongDrawn.rest(drawn), !detail.links.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
                             SongSectionTitle(text: "Para escuchar y aprender", symbol: "headphones")
                                 .padding(.bottom, 6)
@@ -1047,7 +1066,7 @@ struct SongPage: View {
                         .columnWide()
                         .songSection(outline.sections.firstIndex(of: SongOutline.links), of: places)
                     }
-                    if !detail.history.isEmpty {
+                    if SongDrawn.rest(drawn), !detail.history.isEmpty {
                         SongHistorySection(plays: detail.history, slug: detail.song.slug)
                             .songSection(outline.sections.firstIndex(of: SongOutline.history), of: places)
                     }
@@ -1161,6 +1180,8 @@ struct SongPage: View {
                     startPoint: .top,
                     endPoint: .bottom
                 ))
+                // Drawn once: as a live blur the phone worked it out again on every frame the page moved.
+                .drawingGroup()
                 .offset(y: -rise)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -1292,6 +1313,7 @@ struct LyricsView: View {
 
 /// A lyric's lines one under another: a column of the page, or all of Atril.
 struct LyricLines: View {
+    @Environment(\.songDrawn) private var drawn
     let lines: [ChartLine]
     let scale: Double
     /// The words' parts in an earlier column.
@@ -1299,7 +1321,7 @@ struct LyricLines: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+            ForEach(Array(lines.prefix(SongDrawn.lines(drawn)).enumerated()), id: \.offset) { index, line in
                 switch line {
                 case .heading(let heading):
                     LyricEyebrow(text: heading, scale: scale, part: SongPartIndex.at(index, in: lines, before: partsBefore))
@@ -1494,6 +1516,7 @@ struct ChordProView: View {
 /// A chart's lines one under another: a column of the page, or all of Atril. When the key changes only the chords move,
 /// each with a short step in the direction of the change; the words stay where the eye left them.
 struct ChartLines: View {
+    @Environment(\.songDrawn) private var drawn
     let lines: [ChartLine]
     let semitones: Int
     let sounding: String?
@@ -1502,12 +1525,9 @@ struct ChartLines: View {
     /// The words' parts in an earlier column.
     var partsBefore = 0
 
-    /// The brand's own face: a fixed-width one is only for charts that place their chords with spaces.
-    private var chordFont: Font { .bsBody(16 * CGFloat(scale), .semibold) }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+            ForEach(Array(lines.prefix(SongDrawn.lines(drawn)).enumerated()), id: \.offset) { index, line in
                 switch line {
                 case .heading(let text):
                     LyricEyebrow(text: text, scale: scale, part: SongPartIndex.at(index, in: lines, before: partsBefore))
@@ -1522,37 +1542,13 @@ struct ChartLines: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .stageLine()
                 case .chords(let segments):
-                    let units = Self.units(segments)
-                    let wordless = units.allSatisfy { $0.words.trimmingCharacters(in: .whitespaces).isEmpty }
-                    FlowLayout(lineSpacing: 4) {
-                        ForEach(Array(units.enumerated()), id: \.offset) { _, unit in
-                            VStack(alignment: .leading, spacing: 1) {
-                                // A word with no chord keeps the row's height and takes no
-                                // width of its own, or a short word («a», «y») would be pushed
-                                // away from the next one.
-                                if let chord = unit.chord {
-                                    ChordName(
-                                        name: Transpose.shownChord(Transpose.chord(chord, by: semitones, sounding: sounding)),
-                                        rising: rising
-                                    )
-                                    .font(chordFont)
-                                    .padding(.trailing, 6)
-                                } else {
-                                    Text(" ")
-                                        .font(chordFont)
-                                        .frame(width: 0)
-                                }
-                                if !wordless {
-                                    // A plain space at a segment's edge would be trimmed away and
-                                    // close the gap between two words.
-                                    Text(unit.words.replacingOccurrences(of: " ", with: "\u{00A0}"))
-                                        .font(.bsBody(16 * CGFloat(scale)))
-                                        .foregroundStyle(BS.ink)
-                                }
-                            }
-                            .fixedSize()
-                        }
-                    }
+                    ChordRow(
+                        units: Self.units(segments).map { unit in
+                            Unit(chord: unit.chord.map { Transpose.shownChord(Transpose.chord($0, by: semitones, sounding: sounding)) }, words: unit.words)
+                        },
+                        size: 16 * CGFloat(scale),
+                        rising: rising
+                    )
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(segments.map(\.lyric).joined())
                     .stageLine()
@@ -1594,44 +1590,6 @@ struct ChartLines: View {
             }
         }
         return out
-    }
-}
-
-/// One chord. A new name steps in from below when the key went up, from above when it went down; still on the first
-/// drawing and under reduced motion.
-private struct ChordName: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let name: String
-    let rising: Bool
-
-    private struct Pose {
-        var lift: Double = 0
-        var ink: Double = 1
-    }
-
-    var body: some View {
-        if reduceMotion {
-            words
-        } else {
-            words.keyframeAnimator(initialValue: Pose(), trigger: name) { chord, pose in
-                chord
-                    .offset(y: pose.lift)
-                    .opacity(pose.ink)
-            } keyframes: { _ in
-                KeyframeTrack(\.lift) {
-                    MoveKeyframe(rising ? 6.0 : -6.0)
-                    CubicKeyframe(0.0, duration: Motion.base)
-                }
-                KeyframeTrack(\.ink) {
-                    MoveKeyframe(0.0)
-                    LinearKeyframe(1.0, duration: Motion.base)
-                }
-            }
-        }
-    }
-
-    private var words: some View {
-        Text(name).foregroundStyle(BS.chord)
     }
 }
 
