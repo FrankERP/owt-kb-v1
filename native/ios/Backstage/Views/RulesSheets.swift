@@ -36,6 +36,7 @@ private struct RulesPlaceChoice: View {
     var relabel: [RulePattern: String] = [:]
 
     var body: some View {
+        let _ = Fluidez.hit("RulesPlaceChoice")
         VStack(alignment: .leading, spacing: 14) {
             ForEach(RulesPlaces.sections(vocabulary, whole: whole)) { section in
                 VStack(alignment: .leading, spacing: 8) {
@@ -77,6 +78,7 @@ private struct RulesSheetHeader: View {
     let close: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("RulesSheetHeader")
         HStack(spacing: 14) {
             if let name {
                 FaceView(name: name, photo: photo, size: 56)
@@ -108,6 +110,7 @@ private struct RulesSheetFoot: View {
     let cancel: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("RulesSheetFoot")
         VStack(spacing: 8) {
             if let note {
                 Text(note).font(.bsBody(13)).foregroundStyle(noteTone).frame(maxWidth: .infinity, alignment: .leading)
@@ -155,6 +158,7 @@ struct RulesListsScreen: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("RulesListsScreen")
         ScrollView {
             if let base = controller.base, let current = base.list(list) {
                 VStack(alignment: .leading, spacing: 18) {
@@ -416,6 +420,7 @@ struct RulesPersonSheet: View {
     private var changes: [RuleKey: RuleValue] { edit.changes(pkey, from: initial) }
 
     var body: some View {
+        let _ = Fluidez.hit("RulesPersonSheet")
         NavigationStack {
             VStack(spacing: 0) {
                 RulesSheetHeader(eyebrow: "Reglas de", title: name, name: name, photo: base.photo(pkey)) { controller.sheet = nil }
@@ -683,6 +688,7 @@ private struct RulesClauseRow: View {
     let changed: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("RulesClauseRow")
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.bsBody(16, .semibold)).foregroundStyle(BS.ink)
@@ -742,6 +748,7 @@ private struct RulesCountEditor: View {
     private var duplicate: Bool { id != original && edit.counts[id] != nil }
 
     var body: some View {
+        let _ = Fluidez.hit("RulesCountEditor")
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
@@ -842,6 +849,7 @@ private struct RulesWeekEditor: View {
     private var duplicate: Bool { current != original && edit.weeks.contains(current) }
 
     var body: some View {
+        let _ = Fluidez.hit("RulesWeekEditor")
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
@@ -909,6 +917,7 @@ struct RulesPickerSheet: View {
     @State private var query = ""
 
     var body: some View {
+        let _ = Fluidez.hit("RulesPickerSheet")
         VStack(spacing: 0) {
             RulesSheetHeader(eyebrow: newCard ? "Reglas nuevas" : "Elegir", title: "Elegir persona") { dismiss() }
             ScrollView {
@@ -1027,6 +1036,7 @@ struct RulesPairSheet: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("RulesPairSheet")
         VStack(spacing: 0) {
             RulesSheetHeader(eyebrow: key == nil ? "Regla nueva" : "Regla", title: "No coinciden") { controller.sheet = nil }
             ScrollView {
@@ -1166,6 +1176,7 @@ struct RulesGroupSheet: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("RulesGroupSheet")
         VStack(spacing: 0) {
             RulesSheetHeader(eyebrow: key == nil ? "Regla nueva" : "Regla", title: "Cada semana") { controller.sheet = nil }
             ScrollView {
@@ -1254,6 +1265,7 @@ struct RulesReviewSheet: View {
     @Bindable var controller: RulesController
 
     var body: some View {
+        let _ = Fluidez.hit("RulesReviewSheet")
         VStack(spacing: 0) {
             if case .changed(let result, _, _) = controller.answer {
                 ScrollView {

@@ -13,6 +13,7 @@ struct EditMonthEntry: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("EditMonthEntry")
         Button(action: open) {
             HStack(spacing: 12) {
                 Image(systemName: "calendar")
@@ -72,6 +73,7 @@ struct EditMonthScreen: View {
     private var state: MonthEditState { controller.state }
 
     var body: some View {
+        let _ = Fluidez.hit("EditMonthScreen")
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 MonthResultBanner(controller: controller)
@@ -228,6 +230,7 @@ private struct HighlightChip: View {
     let clear: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("HighlightChip")
         Button(action: clear) {
             HStack(spacing: 6) {
                 Circle().strokeBorder(BS.accent, lineWidth: 2).frame(width: 12, height: 12)
@@ -252,6 +255,7 @@ struct MonthResultBanner: View {
     @State private var showsLines = false
 
     var body: some View {
+        let _ = Fluidez.hit("MonthResultBanner")
         let state = controller.state
         VStack(alignment: .leading, spacing: 10) {
             if state.saving {
@@ -351,6 +355,7 @@ private struct MonthEmpty: View {
     @Bindable var controller: MonthEditController
 
     var body: some View {
+        let _ = Fluidez.hit("MonthEmpty")
         VStack(spacing: 0) {
             QuietState(
                 "\(controller.monthLabel(controller.month)) no tiene servicios guardados.",
@@ -380,6 +385,7 @@ private struct MonthServicesLens: View {
     @State private var showsPast = false
 
     var body: some View {
+        let _ = Fluidez.hit("MonthServicesLens")
         let state = controller.state
         if let shown = state.shown {
             let services = shown.board.services
@@ -530,6 +536,7 @@ private struct UncoveredRow: View {
     let add: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("UncoveredRow")
         Button(action: add) {
             HStack(spacing: 12) {
                 MiniLeaf(date: service.date, tone: service.tone)
@@ -564,6 +571,7 @@ struct MonthServiceCard: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("MonthServiceCard")
         let dims = highlight.map { token in !service.seats.contains { $0.members.contains { $0.token == token } } } ?? false
         Button(action: open) {
             HStack(alignment: .top, spacing: 12) {
@@ -698,6 +706,7 @@ private struct MonthPlacesLens: View {
     @State private var row: String?
 
     var body: some View {
+        let _ = Fluidez.hit("MonthPlacesLens")
         let state = controller.state
         if let shown = state.shown {
             let services = shown.board.services.filter { !$0.past(today: controller.today) }
@@ -849,6 +858,7 @@ private struct PlaceRow: View {
     let open: (MonthBoard.Member) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("PlaceRow")
         HStack(alignment: .top, spacing: 12) {
             MiniLeaf(date: service.date, tone: service.tone)
             VStack(alignment: .leading, spacing: 6) {
@@ -921,6 +931,7 @@ private struct MonthPeopleLens: View {
     @State private var withSpecials = true
 
     var body: some View {
+        let _ = Fluidez.hit("MonthPeopleLens")
         let state = controller.state
         let participation = state.answer?.participation
         VStack(alignment: .leading, spacing: 14) {
@@ -1042,6 +1053,7 @@ private struct PersonLoadRow: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("PersonLoadRow")
         Button(action: open) {
             HStack(spacing: 10) {
                 FaceView(name: person.name, photo: photo, size: 34)
@@ -1085,6 +1097,7 @@ struct MonthEditBar: View {
     @State private var showsAll = false
 
     var body: some View {
+        let _ = Fluidez.hit("MonthEditBar")
         let state = controller.state
         let changes = state.changes
         let lines = changes.flatMap(\.lines)

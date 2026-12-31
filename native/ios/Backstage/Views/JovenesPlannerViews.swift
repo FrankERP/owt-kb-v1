@@ -21,6 +21,7 @@ struct PlannerStatePill: View {
     let published: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerStatePill")
         let tone = published ? BS.positive : BS.warning
         HStack(spacing: 6) {
             Circle()
@@ -48,6 +49,7 @@ struct PlannerMeta: View {
     let place: String?
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerMeta")
         if time != nil || arrival != nil || place != nil {
             VStack(alignment: .leading, spacing: 4) {
                 if time != nil || arrival != nil {
@@ -78,6 +80,7 @@ struct PlannerNotes: View {
     let text: String
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerNotes")
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "note.text").font(.system(size: 14)).foregroundStyle(BS.inkDim).padding(.top, 2)
             Text(text).font(.bsBody(15)).foregroundStyle(BS.inkMuted).fixedSize(horizontal: false, vertical: true)
@@ -94,6 +97,7 @@ struct PlannerAwayNote: View {
     let names: [String]
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerAwayNote")
         if let line = PlannerCopy.awayLine(names) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "calendar.badge.minus").font(.system(size: 13)).padding(.top, 2)
@@ -112,6 +116,7 @@ private struct PlannerCardButton: View {
     let action: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerCardButton")
         Button(action: action) { Text(title).frame(maxWidth: .infinity) }
             .buttonStyle(JovenesQuietStyle())
             .disabled(!enabled)
@@ -122,6 +127,7 @@ private struct PlannerCardButton: View {
 /// Under a card's buttons when the read carried no revision (spec D2: the web's «Recarga la página…»).
 struct PlannerNoRevNote: View {
     var body: some View {
+        let _ = Fluidez.hit("PlannerNoRevNote")
         Text(PlannerCopy.noRev)
             .font(.bsBody(13))
             .foregroundStyle(BS.inkDim)
@@ -137,6 +143,7 @@ struct PlannerMonthMap: View {
     init(_ body: PlannerBody) { body_ = body }
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerMonthMap")
         let month = body_.month
         let entries = body_.map.filter { $0.date.hasPrefix(month) }
         let byDay = Dictionary(grouping: entries, by: \.date)
@@ -227,6 +234,7 @@ struct PlannerSaturdayCard: View {
     let program: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerSaturdayCard")
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
                 JovenesDateLeaf(date: card.date, color: JovenesTone.color("ministry"))
@@ -302,6 +310,7 @@ struct PlannerEmptySaturday: View {
     let create: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerEmptySaturday")
         HStack(spacing: 14) {
             JovenesDateLeaf(date: date, color: BS.inkDim).opacity(0.7)
             Text("Sin reunión").font(.bsBody(15)).italic().foregroundStyle(BS.inkMuted)
@@ -331,6 +340,7 @@ struct PlannerGroupCard: View {
     let edit: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerGroupCard")
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
                 JovenesDateLeaf(date: card.date, color: JovenesTone.color(card.railKeys.first ?? "none"))
@@ -404,6 +414,7 @@ struct JovenesPlannerScreen: View {
     @State private var left = false
 
     var body: some View {
+        let _ = Fluidez.hit("JovenesPlannerScreen")
         ScrollView {
             JovenesPlannerContent(
                 phase: controller.phase,
@@ -545,6 +556,7 @@ struct JovenesPlannerContent: View {
     let act: (Action) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("JovenesPlannerContent")
         VStack(alignment: .leading, spacing: 0) {
             switch phase {
             case .loading:
@@ -729,6 +741,7 @@ struct PersonPickRow: View {
     private var picked: PlannerPerson? { member.flatMap { m in people.first { $0.token == m } } }
 
     var body: some View {
+        let _ = Fluidez.hit("PersonPickRow")
         VStack(alignment: .leading, spacing: 6) {
             Text(label.uppercased()).font(.bsLabel(11)).tracking(1.4).foregroundStyle(BS.inkDim)
             Button { picking = true } label: {
@@ -828,6 +841,7 @@ struct PersonPickerSheet: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("PersonPickerSheet")
         NavigationStack {
             List {
                 if query.isEmpty {
@@ -893,6 +907,7 @@ struct PlannerField: View {
     var disabled = false
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerField")
         VStack(alignment: .leading, spacing: 6) {
             Text(label.uppercased()).font(.bsLabel(11)).tracking(1.4).foregroundStyle(BS.inkDim)
             Group {
@@ -923,6 +938,7 @@ struct PlannerDateField: View {
     var disabled = false
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerDateField")
         DatePicker(
             label,
             selection: Binding(
@@ -957,6 +973,7 @@ struct PlannerClockField: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerClockField")
         HStack {
             Text(label).font(.bsBody(17)).foregroundStyle(BS.ink)
             Spacer()
@@ -1001,6 +1018,7 @@ struct PlannerPublishedRow: View {
     var disabled = false
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerPublishedRow")
         Toggle(isOn: $published) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Publicada").font(.bsBody(17)).foregroundStyle(BS.ink)
@@ -1138,6 +1156,7 @@ struct PlannerSaturdaySheet: View {
     private var dirty: Bool { form != opened }
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerSaturdaySheet")
         if let end { PublishedEndView(end: end) { dismiss() } } else { editor }
     }
 
@@ -1324,6 +1343,7 @@ struct PlannerGroupSheet: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("PlannerGroupSheet")
         if let end { PublishedEndView(end: end) { dismiss() } } else { editor }
     }
 
@@ -1539,6 +1559,7 @@ struct ProgramEditorSheet: View {
     private var dirty: Bool { lines != opened || order != openedOrder }
 
     var body: some View {
+        let _ = Fluidez.hit("ProgramEditorSheet")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
@@ -1930,6 +1951,7 @@ struct PlannedMeetingScreen: View {
     @State private var controller = JovenesController()
 
     var body: some View {
+        let _ = Fluidez.hit("PlannedMeetingScreen")
         JovenesMeetingScreen(controller: controller, route: JovenesMeetingRoute(token: token, part: nil, origin: nil), addPhoto: addPhoto)
             .task {
                 controller.attach(.meeting(model, token: token, date: date))

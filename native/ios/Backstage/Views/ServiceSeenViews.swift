@@ -13,6 +13,7 @@ struct ServiceSeenSection: View {
     @State private var load: ServiceSeenLoad?
 
     var body: some View {
+        let _ = Fluidez.hit("ServiceSeenSection")
         // A stack even when empty, so its `.task` runs (an empty `Group` may never appear).
         VStack(alignment: .leading, spacing: 0) {
             if ServiceAdminActions.shown(model), case .loaded(let read)? = load, !read.people.isEmpty {
@@ -95,6 +96,7 @@ private struct RecordsServiceOpen: ViewModifier {
     private var opened: String? { counts ? roleId : nil }
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("RecordsServiceOpen")
         content
             .onAppear { record(opened) }
             // The same spot can show another service (Inicio's next one after a refresh), or the one it shows be chosen.
@@ -116,6 +118,7 @@ struct ActivityProfileFooter: View {
     let me: Me
 
     var body: some View {
+        let _ = Fluidez.hit("ActivityProfileFooter")
         if me.sharesActivity {
             Text(MemberActivityCopy.profileLine)
                 .font(.bsBody(13))

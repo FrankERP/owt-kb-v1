@@ -14,6 +14,7 @@ struct GenerateMonthEntry: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("GenerateMonthEntry")
         Button(action: open) {
             HStack(spacing: 12) {
                 Image(systemName: "calendar.badge.plus")
@@ -72,6 +73,7 @@ struct GenerateMonthScreen: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("GenerateMonthScreen")
         Group {
             if let state = model.monthPlan {
                 GenerateMonthContent(
@@ -180,6 +182,7 @@ struct GenerateMonthContent: View {
     @State private var watched = false
 
     var body: some View {
+        let _ = Fluidez.hit("GenerateMonthContent")
         if scrolls {
             ScrollView { content }
                 .safeAreaInset(edge: .bottom, spacing: 0) { bar.liftsToast() }
@@ -401,6 +404,7 @@ private struct MonthForm: View {
     let act: (GenerateMonthAction) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("MonthForm")
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 10) {
                 SheetTitle(text: "Mes")
@@ -488,6 +492,7 @@ private struct WeekendChip: View {
     let toggle: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("WeekendChip")
         let leaf = ServiceDay.leaf(date)
         let tone: ServiceTone = MonthCalendar.weekday(date) == 0 ? .sunday : .saturday
         Button(action: toggle) {
@@ -528,6 +533,7 @@ struct SpecialSheet: View {
     @State private var counts = false
 
     var body: some View {
+        let _ = Fluidez.hit("SpecialSheet")
         NavigationStack {
             Form {
                 Picker("Fecha", selection: $date) {
@@ -567,6 +573,7 @@ private struct ProblemBox: View {
     let retry: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("ProblemBox")
         VStack(alignment: .leading, spacing: 8) {
             Label(problem.line, systemImage: "exclamationmark.triangle")
                 .font(.bsBody(15, .semibold))
@@ -589,6 +596,7 @@ private struct SolvingView: View {
     let dates: [String]
 
     var body: some View {
+        let _ = Fluidez.hit("SolvingView")
         VStack(spacing: 12) {
             ForEach(dates.prefix(6), id: \.self) { date in
                 HStack(alignment: .top, spacing: 14) {
@@ -625,6 +633,7 @@ private struct PlanView: View {
     private var before: String? { state.edited == nil ? nil : ProposalEditCopy.beforeEdits }
 
     var body: some View {
+        let _ = Fluidez.hit("PlanView")
         VStack(alignment: .leading, spacing: 16) {
             ForEach(groups, id: \.month) { group in
                 SheetTitle(text: ServiceDay.monthHeader(group.month + "-01"), hairline: true, count: group.services.count)
@@ -734,6 +743,7 @@ struct PlannedCard: View {
     @State private var filled = false
 
     var body: some View {
+        let _ = Fluidez.hit("PlannedCard")
         let sections = sections
         let rows = sections.reduce(0) { $0 + $1.rows.count }
         VStack(alignment: .leading, spacing: 12) {
@@ -846,6 +856,7 @@ private struct RoleSectionView: View {
     let shown: Bool
 
     var body: some View {
+        let _ = Fluidez.hit("RoleSectionView")
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 LineIcon(name: SeatGlyph.section(section.id), size: 12)
@@ -873,6 +884,7 @@ private struct RoleLine: View {
     @ScaledMetric(relativeTo: .body) private var labelWidth: CGFloat = 62
 
     var body: some View {
+        let _ = Fluidez.hit("RoleLine")
         HStack(alignment: .top, spacing: 10) {
             Text(row.label)
                 .font(.bsBody(13, .semibold))
@@ -929,6 +941,7 @@ private struct BottomBar<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+        let _ = Fluidez.hit("BottomBar")
         HStack(alignment: .center, spacing: 12) { content() }
             .padding(.horizontal, 16)
             .padding(.top, 12)

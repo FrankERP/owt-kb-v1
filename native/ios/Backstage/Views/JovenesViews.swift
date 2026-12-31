@@ -45,6 +45,7 @@ struct JovenesDateLeaf: View {
     var scale: CGFloat = 1
 
     var body: some View {
+        let _ = Fluidez.hit("JovenesDateLeaf")
         let leaf = ServiceDay.leaf(date)
         VStack(spacing: 0) {
             Text(leaf.weekday.uppercased())
@@ -80,6 +81,7 @@ struct JovenesCardSurface: ViewModifier {
     var muted = false
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("JovenesCardSurface")
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(BS.card)
@@ -116,6 +118,7 @@ struct JovenesChip: View {
     var mine = false
 
     var body: some View {
+        let _ = Fluidez.hit("JovenesChip")
         HStack(spacing: 5) {
             if let dot {
                 Circle().fill(dot).frame(width: 7, height: 7)
@@ -135,6 +138,7 @@ struct AudienceChips: View {
     let audience: [JovenesAudience]
 
     var body: some View {
+        let _ = Fluidez.hit("AudienceChips")
         ForEach(audience, id: \.key) { a in
             JovenesChip(text: a.monogram.map { "\($0) · \(a.label)" } ?? a.label, dot: JovenesTone.color(a.key))
         }
@@ -146,6 +150,7 @@ private struct MeetingMeta: View {
     let meeting: JovenesMeeting
 
     var body: some View {
+        let _ = Fluidez.hit("MeetingMeta")
         let time = meeting.time
         let arrival = meeting.arrival
         if time != nil || arrival != nil || meeting.place != nil {
@@ -188,6 +193,7 @@ private struct MeetingHead: View {
     var chevron = false
 
     var body: some View {
+        let _ = Fluidez.hit("MeetingHead")
         HStack(alignment: .top, spacing: 14) {
             JovenesDateLeaf(date: meeting.date, color: JovenesTone.lead(meeting))
             VStack(alignment: .leading, spacing: 8) {
@@ -256,6 +262,7 @@ private struct MeetingBodyView: View {
     var teamTitle: String?
 
     var body: some View {
+        let _ = Fluidez.hit("MeetingBodyView")
         VStack(alignment: .leading, spacing: 22) {
             if !meeting.seats.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
@@ -329,6 +336,7 @@ private struct StepView: View {
     var openPart: ((String) -> Void)?
 
     var body: some View {
+        let _ = Fluidez.hit("StepView")
         let mine = step.mine || step.people.contains(where: \.mine)
         HStack(alignment: .top, spacing: 12) {
             Text("\(index + 1)")
@@ -437,6 +445,7 @@ private struct MeetingFullCard: View {
     let addPhoto: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("MeetingFullCard")
         VStack(alignment: .leading, spacing: 0) {
             Button(action: open) {
                 MeetingHead(meeting: meeting, today: today, countdown: true, chevron: true)
@@ -468,6 +477,7 @@ struct MeetingFoldedCard: View {
     var held = false
 
     var body: some View {
+        let _ = Fluidez.hit("MeetingFoldedCard")
         VStack(alignment: .leading, spacing: 12) {
             MeetingHead(meeting: meeting, today: today, countdown: held, chevron: true)
             let faces = meeting.seats.filter { $0.name != nil }
@@ -504,6 +514,7 @@ private struct TurnsCard: View {
     let open: (JovenesMeeting) -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("TurnsCard")
         VStack(spacing: 0) {
             ForEach(Array(turns.enumerated()), id: \.element.token) { index, m in
                 if index > 0 { Rectangle().fill(BS.ink.opacity(0.08)).frame(height: 1) }
@@ -600,6 +611,7 @@ struct JovenesTab: View {
     @Namespace private var zoom
 
     var body: some View {
+        let _ = Fluidez.hit("JovenesTab")
         NavigationStack(path: $path) {
             ScrollView {
                 if me.invitesPush(on: .jovenes) {
@@ -718,6 +730,7 @@ struct JovenesHomeScreen: View {
     let retry: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("JovenesHomeScreen")
         VStack(alignment: .leading, spacing: 0) {
             if reloadFailed {
                 HStack(spacing: 10) {
@@ -853,6 +866,7 @@ struct JovenesCalendarScreen: View {
     @State private var picked: String?
 
     var body: some View {
+        let _ = Fluidez.hit("JovenesCalendarScreen")
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Calendario")
@@ -1061,6 +1075,7 @@ struct JovenesMeetingScreen: View {
     private var meeting: JovenesMeeting? { controller.body?.meeting(route.token) }
 
     var body: some View {
+        let _ = Fluidez.hit("JovenesMeetingScreen")
         ScrollView {
             if let shown = meeting ?? lastSeen, let answer = controller.body {
                 page(shown, body: answer)
@@ -1284,6 +1299,7 @@ struct PartFormSheet: View {
     private var canSave: Bool { dirty && !saving && !partLost && rev != nil }
 
     var body: some View {
+        let _ = Fluidez.hit("PartFormSheet")
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {

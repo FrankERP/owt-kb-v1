@@ -23,6 +23,7 @@ struct SaveButtonLabel: View {
     let stage: SaveStage
 
     var body: some View {
+        let _ = Fluidez.hit("SaveButtonLabel")
         ZStack {
             HStack(spacing: 8) {
                 switch stage {

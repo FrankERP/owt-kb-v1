@@ -33,6 +33,7 @@ struct OfflineStrip: View {
     let retry: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("OfflineStrip")
         TimelineView(.periodic(from: .now, by: 60)) { context in
             HStack(spacing: 10) {
                 Image(systemName: "wifi.slash")

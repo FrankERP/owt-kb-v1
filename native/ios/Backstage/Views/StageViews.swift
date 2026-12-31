@@ -20,6 +20,7 @@ struct StageButton: View {
     @State private var open = false
 
     var body: some View {
+        let _ = Fluidez.hit("StageButton")
         Button {
             // Atril covers the page without closing it, and with it the only way to stop either of them.
             Metronome.shared.stop()
@@ -54,6 +55,7 @@ struct NextInSet: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("NextInSet")
         Button(action: open) {
             HStack(spacing: 6) {
                 Text("Sigue:")
@@ -99,6 +101,7 @@ struct StageView: View {
     @State private var hinting = false
 
     var body: some View {
+        let _ = Fluidez.hit("StageView")
         StageScreen(place: place, loads: loads, keys: model.songKeys, hinting: hinting, endHint: { hinting = false }) { slug in
             loads[slug] = nil
             Task { await read(slug) }
@@ -177,6 +180,7 @@ struct StageScreen: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("StageScreen")
         // Its width decides the letter it opens in.
         GeometryReader { room in stand(letter: StageTextSize.standard(width: room.size.width)) }
             .background(BS.base.ignoresSafeArea())
@@ -345,6 +349,7 @@ private struct StageSong: View {
     private var scale: Double { SongTextSize.scale(textScale ?? letter, on: StageTextSize.steps) }
 
     var body: some View {
+        let _ = Fluidez.hit("StageSong")
         switch load {
         case nil:
             Text("Cargando la canción…")
@@ -480,6 +485,7 @@ private struct StagePage<Content: View>: View {
     @State private var landed = false
 
     var body: some View {
+        let _ = Fluidez.hit("StagePage")
         ScrollView {
             content
                 .frame(maxWidth: 900, alignment: .leading)
@@ -571,6 +577,7 @@ private struct StageZones: View {
     let end: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("StageZones")
         GeometryReader { room in
             HStack(spacing: 0) {
                 zone("Atrás", nil, tint: 0.08, by: -1)
@@ -626,6 +633,7 @@ private struct StageLineMark: ViewModifier {
     let heading: Bool
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("StageLineMark")
         content.background {
             if measured {
                 GeometryReader { geometry in

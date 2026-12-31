@@ -8,6 +8,7 @@ struct NoticesBellButton: View {
     let bell: NoticesBell
 
     var body: some View {
+        let _ = Fluidez.hit("NoticesBellButton")
         Button(action: bell.open) {
             Image(systemName: "bell")
                 .font(.system(size: 18, weight: .semibold))
@@ -62,6 +63,7 @@ struct NoticesSheet: View {
     }
 
     var body: some View {
+        let _ = Fluidez.hit("NoticesSheet")
         NavigationStack {
             Group {
                 if wide {
@@ -148,6 +150,7 @@ private struct WideSheet: ViewModifier {
     let on: Bool
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("WideSheet")
         if #available(iOS 18.0, *), on {
             content.presentationSizing(.page)
         } else {
@@ -165,6 +168,7 @@ struct NoticeDetail: View {
     let open: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("NoticeDetail")
         let tint = NoticeTone.of(title: notice.title, body: notice.body).color
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 12) {
@@ -227,6 +231,7 @@ struct NoticesScreen: View {
     let retry: () -> Void
 
     var body: some View {
+        let _ = Fluidez.hit("NoticesScreen")
         VStack(alignment: .leading, spacing: 12) {
             if let line {
                 VStack(alignment: .leading, spacing: 6) {
@@ -298,6 +303,7 @@ struct NoticeRow: View {
     let time: String
 
     var body: some View {
+        let _ = Fluidez.hit("NoticeRow")
         HStack(alignment: .top, spacing: 12) {
             let tint = NoticeTone.of(title: notice.title, body: notice.body).color
             Image(systemName: NoticeKind(notice.kind).symbol)

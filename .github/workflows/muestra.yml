@@ -1,0 +1,62 @@
+# Muestra only (claude/colores-ios-*), never merged: measures the real app over invented data, walked from inside.
+name: Muestra
+on:
+  push:
+    branches: ["claude/colores-ios-*"]
+concurrency:
+  group: muestra-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  fluidez:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)"
+      - run: brew install xcodegen > /dev/null 2>&1; cd native/ios && xcodegen generate
+      - uses: actions/cache@v4
+        with:
+          path: native/ios/spm
+          key: muestra-spm-firebase-13.3.0
+      - name: Build
+        run: |
+          cd native/ios; set +e
+          time xcodebuild build -project Backstage.xcodeproj -scheme Backstage -configuration Release -destination "generic/platform=iOS Simulator" -derivedDataPath dd -clonedSourcePackagesDirPath spm CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 > b.log 2>&1; r=$?
+          grep -E "error:|\*\* " b.log | sort -u | head -60; exit $r
+      - name: Medir
+        timeout-minutes: 25
+        run: |
+          pick() { xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; w=sys.argv[1:]; a=[(k,x) for k in sorted(d, reverse=True) if "iOS" in k for x in d[k]]; print(next(x["udid"] for n in w for k,x in a if x["name"]==n or x["name"].startswith(n+"-")))' "$@"; }
+          PHONE=$(pick 'iPhone 18 Pro Max' 'iPhone 18 Pro' 'iPhone 17 Pro Max' 'iPhone 17')
+          cd native/ios; chmod +x Muestra/render.sh
+          REAL=1 LARGA=1 nohup python3 Muestra/servidor.py > servidor.log 2>&1 &
+          xcrun simctl boot $PHONE || true; xcrun simctl bootstatus $PHONE -b > /dev/null; xcrun simctl ui $PHONE appearance dark; xcrun simctl ui $PHONE content_size large
+          APP=$(ls -d dd/Build/Products/Release-iphonesimulator/Backstage.app); xcrun simctl install $PHONE $APP; sleep 40; uptime
+          xcrun simctl list devices | grep "$PHONE"
+          walk() { # name, part, env
+            rm -f /tmp/f-$1.jsonl /tmp/r-$1.txt; ( exec Muestra/render.sh /tmp/r-$1.txt ) & R=$!
+            env SIMCTL_CHILD_MUESTRA=1 SIMCTL_CHILD_FLUIDEZ=/tmp/f-$1.jsonl SIMCTL_CHILD_AUTO=$2 "${@:3}" xcrun simctl launch $PHONE com.owtBackstage.app -AppleLanguages "(es-MX)" -AppleLocale es_MX -main.ministry.m0 worship
+            sleep 6; for i in $(seq 1 150); do pgrep -f 'Backstage.app/Backstage' > /dev/null || break; sleep 1; done; xcrun simctl terminate $PHONE com.owtBackstage.app 2> /dev/null; kill $R; }
+          walk calienta inicio X=1
+          for n in 1 2; do for p in inicio pestanas; do
+            walk $p-$n $p X=1
+            echo "BEGIN-FLUIDEZ $p $n"; python3 Muestra/sumar.py /tmp/f-$p-$n.jsonl - /tmp/r-$p-$n.txt; echo "END-FLUIDEZ"
+          done; done
+          uptime
+          # The layers and a picture of each screen, and what the main thread does, each in a walk of its own.
+          ( sleep 9; i=0; while true; do xcrun simctl io $PHONE screenshot fotos-$i.png > /dev/null 2>&1; i=$((i+1)); sleep 4; done ) & S=$!
+          for p in inicio pestanas; do walk capas-$p $p SIMCTL_CHILD_CAPAS=1; echo "BEGIN-CAPAS"; python3 Muestra/sumar.py /tmp/f-capas-$p.jsonl - | sed -n '/-- capas/,$p'; echo "END-CAPAS"; done
+          kill $S
+          for p in inicio pestanas; do
+            ( for i in $(seq 1 30); do P=$(pgrep -f 'Backstage.app/Backstage' | head -1); [ -n "$P" ] && sample $P 5 1 -mayDie -file /tmp/sample-$p-$(date +%s).txt > /dev/null 2>&1; sleep 0.2; done ) & S=$!
+            walk pila-$p $p X=1; kill $S; echo "BEGIN-PILA $p"; python3 Muestra/pila.py /tmp/sample-$p-*.txt; echo "END-PILA"
+          done
+          grep MISS servidor.log | sort | uniq -c | sort -rn | head -12; sysctl -n machdep.cpu.brand_string; uptime
+      - name: Dejar en la bitacora
+        if: always()
+        run: |
+          cd native/ios; mkdir -p sale/fotos; sips -s format jpeg -s formatOptions 45 -Z 900 fotos-*.png --out sale/fotos > /dev/null 2>&1 || true
+          cp /tmp/f-*.jsonl sale/; for f in /tmp/sample-*.txt; do gzip -c "$f" > sale/$(basename $f).gz; done || true
+          echo BEGIN-SALE; tar -czf - sale | base64 -b 120; echo END-SALE

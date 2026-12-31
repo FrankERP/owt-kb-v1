@@ -136,6 +136,7 @@ struct SheetTitle: View {
     var count: Int?
 
     var body: some View {
+        let _ = Fluidez.hit("SheetTitle")
         HStack(spacing: 12) {
             Text(text.uppercased())
                 .font(.bsLabel(12))
@@ -181,6 +182,7 @@ struct BrandSegments<Value: Hashable>: View {
     @Namespace private var indicator
 
     var body: some View {
+        let _ = Fluidez.hit("BrandSegments")
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -247,6 +249,7 @@ struct CardSurface: ViewModifier {
     var tone: ServiceTone?
 
     func body(content: Content) -> some View {
+        let _ = Fluidez.hit("CardSurface")
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(BS.card)
@@ -322,6 +325,7 @@ struct BrandToggleStyle: ToggleStyle {
         private var ink: Double { isEnabled || staysBright ? 1 : PressFeel.off }
 
         var body: some View {
+        let _ = Fluidez.hit("BrandToggle")
             HStack(spacing: 12) {
                 configuration.label.opacity(ink)
                 Spacer(minLength: 0)
