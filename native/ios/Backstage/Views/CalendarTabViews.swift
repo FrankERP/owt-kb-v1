@@ -446,7 +446,7 @@ struct CalendarScreen: View {
             SheetTitle(text: month.title, hairline: true, count: month.entries.count)
                 .padding(.top, 28)
                 .padding(.bottom, 12)
-            VStack(spacing: 12) {
+            LazyVStack(spacing: 12) {
                 ForEach(month.entries) { entry in
                     row(entry, today: window.today)
                         .opacity(entry.date < window.today ? 0.6 : 1)

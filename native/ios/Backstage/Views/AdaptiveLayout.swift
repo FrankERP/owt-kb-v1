@@ -142,7 +142,7 @@ struct AdaptiveCardStack<Content: View>: View {
                 content()
             }
         } else {
-            VStack(spacing: spacing) {
+            LazyVStack(spacing: spacing) {
                 content()
             }
         }
