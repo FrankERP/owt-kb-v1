@@ -143,6 +143,7 @@ import {
   MIN_YEAR,
   buildUnavailabilityNotices,
   getDates,
+  instrumentHistoryFor,
   savedWindowFor,
 } from "./plannerMonth";
 import {
@@ -3174,6 +3175,7 @@ export default function MonthGenerator({
     () => savedWindowFor(year, month, allRoles ?? []),
     [year, month, allRoles],
   );
+  const instrumentHistory = useMemo(() => instrumentHistoryFor(horizon, allRoles ?? []), [horizon, allRoles]);
 
   /** Spec §3.3 — what the board says about each seat that will be pinned; only with the switch on. */
   const pinBoard = useMemo(() => {
@@ -4127,7 +4129,7 @@ export default function MonthGenerator({
     // 2026-09-09 §6.3) — before the three setters, so it runs on EVERY exit exactly as
     // the specials do, and there is still one owner of the setters.
     const { cells: next, filled } = runLocalFills({
-      config, baseCells, columns, rows, members, savedWindow, fillEmpty, skipSpecialIds,
+      config, baseCells, columns, rows, members, savedWindow, instrumentHistory, fillEmpty, skipSpecialIds,
     });
 
     setCells(next);
