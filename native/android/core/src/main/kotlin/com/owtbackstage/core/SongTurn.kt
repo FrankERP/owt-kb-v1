@@ -2,7 +2,7 @@ package com.owtbackstage.core
 
 import kotlin.math.abs
 
-// Changing songs inside the set they were opened from, by the finger, by the bar's arrows or by «Sigue» (ADR-0112). The
+// Changing songs inside the set they were opened from, by the finger, by the bar's arrows or by «Sigue» (ADR-0113). The
 // numbers are the iPhone's (`SongTurnMath`) and the web's (`songTurn.ts`): one hand knows the three. In dp, and dp a second.
 
 object SongTurns {

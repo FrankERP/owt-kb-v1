@@ -369,7 +369,7 @@ const Page = async ({ params, searchParams }: PageProps) => {
       {/* Keyed by the service's key: the router keeps this page mounted when only `?tono=` changes. */}
       <TransposeProvider key={serviceKey ?? ""} nativeKey={heroKey} initialSemitones={heroSemitones} place={place}>
 
-      {/* All of the song follows the finger when it was opened from a set; the bar over it does not (ADR-0112). */}
+      {/* All of the song follows the finger when it was opened from a set; the bar over it does not (ADR-0113). */}
       <SongTurnPages>
 
       {/* ── Hero: a title on the plain page, as Inicio's greeting (ADR-0070) —

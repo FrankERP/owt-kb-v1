@@ -1,6 +1,6 @@
 // The head of a song's page before the song is there (ADR-0070, Canción; one row on a phone since 2.0): the cover beside
 // the name, the pills, the menu and the first lines, so the page replaces it without a jump. The page coming in beside
-// another one of its set already knows its name and its key (ADR-0112); one opened by a link knows nothing.
+// another one of its set already knows its name and its key (ADR-0113); one opened by a link knows nothing.
 //
 // NEUTRAL module (ADR-0028): `loading.tsx` renders it on the server.
 import Skeleton from "@/app/components/ui/Skeleton";

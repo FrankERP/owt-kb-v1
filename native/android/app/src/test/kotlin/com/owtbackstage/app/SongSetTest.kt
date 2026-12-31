@@ -42,7 +42,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The finger over a set's songs (ADR-0112), on a page with what a song's has: a scroll, a button and a row that slides. */
+/** The finger over a set's songs (ADR-0113), on a page with what a song's has: a scroll, a button and a row that slides. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w390dp-h800dp-mdpi")
 class SongSetTest {

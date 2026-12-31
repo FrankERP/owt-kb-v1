@@ -1,4 +1,4 @@
-// Two pages of one set side by side (ADR-0112): the one on screen and the one coming in beside it, moved together. The
+// Two pages of one set side by side (ADR-0113): the one on screen and the one coming in beside it, moved together. The
 // positions are written on the nodes, never through React: a song's page is long, and the finger asks for it sixty times
 // a second. At rest no node keeps a transform, not even a zero one: it would hold every `position: fixed` inside (ADR-0031).
 import { EASE_OUT } from "@/app/utils/motionPresets";
