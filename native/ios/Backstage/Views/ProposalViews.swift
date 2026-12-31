@@ -1017,9 +1017,9 @@ struct ProposalSongRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).fill(BS.card))
+        // The shape throws the shadow, not all that is on it (`cardGround`).
+        .background(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).fill(BS.card.shadow(.drop(color: .black.opacity(0.05), radius: 4, y: 2))))
         .overlay(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous).strokeBorder(BS.ink.opacity(0.08), lineWidth: 1))
-        .shadow(color: .black.opacity(0.05), radius: 4, y: 2)
         .contentShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
     }
 

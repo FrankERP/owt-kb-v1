@@ -100,14 +100,12 @@ struct JovenesCardSurface: ViewModifier {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(alignment: .top) { if let glow { DayLight(color: glow, strength: muted ? 0.4 : 1) } }
-            .background(BS.card)
             .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
                     .strokeBorder(BS.ink.opacity(0.08), lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
-            .shadow(color: .black.opacity(0.05), radius: 6, y: 4)
+            .cardGround()
     }
 }
 

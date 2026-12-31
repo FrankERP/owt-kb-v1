@@ -6,9 +6,11 @@ import SwiftUI
 // an iPad on iOS 17 (its tabs are at the bottom), keep `TopBar`; so does someone whose one screen has no tabs.
 
 /// What a page carries at the end of its title, and whose it is.
-struct PageTools {
+struct PageTools: Equatable {
     let me: Me
     let profile: () -> Void
+
+    static func == (a: PageTools, b: PageTools) -> Bool { a.me == b.me }
 }
 
 extension EnvironmentValues {

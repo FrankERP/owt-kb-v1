@@ -365,14 +365,29 @@ struct CardSurface: ViewModifier {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(alignment: .top) { if let lit = tone?.glow ?? glow { DayLight(color: lit, strength: light) } }
-            .background(BS.card)
             .clipShape(RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
                     .strokeBorder(BS.ink.opacity(0.08), lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.06), radius: 1, y: 1)
-            .shadow(color: .black.opacity(0.05), radius: 6, y: 4)
+            .cardGround()
+    }
+}
+
+extension View {
+    /// The card itself, under what is on it: the opaque shape with the panel's corners, and its soft shadow. Thrown by the
+    /// shape and never by the whole view: a `.shadow` there made the system draw every card apart to find its outline,
+    /// twice, on every frame a list moves, and a shape already knows its outline (ADR-0114). The only fill of the card, so
+    /// one that is dimmed whole shows through as much as it did.
+    func cardGround() -> some View {
+        background {
+            RoundedRectangle(cornerRadius: BS.panelRadius, style: .continuous)
+                .fill(
+                    BS.card
+                        .shadow(.drop(color: .black.opacity(0.06), radius: 1, y: 1))
+                        .shadow(.drop(color: .black.opacity(0.05), radius: 6, y: 4))
+                )
+        }
     }
 }
 
