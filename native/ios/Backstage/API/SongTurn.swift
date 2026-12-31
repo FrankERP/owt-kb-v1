@@ -48,6 +48,8 @@ protocol SongTurnStage: AnyObject {
     func slide(to offset: CGFloat, velocity: CGFloat, seconds: Double, done: @escaping () -> Void)
     /// Reduce Motion: one page for the other, with nothing moving.
     func fade(_ change: @escaping () -> Void)
+    /// Another song is in front, though its page may still be on its way.
+    func turned()
     /// Nothing moves any more: the song in front is the one that counts.
     func rested()
 }
@@ -91,7 +93,13 @@ final class SongTurn {
     /// Which slide a completion belongs to: one that was cut short says nothing.
     @ObservationIgnored private var slide = 0
 
-    init(_ seed: SongSeed) { front = seed }
+    init(_ seed: SongSeed) { front = Self.inItsSet(seed) }
+
+    /// As its neighbours know it. The seed it was opened with also says which row it grew from, and by that it would be
+    /// another song than the one before the next: its page would be built again.
+    private static func inItsSet(_ seed: SongSeed) -> SongSeed {
+        seed.place.flatMap { $0.run.song(at: $0.index) } ?? seed
+    }
 
     /// From one song's place to the next one's.
     var step: CGFloat { width + SongTurnMath.gap }
@@ -109,7 +117,7 @@ final class SongTurn {
     /// Another song altogether, from outside.
     func open(_ seed: SongSeed) {
         rest()
-        front = seed
+        front = Self.inItsSet(seed)
         stage?.place(0)
         stage?.rested()
     }
@@ -252,6 +260,7 @@ final class SongTurn {
     private func turned(to song: SongSeed) {
         rest()
         front = song
+        stage?.turned()
         let fromPage = fromPage
         self.fromPage = false
         changed(song, fromPage)

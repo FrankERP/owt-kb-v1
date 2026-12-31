@@ -576,6 +576,12 @@ final class AppModel {
         openedSongs[slug] = kept
     }
 
+    /// The person has it on screen: its copy is one of those the phone keeps. Written away from the screen.
+    func songOpened(slug: String) {
+        guard let songCache, let memberId = signedInMemberId else { return }
+        Task.detached(priority: .utility) { songCache.markOpened(slug: slug, memberId: memberId, at: Date()) }
+    }
+
     /// The song left the catalogue (or the person may no longer read it): no copy of it stays.
     private func forgetSong(slug: String) {
         openedSongs[slug] = nil
@@ -623,7 +629,8 @@ final class AppModel {
         }
     }
 
-    func loadSong(slug: String) async -> SongLoad {
+    /// `opened` false: read ahead, nobody has it on screen yet.
+    func loadSong(slug: String, opened: Bool = true) async -> SongLoad {
         // An answer that lands after the session ended is neither kept nor shown (Fable review 2026-12-23).
         let generation = sessionGeneration
         do {
@@ -631,7 +638,7 @@ final class AppModel {
             guard generation == sessionGeneration else { return .failed("") }
             if openedSongs[slug] != answer.song { openedSongs[slug] = answer.song }
             if let memberId = signedInMemberId {
-                songCache?.save(bytes, slug: slug, memberId: memberId, at: Date(), opened: true)
+                songCache?.save(bytes, slug: slug, memberId: memberId, at: Date(), opened: opened)
             }
             return .loaded(answer.song)
         } catch APIError.notFound {
