@@ -243,4 +243,17 @@ final class SongTurnTests: XCTestCase {
         XCTAssertEqual(BarWithMiddle.middle(room: 351, start: 44, middle: 132, end: 84, spacing: 8), 109.5)
         XCTAssertEqual(BarWithMiddle.middle(room: 351, start: 44, middle: 132, end: 150, spacing: 8), 61, "a large «Editar»")
     }
+
+    /// A page that waits grows in steps, and ends with everything a page opened by itself has.
+    func testAPageGrowsToItsWhole() {
+        let steps = Array(SongDrawn.first...SongDrawn.whole)
+        let lines = steps.map(SongDrawn.lines)
+        XCTAssertEqual(lines, lines.sorted())
+        XCTAssertGreaterThan(lines[0], 0)
+        XCTAssertEqual(lines.last, .max)
+        XCTAssertFalse(SongDrawn.mixes(SongDrawn.first))
+        XCTAssertFalse(SongDrawn.rest(SongDrawn.first))
+        XCTAssertTrue(SongDrawn.mixes(SongDrawn.whole))
+        XCTAssertTrue(SongDrawn.rest(SongDrawn.whole))
+    }
 }
