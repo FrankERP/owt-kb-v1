@@ -1,0 +1,56 @@
+# Sample only (claude/colores-ios-*), never merged: the widgets' tests, their pictures and the compile with the switch on.
+name: Muestra
+on:
+  push:
+    branches: ["claude/colores-ios-widgets"]
+concurrency:
+  group: muestra-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  fotos:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)"
+      - run: brew install xcodegen > /dev/null 2>&1; cd native/ios && xcodegen generate
+      - uses: actions/cache@v4
+        with:
+          path: native/ios/spm
+          key: muestra-spm-firebase-13.3.0
+      - name: Build and test
+        run: |
+          cd native/ios; set +e
+          udid=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone")))')
+          export TEST_RUNNER_SNAPSHOT_DIR="$RUNNER_TEMP/fotos"
+          only=""; for t in WidgetSnapshotTests WidgetWordsTests FaderScaleTests SetlistDayTests WidgetPaintTests NextServiceTests PushRouteTests HomeHeadTests PrivacyManifestTests; do only="$only -only-testing:BackstageTests/$t"; done
+          xcodebuild test -project Backstage.xcodeproj -scheme Backstage -destination "id=$udid" -derivedDataPath dd -clonedSourcePackagesDirPath spm $only CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO > b.log 2>&1; r=$?
+          grep -E "error:|warning:.*(Widget|NextService)|Test Case .*(passed|failed)|Executed|\*\* " b.log | sort -u | head -90; exit $r
+      - name: Print
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP"; [ -d fotos ] || exit 0
+          find fotos -name '*.png' | while read f; do sips -s format jpeg -s formatOptions 78 "$f" --out "${f%.png}.jpg" > /dev/null; rm "$f"; done
+          du -sh fotos
+          echo "BEGIN-FOTOS"; COPYFILE_DISABLE=1 tar -czf - fotos | base64 -b 120; echo "END-FOTOS"
+  widget:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -vi beta | sort -V | tail -n 1)"
+      - run: brew install xcodegen > /dev/null 2>&1
+      - uses: actions/cache@v4
+        with:
+          path: native/ios/spm
+          key: muestra-spm-firebase-13.3.0
+      - name: Build the app with the widget inside (no signing)
+        run: |
+          cd native/ios; sed -i '' 's/^# include: \[widget.yml\]/include: [widget.yml]/' project.yml; xcodegen generate; set +e
+          xcodebuild build -project Backstage.xcodeproj -scheme Backstage -configuration Release -destination "generic/platform=iOS" -derivedDataPath dd -clonedSourcePackagesDirPath spm CODE_SIGNING_ALLOWED=NO > widget.log 2>&1; r=$?
+          grep -E "error:|warning:.*(Widget|NextService)|\*\* " widget.log | sort -u | head -60
+          ls -la dd/Build/Products/Release-iphoneos/Backstage.app/PlugIns/*.appex 2>/dev/null
+          find dd/Build/Products/Release-iphoneos/Backstage.app/PlugIns -name "*.json" -path "*Metadata*" | head
+          exit $r
