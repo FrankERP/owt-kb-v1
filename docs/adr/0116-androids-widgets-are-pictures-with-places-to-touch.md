@@ -21,7 +21,9 @@ far away. The first «Tu próximo servicio» was made of its `TextView`s, in the
 - **Over the picture stand transparent places to touch**, set in dp from the same numbers that drew it.
   Each has its own sentence for TalkBack and its own `PendingIntent`, told apart by its `identifier`.
 - **The pictures weigh 1.2 screens at most** (`PictureBudget`). Android refuses 1.5. The size that shows
-  now stays whole, and the others give way, down to half.
+  now stays whole, and the others give way, down to half; on a foldable it is the folded one.
+- **They are drawn off the app's one worker**, one refresh at a time: that worker also opens the app, and a launch must not
+  wait for pictures.
 - **The phone's letter size counts**, because a picture does not grow by itself: up to 130 %, on what is
   small to read.
 

@@ -324,8 +324,8 @@ to Android.
   (`/?service=…&song=…&place=…`, `NoticeRoute.Song`); a song that is gone opens its service. Android tells two of these apart by
   the intent's `identifier`, which is the path.
 - **SÁB and DOM** on «Setlist», when the person serves on both and the Saturday is the next one (Inicio's own rule): a broadcast
-  to the widget itself, which nobody outside the app can send. The choice (`WeekendPick`) is a date, and goes with its weekend
-  and with the session.
+  to the widget itself, which nobody outside the app can send. The choice (`WeekendPick`) lasts the day it is made, as
+  Inicio's does, and goes with the session.
 - **Letters:** the phone's size counts up to 130 %, on what is small to read; nothing is under 11 dp. `HomeWidgetsTest` draws
   every size with long data at 100, 115 and 200 % and fails if a word is cut where it may not be, leaves the card or lands on another.
 - **While it is being chosen** the phone shows `drawable-nodpi/*_widget_preview.webp` and its `-night` twin: cut from

@@ -152,22 +152,34 @@ class NextUpTest {
     }
 
     @Test
-    fun theChosenDayLastsItsWeekend() {
-        val store = MemoryKeyValueStore()
-        val pick = WeekendPick(store)
+    fun theChosenDayLastsTheDayItIsMade() {
+        val pick = WeekendPick(MemoryKeyValueStore())
+        val today = "2026-12-12"
         val weekend = mine(saturday("sab", "2026-12-12"), service("dom", "2026-12-13"), saturday("sab2", "2026-12-19"), service("dom2", "2026-12-20"))
-        assertEquals("sab", weekend.setlist(pick.current(weekend)).id)
-        pick.choose("2026-12-13")
-        assertEquals("dom", weekend.setlist(pick.current(weekend)).id)
-        // The week after has its own two days, and the choice does not come back.
-        val after = mine(saturday("sab2", "2026-12-19"), service("dom2", "2026-12-20"))
-        assertEquals("sab2", after.setlist(pick.current(after)).id)
-        assertEquals("sab", weekend.setlist(pick.current(weekend)).id)
-        pick.choose("2026-12-13")
-        assertNull("signed out", pick.current(NextUp.from(null, noon)))
-        pick.choose("2026-12-13")
+        assertEquals("sab", weekend.setlist(pick.current(weekend, today)).id)
+        pick.choose("2026-12-13", today)
+        assertEquals("dom", weekend.setlist(pick.current(weekend, today)).id)
+        // Inicio forgets it the next day, and so does this; it does not come back either.
+        assertNull(pick.current(weekend, "2026-12-13"))
+        assertNull(pick.current(weekend, today))
+        // Another weekend has its own two days.
+        pick.choose("2026-12-13", today)
+        assertNull(pick.current(mine(saturday("sab2", "2026-12-19"), service("dom2", "2026-12-20")), today))
+        pick.choose("2026-12-13", today)
+        assertNull("signed out", pick.current(NextUp.from(null, noon), today))
+        pick.choose("2026-12-13", today)
         pick.clear()
-        assertNull(pick.current(weekend))
+        assertNull(pick.current(weekend, today))
+    }
+
+    /** The list brings a special with no hour first in its day. It must not hide the service that has one. */
+    @Test
+    fun oneWithNoHourDoesNotHideTheOthersOfItsDay() {
+        val next = mine(
+            service("todo el día", "2026-12-19", time = null, kind = ServiceKind.Special, title = "Retiro"), saturday("sab", "2026-12-19"), service("dom", "2026-12-20"),
+        )
+        assertEquals(listOf("sab", "todo el día", "dom"), next.services.map { it.id })
+        assertEquals(listOf("sab", "dom"), next.weekend.map { it.id })
     }
 
     // What fits

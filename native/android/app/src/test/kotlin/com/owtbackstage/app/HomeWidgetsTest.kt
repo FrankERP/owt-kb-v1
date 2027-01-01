@@ -54,6 +54,7 @@ import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -196,8 +197,11 @@ class HomeWidgetsTest {
         assertNotEquals(HomeWidgets.choose(app, "2027-01-09"), HomeWidgets.choose(app, "2027-01-10"))
     }
 
-    /** Waits for what the app's one worker already has to do. */
-    private fun worker() = runBlocking { app.scope.launch {}.join() }
+    /** Waits for what the app's one worker already has to do, and for the widgets it set to draw. */
+    private fun worker() = runBlocking {
+        app.scope.launch {}.join()
+        HomeWidgets.turn.withLock {}
+    }
 
     /** The launch copy of somebody who serves on the next Saturday and its Sunday, by the phone's real clock. */
     private fun keepAWeekend(): Pair<LocalDate, LocalDate> {
@@ -227,7 +231,7 @@ class HomeWidgetsTest {
         assertTrue(first(), first().startsWith("Setlist. Domingo ${sunday.dayOfMonth} de "))
 
         app.launchCache.clear()
-        HomeWidgets.refresh(app)
+        runBlocking { HomeWidgets.refresh(app) }
         assertEquals(NextUp.NOT_READ, first())
         assertEquals("the choice goes too", null, PrefsKeyValueStore(app, "widgets")["weekend"])
     }

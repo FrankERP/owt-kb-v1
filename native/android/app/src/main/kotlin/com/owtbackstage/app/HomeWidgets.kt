@@ -10,14 +10,20 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.os.Bundle
+import android.util.Log
 import android.util.SizeF
 import android.util.TypedValue
 import android.widget.RemoteViews
 import com.owtbackstage.app.ui.DarkColors
 import com.owtbackstage.app.ui.LightColors
+import com.owtbackstage.core.AppController
 import com.owtbackstage.core.NextUp
 import com.owtbackstage.core.PictureBudget
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** The three of them. [cells]: the size to draw while the launcher has not said one. */
 internal enum class WidgetKind(val provider: Class<out HomeWidget>, val cells: SizeF) {
@@ -43,7 +49,7 @@ abstract class HomeWidget : AppWidgetProvider() {
         later(context) { HomeWidgets.refresh(it, kind, intArrayOf(id)) }
 
     /** On the app's worker: it reads a file. */
-    protected fun later(context: Context, work: (BackstageApplication) -> Unit) {
+    protected fun later(context: Context, work: suspend (BackstageApplication) -> Unit) {
         val app = context.applicationContext as BackstageApplication
         // Null when a test calls the receiver by itself.
         val done: BroadcastReceiver.PendingResult? = goAsync()
@@ -70,7 +76,7 @@ class SetlistWidget : HomeWidget() {
         val date = intent.getStringExtra(DATE)
         if (intent.action != CHOOSE || date == null) return super.onReceive(context, intent)
         later(context) { app ->
-            app.weekendPick.choose(date)
+            app.weekendPick.choose(date, AppController.cdmxDay(System.currentTimeMillis()))
             HomeWidgets.refresh(app, kind)
         }
     }
@@ -87,25 +93,36 @@ class DatesWidget : HomeWidget() {
 }
 
 internal object HomeWidgets {
-    /** Draws every one of them again. Reads a file: on the app's worker. */
-    fun refresh(app: BackstageApplication) = WidgetKind.entries.forEach { refresh(app, it) }
+    /** One at a time and in order, so what was read first is never the last one drawn. */
+    val turn = Mutex()
 
-    fun refresh(app: BackstageApplication, kind: WidgetKind, only: IntArray? = null) {
-        // A phone with no widgets at all has no manager either.
-        val manager = AppWidgetManager.getInstance(app) ?: return
-        val ids = only ?: manager.getAppWidgetIds(ComponentName(app, kind.provider))
-        if (ids.isEmpty()) return
-        val what = NextUp.from(app.launchCache.load(), System.currentTimeMillis())
-        val chosen = app.weekendPick.current(what)
-        for (id in ids) {
-            // Whatever the launcher answers, the app goes on.
-            runCatching { manager.updateAppWidget(id, views(app, kind, what, chosen, sizes(app, kind, manager.getAppWidgetOptions(id)))) }
+    /** Draws every one of them again. Reads a file: on the app's worker. */
+    suspend fun refresh(app: BackstageApplication) = WidgetKind.entries.forEach { refresh(app, it) }
+
+    suspend fun refresh(app: BackstageApplication, kind: WidgetKind, only: IntArray? = null) {
+        turn.withLock {
+            // A phone with no widgets at all has no manager either.
+            val manager = AppWidgetManager.getInstance(app) ?: return
+            val ids = only ?: manager.getAppWidgetIds(ComponentName(app, kind.provider))
+            if (ids.isEmpty()) return
+            val now = System.currentTimeMillis()
+            val what = NextUp.from(app.launchCache.load(), now)
+            val chosen = app.weekendPick.current(what, AppController.cdmxDay(now))
+            // Drawing is the slow part, and the one worker is also what opens the app: it does not wait for it.
+            withContext(Dispatchers.Default) {
+                for (id in ids) {
+                    // Whatever the launcher answers, the app goes on.
+                    runCatching { manager.updateAppWidget(id, views(app, kind, what, chosen, sizes(app, kind, manager.getAppWidgetOptions(id)))) }
+                        .onFailure { Log.w("HomeWidgets", "$kind was not drawn", it) }
+                }
+            }
         }
     }
 
     /**
-     * The sizes this one may have, in dp: the phone upright and lying down, or a foldable's. The one that shows now goes
-     * first, which is the one drawn whole when they weigh too much together ([PictureBudget]).
+     * The sizes this one may have, in dp, four at most: the phone upright and lying down, or a foldable's. The one that shows
+     * now goes first, which is the one drawn whole when they weigh too much together ([PictureBudget]); on a foldable that is
+     * the folded screen's, and the open one may be drawn less sharp.
      */
     fun sizes(context: Context, kind: WidgetKind, options: Bundle?): List<SizeF> {
         @Suppress("DEPRECATION") // The one that names its class is Android 13's.

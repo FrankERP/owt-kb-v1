@@ -124,6 +124,8 @@ sealed interface NextUp {
             val read = kept.servicesSavedAt ?: return closed
             if (TimeUnit.MILLISECONDS.toDays(now - read) >= OLD_DAYS) return closed
             val mine = services.filter { it.isMine }.mapNotNull { service(it, today) }
+                // One with no hour lasts its whole day: first, as the list brings it, it would hide the one that has its own.
+                .sortedWith(compareBy<Service>({ it.date }, { it.time == null }))
             return if (mine.isEmpty()) Words(NONE, NONE_MORE) else Mine(mine)
         }
 
@@ -183,17 +185,19 @@ data class FaderScale(val days: Int, private val step: Int) {
 }
 
 /**
- * The day chosen on «Setlist» when the person serves both Saturday and Sunday: one for every copy of the widget. Kept as
- * that date and nothing else, so another weekend does not find it, and forgotten once it is over or the session ends.
+ * The day chosen on «Setlist» when the person serves both Saturday and Sunday: one for every copy of the widget. It lasts
+ * the day it is made, which is Inicio's own rule ([HomePick]): a look at Sunday's songs on Thursday does not hide
+ * Saturday's on Saturday. Kept as those two dates and nothing else; it also goes with the session.
  */
 class WeekendPick(private val store: KeyValueStore) {
-    fun choose(date: String) { store[KEY] = date }
+    fun choose(date: String, today: String) { store[KEY] = "$date $today" }
     fun clear() { store[KEY] = null }
 
-    /** The chosen date while it is one of this weekend's two; anything else is let go. */
-    fun current(next: NextUp): String? {
+    /** The chosen date while it is one of this weekend's two and it is still [today]; anything else is let go. */
+    fun current(next: NextUp, today: String): String? {
         val kept = store[KEY] ?: return null
-        if ((next as? NextUp.Mine)?.weekend.orEmpty().any { it.date == kept }) return kept
+        val date = kept.substringBefore(' ')
+        if (kept.substringAfter(' ') == today && (next as? NextUp.Mine)?.weekend.orEmpty().any { it.date == date }) return date
         clear()
         return null
     }

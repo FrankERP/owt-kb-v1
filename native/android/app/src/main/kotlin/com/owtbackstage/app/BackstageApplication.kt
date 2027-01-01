@@ -267,9 +267,11 @@ class BackstageApplication : Application() {
         }
         // The home screen's widgets follow the copy they read. The controller writes (or clears) that copy in the same step
         // as it changes these, on this one worker, so by the time this runs the file already says it. When the list was read
-        // counts too: after two weeks away the same list read again is what brings them back.
+        // counts too: after two weeks away the same list read again is what brings them back. And so does being signed out,
+        // which an app that opens to find its session gone is from the start. Not while it starts: nothing has changed yet.
         scope.launch {
-            controller.state.map { Triple((it.phase as? Phase.SignedIn)?.me?.id, it.services, it.servicesReadAt) }
+            controller.state.filter { it.phase !is Phase.Starting }
+                .map { listOf(it.phase is Phase.SignedOut, (it.phase as? Phase.SignedIn)?.me?.id, it.services, it.servicesReadAt) }
                 .distinctUntilChanged()
                 .collect { HomeWidgets.refresh(this@BackstageApplication) }
         }
