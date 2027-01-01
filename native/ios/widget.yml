@@ -1,4 +1,4 @@
-# The Home Screen widget and what the app needs for it (native/ios/WIDGET.md). Read only when project.yml's `include` line is
+# The Home and Lock Screen widgets and what the app needs for them (native/ios/WIDGET.md). Read only when project.yml's `include` line is
 # uncommented: until then nothing here reaches the generated project, its signing or its entitlements.
 targets:
   Backstage:
@@ -19,7 +19,13 @@ targets:
       - path: Backstage/API/NextServicePlan.swift
       - path: Backstage/Resources/Fonts/AdventPro-SemiBold.ttf
         buildPhase: resources
+      - path: Backstage/Resources/Fonts/Urbanist-Regular.ttf
+        buildPhase: resources
       - path: Backstage/Resources/Fonts/Urbanist-SemiBold.ttf
+        buildPhase: resources
+      - path: Backstage/Resources/Fonts/Urbanist-ExtraBold.ttf
+        buildPhase: resources
+      - path: Backstage/Resources/Fonts/Jura-SemiBold.ttf
         buildPhase: resources
     # As the app's own (Support/ReleaseSigning.xcconfig): ios-testflight.yml writes the widget's profile here.
     configFiles:
@@ -41,7 +47,10 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
         UIAppFonts:
           - AdventPro-SemiBold.ttf
+          - Urbanist-Regular.ttf
           - Urbanist-SemiBold.ttf
+          - Urbanist-ExtraBold.ttf
+          - Jura-SemiBold.ttf
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.owtBackstage.app.widget

@@ -12,6 +12,9 @@ enum PushRoute: Equatable, Sendable {
     case proposal(roleId: String)
     /// `/?service={roleId}`: that service's page.
     case service(roleId: String)
+    /// `/?service={roleId}&song={slug}&place={n}`: a song of that service, on its page (a tap on the Setlist widget). `place` is
+    /// its row, from 0, for a set that sings a song twice.
+    case song(roleId: String, slug: String, place: Int?)
     /// `/jovenes/reunion/{token}`: one Jóvenes meeting's page (app/utils/ministryEventPush.ts, `meetingPath`). Fable
     /// review 2026-12-23: these pushes used to open Inicio.
     case jovenesMeeting(token: String)
@@ -30,6 +33,7 @@ enum PushRoute: Equatable, Sendable {
             return .proposal(roleId: segments[2])
         }
         if segments.isEmpty, let roleId = value("service") {
+            if let slug = value("song") { return .song(roleId: roleId, slug: slug, place: value("place").flatMap { Int($0) }) }
             return .service(roleId: roleId)
         }
         if segments.count == 3, segments[0] == "jovenes", segments[1] == "reunion", !segments[2].isEmpty {
@@ -38,10 +42,10 @@ enum PushRoute: Equatable, Sendable {
         return .home
     }
 
-    /// The service id the route names, for the two routes that open one.
+    /// The service id the route names, for the routes that open one.
     var serviceId: String? {
         switch self {
-        case .service(let roleId), .proposal(let roleId): return roleId
+        case .service(let roleId), .proposal(let roleId), .song(let roleId, _, _): return roleId
         case .home, .admin, .adminAvailability, .jovenesMeeting: return nil
         }
     }
@@ -68,6 +72,12 @@ enum PushRoute: Equatable, Sendable {
             return managesAdmin ? .adminAvailability : .home
         case .service(let roleId):
             return services.first { $0.id == roleId }.map(PushTarget.service) ?? .home
+        case .song(let roleId, let slug, let place):
+            guard let service = services.first(where: { $0.id == roleId }) else { return .home }
+            // The set may have changed since the widget was drawn: the row while it still is that song, else the song
+            // wherever it stands now, else its service.
+            if let place, service.songs.indices.contains(place), service.songs[place].slug == slug { return .song(service, row: place) }
+            return service.songs.firstIndex { $0.slug == slug }.map { .song(service, row: $0) } ?? .service(service)
         case .proposal(let roleId):
             guard let service = services.first(where: { $0.id == roleId }) else { return .home }
             return service.mayPropose ? .proposal(service) : .service(service)
@@ -84,13 +94,15 @@ enum PushTarget: Equatable {
     case adminAvailability
     case service(AppService)
     case proposal(AppService)
+    /// A song of that service's set, by its row.
+    case song(AppService, row: Int)
     /// Opened by the Jóvenes screen: the meeting when its list holds the token, else Jóvenes' first page.
     case jovenesMeeting(token: String)
 
-    /// The service it opens, for the two targets that open one.
+    /// The service it opens, for the targets that open one.
     var serviceId: String? {
         switch self {
-        case .service(let service), .proposal(let service): return service.id
+        case .service(let service), .proposal(let service), .song(let service, _): return service.id
         case .home, .admin, .adminAvailability, .jovenesMeeting: return nil
         }
     }
@@ -129,7 +141,7 @@ enum ArrivalPart: Hashable, Sendable {
             // A reopen may come with no note, and the push does not say: the last comment may be an old one. With a note,
             // it is at the top of the page anyway.
             return kind == "proposals" && title != "Propuesta reabierta" ? .review : nil
-        case .home, .admin, .adminAvailability, .jovenesMeeting:
+        case .home, .admin, .adminAvailability, .jovenesMeeting, .song:
             return nil
         }
     }

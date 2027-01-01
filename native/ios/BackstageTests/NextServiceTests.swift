@@ -1,17 +1,27 @@
 import XCTest
 @testable import Backstage
 
-/// What the app leaves for its widget (native/ios/WIDGET.md): whose services, which words from when, and that it goes with
-/// the person. The widget itself decides nothing.
+/// What the app leaves for its widgets (native/ios/WIDGET.md): whose services, which words from when, which songs, and that it
+/// goes with the person.
 @MainActor
 final class NextServiceTests: XCTestCase {
     private func at(_ iso: String) throws -> Date { try XCTUnwrap(ISO8601DateFormatter().date(from: iso)) }
 
-    private func service(_ id: String, _ date: String, _ time: String?, mine: Bool = true) -> AppService {
-        AppService(
-            id: id, kind: .sunday, date: date, time: time, title: "Domingo", worshipNight: false, seated: mine,
-            mySeats: mine ? ["Keys"] : [], sections: [AppSection(id: "banda", label: "Banda", people: [])], songs: [],
-            teamNotes: "Prueba de sonido a las 9", pastorMessage: "Oremos"
+    private func service(
+        _ id: String, _ date: String, _ time: String?, mine: Bool = true, kind: AppService.Kind = .sunday, songs: [AppSong] = []
+    ) -> AppService {
+        let person = AppPerson(name: "Persona Inventada", seat: "Lead", photo: "https://example.com/foto", mine: false)
+        return AppService(
+            id: id, kind: kind, date: date, time: time, title: kind == .special ? "Noche de alabanza" : "Domingo", worshipNight: false,
+            seated: mine, mySeats: mine ? ["Keys"] : [], sections: [AppSection(id: "voces", label: "Voces", people: [person])],
+            songs: songs, teamNotes: "Prueba de sonido a las 9", pastorMessage: "Oremos"
+        )
+    }
+
+    private func song(_ title: String, key: String? = "G", medley: String? = nil) -> AppSong {
+        AppSong(
+            id: "id-\(title)", slug: "slug-\(title)", title: title, author: "Coro Ladera", key: key, songKey: "C", bpm: 72, timeSig: "4/4",
+            cover: "https://example.com/portada", coverLarge: nil, medley: medley, leads: ["Otra Persona"]
         )
     }
 
@@ -55,10 +65,24 @@ final class NextServiceTests: XCTestCase {
         let plan = NextServicePlan.make([service("far", "2027-03-07", "11:00")], now: now)
         XCTAssertEqual(words(plan, at: now.addingTimeInterval(NextServicePlan.trusted - 60)), "far: En 45 días")
         XCTAssertEqual(words(plan, at: now.addingTimeInterval(NextServicePlan.trusted)), "", "«Abre Backstage»")
-        let weekly = (0..<6).map { service("s\($0)", "2027-01-1\($0)", "11:00") }
-        let some = NextServicePlan.make(weekly, now: now)
+        let daily = (0..<8).map { service("s\($0)", "2027-01-1\($0)", "11:00") }
+        let some = NextServicePlan.make(daily, now: now)
         XCTAssertEqual(some.services.count, NextServicePlan.kept)
-        XCTAssertEqual(words(some, at: try at("2027-01-12T19:00:00Z")), "", "there are more, which it does not have")
+        XCTAssertTrue(some.more)
+        XCTAssertEqual(words(some, at: try at("2027-01-15T19:00:00Z")), "", "there are more, which it does not have")
+        XCTAssertFalse(NextServicePlan.make(Array(daily.prefix(6)), now: now).more)
+    }
+
+    /// «Tus fechas» shows dates far past the time its words are trusted for; only the moments stop.
+    func testFarDatesAreKept() throws {
+        let now = try at("2027-01-07T18:00:00Z")
+        let plan = NextServicePlan.make(["2027-01-10", "2027-02-21", "2027-03-07"].map { service($0, $0, "11:00") }, now: now)
+        let face = try XCTUnwrap(plan.faces(from: now).first)
+        XCTAssertEqual(face.services.map { face.days(to: $0) }, [3, 45, 59])
+        XCTAssertEqual(plan.moments.last?.from, now.addingTimeInterval(NextServicePlan.trusted))
+        // A day passes at midnight in Mexico City, and the one that is over leaves.
+        let after = try XCTUnwrap(plan.faces(from: try at("2027-01-11T06:00:00Z")).first)
+        XCTAssertEqual(after.services.map { after.days(to: $0) }, [41, 55])
     }
 
     /// Read, and none is theirs: that is said, not «Abre Backstage», until it is too old to say.
@@ -72,24 +96,99 @@ final class NextServiceTests: XCTestCase {
         }
     }
 
-    func testTheWordsOfTheLineAndTheTitle() throws {
-        let said = [
-            ("En 3 días", "Te toca en 3 días"), ("Mañana", "Te toca mañana"), ("Hoy", "Te toca hoy"),
-            ("Empieza en 1 h 55 min", "Te toca en 1 h 55 min"), ("En curso", "En curso"),
-        ]
-        for (words, line) in said { XCTAssertEqual(NextServicePlan.inline(words), line) }
-        func title(_ title: String, _ day: String) -> String? {
-            NextServicePlan.Service(id: "a", weekday: "", day: "", month: "", spokenDay: day, title: title, time: nil, seat: "").ownTitle
-        }
-        XCTAssertNil(title("Domingo", "domingo 10 de enero"), "the weekday is already there")
-        XCTAssertEqual(title("Noche de alabanza", "viernes 15 de enero"), "Noche de alabanza")
+    func testOnlyASpecialServiceCarriesItsTitle() throws {
+        let now = try at("2027-01-07T18:00:00Z")
+        let plan = NextServicePlan.make([service("a", "2027-01-10", "11:00"), service("b", "2027-01-15", "19:30", kind: .special)], now: now)
+        XCTAssertEqual(plan.services.map(\.title), [nil, "Noche de alabanza"])
+        XCTAssertEqual(plan.services.map(\.kind), [.sunday, .special])
+        XCTAssertEqual(plan.services.map(\.weekdayName), ["domingo", "viernes"])
     }
 
-    /// Nothing the widget does not draw: no message, no team, no song.
+    /// The songs go with each service while it is the next, and with the Sunday beside its Saturday; a service the Setlist
+    /// will not reach before the app reads again carries none, and says so instead of «Aún no hay setlist».
+    func testTheSongsGoOnlyWhereTheSetlistCanShowThem() throws {
+        let now = try at("2027-01-07T18:00:00Z")
+        let songs = [song("Uno", key: "Bb"), song("Dos", key: nil, medley: "m"), song("Tres", medley: "m"), song("Cuatro", medley: "x")]
+        let plan = NextServicePlan.make([
+            service("sat", "2027-01-09", "18:00", kind: .saturday, songs: songs), service("sun", "2027-01-10", "11:00"),
+            service("next", "2027-01-17", "11:00", songs: songs), service("after", "2027-02-07", "11:00", songs: songs),
+            service("far", "2027-02-14", "11:00", songs: songs),
+        ], now: now)
+        XCTAssertEqual(plan.services.map { $0.setlist?.count }, [4, 0, 4, 4, nil])
+        let set = try XCTUnwrap(plan.services[0].setlist)
+        XCTAssertEqual(set.map(\.key), ["B♭", "C", "G", "G"], "the song's own where the service names none")
+        XCTAssertEqual(set[0].spokenKey, "B bemol")
+        XCTAssertEqual(set.map(\.medley), [nil, .first, .next, nil], "one song alone is no medley")
+    }
+
+    /// The same two days Inicio shares on its card (`HomeHead`), and the choice only while they are this weekend's.
+    func testTheWeekendIsIniciosOwn() throws {
+        let now = try at("2027-01-05T18:00:00Z")
+        let sat = service("sat", "2027-01-09", "18:00", kind: .saturday)
+        let sun = service("sun", "2027-01-10", "11:00")
+        let lists: [[AppService]] = [
+            [sat, sun], [sat], [sun], [service("vie", "2027-01-08", "19:30", kind: .special), sat, sun],
+            [sat, service("noche", "2027-01-09", "20:00", kind: .special), sun], [sat, service("lejos", "2027-01-17", "11:00")],
+        ]
+        for list in lists {
+            let face = try XCTUnwrap(NextServicePlan.make(list, now: now).faces(from: now).first)
+            XCTAssertEqual(face.weekend.map(\.id), HomeHead.make(list).days.map(\.id), list.map(\.id).joined(separator: " "))
+        }
+        let plan = NextServicePlan.make([sat, sun], now: now)
+        let face = try XCTUnwrap(plan.faces(from: now).first)
+        let sunday = try XCTUnwrap(face.weekend.last).dayNumber
+        XCTAssertEqual(face.setlist(chosen: nil)?.id, "sat", "the nearest day still ahead")
+        XCTAssertEqual(face.setlist(chosen: sunday)?.id, "sun")
+        XCTAssertEqual(face.setlist(chosen: sunday - 7)?.id, "sat", "another weekend's choice is nobody's")
+        let later = try XCTUnwrap(plan.faces(from: try at("2027-01-10T02:00:00Z")).first)
+        XCTAssertEqual(later.weekend, [], "the Saturday is over")
+        XCTAssertEqual(later.setlist(chosen: sunday - 1)?.id, "sun")
+    }
+
+    /// Each widget is drawn again only when something it says changes.
+    func testAWidgetIsDrawnOnlyWhenItChanges() throws {
+        let now = try at("2027-01-07T18:00:00Z")
+        let faces = NextServicePlan.make([service("a", "2027-01-10", "11:00"), service("b", "2027-01-17", "11:00")], now: now).faces(from: now)
+        XCTAssertGreaterThan(faces.count, 60)
+        XCTAssertEqual(faces.changing { $0.next?.id ?? $0.words }.map { $0.next?.id ?? $0.words }, ["a", "b", "No tienes servicios próximos", ""])
+        let days = faces.changing { [$0.next?.id ?? $0.words, String($0.today)] }
+        XCTAssertLessThan(days.count, 20, "one a day")
+    }
+
+    /// Nothing the widgets do not draw: no name, no note, no message, no picture. The whole file is these fields and no other.
     func testOnlyWhatIsDrawnIsShared() throws {
-        let plan = NextServicePlan.make([service("a", "2027-01-10", "11:00")], now: try at("2027-01-07T18:00:00Z"))
-        let text = String(decoding: try JSONEncoder().encode(plan), as: UTF8.self)
-        for kept in ["Oremos", "Prueba", "Banda", "sections", "songs"] { XCTAssertFalse(text.contains(kept), kept) }
+        let plan = NextServicePlan.make(
+            [service("a", "2027-01-10", "11:00", songs: [song("Uno", medley: "m"), song("Dos", medley: "m")]),
+             service("b", "2027-01-15", "19:30", kind: .special), service("otro", "2027-01-16", "18:00", mine: false)],
+            now: try at("2027-01-07T18:00:00Z")
+        )
+        let data = try JSONEncoder().encode(plan)
+        let text = String(decoding: data, as: UTF8.self)
+        for kept in ["Oremos", "Prueba", "Voces", "Persona", "example.com", "id-Uno", "otro"] { XCTAssertFalse(text.contains(kept), kept) }
+        var fields: Set<String> = []
+        func read(_ value: Any) {
+            if let object = value as? [String: Any] {
+                fields.formUnion(object.keys)
+                object.values.forEach(read)
+            } else if let list = value as? [Any] {
+                list.forEach(read)
+            }
+        }
+        read(try JSONSerialization.jsonObject(with: data))
+        XCTAssertEqual(fields, [
+            "version", "services", "more", "moments", "from", "today", "service", "words", "id", "kind", "dayNumber", "weekday", "day",
+            "month", "spokenDay", "title", "time", "seats", "setlist", "slug", "artist", "key", "spokenKey", "bpm", "medley",
+        ])
+    }
+
+    /// The file of an app before this one (version 1) is not half read: the widgets ask for the app to be opened.
+    func testAnOlderFileReadsAsNothing() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("next-service-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data(#"{"version":1,"services":[],"moments":[]}"#.utf8).write(to: file)
+        XCTAssertNil(NextServiceStore.read(file))
+        try Data(#"{"version":1,"services":[],"more":false,"moments":[]}"#.utf8).write(to: file)
+        XCTAssertNil(NextServiceStore.read(file))
     }
 
     func testTheFileIsWrittenReadAndTakenAway() throws {
@@ -106,6 +205,8 @@ final class NextServiceTests: XCTestCase {
     func testATapOpensThatServiceAndNoOtherAddressDoes() throws {
         let url = try XCTUnwrap(NextServiceLink.url("sundayRole.2027-01-10"))
         XCTAssertEqual(NextServiceLink.path(url).map { PushRoute.from($0) }, .service(roleId: "sundayRole.2027-01-10"))
+        let song = try XCTUnwrap(NextServiceLink.url("role-1", song: (slug: "alto-y-claro", place: 3)))
+        XCTAssertEqual(NextServiceLink.path(song).map { PushRoute.from($0) }, .song(roleId: "role-1", slug: "alto-y-claro", place: 3))
         for other in ["https://owt-backstage.vercel.app/?service=a", "app.vercel.owt-backstage:/oauth/callback/ios?code=x"] {
             XCTAssertNil(NextServiceLink.path(try XCTUnwrap(URL(string: other))))
         }
