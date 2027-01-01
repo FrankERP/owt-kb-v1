@@ -1,11 +1,19 @@
-# The widget: your next service
+# The widgets: your next service, its setlist, your dates
 
-A Home Screen widget (small) and two for the Lock Screen (the line over the clock, the rectangle under it): how long until
-your next service, its day, its hour (and its title when it is not the weekday again), and your seat. A tap opens that service. The iPhone and the iPad only.
+Three widgets in one extension, for the iPhone and the iPad only
+([ADR-0115](../../docs/adr/0115-the-widgets-are-a-poster-and-a-desk-of-faders-drawn-from-a-file.md)):
+
+| Widget | Sizes | What it says |
+|---|---|---|
+| Tu próximo servicio | small, medium; on the Lock Screen the line over the clock, the rectangle and the circle | The day as a poster, how long until it, its hour, «Tú · EG», the title of a special service. The medium adds what comes after. |
+| Setlist | medium, large; extra large on the iPad | That service's songs in order with their key; the large one, artist and tempo. On a weekend with two services, SÁB and DOM change the day in place. |
+| Tus fechas | medium (three), large (up to six) | Each date is a fader: the higher, the nearer. The top line is today, each line under it a week, or more when the dates are far. |
+
+A tap opens that service, or that song inside it.
 
 **It is written and switched off.** An app that carries a widget cannot be signed until the Apple account has the things
-below, and only the account's owner can make them. Until then `project.yml` does not name the widget: the generated project,
-its signing and its entitlements are what they were.
+below, and only the account's owner can make them. Until then `project.yml` does not name the extension: the generated app,
+its signing and its entitlements are what they were. Only the unit tests compile what the widgets draw (`Widget/Drawing`).
 
 ## The switch
 
@@ -21,9 +29,10 @@ and gives the app the App Group. Commented again, all of it is gone.
 ## What it shares, and for how long
 
 The app writes one file, `next-service.json`, in the App Group `group.com.owtBackstage.app` each time it reads the services
-(`NextServicePlan`): up to three of the person's own published services, each with its id, date, title, hour and their seat,
-and the words to say from each moment on. No names, songs or messages, and nobody else's service. The widget asks no server
-and holds no session.
+(`NextServicePlan`): up to six of the person's own published services, each with its id, date, hour, their seats and a
+special one's title; the songs (title, artist, key, tempo, medley) of the ones the Setlist can come to show before the app
+reads again; and the words to say from each moment on. Nobody's name, no notes, no messages, and nobody else's service:
+`NextServiceTests.testOnlyWhatIsDrawnIsShared` pins every field of the file. The widgets ask no server and hold no session.
 
 - With no service of theirs ahead, or once out of Alabanza, the file holds no service and it says «No tienes servicios
   próximos».
@@ -31,7 +40,11 @@ and holds no session.
 - After 14 days without opening the app it says that too, not something old. A change
   made meanwhile (a service moved or unpublished) shows when the app is next opened.
 - With no App Group there is no place to write, so today the app writes nothing.
-- The seat hides on a locked phone whose owner turned off widgets' content there (`privacySensitive`).
+- The seat and the songs hide on a locked phone whose owner turned off widgets' content there (`privacySensitive`; the line
+  over the clock leaves the seat out).
+- The day chosen with SÁB or DOM is one number in the App Group's defaults, which only the widget reads and writes. No other
+  weekend has that day, so it means nothing once it passes; then, or signed out, it is taken away.
+- All the days and hours are Mexico City's. Up to 48 moments are drawn ahead, and more are asked for before they run out.
 
 ## Turning it on
 
@@ -128,16 +141,38 @@ In «Remove the key, the certificate and the profile»:
           fi
 ```
 
+## How it is drawn
+
+- **The sizes.** It was drawn for an iPhone Pro Max (`WidgetDrawn`); `WidgetPen` brings it down or up to any other, and no
+  word goes under 11 points. Text grows with the person's up to «xxLarge» (1.2 times) and stops there, accessibility sizes
+  included: past it a setlist loses its titles. The poster's figures never grow, nor the words of a desk of four dates or more.
+- **What gives way.** The day, the hour and the key are never cut: a long weekday or count is set smaller, a long key widens its
+  block, and titles and seats end in «…». Keys are written «Bb» and «F#m», since the poster's face has no «♭» or «♯». On the
+  small one a count as long as «Empieza en 2 h» takes the hour's place. «Después» has room for the day with its hour and a
+  short seat, for the seat without the hour, or for the hour alone when the seat is long. The large «Tus fechas» shows one date
+  less on the narrowest iPads when a seat needs the room (`FaderDesk`).
+- **Colours.** The app's own (`BS`), written again in `WidgetPaint` because `Theme.swift` is not compiled here; `WidgetPaintTests`
+  keeps the two equal and every word at 4.5:1. On a day's light the quietest word is `muted`, never `dim`.
+- **Out of full colour.** On a tinted or clear Home Screen (`.accented`) and on the Lock Screen (`.vibrant`) all is white and a
+  block is a veil at 26 %, which takes the tint. With no card behind (StandBy, an iPad's Lock Screen) the words are the dark
+  appearance's and the blocks get corners of their own.
+
 ## Where it lives
 
 | File | What |
 |---|---|
 | `widget.yml` | The target, and what the app's target needs for it. |
-| `Widget/NextServiceWidget.swift` | The widget: it reads the plan and draws it. |
+| `Widget/BackstageWidgets.swift` | The three widgets, their timeline and how the system wants them drawn. |
+| `Widget/Drawing/` | What they draw, with no `@main` and nothing of the app but the plan: compiled into the widget and, for CI, into the unit tests. `WidgetTests`, `WidgetSnapshotTests`. |
+| `Widget/PrivacyInfo.xcprivacy` | The extension's own privacy manifest: the App Group's defaults, 1C8F.1. |
 | `Backstage/API/NextServicePlan.swift` | The plan, its file and the tap's address. Compiled into both. |
-| `Backstage/API/NextServiceShare.swift` | The app's side: which services, which words from when. `NextServiceTests`. |
+| `Backstage/API/NextServiceShare.swift` | The app's side: which services, which songs, which words from when. `NextServiceTests`. |
 | `Support/WidgetSigning.xcconfig` | Its release signing, automatic until the workflow writes the profile. |
 
-CI: `ios.yml`'s `widget` job flips the switch on a throwaway checkout and compiles the app with the widget inside, unsigned.
-When it fails, that check shows red on the pull request but the workflow still passes, so it holds back neither a merge nor
-an upload.
+CI: the main job of `ios.yml` tests `Widget/Drawing` and draws every size from it (`widgets-*.png` among the screens), with
+the widget off. Its `widget` job flips the switch on a throwaway checkout and compiles the app with the extension inside,
+unsigned. When that one fails, the check shows red on the pull request but the workflow still passes, so it holds back
+neither a merge nor an upload.
+
+Not proved by any of it, and to be looked at on a phone the first time it is on: the system's real tint and glass, StandBy, the
+Lock Screen, the touch on SÁB and DOM, and that the system reloads them in time.
