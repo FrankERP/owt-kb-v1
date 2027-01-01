@@ -633,6 +633,14 @@ struct HomeView: View {
             if path.count == 1, case .service(let open)? = path.first, open.id == service.id { return }
             path = [.service(service)]
         case .proposal(let service): path = [.service(service), .proposal(service)]
+        case .song(let service, let row):
+            // As a tap on its row in that service's setlist, which is the page Back returns to.
+            let spot = SetRun.spot(ofRow: row, in: service.songs)
+            guard let seed = SongSeed(service.songs[row], set: SetRun(service.songs), spot: spot) else {
+                path = [.service(service)]
+                return
+            }
+            path = [.service(service), .song(seed)]
         case .home, .admin, .adminAvailability, .jovenesMeeting: path = []
         }
     }

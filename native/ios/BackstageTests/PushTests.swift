@@ -18,6 +18,9 @@ final class PushRouteTests: XCTestCase {
         XCTAssertEqual(PushRoute.from("/admin?panel=otra"), .admin)
         XCTAssertEqual(PushRoute.from("/me/propose/role-1"), .proposal(roleId: "role-1"))
         XCTAssertEqual(PushRoute.from("/?service=role-2"), .service(roleId: "role-2"))
+        XCTAssertEqual(PushRoute.from("/?service=role-2&song=rio-adentro&place=2"), .song(roleId: "role-2", slug: "rio-adentro", place: 2))
+        XCTAssertEqual(PushRoute.from("/?service=role-2&song=rio-adentro&place=x"), .song(roleId: "role-2", slug: "rio-adentro", place: nil))
+        XCTAssertEqual(PushRoute.from("/?service=role-2&song="), .service(roleId: "role-2"))
         XCTAssertEqual(PushRoute.from("/jovenes/reunion/abc123"), .jovenesMeeting(token: "abc123"))
         for other in [
             nil, "", "/", "/me", "/me/propose", "/me/propose/", "/?service=", "/otra", "https://x.y/z",
@@ -43,6 +46,34 @@ final class PushRouteTests: XCTestCase {
         XCTAssertTrue(PushTarget.admin.isAdmin)
         XCTAssertTrue(PushTarget.adminAvailability.isAdmin)
         XCTAssertFalse(PushTarget.service(listed[1]).isAdmin)
+    }
+
+    /// A song touched on the Setlist widget, which may have been drawn before the set changed: the row it was on, the same
+    /// song wherever it is now, its service, and Inicio when the service is no longer listed.
+    func testASongOpensInsideItsService() {
+        func song(_ slug: String?, _ key: String) -> AppSong {
+            AppSong(
+                id: slug, slug: slug, title: slug ?? "Sin canción", author: nil, key: key, songKey: key, bpm: nil, timeSig: nil, cover: nil,
+                coverLarge: nil, medley: nil, leads: []
+            )
+        }
+        let sung = AppService(
+            id: "a", kind: .sunday, date: "2026-12-13", time: "11:00", title: "Domingo", worshipNight: false, seated: true, mySeats: ["Keys"],
+            sections: [], songs: [song("uno", "A"), song(nil, "B"), song("dos", "C"), song("uno", "D")], teamNotes: nil, pastorMessage: nil
+        )
+        func opens(_ role: String, _ slug: String, _ place: Int?) -> PushTarget {
+            PushRoute.song(roleId: role, slug: slug, place: place).target(managesAdmin: false, services: [sung])
+        }
+        XCTAssertEqual(opens("a", "uno", 0), .song(sung, row: 0))
+        XCTAssertEqual(opens("a", "uno", 3), .song(sung, row: 3), "sung twice, the one that was touched")
+        XCTAssertEqual(opens("a", "dos", 0), .song(sung, row: 2), "it moved")
+        XCTAssertEqual(opens("a", "uno", 9), .song(sung, row: 0))
+        XCTAssertEqual(opens("a", "quitada", 2), .service(sung))
+        XCTAssertEqual(opens("gone", "uno", 0), .home)
+        let target = opens("a", "uno", 0)
+        XCTAssertEqual(target.serviceId, "a")
+        XCTAssertFalse(target.isAdmin || target.isJovenes)
+        XCTAssertTrue(PushRoute.song(roleId: "a", slug: "uno", place: 0).needsServicesRead(loaded: nil))
     }
 
     /// Fable review 2026-12-23: a Jóvenes meeting opens in Jóvenes for someone who has it, Inicio otherwise.

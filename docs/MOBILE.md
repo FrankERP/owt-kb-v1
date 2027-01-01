@@ -249,12 +249,14 @@ running on the Mac.
 - **Not checked yet:** sign-in, push, the keychain, the camera, «Agregar al calendario» and the app icon on
   a real Mac (waiting on Frank's first look at build 3.1).
 
-## Native apps — the iOS widget (written, switched off, 2026-12-26)
+## Native apps — the iOS widgets (written, switched off, 2027-01-01)
 
-«Tu próximo servicio» on the Home Screen and the Lock Screen: how long until it, its day, title and hour, and your seat; a
-tap opens it. It needs an App Group, a second App ID and its own provisioning profile, which only the Apple account's owner
-can make, so its target stays out of the generated project behind one commented line in `project.yml`. What it shares, the
-steps in order and the workflow's changes: [`native/ios/WIDGET.md`](../native/ios/WIDGET.md).
+Three: «Tu próximo servicio» (Home Screen and Lock Screen), «Setlist» and «Tus fechas», as Frank chose them on 2027-01-01
+([ADR-0115](adr/0115-the-widgets-are-a-poster-and-a-desk-of-faders-drawn-from-a-file.md)). They draw a file the app leaves each
+time it reads the services; a tap opens the service, or the song inside it. They need an App Group, a second App ID and its
+own provisioning profile, which only the Apple account's owner can make, so their target stays out of the generated project
+behind one commented line in `project.yml`. What they share, the steps in order and the workflow's changes:
+[`native/ios/WIDGET.md`](../native/ios/WIDGET.md).
 
 ## Native apps — the hidden voice test (2026-12-28)
 
