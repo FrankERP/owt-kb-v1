@@ -45,12 +45,6 @@ enum WidgetWords {
         [song.medley == nil ? nil : "Medley", song.artist, song.bpm.map { "\($0) bpm" }].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// «Bb», «F#m»: the app's «B♭» and «F♯m» in the letters of the poster's face, which has neither sign. The system would lend
-    /// them from another one, thin and with a gap on each side.
-    static func key(_ shown: String) -> String {
-        shown.replacingOccurrences(of: "♭", with: "b").replacingOccurrences(of: "♯", with: "#")
-    }
-
     /// How many songs are drawn on `rows` lines, and how many «y N más» stands for on the last one.
     static func songs(_ count: Int, rows: Int) -> (drawn: Int, left: Int) {
         count <= rows ? (count, 0) : (rows - 1, count - rows + 1)
@@ -62,29 +56,30 @@ enum WidgetWords {
         [service.title, service.spokenDay].compactMap { $0 }.joined(separator: ", ") + (service.time.map { " a las \($0)" } ?? "")
     }
 
-    private static func theirs(_ service: NextServicePlan.Service) -> String {
-        service.seats.isEmpty ? "Te toca" : "Te toca " + service.seats.joined(separator: ", ")
+    /// `seat`: whether the seat may be said, which a locked phone may not allow.
+    private static func theirs(_ service: NextServicePlan.Service, _ seat: Bool) -> String {
+        service.seats.isEmpty || !seat ? "Te toca" : "Te toca " + service.seats.joined(separator: ", ")
     }
 
-    static func spokenNext(_ service: NextServicePlan.Service, words: String) -> String {
-        "Tu próximo servicio: \(day(service)), \(words.prefix(1).lowercased() + words.dropFirst()). \(theirs(service))."
+    static func spokenNext(_ service: NextServicePlan.Service, words: String, seat: Bool = true) -> String {
+        "Tu próximo servicio: \(day(service)), \(words.prefix(1).lowercased() + words.dropFirst()). \(theirs(service, seat))."
     }
 
-    static func spokenAfter(_ service: NextServicePlan.Service) -> String { "Después, \(day(service)). \(theirs(service))." }
+    static func spokenAfter(_ service: NextServicePlan.Service, seat: Bool = true) -> String { "Después, \(day(service)). \(theirs(service, seat))." }
 
-    static func spokenDate(_ service: NextServicePlan.Service, days: Int) -> String {
+    static func spokenDate(_ service: NextServicePlan.Service, days: Int, seat: Bool = true) -> String {
         let left = switch days {
         case ...0: "hoy"
         case 1: "mañana"
         default: "en \(days) días"
         }
-        return "\(day(service).prefix(1).uppercased() + day(service).dropFirst()), \(left). \(theirs(service))."
+        return "\(day(service).prefix(1).uppercased() + day(service).dropFirst()), \(left). \(theirs(service, seat))."
     }
 
-    static func spokenSetlist(_ service: NextServicePlan.Service) -> String {
+    static func spokenSetlist(_ service: NextServicePlan.Service, seat: Bool = true) -> String {
         let count = service.setlist?.count ?? 0
         let songs = count == 0 ? noSetlist : count == 1 ? "1 canción" : "\(count) canciones"
-        return "Setlist: \(day(service)). \(songs). \(theirs(service))."
+        return "Setlist: \(day(service)). \(songs). \(theirs(service, seat))."
     }
 
     static func spokenSong(_ song: NextServicePlan.Song, place: Int) -> String {

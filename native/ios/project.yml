@@ -3,7 +3,8 @@
 # The .xcodeproj is GENERATED from this file and never committed: `xcodegen generate`.
 name: Backstage
 # THE WIDGET'S SWITCH (native/ios/WIDGET.md): off until the App Group, the widget's App ID and its profile exist in the
-# Apple account, because the app cannot be signed with them before. To turn it on, uncomment the next line, and nothing else.
+# Apple account, because the app cannot be signed with them before. To turn it on, uncomment the next line, and nothing else:
+# the voice test's switch below joins it in the one `include` a file may have.
 # include: [widget.yml]
 # THE VOICE TEST'S SWITCH (docs/VOICE_PROBE.md): ios-testflight.yml uncomments it for the one build that carries the hidden
 # voice test, and ios.yml to test it. Never commit it uncommented.

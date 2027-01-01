@@ -107,7 +107,7 @@ private struct FaderRow: View {
                 if desk.large { lines(track) }
                 HStack(spacing: desk.gap) {
                     ForEach(Array(desk.dates.enumerated()), id: \.element.id) { index, service in
-                        WidgetLink(NextServiceLink.url(service.id), says: WidgetWords.spokenDate(service, days: desk.days[index])) {
+                        WidgetLink(NextServiceLink.url(service.id), says: { WidgetWords.spokenDate(service, days: desk.days[index], seat: $0) }) {
                             Fader(desk: desk, index: index, service: service, track: track)
                         }
                         .frame(width: desk.column, height: track)
@@ -154,7 +154,8 @@ private struct FaderRow: View {
         if desk.saysNoMore {
             // The words stand in the middle of the whole desk, feet included.
             let middle = (track + FootRow.height(desk)) / 2
-            if abs(y - middle) < desk.pen.words(13) * 1.5 { gaps.append(desk.x(desk.dates.count)...(desk.width - desk.lane)) }
+            let (from, to) = (desk.x(desk.dates.count), desk.width - desk.lane)
+            if from < to, abs(y - middle) < desk.pen.words(13) * 1.5 { gaps.append(from...to) }
         }
         return gaps
     }
@@ -248,7 +249,7 @@ private struct FootRow: View {
         HStack(alignment: .top, spacing: desk.gap) {
             ForEach(desk.dates) { service in
                 // Said already by its fader above.
-                WidgetLink(NextServiceLink.url(service.id), says: "") { foot(service) }
+                WidgetLink(NextServiceLink.url(service.id), says: { _ in "" }) { foot(service) }
                     .accessibilityHidden(true)
             }
             Spacer(minLength: 0)

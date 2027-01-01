@@ -248,7 +248,7 @@ struct SetlistWidgetView: View {
 
     /// The day's block opens its service, and says it whole.
     private func header<Content: View>(_ pen: WidgetPen, @ViewBuilder content: () -> Content) -> some View {
-        WidgetLink(NextServiceLink.url(service.id), says: WidgetWords.spokenSetlist(service)) { content() }
+        WidgetLink(NextServiceLink.url(service.id), says: { WidgetWords.spokenSetlist(service, seat: $0) }) { content() }
     }
 
     private func tabs(_ pen: WidgetPen, height: CGFloat, size: CGFloat) -> some View {
@@ -277,7 +277,7 @@ struct SetlistWidgetView: View {
         _ song: NextServicePlan.Song, _ place: Int, _ pen: WidgetPen, @ViewBuilder content: () -> Content
     ) -> some View {
         let url = NextServiceLink.url(service.id, song: song.slug.map { (slug: $0, place: place) })
-        return WidgetLink(url, says: WidgetWords.spokenSong(song, place: place)) { content() }
+        return WidgetLink(url, says: { $0 ? WidgetWords.spokenSong(song, place: place) : "Canción \(place + 1)" }) { content() }
             .privacySensitive()
     }
 

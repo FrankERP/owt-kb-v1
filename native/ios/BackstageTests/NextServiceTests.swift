@@ -121,6 +121,20 @@ final class NextServiceTests: XCTestCase {
         XCTAssertEqual(set.map(\.medley), [nil, .first, .next, nil], "one song alone is no medley")
     }
 
+    /// The list brings a special with no hour first in its day. It must not hide the service that has one.
+    func testOneWithNoHourDoesNotHideTheOthersOfItsDay() throws {
+        let now = try at("2027-01-07T18:00:00Z")
+        let plan = NextServicePlan.make([
+            service("todo el día", "2027-01-09", nil, kind: .special), service("sat", "2027-01-09", "18:00", kind: .saturday),
+            service("sun", "2027-01-10", "11:00"),
+        ], now: now)
+        XCTAssertEqual(plan.services.map(\.id), ["sat", "todo el día", "sun"])
+        XCTAssertEqual(words(plan, at: try at("2027-01-09T22:00:00Z")), "sat: Empieza en 2 h")
+        XCTAssertEqual(words(plan, at: try at("2027-01-10T02:00:00Z")), "todo el día: Hoy")
+        XCTAssertEqual(words(plan, at: try at("2027-01-10T06:00:00Z")), "sun: Empieza en 11 h")
+        XCTAssertEqual(try XCTUnwrap(plan.faces(from: now).first).weekend.map(\.id), ["sat", "sun"])
+    }
+
     /// The same two days Inicio shares on its card (`HomeHead`), and the choice only while they are this weekend's.
     func testTheWeekendIsIniciosOwn() throws {
         let now = try at("2027-01-05T18:00:00Z")
@@ -196,8 +210,12 @@ final class NextServiceTests: XCTestCase {
         let plan = NextServicePlan.make([service("a", "2027-01-10", "11:00")], now: try at("2027-01-07T18:00:00Z"))
         NextServiceStore.write(plan, to: file)
         XCTAssertEqual(NextServiceStore.read(file), plan)
+        XCTAssertFalse(NextServiceStore.isLocked(file))
         NextServiceStore.write(nil, to: file)
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertFalse(NextServiceStore.isLocked(file), "gone is signed out, not locked")
+        // Something there that cannot be read, as the file is until the first unlock.
+        XCTAssertTrue(NextServiceStore.isLocked(FileManager.default.temporaryDirectory))
         XCTAssertNil(NextServiceStore.read(file))
         XCTAssertNil(NextServiceStore.read(nil), "no App Group yet")
     }

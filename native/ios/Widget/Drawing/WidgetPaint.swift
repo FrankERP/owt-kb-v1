@@ -238,13 +238,28 @@ struct WidgetKey: View {
     let size: CGFloat
 
     var body: some View {
-        Text(WidgetWords.key(key))
-            .face(.display, size, pen.paint.onKey)
+        Text(letters)
+            .foregroundStyle(pen.paint.onKey)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 3)
             .frame(minWidth: width, minHeight: height, maxHeight: height)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(pen.paint.keyFill))
+    }
+
+    /// «B♭», as the app writes it (Frank, 2026-10-22). The poster's face has neither «♭» nor «♯», and the one the system would
+    /// lend is thin and stands apart, so the sign is set here: a little smaller, heavier and close to its letter.
+    private var letters: AttributedString {
+        key.reduce(into: AttributedString()) { all, letter in
+            var piece = AttributedString(String(letter))
+            if letter == "♭" || letter == "♯" {
+                piece.swiftUI.font = .system(size: size * 0.8, weight: .semibold)
+                piece.swiftUI.kern = -size * 0.04
+            } else {
+                piece.swiftUI.font = .custom(WidgetType.display.rawValue, fixedSize: size)
+            }
+            all += piece
+        }
     }
 }
 

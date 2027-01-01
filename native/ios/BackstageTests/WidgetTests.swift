@@ -41,7 +41,6 @@ final class WidgetWordsTests: XCTestCase {
 
     func testWhatASongSays() {
         let song = NextServicePlan.Song(slug: "a", title: "Cerca", artist: "Norte Vivo", key: "F♯m", spokenKey: "F sostenido menor", bpm: 64, medley: .next)
-        XCTAssertEqual(["F♯m", "B♭", "D♭/A♭", "G"].map(WidgetWords.key), ["F#m", "Bb", "Db/Ab", "G"])
         XCTAssertEqual(WidgetWords.under(song), "Medley · Norte Vivo · 64 bpm")
         XCTAssertEqual(WidgetWords.spokenSong(song, place: 3), "4, Cerca, Norte Vivo, tono F sostenido menor, 64 bpm, sigue sin parar")
         let bare = NextServicePlan.Song(slug: nil, title: "Sola", artist: nil, key: nil, spokenKey: nil, bpm: nil, medley: nil)
@@ -56,6 +55,7 @@ final class WidgetWordsTests: XCTestCase {
             WidgetWords.spokenNext(service([], title: "Noche de alabanza", time: nil), words: "Hoy"),
             "Tu próximo servicio: Noche de alabanza, domingo 3 de enero, hoy. Te toca."
         )
+        XCTAssertEqual(WidgetWords.spokenNext(plain, words: "Hoy", seat: false), "Tu próximo servicio: domingo 3 de enero a las 11:00, hoy. Te toca.")
         XCTAssertEqual(WidgetWords.spokenDate(plain, days: 1), "Domingo 3 de enero a las 11:00, mañana. Te toca EG.")
         XCTAssertEqual(WidgetWords.spokenSetlist(service(["EG"], setlist: [])), "Setlist: domingo 3 de enero a las 11:00. Aún no hay setlist. Te toca EG.")
     }
@@ -109,19 +109,29 @@ final class FaderScaleTests: XCTestCase {
 }
 
 final class SetlistDayTests: XCTestCase {
-    func testTheChoiceIsForgottenWhenItsDayPasses() throws {
+    /// Inicio's own rule (`HomePick`): a choice lasts the day it is made.
+    func testTheChoiceLastsTheDayItIsMade() throws {
         let name = "widget-tests-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         XCTAssertNil(SetlistDay.current(today: 10, defaults))
-        SetlistDay.choose(12, defaults)
-        XCTAssertEqual(SetlistDay.current(today: 11, defaults), 12)
-        XCTAssertEqual(SetlistDay.current(today: 12, defaults), 12, "the whole of its day")
-        XCTAssertNil(SetlistDay.current(today: 13, defaults))
+        SetlistDay.choose(12, on: 10, defaults)
+        let pick = try XCTUnwrap(SetlistDay.current(today: 10, defaults))
+        XCTAssertEqual([pick.day(on: 10), pick.day(on: 11)], [12, nil], "what is drawn ahead for tomorrow forgets it")
+        XCTAssertNil(SetlistDay.current(today: 11, defaults))
         XCTAssertNil(SetlistDay.chosen(defaults), "and taken away")
-        SetlistDay.choose(12, defaults)
+        SetlistDay.choose(12, on: 10, defaults)
         XCTAssertNil(SetlistDay.current(today: nil, defaults), "signed out")
         XCTAssertNil(SetlistDay.chosen(defaults))
+    }
+
+    /// The widget counts the days by itself when it is touched: they must be the plan's.
+    @MainActor
+    func testItsDayIsThePlans() throws {
+        for iso in ["2027-01-10T05:59:00Z", "2027-01-10T06:00:00Z", "2027-07-01T12:00:00Z"] {
+            let now = try XCTUnwrap(ISO8601DateFormatter().date(from: iso))
+            XCTAssertEqual(SetlistDay.today(now), NextServicePlan.make([], now: now).moments.first?.today, iso)
+        }
     }
 }
 

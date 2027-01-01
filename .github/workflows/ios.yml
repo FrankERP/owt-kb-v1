@@ -55,8 +55,10 @@ jobs:
         run: |
           # The tests run on the app WITH the voice test inside (docs/VOICE_PROBE.md), so its code is compiled and its
           # screen drawn; the Release builds below are generated again without it, as everyone gets the app.
-          sed -i '' 's/^# include: \[probe.yml\]/include: [probe.yml]/' project.yml
-          grep -q '^include: \[probe.yml\]' project.yml
+          # One `include` in the file: the widget's line, once it is on, takes the voice test beside it.
+          sed -i '' -e 's/^include: \[widget.yml\]/include: [widget.yml, probe.yml]/' -e 's/^# include: \[probe.yml\]/include: [probe.yml]/' project.yml
+          if grep -q '^include: \[widget.yml, probe.yml\]' project.yml; then sed -i '' '/^include: \[probe.yml\]/d' project.yml; fi
+          test "$(grep -cE '^include: \[(widget.yml, )?probe.yml\]' project.yml)" = 1
           xcodegen generate
       - name: Pick a Simulator
         id: sim
@@ -176,6 +178,11 @@ jobs:
           sed -i '' 's/^# include: \[widget.yml\]/include: [widget.yml]/' project.yml
           grep -q '^include: \[widget.yml\]' project.yml
           xcodegen generate
+          # And with the voice test beside it, as ios-testflight.yml makes the build that carries both: that is the one built here.
+          sed -i '' -e 's/^include: \[widget.yml\]/include: [widget.yml, probe.yml]/' project.yml
+          xcodegen generate
+          grep -q "NSMicrophoneUsageDescription" Support/Info.plist
+          grep -q "BackstageWidget.appex" Backstage.xcodeproj/project.pbxproj
       - name: Build the app with the widget inside (no signing)
         working-directory: native/ios
         run: |

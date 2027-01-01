@@ -73,8 +73,10 @@ jobs:
         working-directory: native/ios
         run: |
           if [ "$VOICE_PROBE" = "true" ]; then
-            sed -i '' 's/^# include: \[probe.yml\]/include: [probe.yml]/' project.yml
-            grep -q '^include: \[probe.yml\]' project.yml
+            # One `include` in the file: the widget's line, once it is on, takes the voice test beside it.
+            sed -i '' -e 's/^include: \[widget.yml\]/include: [widget.yml, probe.yml]/' -e 's/^# include: \[probe.yml\]/include: [probe.yml]/' project.yml
+            if grep -q '^include: \[widget.yml, probe.yml\]' project.yml; then sed -i '' '/^include: \[probe.yml\]/d' project.yml; fi
+            test "$(grep -cE '^include: \[(widget.yml, )?probe.yml\]' project.yml)" = 1
           fi
           xcodegen generate
           # The two must agree, whichever build this is: only the voice test's may ask for the microphone.

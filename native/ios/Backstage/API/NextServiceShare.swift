@@ -15,6 +15,13 @@ extension NextServicePlan {
         let ahead = services.filter(\.isMine).compactMap { service in
             finish(of: service).flatMap { $0 > now ? (service: service, end: $0) : nil }
         }
+        // One with no hour lasts its whole day, so it follows the ones of that day that have theirs: first, as the list may
+        // bring it, it would hide them until midnight.
+        .enumerated().sorted { one, two in
+            let (a, b) = (one.element.service, two.element.service)
+            if a.date != b.date { return a.date < b.date }
+            return (a.time == nil) == (b.time == nil) ? one.offset < two.offset : b.time == nil
+        }.map(\.element)
         let held = ahead.prefix(kept)
         let more = ahead.count > held.count
         var moments: [Moment] = []
@@ -22,10 +29,9 @@ extension NextServicePlan {
         for (index, item) in held.enumerated() where item.end > from {
             guard from < last else { break }
             for at in turns(of: item.service, from: from, to: min(item.end, last)) {
-                let words = ServiceCountdown.words(
-                    today: DayMath.cdmxToday(at), date: item.service.date, time: item.service.time, now: at
-                )
-                moments.append(Moment(from: at, today: dayNumber(at), service: index, words: words ?? ""))
+                let today = day(at)
+                let words = ServiceCountdown.words(today: today, date: item.service.date, time: item.service.time, now: at)
+                moments.append(Moment(from: at, today: dayNumber(today), service: index, words: words ?? ""))
             }
             from = item.end
         }
@@ -74,7 +80,13 @@ extension NextServicePlan {
     }
 
     private static func dayNumber(_ date: String) -> Int { ServiceDay.daysBetween("1970-01-01", date) ?? 0 }
-    private static func dayNumber(_ now: Date) -> Int { dayNumber(DayMath.cdmxToday(now)) }
+    private static func dayNumber(_ now: Date) -> Int { dayNumber(day(now)) }
+
+    /// `DayMath.cdmxToday` with the one calendar: it is asked for every moment, on the main thread.
+    private static func day(_ now: Date) -> String {
+        let parts = clock.dateComponents([.year, .month, .day], from: now)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
+    }
 
     private static let clock: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
@@ -114,14 +126,18 @@ extension NextServicePlan {
 /// How the model hands its services to the widgets, and takes them back when the person leaves.
 struct NextServiceShare {
     let show: @MainActor (NextServicePlan?) -> Void
+    /// False while there is nowhere to leave a plan (no App Group, no widget), so it is not even worked out.
+    var wanted: @MainActor () -> Bool = { true }
 
     /// The tests' and every model's but the app's own.
     static let none = NextServiceShare { _ in }
 
-    static let live = NextServiceShare { plan in
-        // No App Group, no widget: nothing to write and nobody to tell.
-        guard NextServiceStore.file != nil else { return }
-        NextServiceStore.write(plan)
-        WidgetCenter.shared.reloadAllTimelines()
-    }
+    static let live = NextServiceShare(
+        show: { plan in
+            guard NextServiceStore.file != nil else { return }
+            NextServiceStore.write(plan)
+            WidgetCenter.shared.reloadAllTimelines()
+        },
+        wanted: { NextServiceStore.file != nil }
+    )
 }

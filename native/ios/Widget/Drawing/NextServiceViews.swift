@@ -24,8 +24,7 @@ struct NextServiceSmall: View {
                     .lit(service.kind, pen)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(WidgetWords.spokenNext(service, words: face.words))
+        .said { WidgetWords.spokenNext(service, words: face.words, seat: $0) }
     }
 
     private func day(_ pen: WidgetPen, room: CGFloat) -> some View {
@@ -132,8 +131,7 @@ struct NextServiceMedium: View {
                     .padding(.top, pen.poster(8))
                     .privacySensitive()
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(WidgetWords.spokenNext(service, words: face.words))
+            .said { WidgetWords.spokenNext(service, words: face.words, seat: $0) }
             Spacer(minLength: 0)
             if face.services.count > 1 { after(face.services[1], pen) }
         }
@@ -143,7 +141,7 @@ struct NextServiceMedium: View {
     /// What comes after: its day whole, then its hour and the seat; without room for both, the seat; and when the seat alone
     /// is too long, the hour.
     private func after(_ next: NextServicePlan.Service, _ pen: WidgetPen) -> some View {
-        WidgetLink(NextServiceLink.url(next.id), says: WidgetWords.spokenAfter(next)) {
+        WidgetLink(NextServiceLink.url(next.id), says: { WidgetWords.spokenAfter(next, seat: $0) }) {
             VStack(alignment: .leading, spacing: pen.poster(8)) {
                 Rectangle().fill(pen.paint.hair).frame(height: 1)
                 ViewThatFits(in: .horizontal) {
@@ -173,10 +171,10 @@ struct NextServiceMedium: View {
 /// A part of a widget that opens its own thing and says itself whole.
 struct WidgetLink<Content: View>: View {
     private let url: URL?
-    private let says: String
+    private let says: (Bool) -> String
     private let content: Content
 
-    init(_ url: URL?, says: String, @ViewBuilder content: () -> Content) {
+    init(_ url: URL?, says: @escaping (Bool) -> String, @ViewBuilder content: () -> Content) {
         self.url = url
         self.says = says
         self.content = content()
@@ -187,7 +185,22 @@ struct WidgetLink<Content: View>: View {
     }
 
     private var one: some View {
-        content.contentShape(Rectangle()).accessibilityElement(children: .ignore).accessibilityLabel(says)
+        content.contentShape(Rectangle()).said(says)
+    }
+}
+
+extension View {
+    /// One thing out loud. The sentence is told whether it may say what is private: on a locked phone that hides it from the
+    /// screen (`privacySensitive`), VoiceOver does not read it out either.
+    func said(_ says: @escaping (Bool) -> String) -> some View { modifier(SaidWhole(says: says)) }
+}
+
+private struct SaidWhole: ViewModifier {
+    @Environment(\.redactionReasons) private var hidden
+    let says: (Bool) -> String
+
+    func body(content: Content) -> some View {
+        content.accessibilityElement(children: .ignore).accessibilityLabel(says(!hidden.contains(.privacy)))
     }
 }
 
@@ -231,8 +244,7 @@ struct NextServiceRectangular: View {
                 }
                 .frame(width: box.size.width, height: box.size.height, alignment: .leading)
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(WidgetWords.spokenNext(service, words: face.words))
+            .said { WidgetWords.spokenNext(service, words: face.words, seat: $0) }
         } else {
             Text(face.isClosed ? WidgetWords.open : face.words)
                 .face(.semibold, 15, .white)
@@ -257,8 +269,7 @@ struct NextServiceCircular: View {
                     Text(service.weekday.uppercased()).face(.label, 11, .white, tracking: 0.06).capHigh(.label, 11)
                     Text(service.day).face(.display, 36, .white).capHigh(.display, 36).widgetAccentable()
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(WidgetWords.spokenNext(service, words: face.words))
+                .said { WidgetWords.spokenNext(service, words: face.words, seat: $0) }
             } else {
                 Image(systemName: face.isClosed ? "arrow.up.forward.app" : "calendar")
                     .font(.system(size: 22))

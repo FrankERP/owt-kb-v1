@@ -18,8 +18,8 @@ system decides when it may run again.
   week. A list says the dates; this also says how far apart they are, in the one object everybody in the team knows. The
   scale covers three weeks at least and stretches for dates farther away.
 - **On a weekend with two services the Setlist shows one**, changed by SÁB and DOM in place: Inicio's own rule (`HomeHead`),
-  which Frank chose because two at once «se me hace muy apretado». Only the chosen day is kept, so it is forgotten by itself
-  when that weekend passes.
+  which Frank chose because two at once «se me hace muy apretado». The choice lasts the day it is made, as on Inicio, so a look at
+  Sunday's songs on a Thursday does not hide Saturday's on Saturday.
 - **They read a file and not the server** (`NextServicePlan`, in the App Group). The app works out the words when it reads the
   services. So a widget holds no session, makes no request on a locked phone, and goes empty the moment the person signs out.
 - **The file is a list of what is drawn and nothing more**: the person's own published services and the songs the Setlist can

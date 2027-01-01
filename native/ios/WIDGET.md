@@ -26,6 +26,10 @@ One line near the top of `project.yml`:
 Uncommented, `xcodegen generate` adds the target `BackstageWidget`, puts it inside the iPhone and iPad app (not the Mac's)
 and gives the app the App Group. Commented again, all of it is gone.
 
+A YAML file has one `include`, and the hidden voice test (`probe.yml`, [VOICE_PROBE.md](../../docs/VOICE_PROBE.md)) has its own
+commented line. So with the widget on, `ios.yml` and `ios-testflight.yml` put the two in the widget's line
+(`include: [widget.yml, probe.yml]`) when a build carries the test. By hand, do the same.
+
 ## What it shares, and for how long
 
 The app writes one file, `next-service.json`, in the App Group `group.com.owtBackstage.app` each time it reads the services
@@ -41,9 +45,11 @@ reads again; and the words to say from each moment on. Nobody's name, no notes, 
   made meanwhile (a service moved or unpublished) shows when the app is next opened.
 - With no App Group there is no place to write, so today the app writes nothing.
 - The seat and the songs hide on a locked phone whose owner turned off widgets' content there (`privacySensitive`; the line
-  over the clock leaves the seat out).
-- The day chosen with SÁB or DOM is one number in the App Group's defaults, which only the widget reads and writes. No other
-  weekend has that day, so it means nothing once it passes; then, or signed out, it is taken away.
+  over the clock leaves the seat out), and VoiceOver does not say them either.
+- The day chosen with SÁB or DOM and the day it was chosen are two numbers in the App Group's defaults, which only the widget
+  reads and writes. The choice lasts that day, as Inicio's does; then, or signed out, it is taken away.
+- A phone just turned on does not let the file be read until it is unlocked once: until then «Abre Backstage», asked for again
+  every 15 minutes.
 - All the days and hours are Mexico City's. Up to 48 moments are drawn ahead, and more are asked for before they run out.
 
 ## Turning it on
@@ -147,7 +153,7 @@ In «Remove the key, the certificate and the profile»:
   word goes under 11 points. Text grows with the person's up to «xxLarge» (1.2 times) and stops there, accessibility sizes
   included: past it a setlist loses its titles. The poster's figures never grow, nor the words of a desk of four dates or more.
 - **What gives way.** The day, the hour and the key are never cut: a long weekday or count is set smaller, a long key widens its
-  block, and titles and seats end in «…». Keys are written «Bb» and «F#m», since the poster's face has no «♭» or «♯». On the
+  block, and titles and seats end in «…». The poster's face has no «♭» or «♯», so a key's sign is the system's, set close to its letter. On the
   small one a count as long as «Empieza en 2 h» takes the hour's place. «Después» has room for the day with its hour and a
   short seat, for the seat without the hour, or for the hour alone when the seat is long. The large «Tus fechas» shows one date
   less on the narrowest iPads when a seat needs the room (`FaderDesk`).

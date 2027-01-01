@@ -160,6 +160,12 @@ enum NextServiceStore {
         return plan
     }
 
+    /// It is there and cannot be read yet: the phone has not been unlocked since it was turned on.
+    static func isLocked(_ file: URL? = NextServiceStore.file) -> Bool {
+        guard let file, FileManager.default.fileExists(atPath: file.path) else { return false }
+        return (try? Data(contentsOf: file)) == nil
+    }
+
     /// Nil takes it away. Readable after the first unlock, as the launch copy is: the Lock Screen draws it.
     static func write(_ plan: NextServicePlan?, to file: URL? = NextServiceStore.file) {
         guard var file else { return }

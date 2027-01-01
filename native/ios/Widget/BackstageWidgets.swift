@@ -150,7 +150,9 @@ struct PlanProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<PlanEntry>) -> Void) {
         let all = entries(context.family)
         // Asked for again with moments still in hand, since the system takes its time.
-        let policy: TimelineReloadPolicy = all.count > Self.most ? .after(all[Self.most - 12].date) : .never
+        // And soon when the plan is there but the phone, just turned on, does not let it be read yet.
+        let policy: TimelineReloadPolicy = NextServiceStore.isLocked() ? .after(Date().addingTimeInterval(15 * 60))
+            : all.count > Self.most ? .after(all[Self.most - 12].date) : .never
         completion(Timeline(entries: Array(all.prefix(Self.most)), policy: policy))
     }
 
@@ -159,16 +161,19 @@ struct PlanProvider: TimelineProvider {
     private func entries(_ family: WidgetFamily) -> [PlanEntry] {
         let now = Date()
         let faces = NextServiceStore.read()?.faces(from: now) ?? [.closed(now)]
-        let chosen = part == .setlist ? SetlistDay.current(today: faces.first.flatMap { $0.isClosed ? nil : $0.today }) : nil
-        return changes(faces, family).map { PlanEntry(date: $0.from, face: $0, chosen: chosen) }
+        let pick = part == .setlist && !NextServiceStore.isLocked()
+            ? SetlistDay.current(today: faces.first.flatMap { $0.isClosed ? nil : $0.today }) : nil
+        return changes(faces, family, pick).map { PlanEntry(date: $0.from, face: $0, chosen: pick?.day(on: $0.today)) }
     }
 
-    private func changes(_ faces: [NextServiceFace], _ family: WidgetFamily) -> [NextServiceFace] {
-        switch part {
+    private func changes(_ faces: [NextServiceFace], _ family: WidgetFamily, _ pick: SetlistDay.Pick?) -> [NextServiceFace] {
+        /// The songs that show, and the tabs beside them: a choice lasts the day it was made, so midnight may change them.
+        func songs(_ face: NextServiceFace) -> [String?] { [face.next?.id, face.setlist(chosen: pick?.day(on: face.today))?.id, face.words.isEmpty ? "" : nil] }
+        return switch part {
         case .next: faces
         // Only the iPad's widest says how long until it.
-        case .setlist where family != .systemExtraLarge: faces.changing { $0.next?.id ?? $0.words }
-        case .setlist: faces.changing { [$0.next?.id ?? "", $0.words] }
+        case .setlist where family != .systemExtraLarge: faces.changing(songs)
+        case .setlist: faces.changing { songs($0) + [$0.words] }
         case .dates: faces.changing { [$0.next?.id ?? $0.words, String($0.today)] }
         }
     }

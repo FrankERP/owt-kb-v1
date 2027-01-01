@@ -355,7 +355,7 @@ final class AppModel {
             if let readFor, readFor == signedInMemberId {
                 launchCache.saveServices(bytes, memberId: readFor, at: now)
                 keepSongs(of: answer.services, memberId: readFor)
-                nextService.show(NextServicePlan.make(answer.services, now: now))
+                if nextService.wanted() { nextService.show(NextServicePlan.make(answer.services, now: now)) }
             }
         } catch APIError.forbidden {
             guard generation == sessionGeneration else { return }
