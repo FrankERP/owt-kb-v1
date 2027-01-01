@@ -80,7 +80,7 @@ struct SetlistWidgetView: View {
     private func mediumRow(_ song: NextServicePlan.Song, _ place: Int, _ pen: WidgetPen) -> some View {
         HStack(spacing: pen.poster(9)) {
             number(place, pen, size: 13, width: 11)
-            title(song, pen.words(14), pen).lineLimit(1)
+            title(song, pen.words(14), pen)
             Spacer(minLength: 0)
             key(song, pen, width: 28, height: 21, size: 15)
         }
@@ -149,7 +149,7 @@ struct SetlistWidgetView: View {
         HStack(spacing: pen.poster(11)) {
             number(place, pen, size: 15, width: 12)
             VStack(alignment: .leading, spacing: 0) {
-                title(song, pen.words(many ? 14 : 16), pen).lineLimit(1)
+                title(song, pen.words(many ? 14 : 16), pen)
                 if !many, !WidgetWords.under(song).isEmpty {
                     Text(WidgetWords.under(song)).face(.regular, pen.words(12), pen.paint.muted).lineLimit(1)
                 }
@@ -232,7 +232,6 @@ struct SetlistWidgetView: View {
         HStack(spacing: pen.poster(14)) {
             number(place, pen, size: 17, width: 14)
             title(song, pen.words(tight ? 16 : 18), pen)
-                .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(song.artist ?? "")
                 .face(.regular, pen.words(14), pen.paint.muted)
@@ -283,11 +282,13 @@ struct SetlistWidgetView: View {
     }
 
     /// The title, with an arrow before it when it follows the one above without a stop.
-    private func title(_ song: NextServicePlan.Song, _ size: CGFloat, _ pen: WidgetPen) -> Text {
-        let title = Text(song.title).face(.semibold, size, pen.paint.ink)
-        guard song.medley == .next else { return title }
-        let arrow = Text(Image(systemName: "arrow.turn.down.right")).font(.system(size: size * 0.72, weight: .semibold)).foregroundStyle(pen.paint.muted)
-        return Text("\(arrow) \(title)")
+    private func title(_ song: NextServicePlan.Song, _ size: CGFloat, _ pen: WidgetPen) -> some View {
+        HStack(spacing: size * 0.35) {
+            if song.medley == .next {
+                Image(systemName: "arrow.turn.down.right").font(.system(size: size * 0.72, weight: .semibold)).foregroundStyle(pen.paint.muted)
+            }
+            Text(song.title).face(.semibold, size, pen.paint.ink).lineLimit(1)
+        }
     }
 
     private func number(_ place: Int, _ pen: WidgetPen, size: CGFloat, width: CGFloat) -> some View {

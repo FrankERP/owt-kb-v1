@@ -76,7 +76,8 @@ private struct WidgetShell<Content: View>: View {
             .environment(\.widgetBare, bare)
             // With no card the words stand on black, in StandBy, whatever the appearance.
             .environment(\.colorScheme, bare ? .dark : scheme)
-            .widgetURL(entry.face.next.flatMap { NextServiceLink.url($0.id) })
+            // Whatever is not a link of its own opens the service that is showing.
+            .widgetURL(entry.face.setlist(chosen: entry.chosen).flatMap { NextServiceLink.url($0.id) })
             .containerBackground(for: .widget) { WidgetPaint(dark: scheme == .dark).card }
     }
 }

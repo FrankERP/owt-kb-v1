@@ -147,8 +147,10 @@ In «Remove the key, the certificate and the profile»:
   word goes under 11 points. Text grows with the person's up to «xxLarge» (1.2 times) and stops there, accessibility sizes
   included: past it a setlist loses its titles. The poster's figures never grow, nor the words of a desk of four dates or more.
 - **What gives way.** The day, the hour and the key are never cut: a long weekday or count is set smaller, a long key widens its
-  block, and titles and seats end in «…». Keys are written «Bb» and «F#m»: the poster's face has no «♭» or «♯». On the small one a count as long as «Empieza en 2 h» takes the hour's place.
-  The large «Tus fechas» shows one date less on the narrowest iPads when a seat needs the room (`FaderDesk`).
+  block, and titles and seats end in «…». Keys are written «Bb» and «F#m», since the poster's face has no «♭» or «♯». On the
+  small one a count as long as «Empieza en 2 h» takes the hour's place. «Después» has room for the day with its hour and a
+  short seat, for the seat without the hour, or for the hour alone when the seat is long. The large «Tus fechas» shows one date
+  less on the narrowest iPads when a seat needs the room (`FaderDesk`).
 - **Colours.** The app's own (`BS`), written again in `WidgetPaint` because `Theme.swift` is not compiled here; `WidgetPaintTests`
   keeps the two equal and every word at 4.5:1. On a day's light the quietest word is `muted`, never `dim`.
 - **Out of full colour.** On a tinted or clear Home Screen (`.accented`) and on the Lock Screen (`.vibrant`) all is white and a

@@ -49,7 +49,7 @@ final class WidgetSnapshotTests: XCTestCase {
                     VStack(spacing: 22) {
                         dates(face([.dom3]), medium)
                         dates(face([.hoy, .dom3, .sab9]), medium)
-                        dates(face([.long, .sab9, .dom10]), medium)
+                        dates(face([.sab9, .dom10, .long]), medium)
                         dates(face([.dom3]), large)
                     }
                     VStack(spacing: 22) {
@@ -93,7 +93,7 @@ final class WidgetSnapshotTests: XCTestCase {
                         next(long, CGSize(width: 148, height: 148))
                         next(long, se)
                         setlist(face([.sab30, .dom31]), se)
-                        dates(face([.long, .sab9, .dom10]), se)
+                        dates(face([.sab9, .dom10, .long]), se)
                         setlist(long, seLarge)
                         dates(month, seLarge)
                     }
@@ -115,7 +115,7 @@ final class WidgetSnapshotTests: XCTestCase {
                         next(long, CGSize(width: 158, height: 158))
                         next(long, phone)
                         setlist(long, phone)
-                        dates(face([.long, .sab9, .dom10]), phone)
+                        dates(face([.sab9, .dom10, .long]), phone)
                         next(.closed(Date()), CGSize(width: 158, height: 158))
                     }
                     VStack(alignment: .leading, spacing: 18) { setlist(month, phoneLarge); setlist(long, phoneLarge); dates(face([.dom3, .sab9, .long]), phoneLarge) }
