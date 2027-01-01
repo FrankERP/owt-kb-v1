@@ -266,7 +266,7 @@ enum NoticesCopy {
     /// The button that opens what an aviso is about, by where its path leads.
     static func open(_ path: String?) -> String {
         switch PushRoute.from(path) {
-        case .service: "Abrir el servicio"
+        case .service, .song: "Abrir el servicio"
         case .proposal: "Abrir la propuesta"
         case .jovenesMeeting: "Abrir la reunión"
         case .admin, .adminAvailability: "Abrir en Admin"

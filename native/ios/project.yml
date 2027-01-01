@@ -146,10 +146,14 @@ targets:
     platform: iOS
     sources:
       - path: BackstageTests
+      # What the widgets draw (WIDGET.md), so CI draws and tests it while the widget itself is off. Never in the app.
+      - path: Widget/Drawing
     dependencies:
       - target: Backstage
     settings:
       base:
+        # In the widget those files see `NextServicePlan` beside them; here they import it from the app.
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WIDGET_TESTS
         PRODUCT_BUNDLE_IDENTIFIER: com.owtBackstage.app.tests
         GENERATE_INFOPLIST_FILE: YES
 schemes:
