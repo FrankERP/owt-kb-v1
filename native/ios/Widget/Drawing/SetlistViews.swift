@@ -57,6 +57,7 @@ struct SetlistWidgetView: View {
                 }
             }
             .frame(width: side)
+            .posterCorners(pen)
             Group {
                 if songs.isEmpty {
                     empty(pen)
@@ -79,7 +80,7 @@ struct SetlistWidgetView: View {
     private func mediumRow(_ song: NextServicePlan.Song, _ place: Int, _ pen: WidgetPen) -> some View {
         HStack(spacing: pen.poster(9)) {
             number(place, pen, size: 13, width: 11)
-            Text(WidgetWords.title(song)).face(.semibold, pen.words(14), pen.paint.ink).lineLimit(1)
+            title(song, pen.words(14), pen).lineLimit(1)
             Spacer(minLength: 0)
             key(song, pen, width: 28, height: 21, size: 15)
         }
@@ -92,25 +93,28 @@ struct SetlistWidgetView: View {
         let shown = WidgetWords.songs(songs.count, rows: tabbed ? 7 : 9)
         let many = songs.count > 5
         return VStack(spacing: 0) {
-            if tabbed { tabs(pen, height: pen.poster(40), size: 13) }
-            header(pen) {
-                let figure = pen.poster(tabbed ? 54 : 66)
-                let name = pen.poster(26)
-                HStack(spacing: pen.poster(11)) {
-                    Text(service.day).face(.display, figure, pen.paint.onDay).capHigh(.display, figure)
-                    VStack(alignment: .leading, spacing: pen.poster(10)) {
-                        Text(service.month.uppercased())
-                            .face(.label, pen.still(11), pen.paint.onDay, tracking: 0.16)
-                            .capHigh(.label, pen.still(11))
-                        Text(service.weekdayName.uppercased()).face(.display, name, pen.paint.onDay, tracking: 0.02).capHigh(.display, name)
+            VStack(spacing: 0) {
+                if tabbed { tabs(pen, height: pen.poster(40), size: 13) }
+                header(pen) {
+                    let figure = pen.poster(tabbed ? 54 : 66)
+                    let name = pen.poster(26)
+                    HStack(spacing: pen.poster(11)) {
+                        Text(service.day).face(.display, figure, pen.paint.onDay).capHigh(.display, figure)
+                        VStack(alignment: .leading, spacing: pen.poster(10)) {
+                            Text(service.month.uppercased())
+                                .face(.label, pen.still(11), pen.paint.onDay, tracking: 0.16)
+                                .capHigh(.label, pen.still(11))
+                            Text(service.weekdayName.uppercased()).face(.display, name, pen.paint.onDay, tracking: 0.02).capHigh(.display, name)
+                        }
+                        Spacer(minLength: 0)
+                        if let time = service.time { Text(time).face(.display, pen.poster(24), pen.paint.onDay).fixedSize() }
                     }
-                    Spacer(minLength: 0)
-                    if let time = service.time { Text(time).face(.display, pen.poster(24), pen.paint.onDay).fixedSize() }
+                    .padding(.horizontal, pen.poster(18))
+                    .frame(height: pen.poster(tabbed ? 70 : 84))
+                    .dayBlock(service.kind, pen, from: UnitPoint(x: 0, y: 0.4), to: UnitPoint(x: 1, y: 0.6))
                 }
-                .padding(.horizontal, pen.poster(18))
-                .frame(height: pen.poster(tabbed ? 70 : 84))
-                .dayBlock(service.kind, pen, from: UnitPoint(x: 0, y: 0.4), to: UnitPoint(x: 1, y: 0.6))
             }
+            .posterCorners(pen)
             VStack(spacing: 0) {
                 HStack {
                     Text("Setlist\(songs.isEmpty ? "" : " · \(songs.count)")".uppercased())
@@ -145,7 +149,7 @@ struct SetlistWidgetView: View {
         HStack(spacing: pen.poster(11)) {
             number(place, pen, size: 15, width: 12)
             VStack(alignment: .leading, spacing: 0) {
-                Text(WidgetWords.title(song)).face(.semibold, pen.words(many ? 14 : 16), pen.paint.ink).lineLimit(1)
+                title(song, pen.words(many ? 14 : 16), pen).lineLimit(1)
                 if !many, !WidgetWords.under(song).isEmpty {
                     Text(WidgetWords.under(song)).face(.regular, pen.words(12), pen.paint.muted).lineLimit(1)
                 }
@@ -194,6 +198,7 @@ struct SetlistWidgetView: View {
                 }
             }
             .frame(width: pen.poster(236))
+            .posterCorners(pen)
             VStack(spacing: 0) {
                 HStack(spacing: pen.poster(14)) {
                     Text("Setlist\(songs.isEmpty ? "" : " · \(songs.count)")".uppercased())
@@ -226,14 +231,13 @@ struct SetlistWidgetView: View {
     private func wideRow(_ song: NextServicePlan.Song, _ place: Int, _ pen: WidgetPen, tight: Bool) -> some View {
         HStack(spacing: pen.poster(14)) {
             number(place, pen, size: 17, width: 14)
-            Text(WidgetWords.title(song))
-                .face(.semibold, pen.words(tight ? 16 : 18), pen.paint.ink)
+            title(song, pen.words(tight ? 16 : 18), pen)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(song.artist ?? "")
                 .face(.regular, pen.words(14), pen.paint.muted)
                 .lineLimit(1)
-                .frame(width: pen.poster(140), alignment: .leading)
+                .frame(width: pen.poster(120), alignment: .leading)
             Text(song.bpm.map(String.init) ?? "").face(.display, pen.words(17), pen.paint.muted).fixedSize()
                 .frame(width: pen.poster(34), alignment: .trailing)
             key(song, pen, width: 44, height: tight ? 23 : 30, size: tight ? 16 : 19)
@@ -254,7 +258,7 @@ struct SetlistWidgetView: View {
                 let on = day.id == service.id
                 Button(intent: ShowSetlistDay(dayNumber: day.dayNumber)) {
                     Text(WidgetWords.tab(day))
-                        .face(.label, pen.still(size), on ? pen.paint.onDay : pen.paint.word(day.kind), tracking: pen.scale < 0.95 ? 0.04 : 0.1)
+                        .face(.label, pen.still(size), on ? pen.paint.onDay : pen.paint.word(day.kind), tracking: pen.scale < 0.95 ? 0.04 : size < 13 ? 0.07 : 0.1)
                         .fixedSize()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background { if on { Rectangle().fill(pen.paint.look == .full ? pen.paint.fillRGB(day.kind).color : .white.opacity(0.26)).widgetAccentable() } }
@@ -267,7 +271,6 @@ struct SetlistWidgetView: View {
             }
         }
         .frame(height: height)
-        .clipShape(RoundedRectangle(cornerRadius: pen.bare ? 10 : 0, style: .continuous))
     }
 
     /// A song opens itself, or its service when the setlist no longer points at it.
@@ -277,6 +280,14 @@ struct SetlistWidgetView: View {
         let url = NextServiceLink.url(service.id, song: song.slug.map { (slug: $0, place: place) })
         return WidgetLink(url, says: WidgetWords.spokenSong(song, place: place)) { content() }
             .privacySensitive()
+    }
+
+    /// The title, with an arrow before it when it follows the one above without a stop.
+    private func title(_ song: NextServicePlan.Song, _ size: CGFloat, _ pen: WidgetPen) -> Text {
+        let title = Text(song.title).face(.semibold, size, pen.paint.ink)
+        guard song.medley == .next else { return title }
+        let arrow = Text(Image(systemName: "arrow.turn.down.right")).font(.system(size: size * 0.72, weight: .semibold)).foregroundStyle(pen.paint.muted)
+        return Text("\(arrow) \(title)")
     }
 
     private func number(_ place: Int, _ pen: WidgetPen, size: CGFloat, width: CGFloat) -> some View {

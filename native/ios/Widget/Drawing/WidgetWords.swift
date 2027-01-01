@@ -45,8 +45,11 @@ enum WidgetWords {
         [song.medley == nil ? nil : "Medley", song.artist, song.bpm.map { "\($0) bpm" }].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// The title, with an arrow when it follows the one before without a stop.
-    static func title(_ song: NextServicePlan.Song) -> String { (song.medley == .next ? "↳ " : "") + song.title }
+    /// «Bb», «F#m»: the app's «B♭» and «F♯m» in the letters of the poster's face, which has neither sign. The system would lend
+    /// them from another one, thin and with a gap on each side.
+    static func key(_ shown: String) -> String {
+        shown.replacingOccurrences(of: "♭", with: "b").replacingOccurrences(of: "♯", with: "#")
+    }
 
     /// How many songs are drawn on `rows` lines, and how many «y N más» stands for on the last one.
     static func songs(_ count: Int, rows: Int) -> (drawn: Int, left: Int) {

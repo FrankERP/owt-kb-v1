@@ -17,7 +17,8 @@ struct NextServiceSmall: View {
                 day(pen, room: room)
                     .frame(width: size.width, height: pen.poster(94), alignment: .bottomLeading)
                     .dayBlock(service.kind, pen, from: UnitPoint(x: 0, y: 0.4), to: UnitPoint(x: 1, y: 0.6))
-                low(pen, room: room)
+                    .posterCorners(pen)
+                low(service.title == nil ? pen : pen.growing(atMost: 1.1), room: room)
                     .frame(width: size.width, alignment: .leading)
                     .frame(maxHeight: .infinity)
                     .lit(service.kind, pen)
@@ -55,8 +56,10 @@ struct NextServiceSmall: View {
                 Text(face.words)
                     .face(.extrabold, WidgetType.extrabold.fitting(face.words, pen.words(17), in: left), pen.paint.ink)
                     .lineLimit(1)
-                Spacer(minLength: pen.poster(6))
-                if let hour { Text(hour).face(.display, hourSize, pen.paint.muted).fixedSize() }
+                if let hour {
+                    Spacer(minLength: pen.poster(6))
+                    Text(hour).face(.display, hourSize, pen.paint.muted).fixedSize()
+                }
             }
             Text(WidgetWords.seat(service))
                 .face(.semibold, pen.words(13), pen.paint.mine)
@@ -79,6 +82,7 @@ struct NextServiceMedium: View {
                 day(pen, room: side - pen.poster(32))
                     .frame(width: side, height: size.height)
                     .dayBlock(service.kind, pen, from: UnitPoint(x: 0.4, y: 0), to: UnitPoint(x: 0.6, y: 1))
+                    .posterCorners(pen)
                 right(pen, room: size.width - side - pen.poster(34))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .lit(service.kind, pen)
@@ -136,32 +140,32 @@ struct NextServiceMedium: View {
         .padding(EdgeInsets(top: pen.poster(15), leading: pen.poster(18), bottom: pen.poster(13), trailing: pen.poster(16)))
     }
 
-    /// What comes after: its day whole, its hour while it fits, then the seat, which is what gives way.
+    /// What comes after: its day whole, then its hour and the seat; without room for both, the seat; and when the seat alone
+    /// is too long, the hour.
     private func after(_ next: NextServicePlan.Service, _ pen: WidgetPen) -> some View {
         WidgetLink(NextServiceLink.url(next.id), says: WidgetWords.spokenAfter(next)) {
             VStack(alignment: .leading, spacing: pen.poster(8)) {
                 Rectangle().fill(pen.paint.hair).frame(height: 1)
                 ViewThatFits(in: .horizontal) {
-                    afterLine(next, pen, label: true, hour: true).fixedSize()
-                    afterLine(next, pen, label: true, hour: false).fixedSize()
-                    afterLine(next, pen, label: false, hour: true)
+                    afterLine(next, pen, hour: true, seat: true).fixedSize()
+                    afterLine(next, pen, hour: false, seat: true).fixedSize()
+                    afterLine(next, pen, hour: true, seat: false).fixedSize()
                 }
             }
         }
     }
 
-    private func afterLine(_ next: NextServicePlan.Service, _ pen: WidgetPen, label: Bool, hour: Bool) -> some View {
+    private func afterLine(_ next: NextServicePlan.Service, _ pen: WidgetPen, hour: Bool, seat: Bool) -> some View {
         let size = pen.words(13)
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if label {
-                Text("DESPUÉS").face(.label, pen.still(11), pen.paint.muted, tracking: 0.16).fixedSize().padding(.trailing, pen.poster(8))
+            Text("DESPUÉS").face(.label, pen.still(11), pen.paint.muted, tracking: 0.16).padding(.trailing, pen.poster(8))
+            Text("\(next.weekday) \(next.day)").face(.semibold, size, pen.paint.word(next.kind))
+            if hour, let time = next.time { Text(" · \(time)").face(.semibold, size, pen.paint.muted) }
+            if seat {
+                Text(" · " + (next.seats.isEmpty ? "Te toca" : next.seats.joined(separator: ", ")))
+                    .face(.semibold, size, pen.paint.muted)
+                    .privacySensitive()
             }
-            Text("\(next.weekday) \(next.day)").face(.semibold, size, pen.paint.word(next.kind)).fixedSize()
-            if hour, let time = next.time { Text(" · \(time)").face(.semibold, size, pen.paint.muted).fixedSize() }
-            Text(" · " + (next.seats.isEmpty ? "Te toca" : next.seats.joined(separator: ", ")))
-                .face(.semibold, size, pen.paint.muted)
-                .lineLimit(1)
-                .privacySensitive()
         }
     }
 }

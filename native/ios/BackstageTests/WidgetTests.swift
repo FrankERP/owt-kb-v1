@@ -41,7 +41,7 @@ final class WidgetWordsTests: XCTestCase {
 
     func testWhatASongSays() {
         let song = NextServicePlan.Song(slug: "a", title: "Cerca", artist: "Norte Vivo", key: "F♯m", spokenKey: "F sostenido menor", bpm: 64, medley: .next)
-        XCTAssertEqual(WidgetWords.title(song), "↳ Cerca")
+        XCTAssertEqual(["F♯m", "B♭", "D♭/A♭", "G"].map(WidgetWords.key), ["F#m", "Bb", "Db/Ab", "G"])
         XCTAssertEqual(WidgetWords.under(song), "Medley · Norte Vivo · 64 bpm")
         XCTAssertEqual(WidgetWords.spokenSong(song, place: 3), "4, Cerca, Norte Vivo, tono F sostenido menor, 64 bpm, sigue sin parar")
         let bare = NextServicePlan.Song(slug: nil, title: "Sola", artist: nil, key: nil, spokenKey: nil, bpm: nil, medley: nil)

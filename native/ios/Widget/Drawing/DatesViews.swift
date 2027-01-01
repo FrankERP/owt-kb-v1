@@ -67,7 +67,7 @@ struct FaderDesk {
     private static let most = 6
     private static func gap(_ large: Bool, _ pen: WidgetPen) -> CGFloat { large ? 5 : pen.poster(10) }
     /// At the right, where the large one names its weeks: «12 SEM» at 11 points.
-    private static func lane(_ large: Bool, _ pen: WidgetPen) -> CGFloat { large ? max(pen.poster(44), 42) : 0 }
+    private static func lane(_ large: Bool, _ pen: WidgetPen) -> CGFloat { large ? max(pen.poster(44), 46) : 0 }
 
     /// As many as stand side by side with their seat and hour whole: six, and one less on the narrowest iPads when a seat
     /// is long.

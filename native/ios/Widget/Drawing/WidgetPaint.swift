@@ -143,6 +143,8 @@ struct WidgetPen {
     func poster(_ size: CGFloat) -> CGFloat { size * scale }
     /// Words: never under 11 points.
     func words(_ size: CGFloat) -> CGFloat { max(11, size * scale * grow) }
+    /// The same pen with its words growing no more than this, where there are too many lines for more.
+    func growing(atMost most: CGFloat) -> WidgetPen { WidgetPen(paint: paint, scale: scale, grow: min(grow, most), bare: bare) }
     /// Words in a space that cannot give any more.
     func still(_ size: CGFloat) -> CGFloat { max(11, size * scale) }
 
@@ -203,23 +205,27 @@ extension View {
     }
 
     /// The light a day's block throws on what is beside or under it, strongest at the corner where they meet.
+    /// With no card there is nothing for it to fall on.
     func lit(_ kind: NextServicePlan.Service.Kind, _ pen: WidgetPen) -> some View {
         background(alignment: .topLeading) {
-            RadialGradient(
-                colors: [pen.paint.glow(kind), pen.paint.glow(kind).opacity(0)], center: .topLeading, startRadius: 0, endRadius: pen.poster(209)
-            )
-            .frame(width: pen.poster(209), height: pen.poster(209))
-            .scaleEffect(x: 1, y: 0.69, anchor: .topLeading)
+            if !pen.bare {
+                RadialGradient(
+                    colors: [pen.paint.glow(kind), pen.paint.glow(kind).opacity(0)], center: .topLeading, startRadius: 0, endRadius: pen.poster(209)
+                )
+                .frame(width: pen.poster(209), height: pen.poster(209))
+                .scaleEffect(x: 1, y: 0.69, anchor: .topLeading)
+            }
         }
     }
 
-    /// The day's solid block behind this view. With no card around it, it has corners of its own.
+    /// The day's solid block behind this view.
     func dayBlock(_ kind: NextServicePlan.Service.Kind, _ pen: WidgetPen, from: UnitPoint, to: UnitPoint) -> some View {
-        background {
-            RoundedRectangle(cornerRadius: pen.bare ? 14 : 0, style: .continuous)
-                .fill(pen.paint.block(kind, from: from, to: to))
-                .widgetAccentable()
-        }
+        background { Rectangle().fill(pen.paint.block(kind, from: from, to: to)).widgetAccentable() }
+    }
+
+    /// The poster's own corners, for when no card gives it its: the block, with its tabs when it has them.
+    func posterCorners(_ pen: WidgetPen) -> some View {
+        clipShape(RoundedRectangle(cornerRadius: pen.bare ? 16 : 0, style: .continuous))
     }
 }
 
@@ -232,7 +238,7 @@ struct WidgetKey: View {
     let size: CGFloat
 
     var body: some View {
-        Text(key)
+        Text(WidgetWords.key(key))
             .face(.display, size, pen.paint.onKey)
             .lineLimit(1)
             .fixedSize()
