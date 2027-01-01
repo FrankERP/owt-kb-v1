@@ -89,7 +89,7 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="avisos" />
 
-        <!-- The home screen's «Tu próximo servicio». -->
+        <!-- The home screen's three widgets (HomeWidgets.kt). Not exported: only the system and the app itself call them. -->
         <receiver
             android:name=".NextServiceWidget"
             android:exported="false"
@@ -100,6 +100,30 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/next_service_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".SetlistWidget"
+            android:exported="false"
+            android:label="@string/setlist_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/setlist_widget" />
+        </receiver>
+
+        <receiver
+            android:name=".DatesWidget"
+            android:exported="false"
+            android:label="@string/dates_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/dates_widget" />
         </receiver>
 
         <service

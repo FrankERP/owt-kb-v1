@@ -2,5 +2,9 @@
 <!-- Only what Android reads by itself; every other word of the app lives beside the screen that says it. -->
 <resources>
     <string name="next_service_widget">Tu próximo servicio</string>
-    <string name="next_service_widget_description">El día, la hora y tu lugar. Al tocarlo se abre el servicio.</string>
+    <string name="next_service_widget_description">El día, la hora y tu lugar. Más ancho, también el que sigue.</string>
+    <string name="setlist_widget">Setlist</string>
+    <string name="setlist_widget_description">Las canciones de tu próximo servicio con su tono. Más alto, con artista y tempo.</string>
+    <string name="dates_widget">Tus fechas</string>
+    <string name="dates_widget_description">Cuándo te toca: más arriba, más cerca. Más alto, hasta seis fechas.</string>
 </resources>

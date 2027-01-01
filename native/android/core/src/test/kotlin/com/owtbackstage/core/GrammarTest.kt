@@ -79,6 +79,7 @@ class GrammarTest {
 
     /**
      * Android gives the same tap to two with one number, whatever each one opens: the widget's went to the mix's notification.
+     * The widgets' share one, and each carries its path as the intent's identifier (`HomeWidgets.open`).
      */
     @Test fun everyTapFromOutsideHasItsOwnNumber() {
         val numbers = files.flatMap { file -> Regex("""PendingIntent\.getActivity\(\s*\w+,\s*(\w+),""").findAll(file.readText()).map { it.groupValues[1] } }

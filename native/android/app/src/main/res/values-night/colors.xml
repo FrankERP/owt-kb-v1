@@ -1,10 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Theme.kt's dark palette, for what Android draws by itself: the home screen's widget. -->
 <resources>
+    <!-- Theme.kt's dark card, behind the home screen's widgets. -->
     <color name="widget_card">#14181F</color>
-    <color name="widget_leaf">#090B0F</color>
-    <color name="widget_ink">#ECF0F5</color>
-    <color name="widget_muted">#CCD3DD</color>
-    <color name="widget_accent">#588CFF</color>
-    <color name="widget_mine">#37F58A</color>
 </resources>

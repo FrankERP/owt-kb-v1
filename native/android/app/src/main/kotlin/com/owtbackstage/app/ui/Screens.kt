@@ -934,7 +934,9 @@ private fun SignedIn(me: Me, state: AppState, now: Long, actions: AppActions, in
                 AppMinistry.Jovenes -> tabName = MainTab.Jovenes.name
                 AppMinistry.Kids -> tabName = MainTab.Kids.name
                 AppMinistry.Worship -> {
-                    homeSong = null
+                    // A song opens over its service, which is where Back returns.
+                    homeSong = route.song(loaded?.services.orEmpty())
+                    songTrails = songTrails - MainTab.Home.name
                     homeOpenId = route.serviceId(loaded?.services.orEmpty())
                     val opened = homeOpenId
                     if (opened != null && part != null) landing = ServiceLanding(opened, part)

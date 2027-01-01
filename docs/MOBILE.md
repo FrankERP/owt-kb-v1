@@ -119,8 +119,9 @@ which signs them out without that line (ADR-0096, P10).
   (`avisos`, `avisos_kids`, `avisos_jovenes`; the server names it, a phone without it falls back to `avisos`), and a tablet
   with a list and its detail side by side. `native/android/README.md`, «Going back», «Push» and «A tablet, an unfolded phone,
   half a screen».
-- Android, the home screen's «Tu próximo servicio» widget (2026-12-26): reads the launch copy and nothing else, so the
-  launch copy's rules are its own. `native/android/README.md`, «The widget».
+- Android, the home screen's three widgets (2027-01-01, ADR-0116): «Tu próximo servicio», «Setlist» and «Tus fechas», the
+  person's own published services. They read the launch copy and nothing else, so its rules are theirs; 14 days without a read
+  and they only ask to open the app. `native/android/README.md`, «The widgets».
 - Android, getting a new APK (2026-12-27, ADR-0105): the `/android` page with the download button (shared by link, not
   indexed), «Hay una versión nueva de Backstage» once a day from `/android/latest.json`, «Descargar la versión nueva» on
   «Actualiza Backstage», and «Versión 1.1.0 (12)» in Perfil. iOS has none of this: the App Store updates it.

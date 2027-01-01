@@ -1,40 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What the phone shows while the widget is being chosen: the same card with invented words. next_service_widget.xml is the real one. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@android:id/background"
-    style="@style/NextService">
+<!-- «Tu próximo servicio» while it is being chosen: its own picture over invented data, in the phone's light or dark (native/android/README.md, «The widgets»). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
 
-    <LinearLayout
-        style="@style/NextService.Row">
-
-        <LinearLayout style="@style/NextService.Leaf">
-
-            <TextView
-                style="@style/NextService.Leaf.Weekday"
-                android:text="Dom" />
-
-            <TextView
-                style="@style/NextService.Leaf.Day"
-                android:text="14" />
-
-            <TextView
-                style="@style/NextService.Leaf.Month"
-                android:text="jun" />
-        </LinearLayout>
-
-        <LinearLayout style="@style/NextService.Words">
-
-            <TextView
-                style="@style/NextService.Countdown"
-                android:text="En 3 días" />
-
-            <TextView
-                style="@style/NextService.Time"
-                android:text="11:00" />
-
-            <TextView
-                style="@style/NextService.Seat"
-                android:text="Tú · Teclado" />
-        </LinearLayout>
-    </LinearLayout>
-</LinearLayout>
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitCenter"
+        android:src="@drawable/next_service_widget_preview" />
+</FrameLayout>

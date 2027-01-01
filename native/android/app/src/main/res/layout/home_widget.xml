@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Any of the home screen's three widgets (HomeWidgets.kt): a picture of itself, one for light and one for dark, and over it
+  the places to touch, each with what TalkBack says. Only views a widget may use; an empty card until it is filled.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/home_widget"
+    android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/widget_picture"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+
+    <FrameLayout
+        android:id="@+id/widget_taps"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+</FrameLayout>

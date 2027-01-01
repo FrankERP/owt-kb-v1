@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One place to touch over a widget's picture. HomeWidgets.kt gives it its place, its size and its words. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_tap"
+    android:layout_width="0dp"
+    android:layout_height="0dp"
+    android:background="?android:attr/selectableItemBackground" />

@@ -299,17 +299,37 @@ Firebase Cloud Messaging, through the same Firebase project and server code as t
   «Probar notificación» with the server's answer (or that the channel it lands on, `PushChannel.TEST`, is off), then the
   per-moment push and email switches.
 
-## The widget
+## The widgets
 
-«Tu próximo servicio» (`NextServiceWidget.kt`; what it says is `core/NextUp.kt`): the day on its leaf, then «En 3 días»,
-«11:00» (a special says its name first) and «Tú · Teclado». A tap opens that service, by the path a push for it carries, with
-a `PendingIntent` number of its own (`GrammarTest`). Android's own `RemoteViews`, no library.
+Three, for the home screen ([ADR-0116](../../docs/adr/0116-androids-widgets-are-pictures-with-places-to-touch.md)). What they
+say is `core/NextUp.kt`, tested there; how they look is `WidgetPictures.kt`, over `WidgetPen.kt`; `HomeWidgets.kt` gives them
+to Android.
 
-- **What it reads** is the launch copy, so it keeps nothing of its own and asks the network nothing. It is redrawn when the
-  app reads the services, when the session changes (signed out, it says so) and every half hour, the least Android allows:
-  that is why it counts days and never hours. A copy a week old says «Actualizado hace 7 días».
-- **Whose:** the person signed in, their own seat in Alabanza. Kids and Jóvenes are not kept on the phone, so not here either.
-- **Its colours** follow the phone's light or dark (`values/colors.xml`, `values-night`), not «Apariencia».
+| Widget | 4 cells wide, 2 tall | Other sizes |
+|---|---|---|
+| «Tu próximo servicio» (`NextServiceWidget`) | the day's block, how long until it, the seat, and «Después» with the next one | 2 by 2: without «Después» |
+| «Setlist» (`SetlistWidget`) | the next service's songs with their key, «y 5 más» | 4 tall: each with its artist and tempo |
+| «Tus fechas» (`DatesWidget`) | three faders, higher the nearer | 4 tall: up to six over the weeks; the top line is today |
+
+- **What they read** is the launch copy, so they keep nothing of their own but the chosen day and ask the network nothing. They
+  are redrawn when the app reads the services, when the session changes, when their size does and every half hour, the least
+  Android allows: that is why they count days («Hoy», «Mañana», «En 6 días») and never hours. Signed out, or 14 days without a
+  read, they say «Abre Backstage para ver tu próximo servicio».
+- **Whose:** the person signed in, their own published services in Alabanza. `NextUp.Service` has no field for a name, a note
+  or a message of anybody else (`NextUpTest`). Kids and Jóvenes are not kept on the phone, so not here either.
+- **Each is a picture**, drawn with the app's letters at the size the launcher gives, light and dark in the same answer: Android
+  shows the phone's, not «Apariencia»'s. Over it stand transparent places to touch (`WidgetTap`), each with what TalkBack says.
+  The pictures of one widget weigh 1.2 screens at most, Android's limit being 1.5 (`PictureBudget`).
+- **A tap** opens that service, by the path a push for it carries, or that song in its set
+  (`/?service=…&song=…&place=…`, `NoticeRoute.Song`); a song that is gone opens its service. Android tells two of these apart by
+  the intent's `identifier`, which is the path.
+- **SÁB and DOM** on «Setlist», when the person serves on both and the Saturday is the next one (Inicio's own rule): a broadcast
+  to the widget itself, which nobody outside the app can send. The choice (`WeekendPick`) is a date, and goes with its weekend
+  and with the session.
+- **Letters:** the phone's size counts up to 130 %, on what is small to read; nothing is under 11 dp. `HomeWidgetsTest` draws
+  every size with long data at 100, 115 and 200 % and fails if a word is cut where it may not be, leaves the card or lands on another.
+- **While it is being chosen** the phone shows `drawable-nodpi/*_widget_preview.webp` and its `-night` twin: cut from
+  screens 153 and 154 of CI, so a change of looks needs them again.
 
 ## Build number and «Actualiza Backstage»
 

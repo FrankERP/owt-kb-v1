@@ -162,6 +162,26 @@ class NoticesWireTest {
         assertNull(NoticeRoute.Admin.serviceId(listed))
     }
 
+    /** A tap on a song of the home screen's «Setlist»: its row while it is still that song, wherever it went, or its service. */
+    @Test fun aSongOfAService() {
+        fun listed(vararg slugs: String) = listOf(
+            AppService(id = "role-1", kind = ServiceKind.Sunday, date = "2026-12-14", title = "Domingo", songs = slugs.map { AppSong(slug = it, title = it, key = "G", songKey = "A") }),
+        )
+        val route = NoticeRoute.from("/?service=role-1&song=cerca&place=2")
+        assertEquals(NoticeRoute.Song("role-1", "cerca", 2), route)
+        assertEquals(AppMinistry.Worship, route.ministry)
+        assertEquals("role-1", route.serviceId(listed("cerca")))
+        assertEquals(2, route.song(listed("cerca", "lejos", "cerca"))?.setIndex)
+        assertEquals("moved", 1, route.song(listed("lejos", "cerca"))?.setIndex)
+        assertEquals(listOf("G", 2), route.song(listed("cerca", "lejos"))?.let { listOf(it.serviceKey, it.set.size) })
+        assertNull("gone", route.song(listed("lejos")))
+        assertNull("its service is gone", route.song(emptyList()))
+        assertNull(NoticeRoute.Service("role-1").song(listed("cerca")))
+        assertEquals(NoticeRoute.Song("role-1", "cerca", null), NoticeRoute.from("/?service=role-1&song=cerca&place=x"))
+        assertEquals(NoticeRoute.Service("role-1"), NoticeRoute.from("/?service=role-1&song=&place=2"))
+        assertEquals(NoticeRoute.Home, NoticeRoute.from("/?song=cerca"))
+    }
+
     /** A-M5: the push to «Disponibilidad» (the iPhone's `PushRoute.adminAvailability`); any other panel is the Admin tab. */
     @Test fun theAvailabilityPanelRoute() {
         assertEquals(NoticeRoute.AdminAvailability, NoticeRoute.from("/admin?panel=disponibilidad"))

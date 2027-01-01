@@ -255,7 +255,7 @@ object NoticesCopy {
 
     /** The button under an aviso read whole on a tablet, by where its path leads (the iPhone's `NoticesCopy.open`). */
     fun open(path: String?): String = when (NoticeRoute.from(path)) {
-        is NoticeRoute.Service -> "Abrir el servicio"
+        is NoticeRoute.Service, is NoticeRoute.Song -> "Abrir el servicio"
         is NoticeRoute.Proposal -> "Abrir la propuesta"
         is NoticeRoute.JovenesMeeting -> "Abrir la reunión"
         NoticeRoute.Admin, NoticeRoute.AdminAvailability -> "Abrir en Admin"
@@ -288,6 +288,11 @@ sealed interface NoticeRoute {
     data object AdminAvailability : NoticeRoute
     data class Proposal(val roleId: String) : NoticeRoute
     data class Service(val roleId: String) : NoticeRoute
+    /**
+     * `/?service={roleId}&song={slug}&place={n}`: a song of that service, on its page (a tap on the home screen's «Setlist»).
+     * [place] is its row, from 0, for a set that sings a song twice.
+     */
+    data class Song(val roleId: String, val slug: String, val place: Int?) : NoticeRoute
     /** Jóvenes' page (`/jovenes`, `/jovenes/calendario`). */
     data object Jovenes : NoticeRoute
     /** One Jóvenes meeting (`/jovenes/reunion/{token}`): its page when the reader still sees it, else Jóvenes. */
@@ -300,13 +305,14 @@ sealed interface NoticeRoute {
         get() = when (this) {
             Jovenes, is JovenesMeeting -> AppMinistry.Jovenes
             Kids -> AppMinistry.Kids
-            is Service, is Proposal, Admin, AdminAvailability -> AppMinistry.Worship
+            is Service, is Song, is Proposal, Admin, AdminAvailability -> AppMinistry.Worship
             Home -> null
         }
 
     /** The service's page when it is among [services]; else Inicio. */
     fun serviceId(services: List<AppService>): String? = when (this) {
         is Service -> roleId.takeIf { id -> services.any { it.id == id } }
+        is Song -> roleId.takeIf { id -> services.any { it.id == id } }
         is Proposal -> roleId.takeIf { id -> services.any { it.id == id } }
         else -> null
     }
@@ -314,6 +320,17 @@ sealed interface NoticeRoute {
     /** A proposal's service when it is listed and the caller may propose there (the iPhone's `PushTarget.proposal`). */
     fun proposalService(services: List<AppService>): AppService? =
         (this as? Proposal)?.let { route -> services.firstOrNull { it.id == route.roleId }?.takeIf { it.mayPropose } }
+
+    /**
+     * The song's page, as a tap on its row opens it. The set may have changed since the widget was drawn: the row while it
+     * still is that song, else the song wherever it stands now; null when it is gone, and the service is what opens.
+     */
+    fun song(services: List<AppService>): SongSeed? {
+        val route = this as? Song ?: return null
+        val songs = services.firstOrNull { it.id == route.roleId }?.songs ?: return null
+        val row = route.place?.takeIf { songs.getOrNull(it)?.slug == route.slug } ?: songs.indexOfFirst { it.slug == route.slug }
+        return songs.getOrNull(row)?.let { SongSeed.of(it, songs, row) }
+    }
 
     companion object {
         fun from(path: String?): NoticeRoute {
@@ -327,6 +344,8 @@ sealed interface NoticeRoute {
             return when {
                 segments == listOf("admin") -> if (query["panel"] == "disponibilidad") AdminAvailability else Admin
                 segments.size == 3 && segments[0] == "me" && segments[1] == "propose" -> Proposal(segments[2])
+                segments.isEmpty() && query["service"] != null && query["song"] != null ->
+                    Song(query.getValue("service"), query.getValue("song"), query["place"]?.toIntOrNull())
                 segments.isEmpty() && query["service"] != null -> Service(query.getValue("service"))
                 segments.size == 3 && segments[0] == "jovenes" && segments[1] == "reunion" -> JovenesMeeting(segments[2])
                 segments.firstOrNull() == "jovenes" -> Jovenes
